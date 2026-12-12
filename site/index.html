@@ -24,7 +24,7 @@
    <button class="compact glass" id="toolMenu" aria-controls="tools" aria-expanded="false"><span>Draw</span></button>
    <button class="compact glass" id="viewMenu" aria-controls="views" aria-expanded="false"><i data-lucide="scan"></i><span>View</span></button>
    <div class="modes glass" id="modes" role="group" aria-label="Workspace mode">
-    <button data-mode="3D" class="active"><i data-lucide="box"></i>3D view</button>
+    <button data-mode="3D" class="active"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round"><path d="M7 2h10l5 6-5 6H7L2 8Z M2 8v8l5 6h10l5-6V8 M7 14v8m10-8v8"/></svg>3D view</button>
     <button data-mode="Draw"><i data-lucide="pencil"></i>Draw</button>
     <button data-mode="Split"><i data-lucide="columns-2"></i>Split</button>
    </div>
@@ -43,9 +43,8 @@
    <div id="tip" hidden></div>
   </div>
   <div class="tray">
-   <div class="trayTitle"><b>Layout</b><small>Tile geometry</small></div>
-   <button id="browse" aria-haspopup="dialog"><span id="activeLayout"></span><strong>Browse layouts</strong></button>
-   <div class="trayTitle"><b>Studies</b><small>Editable presets</small></div>
+   <button id="browse" aria-haspopup="dialog"><strong>Browse layouts</strong><span id="activeLayout"></span><i data-lucide="chevron-down"></i></button>
+   <div class="trayTitle">Studies</div>
    <div id="studies"></div>
    <button id="new"><i data-lucide="plus"></i>Blank</button>
   </div>

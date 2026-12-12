@@ -131,12 +131,15 @@ body.presenting #stage.immersive.showExit #fullHint{display:block;position:absol
 #review p{font-size:13px;color:#dfced0}
 #kit{width:100%;justify-content:center}
 
-.tray{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 16px;padding:12px 20px}
-
-#browse{grid-column:2/-1;justify-content:space-between;border:1px solid #60464a;background:#2c2229;min-height:48px;padding:6px 14px}
-#browse strong{color:var(--peach);font-size:14px}
-#browse strong:after{content:'  ›';font-size:18px}
-#activeLayout{display:flex;align-items:center;gap:10px;white-space:normal;text-align:left}
+.tray{display:grid;grid-template-columns:clamp(225px,20vw,285px) auto minmax(0,1fr) auto;gap:14px;padding:12px 18px}
+.trayTitle{font-size:13px;color:#cdbdc3;padding-left:5px}
+#browse{display:grid;grid-template-columns:45px minmax(0,1fr) 16px;grid-template-rows:auto auto;gap:2px 8px;border:1px solid #75514b;background:#302329;padding:7px 11px;text-align:left;height:56px}
+#browse:hover{border-color:var(--peach);background:#402c31}
+#browse strong{grid-column:2;align-self:end;text-transform:uppercase;letter-spacing:1.35px;color:var(--peach);font-size:10px}
+#activeLayout{display:contents}
+#activeLayout svg{grid-area:1/1/3/2}
+#browse>svg{grid-area:1/3/3/4;color:var(--peach)}
+#activeLayout span{grid-area:2/2;align-self:start;font-size:14px}
 #activeLayout svg,#layouts svg{stroke:currentColor;stroke-width:1.05;width:48px;height:32px;flex:none}
 #activeLayout svg{color:var(--peach)}
 #library{width:min(820px,96vw);padding:0 18px 18px;max-height:88dvh;overscroll-behavior:contain}
@@ -152,21 +155,35 @@ body.presenting #stage.immersive.showExit #fullHint{display:block;position:absol
 #layouts small{color:#c5b4bd;letter-spacing:.04em}
 #layouts button:focus-visible{outline:2px solid var(--peach)}
 #studies button,#new{height:54px}
-@media(max-width:1120px){
- .tray{grid-template-columns:minmax(0,1fr) auto;gap:7px;padding:9px}
- #browse{grid-column:1/-1}
+@media(max-width:1230px){
+ .tray{grid-template-columns:218px minmax(0,1fr) auto;gap:8px;padding:10px}
+ .trayTitle{display:none}
+ #browse{grid-template-columns:34px minmax(0,1fr) 14px;padding:6px;gap:2px 5px}
+ #activeLayout span{font-size:13px}
+ #activeLayout svg{width:34px;height:24px}
+ #studies button{min-width:0;padding:0;justify-content:center;font-size:13px}
+ #studies img{width:38%}
+ #new{min-width:70px}
+}
+@media(max-width:990px){
+ #studies button{flex-direction:column;gap:0;font-size:11px}
+ #studies img{height:34px;width:100%}
+ #new{min-width:52px;font-size:12px}
+ #new svg{display:none}
 }
 @media(max-width:700px){
  #library{padding:0 10px 12px}
  #layouts{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
  #layouts button{font-size:12px;padding:6px 2px}
  #layouts svg{height:32px;width:48px}
- #browse{font-size:13px;padding:5px 8px;gap:4px}
- #browse strong{font-size:12px}
- #activeLayout{gap:5px}
- #activeLayout svg{width:34px;height:24px}
+ .tray{grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:8px}
+ #browse{grid-column:1;grid-row:1;height:46px;gap:1px 9px;padding:4px 10px}
+ #new{grid-column:2;grid-row:1;height:46px;min-width:72px}
+ #studies{grid-column:1/-1}
+ #studies button{flex-direction:row;gap:3px;height:44px;font-size:12px}
+ #studies img{width:42%;height:38px}
 }
-@media(max-width:540px){
- #studies button{min-width:0;height:60px;flex-direction:column;gap:0;font-size:11px}
- #new{min-width:52px}
+@media(max-width:370px){
+ #studies button{font-size:11px}
+ #studies img{width:35%}
 }
