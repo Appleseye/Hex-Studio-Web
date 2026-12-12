@@ -24,7 +24,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) clamp(316px,25vw,385px);he
 #hint,small,#status,p{color:var(--muted);font-size:13px;line-height:1.55}#hint{margin-left:auto;text-align:right;max-width:48%}
 .tray{border-top:1px solid var(--line);padding:18px 22px;gap:16px;overflow-x:auto}.trayTitle{display:grid;gap:3px}.trayTitle small{white-space:nowrap;font-size:12px}
 #studies{gap:10px;flex:1}#studies button,#new{height:66px;flex:1;min-width:120px;border:1px solid #43393f;overflow:hidden;background:#241f24;padding:0 14px 0 0;gap:5px;justify-content:flex-start}
-#studies img{width:48%;height:100%;object-fit:cover;mask-image:linear-gradient(90deg,black 80%,transparent)}#studies button.current,#studies button:hover,#new:hover{border-color:var(--peach);color:var(--peach)}#new{justify-content:center;padding:0;flex:0;min-width:90px;border-style:dashed;background:transparent}
+#studies img{width:48%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 3px #11091088)}#studies button.current,#studies button:hover,#new:hover{border-color:var(--peach);color:var(--peach)}#new{justify-content:center;padding:0;flex:0;min-width:90px;border-style:dashed;background:transparent}
 aside{min-height:0;border-left:1px solid var(--line);display:flex;flex-direction:column}.project{padding:24px 25px 16px}.eyebrow{font:600 11px Space;letter-spacing:2px;color:var(--peach)}
 .name input{font-size:28px;font-weight:600;letter-spacing:-1px;background:none;border:0;width:100%;min-width:0;padding:3px 0}.name label{cursor:pointer;color:#b7a8ae}.name svg{width:15px}
 #stats{font:13px Space;color:#ccc2c4;margin-top:6px}.tabs{padding:0 24px;border-bottom:1px solid var(--line);gap:26px}.tabs button{border-radius:0;padding:12px 0;color:var(--muted);border-bottom:2px solid transparent}.tabs button.active{border-color:var(--peach);color:var(--peach)}
@@ -45,7 +45,7 @@ dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;fo
 #fallback{padding:100px 25px}#shapePanel>label{margin-top:18px}
 @media(max-width:1120px){.trayTitle{display:none}.tray{gap:8px;padding:12px}#studies{gap:6px}#studies button{min-width:100px;padding-right:7px}.bottom:has(.views:not([hidden])) #hint{display:none}}
 @media(max-width:850px){main{display:block;height:auto}#workspace{height:max(500px,62dvh)}aside{border-left:0;border-top:1px solid var(--line)}#panel{overflow:visible}.project{padding:15px 20px}.name input{font-size:24px}.tray{padding:9px 12px}#studies button,#new{height:49px}header{padding:0 12px;gap:2px;height:58px}header button{padding:8px}header button span,.history{display:none}.brand{margin:0;font-size:19px;gap:6px}.brand img{width:28px}button.primary{padding:9px 12px}.viewtools{top:72px;right:10px}.modes{top:12px}.glass button{padding:8px 10px}.bottom{left:50%;right:auto;transform:translateX(-50%);bottom:10px}#hint{white-space:nowrap;max-width:none}.tools{left:8px;top:72px}#drawing:not(:last-child){min-width:0}.split{flex-direction:column}#stage.split{padding:58px 0 52px}.split .tools{display:flex;top:2px;left:4px}.split .tools button{padding:5px}.split .viewtools{display:none}.split .tools button:hover:after{display:none}}
-@media(max-width:540px){#new{min-width:56px;font-size:12px}#new svg{display:none}#studies button{min-width:70px;font-size:12px;padding:0;justify-content:center;position:relative;isolation:isolate}#studies img{position:absolute;inset:0;width:100%;opacity:.42;z-index:-1}#studies button{color:white}.tray{gap:5px}#studies{gap:4px}.brand{font-size:17px}header button{padding:7px}header button.primary svg{display:none}}
+@media(max-width:540px){#new{min-width:56px;font-size:12px}#new svg{display:none}#studies button{min-width:70px;font-size:12px;padding:0;justify-content:center;position:relative;isolation:isolate}#studies img{width:100%;height:35px}#studies button{color:white}.tray{gap:5px}#studies{gap:4px}.brand{font-size:17px}header button{padding:7px}header button.primary svg{display:none}}
 @media(max-width:850px){.history{display:flex;padding-left:3px;border:0}.history button{padding:5px}} @media(max-width:410px){.brand{font-size:0;gap:0}header{padding:0 8px;gap:1px}}
 
 /* Portrait: the viewport never scrolls. Only the lower pane scrolls. */
@@ -134,7 +134,7 @@ body.presenting #stage.immersive.showExit #fullHint{display:block;position:absol
 .tray{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 16px;padding:12px 20px}
 #layouts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-column:2/-1;gap:8px}
 #layouts button{min-width:0;border:1px solid #443940;background:#211c21;padding:6px 3px;font-size:13px;white-space:normal;line-height:1.12;gap:5px}
-#layouts svg{stroke:currentColor;stroke-width:1.25;width:42px;height:28px;flex:none;border-radius:4px;overflow:hidden}
+#layouts svg{stroke:currentColor;stroke-width:1.25;width:42px;height:28px;flex:none;overflow:visible}
 #layouts button span{max-width:11ch}
 #layouts button:hover{background:#342931}
 #layouts button.active{border-color:var(--peach);color:var(--peach);background:#412927}
@@ -157,3 +157,6 @@ body.presenting #stage.immersive.showExit #fullHint{display:block;position:absol
  #layouts svg{width:30px;height:20px}
 }
 @media(max-width:359px){#layouts svg{width:24px;height:16px}}
+@media(max-width:540px){
+ #studies button{height:60px;flex-direction:column;gap:0;font-size:11px}
+}

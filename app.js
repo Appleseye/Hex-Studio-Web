@@ -1,5 +1,5 @@
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,Box,Pencil,Columns2,Scan,Plus,Minus,X,Check,Hand,MousePointer2,Eraser} from 'lucide'
-import {profile,xy,stripDown,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
+import {profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
 import {createScene} from './scene.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
@@ -187,7 +187,7 @@ function thumbnail(doc){
  ctx.translate(-(Math.min(...xs)+Math.max(...xs))/2,-(Math.min(...ys)+Math.max(...ys))/2)
  function paint(points,color){
   ctx.beginPath();for(const p of points)ctx.lineTo(...p)
-  ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.lineWidth=1/scale;ctx.strokeStyle='#211923';ctx.stroke()
+  ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.lineWidth=1.35/scale;ctx.strokeStyle='rgba(255,226,199,.28)';ctx.stroke()
  }
  const depth=t=>project(t.x,t.y,0)[1]
  for(const t of parts.sort((a,b)=>depth(a)-depth(b))){
@@ -196,7 +196,10 @@ function thumbnail(doc){
    const j=(i+1)%t.n
    if(top[j][0]>p[0]){
     const wall=[p,top[j],bottom[j],bottom[i]]
-    paint(wall,t.color);paint(wall,p[1]>top[j][1]?'#180e1b99':'#180e1b55')
+    const shade=ctx.createLinearGradient(0,p[1],0,bottom[i][1])
+    shade.addColorStop(0,p[1]>top[j][1]?'#180e1b88':'#180e1b35')
+    shade.addColorStop(1,'#160c1abb')
+    paint(wall,t.color);paint(wall,shade)
    }
   })
   paint(top,t.color)
@@ -211,7 +214,7 @@ function renderStudies(){
  $('studies').replaceChildren()
  for(const doc of gallery(d.layout)){
   const b=document.createElement('button'),img=new Image()
-  img.alt='';img.src=d.layout?thumbnail(doc):globalThis.thumbs?.[doc.name]||doc.name.toLowerCase()+'.jpg'
+  img.alt='';img.src=thumbnail(doc)
   b.append(img,doc.name);b.dataset.study=doc.name
   b.onclick=()=>replace(doc);$('studies').append(b)
  }
@@ -298,35 +301,33 @@ function field(parent,k,label,step=1,unit='mm'){
  $(parent).append(div)
 }
 for(const [i,label] of ['Bed width','Bed depth','Build height'].entries())field('printer','bed_'+'xyz'[i],label)
-// Clip a patch of the actual tessellation around a shared vertex or edge.
-function swatch(layout,scale,cx,cy){
- const polygons=[]
- for(const offset of layout==='mixed'?[0,.5]:[0]){
-  for(let q=-5+offset;q<=5;q++)for(let r=-5+offset;r<=5;r++){
-   const t={q,r}
-   if(layout==='weave'&&(q-r)%2)continue
-   if(layout==='strip'&&r%2===0&&!stripDown(t))continue
-   const [u,v]=xy(t,scale,layout),x=24+u-cx*scale,y=16-v-cy*scale
-   if(Math.abs(x-24)>24+scale||Math.abs(y-16)>16+scale)continue
-   const {points,n}=profile(layout,t,scale)
-   const path=points.map(([a,b])=>(x+a).toFixed(2)+','+(y-b).toFixed(2)).join(' ')
-   const accent=(layout==='mixed'&&n===4)||(['weave','strip'].includes(layout)&&n===3)
-   polygons.push('<polygon points="'+path+'" fill="currentColor" fill-opacity="'+(accent?.38:.05)+'"/>')
-  }
- }
- return '<svg aria-hidden="true" viewBox="0 0 48 32">'+polygons.join('')+'</svg>'
+// Fit complete neighboring cells, leaving room for the outline at every size.
+function swatch(layout,cells){
+ const tiles=cells.map(([q,r])=>{
+  const [x,y]=xy({q,r},100,layout)
+  return profile(layout,{q,r},100).points.map(([a,b])=>[x+a,-y-b])
+ })
+ const xs=tiles.flat().map(p=>p[0]),ys=tiles.flat().map(p=>p[1])
+ const left=Math.min(...xs),top=Math.min(...ys)
+ const width=Math.max(...xs)-left,height=Math.max(...ys)-top
+ const scale=Math.min(43/width,27/height)
+ const paths=tiles.map((points,i)=>{
+  const path=points.map(([x,y])=>[(24+(x-left-width/2)*scale).toFixed(2),(16+(y-top-height/2)*scale).toFixed(2)].join(',')).join(' ')
+  return '<polygon points="'+path+'" fill="currentColor" fill-opacity="'+(points.length===3||i===0?.28:.06)+'"/>'
+ })
+ return '<svg aria-hidden="true" viewBox="0 0 48 32" stroke-linejoin="round">'+paths.join('')+'</svg>'
 }
-for(const [id,name,shapes,scale,cx,cy] of [
- ['hex','Hexagonal','Regular hexagons',17,.18,.18],
- ['square','Square','Squares',15,.1,.16],
- ['triangle','Triangular','Equilateral triangles',20,.15,.75],
- ['weave','Trihexagonal','Triangles and hexagons',14,1,.28],
- ['mixed','Truncated square','Octagons and squares',18,.08,.08],
- ['strip','Elongated triangular','Bands of squares and triangles',18,.23,.78]
+for(const [id,name,shapes,cells] of [
+ ['hex','Hexagonal','Regular hexagons',[[0,0],[1,0],[-1,0]]],
+ ['square','Square','Squares',[[0,0],[1,0],[0,1],[1,1]]],
+ ['triangle','Triangular','Equilateral triangles',[[0,0],[-1,1],[0,1],[1,1]]],
+ ['weave','Trihexagonal','Triangles and hexagons',[[1,1],[1,-1],[0,0],[2,0]]],
+ ['mixed','Truncated square','Octagons and squares',[[.5,.5],[0,0],[1,0],[.5,-.5]]],
+ ['strip','Elongated triangular','Bands of squares and triangles',[[0,0],[2,0],[0,1],[1,1],[2,1]]]
 ]){
  const b=document.createElement('button')
  b.dataset.layout=id;b.title=name+' tiling / '+shapes
- b.innerHTML=swatch(id==='hex'?undefined:id,scale,cx,cy)+'<span>'+name+'</span>'
+ b.innerHTML=swatch(id==='hex'?undefined:id,cells)+'<span>'+name+'</span>'
  $('layouts').append(b)
 }
 const drafts=new Map()
