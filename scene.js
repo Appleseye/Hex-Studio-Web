@@ -107,9 +107,9 @@ export function createScene(host,select,hover,onOrbit){
  for(const id of ['xy','xz','yz']){
   const material=new T.ShaderMaterial({
    transparent:true,depthWrite:false,side:T.DoubleSide,
-   uniforms:{walls:{value:new T.Vector2()},corner:{value:new T.Vector2()},origin:{value:origin},axes:{value:id==='xy'?0:id==='xz'?1:2},ink:{value:new T.Color(0xffe9df)},vertical:{value:id!=='xy'}},
-   vertexShader:'varying vec2 grid; varying vec3 mm; void main(){grid=uv-.5;mm=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=.99999*gl_Position.w;}',
-   fragmentShader:`varying vec2 grid;uniform vec3 ink;uniform bool vertical; varying vec3 mm; uniform vec3 origin; uniform int axes;uniform vec2 walls;uniform vec2 corner;
+   uniforms:{origin:{value:origin},axes:{value:id==='xy'?0:id==='xz'?1:2},ink:{value:new T.Color(0xffe9df)},vertical:{value:id!=='xy'}},
+   vertexShader:' varying vec3 mm; void main(){mm=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=.99999*gl_Position.w;}',
+   fragmentShader:`uniform vec3 ink;uniform bool vertical; varying vec3 mm; uniform vec3 origin; uniform int axes;
     float line(float count){
      vec3 local=mm-origin;
      vec2 p=(axes==0?local.xy:axes==1?local.xz:local.yz)/count;
@@ -118,10 +118,7 @@ export function createScene(host,select,hover,onOrbit){
      return max(lines.x,lines.y);
     }
     void main(){
-     float alpha=(.11*line(10.)+.14*line(50.))*(1.-smoothstep(.26,.5,length(grid)));
-     if(vertical)alpha*=.75*step(0.,mm.z)*(1.-smoothstep(.22,.26,abs(grid.x)));
-     vec2 inside=(mm.xy-corner)*walls;
-     if((axes!=2 && inside.x<-.01)||(axes!=1 && inside.y<-.01))discard;
+     float alpha=(.11*line(10.)+.14*line(50.))*(vertical?.75:1.);
      gl_FragColor=vec4(ink,alpha);
     }`
   })
@@ -138,15 +135,6 @@ export function createScene(host,select,hover,onOrbit){
   floor.visible=cam.position.z>orbit.target.z
   contact.visible=floor.visible
   if(focus)focus.visible=orbit.getPolarAngle()<Math.PI/2
-  const center=light.target.position
-  guides.xy.position.set(center.x,center.y,0)
-  guides.xz.position.set(center.x,farCorner.y,0)
-  guides.yz.position.set(origin.x,center.y,0)
-  for(const guide of Object.values(guides)){
-   const {walls,corner}=guide.material.uniforms
-   corner.value.set(guides.yz.position.x,guides.xz.position.y)
-   walls.value.set(guides.yz.visible?1:0,guides.xz.visible?-1:0)
-  }
   aimLight()
   renderer.render(scene,cam)
  }
@@ -267,7 +255,16 @@ export function createScene(host,select,hover,onOrbit){
    const snap=(max,min)=>min+50*Math.ceil((max-min)/50-1e-8)
    farCorner.set(snap(Math.max(...xs),origin.x),snap(Math.max(...ys),origin.y),0)
   }
-  for(const g of Object.values(guides))g.scale.setScalar(4*r)
+  // All three rectangles share the same three measured spans.
+  const sx=Math.max(50,farCorner.x-origin.x),sy=Math.max(50,farCorner.y-origin.y)
+  const sz=50*Math.ceil(Math.max(50,...parts.map(t=>t.h))/50)
+  const mx=origin.x+sx/2,my=origin.y+sy/2
+  guides.xy.scale.set(sx,sy,1)
+  guides.xy.position.set(mx,my,0)
+  guides.xz.scale.set(sx,sz,1)
+  guides.xz.position.set(mx,origin.y+sy,sz/2)
+  guides.yz.scale.set(sy,sz,1)
+  guides.yz.position.set(origin.x,my,sz/2)
   light.target.position.copy(center)
   lastDirection.set(0,0,0)
   Object.assign(light.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:.1,far:r*7})
