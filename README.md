@@ -1,28 +1,67 @@
-# Hex Studio for the web
+# Hex Studio · V6
 
-**[Open the designer](https://appleseye.github.io/Hex-Studio-Web/)**
+**[Open Hex Studio ↗](https://appleseye.github.io/Hex-Studio-Web/)** · [Design your first piece](#design-your-first-piece) · [Print and assemble](#print-and-assemble) · [Run locally](#run-locally)
 
-Choose from 11 uniform tilings or a Voronoi grid, draw a shape, sculpt the tile heights and turn the result into a 3D-printable kit. Three.js shows the sculpture from any angle. Flip it over to inspect the numbered recesses and butterfly sockets.
+Draw a tiled sculpture, shape its surface and export a kit you can print one piece at a time. Hidden butterfly keys join neighboring tiles from underneath, so the finished sculpture can span several printer beds.
 
-![Vortex sculpture render](site/vortex.jpg)
+[![Hex Studio V6 showing Bloom, a relief of hexagons and triangles with a warm height gradient](docs/studio.jpg)](https://appleseye.github.io/Hex-Studio-Web/)
 
-## Try it
+*Bloom uses 31 tiles and 42 keys. The assembled piece measures about 602 × 596 × 116 mm.*
 
-1. Use **Browse layouts** to pick a tiling and choose a study or start blank. Desktop **Split** puts drawing and 3D side by side. Drag with Select to edit several heights together.
-2. Adjust the size under **Shape** to resize the tiles. Keys stay the same size. **Edge & finish** controls bevels, numbering and preview colors.
-3. **Save** downloads an editable design. **Open** reads V5 and V6 files. V5 grooves are removed when opened. The last workspace also stays in this browser. Opening a study replaces that workspace, so save a copy first.
-4. Use **Export** for an STL kit with assembly maps, an editable design and a tile list. No desktop installation is needed to create STLs.
+## Design your first piece
 
-| Caldera | Drift |
+1. **Pick a starting point.** Open **Browse layouts**, choose **Voronoi**, then select **Atoll** to try the ring below. Each of the 12 layouts has three editable studies and a blank canvas.
+2. **Draw the footprint.** On desktop, use **Split** to edit the grid and see the sculpture side by side. On a phone, switch between **Draw** and **3D view**. Draw adds tiles and Erase removes them.
+3. **Shape the surface.** Try Ripple or Dunes, adjust the height bounds, then drag **Select** across a few tiles to give them a shared height. **Use pattern** returns those tiles to the generated surface.
+4. **Finish the piece.** Adjust bevels and underside numbers under **Edge & finish**. Try a gradient to see how the heights flow, or a solid color to study shadows. Colors are for preview only.
+5. **Save a copy.** Download the editable `.hex.json` file before starting another study. Your browser remembers the last workspace. Other layout drafts last until you reload.
+
+![Atoll in Split view with an editable numbered Voronoi grid on the left and its turquoise relief on the right](docs/split.jpg)
+
+**Try it on Atoll** — Move **Irregularity** to zero to see the underlying square grid. Raise it and press **Randomize cells** to explore different seams while keeping the drawn footprint and height edits. Saving the design preserves the generated arrangement.
+
+## Explore the layouts
+
+![Gallery of 11 classical uniform tilings and Voronoi, with a diagram of each](docs/layouts.jpg)
+
+The numbers under a tiling describe the polygons meeting at one corner. For example, **4 · 8 · 8** means a square and two octagons. Voronoi uses the space nearest each seed point, so its cells can have different numbers of sides.
+
+**Inspect scale** — The design name sits above the assembled width, depth and height in millimeters. In **Background**, turn on the floor or either vertical grid. Fine lines are 10 mm apart, with a bold line every 50 mm.
+
+**Navigate** — Drag to orbit, right-drag to pan and scroll to zoom. On touchscreens, use two fingers to pan and pinch. Press **F** to fit, **Esc** to leave fullscreen and **Ctrl/Cmd + Z** to undo.
+
+## Print and assemble
+
+![Underside of Arcade showing numbered octagons and squares with matching butterfly pockets along the seams](docs/underside.jpg)
+
+*Arcade from below. Each pair of opposing pockets takes one butterfly key.*
+
+Open **Export** to review connectivity and individual part sizes. Set your build volume and keep editing while the checks update. Disconnected groups and oversized parts block the kit download. Voronoi skips seams without room for both key supports.
+
+| Inside the ZIP | How to use it |
 | --- | --- |
-| ![Caldera render](site/caldera.jpg) | ![Drift render](site/drift.jpg) |
+| `tile-001.stl`, `tile-002.stl`, … | Print each numbered tile once, face down as supplied. |
+| `butterfly-key.stl` | Print the quantity in `PRINT.txt`. Included when the design has connections. |
+| `front.svg` and `underside.svg` | Match tile numbers to the assembly from either side. |
+| `tiles.csv` | Check heights, grid coordinates and connected neighbors. |
+| `design.hex.json` | Reopen the design in Hex Studio. |
 
-## Printing
+> **Test the fit first.** Slice two connected tiles and one key before committing to a full set. Bring the walls flush together and press the key into the underside pockets. Check for cracks, sideways play and retention when turned over. The original hex joint was tested in PLA. The newer layouts have digital checks only. Export review does not certify strength or wall mounting.
 
-Print tiles individually, face down as supplied. Use the key count in PRINT.txt. Voronoi skips seams without room for connectors. Test two neighboring tiles and a key before printing the full sculpture. Check dimensions in your slicer. The new browser-generated parts have been tested digitally only.
+## Opening older designs
 
-The browser uses Manifold for solid geometry. During editing a simplified preview keeps the controls responsive. Detailed meshes load after the interaction. The browser uses segmented digits for recessed numbers. Preview colors depend on your screen and do not specify filament.
+V6 reads V5 design files and looks for the previous browser draft on first launch. Legacy vertical grooves are removed when opened. Keep the original file if you need that detail. V6 generates STL files directly in the browser with Manifold. OpenSCAD is no longer required or included in exports.
 
-## Development
+## Run locally
 
-Use Node.js 24 and pnpm 11.25.0. Run `pnpm install --frozen-lockfile --ignore-scripts`, `node test.js` and `node build.js`. Serve the generated dist directory over HTTP. The 3D view requires WebGL 2 and export uses WebAssembly. Each push to main tests and deploys the static build through GitHub Actions. Dependency notices are included in the [build](https://appleseye.github.io/Hex-Studio-Web/licenses.txt).
+Use Node.js 24 and pnpm 11.25.0. The 3D view needs WebGL 2. Solid generation uses WebAssembly.
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+node test.js
+node build.js
+```
+
+Serve `dist/` over HTTP. For example, with Python installed, run `python -m http.server 8000 --bind 127.0.0.1 --directory dist` and open [localhost:8000](http://localhost:8000).
+
+The [Pages workflow](.github/workflows/pages.yml) tests and publishes the build on pushes to `main`. See [dependency notices](https://appleseye.github.io/Hex-Studio-Web/licenses.txt) or [report an issue](https://github.com/Appleseye/Hex-Studio-Web/issues).
