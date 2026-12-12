@@ -97,3 +97,15 @@ for(const layout of ['mixed','square']){
 }
 assert.throws(()=>validate({...sample('mixed'),width:109}))
 console.log('Mixed and square mesh, seam and drawing checks passed')
+
+import {gallery} from './model.js'
+for(const layout of [undefined,'mixed','square']){
+ const presets=gallery(layout)
+ assert.equal(presets.length,3)
+ for(const doc of presets){
+  assert.equal(doc.layout,layout)
+  const {parts,edges}=resolve(validate(doc)),seen=new Set([0])
+  for(let pass=0;pass<parts.length;pass++)for(const [a,b] of edges)if(seen.has(a)||seen.has(b)){seen.add(a);seen.add(b)}
+  assert.equal(seen.size,parts.length)
+ }
+}

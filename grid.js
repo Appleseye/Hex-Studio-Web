@@ -55,7 +55,7 @@ export function grid(canvas,stroke,apply,hover){
   for(const t of parts){
    const [u,v]=xy(t,unit,layout),hex=Number.isInteger(t.q)?primary:small
    ctx.save();ctx.translate(u,-v);ctx.fillStyle=t.color;ctx.fill(hex)
-   ctx.lineWidth=key(t)===selected?3:1;ctx.strokeStyle=key(t)===selected?'#fff':'#181319';ctx.stroke(hex)
+   ctx.lineWidth=selected?.has(key(t))?3:1;ctx.strokeStyle=selected?.has(key(t))?'#fff':'#181319';ctx.stroke(hex)
    ctx.fillStyle=parseInt(t.color.slice(3,5),16)>144?'#241319':'white'
    if(unit>=21)ctx.fillText(t.i+1,0,0,unit*(hex===small?.35:.8))
    if(t.height!=null&&unit>=16)ctx.fillRect(-2,unit*(hex===small?.2:.3),4,4)
@@ -106,7 +106,7 @@ export function grid(canvas,stroke,apply,hover){
   if(drag)return
   hover();canvas.setPointerCapture(e.pointerId)
   drag={id:e.pointerId,x:p.u,y:p.v,seen:new Set(),tool:e.button===2?'Erase':e.button===1||e.shiftKey?'Pan':tool}
-  stroke()
+  stroke(e.ctrlKey||e.metaKey)
   if(e.pointerType!=='touch')move(p)
  }
  canvas.onpointermove=e=>{

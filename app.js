@@ -1,5 +1,5 @@
-import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,Box,Pencil,Columns2,Scan,Plus,Minus,X,Check,Hand,MousePointer2,ArrowUp,ArrowDown,RotateCcw,Eraser} from 'lucide'
-import {sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
+import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,Box,Pencil,Columns2,Scan,Plus,Minus,X,Check,Hand,MousePointer2,Eraser} from 'lucide'
+import {gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
 import {createScene} from './scene.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
@@ -13,10 +13,10 @@ function layout(){
 layout()
 portrait.addEventListener('change',layout)
 const storage='hexstudio:design:v6'
-let d=sample('mixed'),selected=null,mode='3D',data,scene,timer,toastTimer,rev=0,editStart,frame
+let d=sample('mixed'),selected=new Set(),mode='3D',data,scene,timer,toastTimer,rev=0,editStart,frame
 try{if(localStorage[storage])d=validate(JSON.parse(localStorage[storage]))}catch{}
 const undo=[],redo=[],fields={},worker=new Worker(globalThis.offlineWorker||new URL('./worker.js',location.href),{type:globalThis.offlineWorker?'classic':'module'})
-const current=()=>d.tiles.find(t=>key(t)===selected)
+const chosen=()=>d.tiles.filter(t=>selected.has(key(t)))
 function message(text){
  $('toast').textContent=text;$('toast').hidden=false
  clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3800)
@@ -34,9 +34,12 @@ function highlight(id,attr,value){
 }
 function select(k){
  if(immersive()){revealExit();return}
- selected=k??null
+ selected=new Set(k?[k]:[])
+ showSelection()
+}
+function showSelection(){
  scene?.setSelected(selected);drawing.update(data,selected)
- if(selected){tab('shape');$('panel').scrollTop=0}
+ if(selected.size){tab('shape');$('panel').scrollTop=0}
  controls()
 }
 function begin(){editStart=clone(d)}
@@ -46,23 +49,32 @@ function remember(){
  if(undo.length>80)undo.shift()
  redo.length=0
 }
-function replace(value){begin();remember();d=clone(value);selected=null;refresh('Angle');tab('shape');highlight('views','view','Angle')}
+function replace(value){begin();remember();d=clone(value);selected=new Set();refresh('Angle');tab('shape');highlight('views','view','Angle')}
 function back(from,to){
  if(!from.length)return
- to.push(clone(d));d=from.pop();editStart=null;selected=null;refresh(true)
+ to.push(clone(d));d=from.pop();editStart=null;selected=new Set();refresh(true)
 }
 $('undo').onclick=()=>back(undo,redo)
 $('redo').onclick=()=>back(redo,undo)
-let first=true
-const drawing=grid($('grid'),()=>{begin();first=true},(tool,t)=>{
+let first=true,extend=false
+const drawing=grid($('grid'),add=>{begin();first=true;extend=add},(tool,t)=>{
  const i=d.tiles.findIndex(v=>key(v)===key(t))
- if(tool==='Select')return select(i<0?null:key(t))
+ if(tool==='Select'){
+  if(first&&!extend)selected.clear()
+  first=false
+  if(i>=0){
+   if(extend&&selected.has(key(t)))selected.delete(key(t))
+   else selected.add(key(t))
+  }
+  showSelection()
+  return
+ }
  if(tool==='Draw'&&i>=0||tool!=='Draw'&&i<0)return
  if(tool==='Draw'&&d.tiles.length>=127)return message('This design has reached 127 tiles.')
  if(first){remember();first=false}
  if(tool==='Draw')d.tiles.push({...t,height:null})
- else if(tool==='Erase'){d.tiles.splice(i,1);if(selected===key(t))selected=null}
- else d.tiles[i].height=tool==='Restore'?null:clamp(data.parts[i].h+(tool==='Raise'?6:-6),24,180)
+ else if(tool==='Erase'){d.tiles.splice(i,1);selected.delete(key(t))}
+
  refresh()
 },hover)
 try{scene=createScene($('three'),select,hover,()=>highlight('views','view',''))}
@@ -153,17 +165,56 @@ $('views').onclick=e=>{
 $('inspect').onclick=()=>view('Base')
 $('fit').onclick=()=>{drawing.fit();scene?.fit()}
 for(const [id,f] of [['plus',1.22],['minus',1/1.22]])$(id).onclick=()=>{if(mode!=='3D')drawing.zoom(f);if(mode!=='Draw')scene?.zoom(f)}
-for(const [tool,icon] of Object.entries({Draw:'pencil',Erase:'eraser',Select:'mouse-pointer-2',Raise:'arrow-up',Lower:'arrow-down',Restore:'rotate-ccw',Pan:'hand'})){
+for(const [tool,icon] of Object.entries({Draw:'pencil',Erase:'eraser',Select:'mouse-pointer-2',Pan:'hand'})){
  const b=document.createElement('button')
- b.title=tool+(['Raise','Lower'].includes(tool)?' 6 mm':'');b.dataset.tool=tool;b.innerHTML='<i data-lucide="'+icon+'"></i>'
- b.onclick=()=>{collapse();$('toolMenu').querySelector('span').textContent=tool;drawing.setTool(tool);highlight('tools','tool',tool);$('hint').textContent=b.title+'  ·  Drag on the grid'}
+ b.title=tool;b.setAttribute('aria-label',tool);b.dataset.tool=tool;b.innerHTML='<i data-lucide="'+icon+'"></i>'
+ b.onclick=()=>{collapse();$('toolMenu').querySelector('span').textContent=tool;drawing.setTool(tool);highlight('tools','tool',tool);$('hint').textContent=tool==='Select'?'Drag across tiles to select  ·  Ctrl or Cmd to toggle':b.title+'  ·  Drag on the grid'}
  $('tools').append(b)
 }
 highlight('tools','tool','Draw')
-for(const name of Object.keys(studies)){
- const b=document.createElement('button')
- b.innerHTML='<img alt="" src="'+(globalThis.thumbs?.[name]||name.toLowerCase()+'.jpg')+'">'+name;b.dataset.study=name
- b.onclick=()=>replace(studies[name]);$('studies').append(b)
+// Render each preset from its own tile outlines, heights and palette.
+function thumbnail(doc){
+ const {parts}=resolve(doc)
+ const canvas=document.createElement('canvas')
+ canvas.width=240;canvas.height=180
+ const ctx=canvas.getContext('2d')
+ const project=(x,y,z)=>[.84*x+.54*y,.42*x-.65*y-.74*z]
+ const face=(t,h)=>t.points.map(([x,y])=>project(t.x+x,t.y+y,h))
+ const all=parts.flatMap(t=>[...face(t,0),...face(t,t.h)])
+ const xs=all.map(p=>p[0]),ys=all.map(p=>p[1])
+ const scale=Math.min(222/(Math.max(...xs)-Math.min(...xs)),164/(Math.max(...ys)-Math.min(...ys)))
+ ctx.translate(120,90);ctx.scale(scale,scale)
+ ctx.translate(-(Math.min(...xs)+Math.max(...xs))/2,-(Math.min(...ys)+Math.max(...ys))/2)
+ function paint(points,color){
+  ctx.beginPath();for(const p of points)ctx.lineTo(...p)
+  ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.lineWidth=1/scale;ctx.strokeStyle='#211923';ctx.stroke()
+ }
+ const depth=t=>project(t.x,t.y,0)[1]
+ for(const t of parts.sort((a,b)=>depth(a)-depth(b))){
+  const top=face(t,t.h),bottom=face(t,0)
+  top.forEach((p,i)=>{
+   const j=(i+1)%t.n
+   if(top[j][0]>p[0]){
+    const wall=[p,top[j],bottom[j],bottom[i]]
+    paint(wall,t.color);paint(wall,p[1]>top[j][1]?'#180e1b99':'#180e1b55')
+   }
+  })
+  paint(top,t.color)
+ }
+ return canvas.toDataURL()
+}
+let shownLayout
+function renderStudies(){
+ const layout=d.layout||'hex'
+ if(layout===shownLayout)return
+ shownLayout=layout
+ $('studies').replaceChildren()
+ for(const doc of gallery(d.layout)){
+  const b=document.createElement('button'),img=new Image()
+  img.alt='';img.src=d.layout?thumbnail(doc):globalThis.thumbs?.[doc.name]||doc.name.toLowerCase()+'.jpg'
+  b.append(img,doc.name);b.dataset.study=doc.name
+  b.onclick=()=>replace(doc);$('studies').append(b)
+ }
 }
 $('new').onclick=()=>{
  replace({...d,name:'Untitled',tiles:[]})
@@ -174,7 +225,7 @@ function tab(id){
  for(const name of ['shape','finish']){
   $(name).classList.toggle('active',id===name);$(name+'Panel').hidden=id!==name
  }
- $('individual').hidden=!current()||id!=='shape';$('panel').scrollTop=0
+ $('individual').hidden=!selected.size||id!=='shape';$('panel').scrollTop=0
  const tabs=document.querySelector('.tabs')
  if(portrait.matches){
   const delta=$('panel').getBoundingClientRect().top-tabs.getBoundingClientRect().bottom
@@ -183,7 +234,7 @@ function tab(id){
 }
 $('finish').onclick=()=>tab('finish');$('shape').onclick=()=>tab('shape')
 $('deselect').onclick=()=>select(null)
-$('resetTile').onclick=()=>{begin();remember();current().height=null;refresh()}
+$('resetTile').onclick=()=>{begin();remember();chosen().forEach(t=>t.height=null);refresh()}
 $('restore').onclick=()=>{begin();remember();d.tiles.forEach(t=>t.height=null);refresh()}
 function field(parent,k,label,step=1,unit='mm'){
  let [lo,hi]=limits[k]??[24,180]
@@ -199,7 +250,7 @@ function field(parent,k,label,step=1,unit='mm'){
  function apply(v){
   if(!editStart)begin()
   v=clamp(v,lo,hi)
-  if(k==='height')current().height=v
+  if(k==='height')chosen().forEach(t=>t.height=v)
   else d[k]=k==='minimum'?Math.min(v,d.maximum):k==='maximum'?Math.max(v,d.minimum):v
   refresh()
  }
@@ -274,9 +325,20 @@ function controls(){
  $('undo').disabled=!undo.length;$('redo').disabled=!redo.length
  $('name').value=d.name;$('export').disabled=!d.tiles.length||!!pending
  $('stats').textContent=d.tiles.length+(d.tiles.length===1?' tile':' tiles')+'   ·   '+data.edges.length+(data.edges.length===1?' key':' keys')+'   ·   '+(d.tiles.length?Math.max(...data.parts.map(t=>t.h)):'—')+' mm tall'
- const t=current()
- $('individual').hidden=!t||$('shapePanel').hidden
- if(t){$('tileName').textContent='Tile '+(d.tiles.indexOf(t)+1);fields.height.set(data.parts[d.tiles.indexOf(t)].h);$('resetTile').disabled=t.height==null}
+ renderStudies()
+ const tiles=chosen()
+ $('individual').hidden=!tiles.length||$('shapePanel').hidden
+ if(tiles.length){
+  const ids=tiles.map(t=>d.tiles.indexOf(t)),values=ids.map(i=>data.parts[i].h)
+  const mixed=Math.min(...values)!==Math.max(...values)
+  $('tileName').textContent=tiles.length===1?'Tile '+(ids[0]+1):tiles.length+' selected'
+  $('resetTile').disabled=tiles.every(t=>t.height==null)
+  fields.height.set(values[0])
+  const number=$('height').querySelector('input[type=number]')
+  if(mixed)number.value=''
+  number.placeholder=mixed?'Mixed':''
+  $('height').querySelector('label').textContent=tiles.length>1?'Set all heights':'Tile height'
+ }
  for(const [k,f] of Object.entries(fields))if(k!=='height')f.set(d[k])
  for(const id of ['pattern','palette'])$(id).value=d[id]
  for(const id of ['bevel_enabled','numbers','fluted'])$(id).checked=d[id]
@@ -332,7 +394,7 @@ $('file').onchange=async()=>{
 }
 function dialog(html){$('content').innerHTML=html;$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
-$('help').onclick=()=>dialog('<h2>Make a tiled sculpture</h2><p>Choose a study or start blank. Draw adds tiles, Raise and Lower change heights by 6 mm, and Restore returns tiles to the pattern. Click a tile in 3D for an exact height.</p><p>Drag to orbit, right-drag to pan and scroll to zoom. Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Export checks connections and bed size. Download the ZIP for STL files, numbered maps and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>')
+$('help').onclick=()=>dialog('<h2>Make a tiled sculpture</h2><p>Choose a study or start blank. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p>Drag to orbit, right-drag to pan and scroll to zoom. Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Export checks connections and bed size. Download the ZIP for STL files, numbered maps and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>')
 function review(){
  const {parts,edges}=data
  const adj=parts.map(()=>[])
@@ -388,5 +450,5 @@ window.addEventListener('keydown',e=>{
  else if(e.key==='Escape')select(null)
  else if(e.key.toLowerCase()==='f')$('fit').click()
 })
-createIcons({icons:{Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,Box,Pencil,Columns2,Scan,Plus,Minus,X,Check,Hand,MousePointer2,ArrowUp,ArrowDown,RotateCcw,Eraser}})
+createIcons({icons:{Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,Box,Pencil,Columns2,Scan,Plus,Minus,X,Check,Hand,MousePointer2,Eraser}})
 refresh('Angle');changeMode(scene&&d.tiles.length?'3D':'Draw')

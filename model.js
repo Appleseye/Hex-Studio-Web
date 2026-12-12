@@ -29,6 +29,23 @@ export function sample(layout){
  }
  return {...Vortex,schema_version:2,layout,name:layout==='mixed'?'Arcade':'Plaza',tiles,width:layout==='mixed'?112:60,pattern:'Ripple',wavelength:210,minimum:28,maximum:80,fluted:false}
 }
+export function gallery(layout){
+ if(!layout)return Object.values(studies)
+ const base=sample(layout)
+ function study(name,rows,settings){
+  const tiles=[]
+  rows.forEach((row,r)=>[...row].forEach((cell,q)=>{
+   if(cell!=='.')tiles.push({q,r})
+   if(layout==='mixed'&&cell==='#'&&row[q+1]==='#'&&rows[r+1]?.slice(q,q+2)==='##')tiles.push({q:q+.5,r:r+.5})
+  }))
+  return {...base,name,tiles,...settings}
+ }
+ return layout==='mixed'?[base,
+  study('Cloister',['####','####','#..#','####','####'],{pattern:'Gradient',angle:55,palette:'Moonstone',maximum:126}),
+  study('Braid',['##...','###..','.###.','..###','...##'],{pattern:'Tide',angle:45,wavelength:410,palette:'Mineral',maximum:118})]:
+  [base,study('Summit',['..#..','.###.','#####','.###.','..#..'],{pattern:'Crown',crown_q:2,crown_r:2,palette:'Clay',maximum:134}),
+  study('Surf',['..####.','.######','######.','.####..'],{pattern:'Dunes',angle:25,wavelength:240,palette:'Mineral',maximum:108})]
+}
 export function validate(d){
  const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Open a v5 .hex.json file.')}
  check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&['mixed','square'].includes(d.layout))&&Object.keys(d).every(k=>k==='layout'||Object.hasOwn(Vortex,k)))

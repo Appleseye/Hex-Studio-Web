@@ -129,14 +129,15 @@ export function createScene(host,select,hover,onOrbit){
  }
  function setSelected(k){
   selection=k
-  if(focus){scene.remove(focus);focus.geometry.dispose();focus.material.dispose();focus=null}
+  if(focus){scene.remove(focus);for(const line of focus.children){line.geometry.dispose();line.material.dispose()}focus=null}
   for(const mesh of tiles.children){
-   const match=mesh.userData.key===k
+   const match=k?.has(mesh.userData.key)
    mesh.material.emissive.set(match?0x482218:0)
    if(match){
     const pts=mesh.userData.points.map(([x,y])=>new T.Vector3(x,y,0).multiplyScalar(1-4/mesh.userData.flat))
-    focus=new T.LineLoop(new T.BufferGeometry().setFromPoints(pts),new T.LineBasicMaterial({color:0xfff1ca}))
-    focus.position.copy(mesh.position);focus.position.z=mesh.userData.h+.2;scene.add(focus)
+    if(!focus){focus=new T.Group();scene.add(focus)}
+    const line=new T.LineLoop(new T.BufferGeometry().setFromPoints(pts),new T.LineBasicMaterial({color:0xfff1ca}))
+    line.position.copy(mesh.position);line.position.z=mesh.userData.h+.2;focus.add(line)
    }
   }
   queue()
