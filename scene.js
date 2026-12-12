@@ -2,6 +2,27 @@ import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {key} from './model.js'
 
+// Match the CAD profile while the worker computes pockets and engravings.
+export function previewGeometry(d,h){
+ const width=d.bevel_enabled?d.bevel_width:0
+ const shoulder=width?h-d.bevel_height:h
+ const ring=(inset,z)=>Array.from({length:6},(_,i)=>{
+  const angle=i*Math.PI/3,r=(d.width-2*inset)/Math.sqrt(3)
+  return [r*Math.cos(angle),r*Math.sin(angle),z]
+ })
+ const base=ring(0,0),rim=ring(0,shoulder),top=ring(width,h),points=[]
+ function band(a,b,i,j){points.push(...a[i],...a[j],...b[j],...a[i],...b[j],...b[i])}
+ for(let i=0;i<6;i++){
+  const j=(i+1)%6
+  band(base,rim,i,j)
+  if(width)band(rim,top,i,j)
+  points.push(0,0,h,...top[i],...top[j],0,0,0,...base[j],...base[i])
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(points,3))
+ return g
+}
+
 // Approximate the light blocked by adjacent columns without a screen-space
 // postprocessing pass. Distances are measured in tile widths.
 function studioMaterial(t,width,neighbors,detailed){
@@ -141,7 +162,10 @@ export function createScene(host,select,hover,onOrbit){
     g=new T.BufferGeometry()
     g.setAttribute('position',new T.BufferAttribute(vertProperties,3))
     g.setIndex(new T.BufferAttribute(triVerts,1))
-    g=g.toNonIndexed();g.computeVertexNormals()
+    g=g.toNonIndexed()
+   }else g=previewGeometry(d,t.h)
+   g.computeVertexNormals()
+   {
     // Bake cavity shading into the actual triangles. This keeps IDs and
     // socket floors legible even when the camera looks straight inside.
     const pos=g.attributes.position,norm=g.attributes.normal
@@ -154,7 +178,7 @@ export function createScene(host,select,hover,onOrbit){
      if(nz<-.99){
       light=z<.01?1.45:Math.abs(z-6.2)<.01?.075:Math.abs(z-t.h+1.8)<.01?.035:.72
      }else if(nz<.1&&interior)light=.33
-     else if(nz>.1&&nz<.99)light=1.18
+     else if(nz>0&&nz<1)light=1+.18*Math.sin(Math.PI*nz)
      for(let v=j;v<j+3;v++){
       const shade=light*(Math.abs(nz)<.1?.64+.36*pos.getZ(v)/t.h:1)
       if(nz<-.99&&Math.abs(z-t.h+1.8)<.01&&parseInt(t.color.slice(3,5),16)<105){
@@ -164,10 +188,8 @@ export function createScene(host,select,hover,onOrbit){
      }
     }
     g.setAttribute('color',new T.BufferAttribute(color,3))
-   }else{
-    g=new T.CylinderGeometry(radius,radius,t.h,6).rotateX(Math.PI/2).rotateZ(Math.PI/6).translate(0,0,t.h/2)
    }
-   const material=studioMaterial(t,d.width,neighbors[t.i],!!meshes)
+   const material=studioMaterial(t,d.width,neighbors[t.i],true)
    const m=new T.Mesh(g,material)
    m.castShadow=m.receiveShadow=true
    m.userData={key:key(t),h:t.h,radius}

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {screenCell} from './grid.js'
+import {previewGeometry} from './scene.js'
 import {xy,key as tileKey} from './model.js'
 for(const study of Object.values(studies)){
  for(const tile of study.tiles){
@@ -45,6 +46,24 @@ for(const study of Object.values(studies)){
  for(const pattern of patterns)assert(resolve({...study,pattern}).parts.every(t=>t.h>=study.minimum&&t.h<=study.maximum))
 }
 const d=studies.Vortex
+for(const bevel_width of [0,.01,.37,1.99,2]){
+ for(const bevel_height of [.2,1.13,2]){
+  const doc={...d,bevel_width,bevel_height}
+  const t=resolve(doc).parts[0]
+  const fast=previewGeometry(doc,t.h)
+  for(const points of [fast.attributes.position.array,build(doc,t).vertProperties]){
+   let shoulder=0,topRadius=0
+   for(let i=0;i<points.length;i+=3){
+    const radius=Math.hypot(points[i],points[i+1]),z=points[i+2]
+    if(Math.abs(radius-doc.width/Math.sqrt(3))<.0001)shoulder=Math.max(shoulder,z)
+    if(Math.abs(z-t.h)<.0001)topRadius=Math.max(radius,topRadius)
+   }
+   assert(Math.abs(shoulder-(t.h-(bevel_width?bevel_height:0)))<.0001)
+   assert(Math.abs(topRadius-(doc.width-2*bevel_width)/Math.sqrt(3))<.0001)
+  }
+  fast.dispose()
+ }
+}
 assert.equal(resolve(d).edges.length,84)
 assert.deepEqual(resolve(d).parts.slice(0,6).map(t=>t.h),[88,28,82,88,28,82])
 assert.throws(()=>validate({...d,tiles:[d.tiles[0],d.tiles[0]]}))

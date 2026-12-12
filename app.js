@@ -163,7 +163,11 @@ for(const name of Object.keys(studies)){
  b.innerHTML='<img alt="" src="'+name.toLowerCase()+'.jpg">'+name;b.dataset.study=name
  b.onclick=()=>replace(studies[name]);$('studies').append(b)
 }
-$('new').onclick=()=>{replace({...studies.Vortex,name:'Untitled',tiles:[]});changeMode('Draw')}
+$('new').onclick=()=>{
+ replace({...studies.Vortex,name:'Untitled',tiles:[]})
+ $('tools').querySelector('[data-tool=Draw]').click()
+ changeMode('Draw')
+}
 function tab(id){
  for(const name of ['shape','finish']){
   $(name).classList.toggle('active',id===name);$(name+'Panel').hidden=id!==name
@@ -241,8 +245,8 @@ field('wave','phase','Wave position',1,'°')
 field('wave','wavelength','Wavelength')
 field('wave','angle','Direction',1,'°')
 field('wave','step','Height step',.5)
-field('bevel','bevel_width','Bevel width',.1)
-field('bevel','bevel_height','Bevel height',.1)
+field('bevel','bevel_width','Bevel width',.01)
+field('bevel','bevel_height','Bevel height',.01)
 for(const [id,opts] of [['pattern',patterns],['palette',Object.keys(palettes)]]){
  for(const opt of opts)$(id).add(new Option(opt,opt))
  $(id).onchange=()=>{begin();remember();d[id]=$(id).value;refresh()}
@@ -270,7 +274,7 @@ function controls(){
  }
  for(const b of $('studies').children)b.classList.toggle('current',b.dataset.study===d.name)
 }
-let pending=null,needFit=false
+let pending=null,needFit=false,lastSaved=JSON.stringify(d)
 function refresh(reset=false){
  data=resolve(d);rev++;controls();hover()
  needFit=reset||needFit
@@ -287,7 +291,12 @@ function refresh(reset=false){
  },140)
 }
 function persist(){
- try{localStorage.setItem(storage,JSON.stringify(d))}catch{$('saved').textContent='Storage unavailable · Save a copy'}
+ const value=JSON.stringify(d)
+ if(value===lastSaved&&rev!==1)return
+ try{
+  if(rev!==1||!localStorage.getItem(storage))localStorage.setItem(storage,value)
+  lastSaved=value
+ }catch{$('saved').textContent='Storage unavailable · Save a copy'}
 }
 window.addEventListener('pagehide',persist)
 function download(file,name){
@@ -341,4 +350,4 @@ window.addEventListener('keydown',e=>{
  else if(e.key.toLowerCase()==='f')$('fit').click()
 })
 createIcons({icons:{Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,Box,Pencil,Columns2,Scan,Plus,Minus,X,Check,Hand,MousePointer2,ArrowUp,ArrowDown,RotateCcw,Eraser}})
-refresh('Angle');changeMode(scene?'3D':'Draw')
+refresh('Angle');changeMode(scene&&d.tiles.length?'3D':'Draw')
