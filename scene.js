@@ -1,6 +1,39 @@
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
-import {rad,key} from './model.js'
+import {key} from './model.js'
+
+// Approximate the light blocked by adjacent columns without a screen-space
+// postprocessing pass. Distances are measured in tile widths.
+function studioMaterial(t,width,neighbors,detailed){
+ const material=new T.MeshStandardMaterial({color:t.color,roughness:.68,flatShading:true,vertexColors:detailed})
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.tileWidth={value:width}
+  shader.uniforms.neighbors={value:neighbors}
+  shader.vertexShader='varying vec3 localPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocalPoint=position;')
+  shader.fragmentShader='varying vec3 localPoint; uniform float tileWidth; uniform float neighbors[6];\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   vec3 p=localPoint/tileWidth;
+   vec2 axis=vec2(.8660254,-.5);
+   float occlusion=0.;
+   for(int i=0;i<6;i++){
+    float gap=max(.5-dot(axis,p.xy),0.);
+    float dz=neighbors[i]-p.z;
+    float rise=smoothstep(0.,.24,dz);
+    float side=abs(dot(vec2(-axis.y,axis.x),p.xy));
+    float over=max(side-.289,0.);
+    occlusion+=rise*exp(-6.*length(vec2(gap,over)));
+    float foot=exp(-max(-dz,0.)*10.)*step(.001,-dz)*step(.001,neighbors[i]);
+    occlusion+=foot*exp(-50.*gap)*.8;
+    axis=mat2(.5,.8660254,-.8660254,.5)*axis;
+   }
+   float above=smoothstep(0.,.22,p.z);
+   outgoingLight*=mix(1.,max(.45,exp(-.55*occlusion)),above);
+   float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+   outgoingLight*=.975+.05*grain;
+   #include <opaque_fragment>
+  `)
+ }
+ return material
+}
 
 export function createScene(host,select,hover,onOrbit){
  const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'})
@@ -16,15 +49,22 @@ export function createScene(host,select,hover,onOrbit){
  const orbit=new OrbitControls(cam,canvas)
  orbit.zoomToCursor=true;orbit.rotateSpeed=.68;orbit.minZoom=.15;orbit.maxZoom=24
  const tiles=new T.Group()
- scene.add(tiles,new T.HemisphereLight(0xffeee2,0xccabc9,1.13))
- const light=new T.DirectionalLight(0xffeee0,2.15)
- light.castShadow=true;light.shadow.mapSize.set(2048,2048)
- light.shadow.normalBias=.22;light.shadow.bias=-.00009;light.shadow.radius=10
- const rim=new T.DirectionalLight(0xffc9ab,1.2)
+ scene.add(tiles,new T.HemisphereLight(0xfff4f0,0xcabddd,1.22))
+ const light=new T.DirectionalLight(0xffebd9,1.85)
+ light.castShadow=true;light.shadow.mapSize.set(1024,1024)
+ light.shadow.normalBias=.24;light.shadow.bias=-.00012;light.shadow.radius=18
+ const rim=new T.DirectionalLight(0xffd1b5,.92)
  rim.position.set(1,2,1)
  const fill=new T.DirectionalLight(0xffedd7,1.6)
  fill.position.set(-.3,-.5,-1)
  scene.add(light,light.target,rim,fill)
+ const contactCanvas=document.createElement('canvas')
+ contactCanvas.width=contactCanvas.height=512
+ const contactTexture=new T.CanvasTexture(contactCanvas)
+ const contact=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
+  map:contactTexture,color:0x09030b,transparent:true,depthWrite:false,opacity:.84
+ }))
+ scene.add(contact)
  const floor=new T.Mesh(new T.PlaneGeometry(8000,8000),new T.ShadowMaterial({opacity:.17,color:0x0b0209,transparent:true,depthWrite:false}))
  floor.receiveShadow=true;floor.position.z=-.4;scene.add(floor)
  let width=0,height=0,request=0,bounds=new T.Box3(),span=400,focus=null,selection=null,parts=[]
@@ -32,6 +72,7 @@ export function createScene(host,select,hover,onOrbit){
   request=0
   if(!host.clientWidth)return
   floor.visible=cam.position.z>orbit.target.z
+  contact.visible=floor.visible
   if(focus)focus.visible=orbit.getPolarAngle()<Math.PI/2
   renderer.render(scene,cam)
  }
@@ -87,6 +128,11 @@ export function createScene(host,select,hover,onOrbit){
   for(const m of tiles.children){m.geometry.dispose();m.material.dispose()}
   tiles.clear()
   const radius=d.width/Math.sqrt(3)
+  const neighbors=parts.map(()=>new Float32Array(6))
+  for(const [i,j,s] of data.edges){
+   neighbors[i][s]=parts[j].h/d.width
+   neighbors[j][(s+3)%6]=parts[i].h/d.width
+  }
   for(const t of parts){
    let g
    if(meshes){
@@ -120,7 +166,7 @@ export function createScene(host,select,hover,onOrbit){
    }else{
     g=new T.CylinderGeometry(radius,radius,t.h,6).rotateX(Math.PI/2).rotateZ(Math.PI/6).translate(0,0,t.h/2)
    }
-   const material=new T.MeshStandardMaterial({color:t.color,roughness:.78,flatShading:true,vertexColors:!!meshes})
+   const material=studioMaterial(t,d.width,neighbors[t.i],!!meshes)
    const m=new T.Mesh(g,material)
    m.castShadow=m.receiveShadow=true
    m.userData={key:key(t),h:t.h,radius}
@@ -134,6 +180,22 @@ export function createScene(host,select,hover,onOrbit){
   Object.assign(light.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:.1,far:r*7})
   light.shadow.camera.updateProjectionMatrix()
   floor.position.x=center.x;floor.position.y=center.y
+  const ctx=contactCanvas.getContext('2d'),extent=r*2+d.width,scale=512/extent
+  contact.scale.set(extent,extent,1);contact.position.set(center.x,center.y,-.15)
+  ctx.clearRect(0,0,512,512)
+  ctx.beginPath()
+  for(const t of parts){
+   for(let i=0;i<6;i++){
+    const a=i*Math.PI/3
+    const x=256+scale*(t.x-center.x+radius*Math.cos(a))
+    const y=256-scale*(t.y-center.y+radius*Math.sin(a))
+    if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y)
+   }
+   ctx.closePath()
+  }
+  ctx.shadowColor='#000';ctx.shadowBlur=scale*d.width*.5;ctx.fill()
+  ctx.shadowBlur=scale*d.width*.12;ctx.fill()
+  contactTexture.needsUpdate=true
   renderer.shadowMap.needsUpdate=true
   if(reset)fit(reset===true?undefined:reset)
   setSelected(selection);queue()

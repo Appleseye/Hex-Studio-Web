@@ -48,16 +48,19 @@ dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;fo
 @media(max-width:540px){#new{min-width:56px;font-size:12px}#new svg{display:none}#studies button{min-width:70px;font-size:12px;padding:0;justify-content:center;position:relative;isolation:isolate}#studies img{position:absolute;inset:0;width:100%;opacity:.42;z-index:-1}#studies button{color:white}.tray{gap:5px}#studies{gap:4px}.brand{font-size:17px}header button{padding:7px}header button.primary svg{display:none}}
 @media(max-width:850px){.history{display:flex;padding-left:3px;border:0}.history button{padding:5px}} @media(max-width:410px){.brand{font-size:0;gap:0}header{padding:0 8px;gap:1px}}
 
-/* Portrait: only the canvas stays pinned. Studies and settings share page scrolling. */
+/* Portrait: the viewport never scrolls. Only the lower pane scrolls. */
 @media(max-width:850px) and (orientation:portrait){
- main{--stage-height:clamp(245px,43svh,500px);--tabs-height:46px}
- #workspace{display:contents}
- #stage{position:sticky;top:0;height:var(--stage-height);z-index:3;border-bottom:1px solid var(--line);background-color:#24161d}
- .tabs{position:sticky;top:var(--stage-height);height:var(--tabs-height);z-index:2;background:var(--bg)}
+ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+ body{position:fixed;inset:0;height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr)}
+ main{--tabs-height:46px;display:grid;grid-template-columns:100%;grid-template-rows:41vh minmax(0,1fr);grid-template-rows:clamp(235px,41svh,500px) minmax(0,1fr);min-height:0;overflow:hidden}
+ #workspace{display:block;height:100%}
+ #stage{height:100%;background-color:#24161d}
+ aside{display:block;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding-top:var(--tabs-height)}
+ .tabs{position:sticky;top:0;height:var(--tabs-height);z-index:2;background:var(--bg)}
  .tabs button{height:100%}
  #panel{flex:none;padding:14px 20px}
  .project{padding:10px 20px}
- #panel input,#panel select,#panel button{scroll-margin-top:calc(var(--stage-height) + var(--tabs-height) + 22px)}
+ #panel input,#panel select,#panel button{scroll-margin-top:12px}
  input[type=number],select{font-size:16px}
  input[type=range]{height:24px;background-size:100% 5px;background-repeat:no-repeat;background-position:center;margin:4px 0 0;touch-action:pan-y}
  input[type=range]::-webkit-slider-thumb{width:19px;height:19px}

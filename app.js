@@ -3,6 +3,15 @@ import {studies,resolve,validate,key,patterns,palettes,clamp,limits} from './mod
 import {createScene} from './scene.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
+const portrait=matchMedia('(max-width:850px) and (orientation:portrait)')
+const settings=document.querySelector('aside'),tray=document.querySelector('.tray')
+function layout(){
+ if(portrait.matches)settings.prepend(tray)
+ else $('workspace').append(tray)
+ settings.scrollTop=0
+}
+layout()
+portrait.addEventListener('change',layout)
 const storage='hexstudio:design:v1'
 let d=clone(studies.Vortex),selected=null,mode='3D',data,scene,timer,toastTimer,rev=0,editStart,frame
 try{if(localStorage[storage])d=validate(JSON.parse(localStorage[storage]))}catch{}
@@ -92,9 +101,9 @@ function tab(id){
  }
  $('individual').hidden=!current()||id!=='shape';$('panel').scrollTop=0
  const tabs=document.querySelector('.tabs')
- if(getComputedStyle(tabs).position==='sticky'){
+ if(portrait.matches){
   const delta=$('panel').getBoundingClientRect().top-tabs.getBoundingClientRect().bottom
-  if(delta<0)window.scrollBy(0,delta)
+  if(delta<0)settings.scrollTop+=delta
  }
 }
 $('finish').onclick=()=>tab('finish');$('shape').onclick=()=>tab('shape')
