@@ -15,7 +15,7 @@ export function grid(canvas,stroke,apply,hover){
   if(!w())return
   if(!parts.length){unit=48;x=y=0;return paint()}
   const pts=parts.map(t=>xy(t,1)),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
-  const compact=canvas.closest('#stage').querySelector('#modeMenu').offsetWidth>0
+  const compact=getComputedStyle(canvas.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
   unit=Math.min(85,Math.max(1,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2)),Math.max(1,(h()-(compact?98:155))/(Math.max(...ys)-Math.min(...ys)+1)))
   x=-(Math.max(...xs)+Math.min(...xs))*unit/2;y=(Math.max(...ys)+Math.min(...ys))*unit/2
   paint()

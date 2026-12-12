@@ -80,11 +80,14 @@ dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;fo
 
 .compact,#resetView,.drawOnly #views{display:none}
 @media(max-width:850px), (pointer:coarse) and (max-width:1100px){
- #stage .viewtools,#stage #hint,#stage .modes,#stage .views,#stage .tools{display:none}
+ #stage .viewtools,#stage #hint,#stage .views,#stage .tools{display:none}
+ #stage .modes{top:9px;left:9px;transform:none;padding:3px;gap:2px}
+ #stage .modes button{height:36px;padding:0 9px;min-width:48px}
+ #stage .modes button.active{color:var(--peach)}
+ #stage .modes svg,#stage .modes [data-mode="Split"]{display:none}
  #stage .compact{display:flex;position:absolute;left:9px;padding:0 11px;height:42px;gap:7px;font-size:13px;background:#171419de}
  .compact:after{content:'';width:6px;height:6px;border:solid var(--peach);border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg)}
- #modeMenu,#toolMenu{top:9px}
- #stage #toolMenu{left:111px}
+ #stage #toolMenu{top:9px;left:145px;height:44px}
  #viewMenu{bottom:9px}
  #viewMenu:after{transform:translateY(2px) rotate(225deg)}
  #stage .compact[aria-expanded=true]{color:var(--peach);border-color:#aa7565}
@@ -95,7 +98,7 @@ dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;fo
   background:#1c181efc;min-width:145px;pointer-events:auto
  }
  #stage #views.expanded{top:auto;bottom:55px}
- #stage #tools.expanded{left:111px}
+ #stage #tools.expanded{left:min(145px,100% - 154px)}
  #stage .expanded button{justify-content:flex-start;min-height:42px;padding:9px 12px}
  #stage .tools button:after{content:attr(title);display:block;position:static;background:none;padding:0}
  #resetView{display:flex;color:var(--peach)}

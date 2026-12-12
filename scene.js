@@ -125,7 +125,7 @@ export function createScene(host,select,hover,onOrbit){
    }
   }
   const size=box.getSize(pt),w=host.clientWidth||600,h=host.clientHeight||500
-  const compact=host.closest('#stage').querySelector('#modeMenu').offsetWidth>0
+  const compact=getComputedStyle(host.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
   span=Math.max(1,Math.max(size.x/Math.max(80,w-(compact?26:100)),size.y/Math.max(80,h-(compact?96:160)))*Math.min(w,h))
   if(!parts.length)span=400
   const shift=box.getCenter(new T.Vector3());shift.z=0;shift.applyQuaternion(cam.quaternion)

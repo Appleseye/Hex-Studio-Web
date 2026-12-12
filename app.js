@@ -99,7 +99,7 @@ $('expand').onclick=()=>{
 }
 $('shrink').onclick=leave
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)leave()})
-const menus=['modeMenu','viewMenu','toolMenu']
+const menus=['viewMenu','toolMenu']
 function collapse(){
  for(const id of menus){
   const toggle=$(id)
@@ -118,14 +118,16 @@ for(const id of menus){
   }
  }
 }
-compact.addEventListener('change',collapse)
+compact.addEventListener('change',()=>{
+ collapse()
+ if(compact.matches&&mode==='Split')changeMode(scene?'3D':'Draw')
+})
 document.addEventListener('pointerdown',e=>{
  if(!e.target.closest('.compact,#modes,#views,#tools'))collapse()
 })
 document.addEventListener('keydown',e=>{if(e.key==='Escape')collapse()})
 function changeMode(next){
  collapse()
- $('modeMenu').querySelector('span').textContent=next==='3D'?'3D view':next
  $('toolMenu').hidden=next==='3D'
  $('stage').classList.toggle('drawOnly',next==='Draw')
  mode=next;highlight('modes','mode',mode)
@@ -134,7 +136,7 @@ function changeMode(next){
  $('hint').textContent=mode==='3D'?'Drag to orbit  ·  Scroll to zoom  ·  Click a tile to edit':mode==='Draw'?'Drag to paint  ·  Right-click to erase':''
  hover();drawing.fit();scene?.fit()
 }
-$('modes').onclick=e=>{const b=e.target.closest('button');if(b)changeMode(b.dataset.mode)}
+$('modes').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.mode!==mode)changeMode(b.dataset.mode);else collapse()}
 function view(v){
  if(mode==='Draw')changeMode('3D')
  highlight('views','view',v);scene?.fit(v)
