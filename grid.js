@@ -16,7 +16,7 @@ export function grid(canvas,stroke,apply,hover){
   if(!w())return
   const ratio=Math.min(2,devicePixelRatio)
   canvas.width=w()*ratio;canvas.height=h()*ratio
-  ctx.scale(ratio,ratio)
+  ctx.scale(canvas.width/w(),canvas.height/h())
   ctx.translate(w()/2+x,h()/2+y)
   const hex=new Path2D()
   for(let i=0;i<6;i++)hex.lineTo(unit*Math.cos(i*Math.PI/3)/Math.sqrt(3),unit*Math.sin(i*Math.PI/3)/Math.sqrt(3))
@@ -51,14 +51,23 @@ export function grid(canvas,stroke,apply,hover){
   else if(Math.abs(b-r)>Math.abs(c-s))r=-q-s
   return {q,r}
  }
- function move(e){
-  const u=e.offsetX,v=e.offsetY
-  if(!drag)return hover(key(cell(u,v)),e)
+ // Snapshot coordinates during dispatch. Cached event offsets can change
+ // after dispatch or pointer capture, especially during multi-touch.
+ function point(e){
+  const rect=canvas.getBoundingClientRect()
+  return {u:(e.clientX-rect.left)*w()/rect.width,v:(e.clientY-rect.top)*h()/rect.height}
+ }
+ function move({u,v}){
+  if(drag.tool!=='Pan'&&(u<0||v<0||u>=w()||v>=h())){
+   drag.outside=true
+   return
+  }
+  if(drag.outside){drag.x=u;drag.y=v;drag.outside=false}
   const dx=u-drag.x,dy=v-drag.y
   if(drag.tool==='Pan'){x+=dx;y+=dy;paint()}
   else{
    const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)*3/unit))
-   for(let i=1;i<=steps;i++){
+   for(let i=drag.seen.size?1:0;i<=steps;i++){
     const t=cell(drag.x+i*dx/steps,drag.y+i*dy/steps)
     if(!drag.seen.has(key(t))&&Math.max(Math.abs(t.q),Math.abs(t.r))<=200){
      drag.seen.add(key(t));apply(drag.tool,t)
@@ -70,36 +79,56 @@ export function grid(canvas,stroke,apply,hover){
  const touches=new Map()
  function gesture(){
   const [a,b]=touches.values()
-  return {u:(a.offsetX+b.offsetX)/2,v:(a.offsetY+b.offsetY)/2,
-   distance:Math.max(1,Math.hypot(b.offsetX-a.offsetX,b.offsetY-a.offsetY))}
+  return {u:(a.u+b.u)/2,v:(a.v+b.v)/2,
+   distance:Math.max(1,Math.hypot(b.u-a.u,b.v-a.v))}
  }
  canvas.onpointerdown=e=>{
+  const p=point(e)
   if(e.pointerType==='touch'){
-   touches.set(e.pointerId,e)
+   touches.set(e.pointerId,p)
    canvas.setPointerCapture(e.pointerId)
    if(touches.size>1){drag=null;return}
   }
   if(drag)return
   hover();canvas.setPointerCapture(e.pointerId)
-  drag={x:e.offsetX,y:e.offsetY,seen:new Set(),tool:e.button===2?'Erase':e.button===1||e.shiftKey?'Pan':tool}
+  drag={id:e.pointerId,x:p.u,y:p.v,seen:new Set(),tool:e.button===2?'Erase':e.button===1||e.shiftKey?'Pan':tool}
   stroke()
-  if(e.pointerType!=='touch')move(e)
+  if(e.pointerType!=='touch')move(p)
  }
  canvas.onpointermove=e=>{
-  if(!touches.has(e.pointerId))return move(e)
+  const p=point(e)
+  if(!touches.has(e.pointerId)){
+   if(drag?.id===e.pointerId)move(p)
+   else if(!drag&&!touches.size&&e.pointerType!=='touch')hover(key(cell(p.u,p.v)),e)
+   return
+  }
   if(touches.size>=2){
    const a=gesture()
-   touches.set(e.pointerId,e)
+   touches.set(e.pointerId,p)
    const b=gesture()
    x+=b.u-a.u;y+=b.v-a.v
    zoom(b.distance/a.distance,b.u,b.v)
-  }else if(drag&&Math.hypot(e.offsetX-drag.x,e.offsetY-drag.y)>4)move(e)
+  }else{
+   touches.set(e.pointerId,p)
+   if(drag?.id===e.pointerId&&Math.hypot(p.u-drag.x,p.v-drag.y)>4)move(p)
+  }
  }
  canvas.onpointerup=e=>{
-  if(drag&&touches.has(e.pointerId))move(e)
-  touches.delete(e.pointerId);drag=null
+  if(drag?.id===e.pointerId){
+   if(touches.has(e.pointerId)){
+    // A tap belongs to the initial contact. Never interpolate a stroke
+    // to a stale or missing coordinate reported on finger lift.
+    const last=touches.get(e.pointerId)
+    move(drag.seen.size||drag.tool==='Pan'?last:{u:drag.x,v:drag.y})
+   }
+   drag=null
+  }
+  touches.delete(e.pointerId)
  }
- canvas.onpointercancel=canvas.onlostpointercapture=e=>{touches.delete(e.pointerId);drag=null}
+ canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+  touches.delete(e.pointerId)
+  if(drag?.id===e.pointerId)drag=null
+ }
  canvas.onpointerleave=()=>hover()
  canvas.oncontextmenu=e=>e.preventDefault()
  function zoom(f,u=w()/2,v=h()/2){
@@ -107,7 +136,7 @@ export function grid(canvas,stroke,apply,hover){
   x+=(u-w()/2-x)*(1-next/unit);y+=(v-h()/2-y)*(1-next/unit)
   unit=next;paint()
  }
- canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015),e.offsetX,e.offsetY)}
+ canvas.onwheel=e=>{e.preventDefault();const {u,v}=point(e);zoom(Math.exp(-e.deltaY*.0015),u,v)}
  new ResizeObserver(paint).observe(canvas)
  return {fit,zoom,setTool:v=>tool=v,update:(data,k)=>{parts=data.parts;selected=k;paint()}}
 }
