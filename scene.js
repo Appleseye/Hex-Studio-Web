@@ -99,8 +99,7 @@ export function createScene(host,select,hover,onOrbit){
  const floor=new T.Mesh(new T.PlaneGeometry(8000,8000),new T.ShadowMaterial({opacity:.24,color:0x0b0209,transparent:true,depthWrite:false}))
  floor.receiveShadow=true;floor.position.z=-.4;scene.add(floor)
  let width=0,height=0,request=0,bounds=new T.Box3(),span=400,focus=null,selection=null,parts=[]
- // Fine lines fade away at the edges of each plane. Keep the two
- // vertical planes on the far side as the camera rotates.
+ // Fixed studio corner. Draw the guides behind solids even from the reverse side.
  const guides={}
  // Model coordinates are millimeters. Zero is the minimum X/Y footprint
  // corner at bed height. Far walls snap outward to a major grid line.
@@ -109,13 +108,14 @@ export function createScene(host,select,hover,onOrbit){
   const material=new T.ShaderMaterial({
    transparent:true,depthWrite:false,side:T.DoubleSide,
    uniforms:{walls:{value:new T.Vector2()},corner:{value:new T.Vector2()},origin:{value:origin},axes:{value:id==='xy'?0:id==='xz'?1:2},ink:{value:new T.Color(0xffe9df)},vertical:{value:id!=='xy'}},
-   vertexShader:'varying vec2 grid; varying vec3 mm; void main(){grid=uv-.5;mm=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+   vertexShader:'varying vec2 grid; varying vec3 mm; void main(){grid=uv-.5;mm=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=.99999*gl_Position.w;}',
    fragmentShader:`varying vec2 grid;uniform vec3 ink;uniform bool vertical; varying vec3 mm; uniform vec3 origin; uniform int axes;uniform vec2 walls;uniform vec2 corner;
     float line(float count){
      vec3 local=mm-origin;
      vec2 p=(axes==0?local.xy:axes==1?local.xz:local.yz)/count;
      vec2 d=abs(fract(p+.5)-.5)/max(fwidth(p),vec2(.00001));
-     return (1.-smoothstep(.15,.95,min(d.x,d.y)))*(1.-smoothstep(.18,.55,max(fwidth(p.x),fwidth(p.y))));
+     vec2 lines=(1.-smoothstep(vec2(.15),vec2(.95),d))*(1.-smoothstep(vec2(.18),vec2(.55),fwidth(p)));
+     return max(lines.x,lines.y);
     }
     void main(){
      float alpha=(.11*line(10.)+.14*line(50.))*(1.-smoothstep(.26,.5,length(grid)));
@@ -140,12 +140,12 @@ export function createScene(host,select,hover,onOrbit){
   if(focus)focus.visible=orbit.getPolarAngle()<Math.PI/2
   const center=light.target.position
   guides.xy.position.set(center.x,center.y,0)
-  guides.xz.position.set(center.x,cam.position.y>orbit.target.y?origin.y:farCorner.y,0)
-  guides.yz.position.set(cam.position.x>orbit.target.x?origin.x:farCorner.x,center.y,0)
+  guides.xz.position.set(center.x,farCorner.y,0)
+  guides.yz.position.set(origin.x,center.y,0)
   for(const guide of Object.values(guides)){
    const {walls,corner}=guide.material.uniforms
    corner.value.set(guides.yz.position.x,guides.xz.position.y)
-   walls.value.set(guides.yz.visible?Math.sign(cam.position.x-orbit.target.x):0,guides.xz.visible?Math.sign(cam.position.y-orbit.target.y):0)
+   walls.value.set(guides.yz.visible?1:0,guides.xz.visible?-1:0)
   }
   aimLight()
   renderer.render(scene,cam)
