@@ -36,7 +36,16 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:14px;b
 select{display:block;width:100%;border:1px solid #423c44;background:#252227;border-radius:7px;padding:9px;margin:9px 0 19px}
 #sizing,#bounds,#swatches{border-bottom:1px solid var(--line);margin-bottom:17px;padding-bottom:2px}
 .toggle{cursor:pointer;margin:16px 0 6px}input[type=checkbox]{appearance:none;border-radius:18px;background:#50464f;width:36px;height:21px;padding:3px;cursor:pointer;margin:0}input[type=checkbox]:before{content:'';display:block;background:white;width:15px;height:15px;border-radius:50%}input:checked[type=checkbox]{background:#d57362}input:checked[type=checkbox]:before{transform:translateX(15px)}
-#swatches{display:flex;padding-bottom:18px}#swatches div{height:36px;flex:1}#swatches div:first-child{border-radius:6px 0 0 6px}#swatches div:last-child{border-radius:0 6px 6px 0}
+.paletteHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+#paletteName{color:var(--peach);font-size:14px}
+#gradients,#solids{display:grid;gap:5px;margin:4px 0 13px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#solids{grid-template-columns:repeat(4,minmax(0,1fr))}
+#swatches button{position:relative;flex-direction:column;gap:4px;border:1px solid #40373e;border-radius:8px;font-size:12px;padding:5px 4px;min-width:0}
+#swatches button span{width:100%;height:18px;border-radius:4px}
+#swatches .active{border-color:var(--peach);color:var(--peach);background:#402b2c}
+#swatches .active:after{content:'\2713';position:absolute;top:6px;right:6px;border-radius:50%;background:#181419e8;color:white;width:16px;line-height:16px}
+@media(max-width:365px){#swatches button{font-size:11px}}
+@media(min-width:540px) and (max-width:850px){#gradients{grid-template-columns:repeat(5,minmax(0,1fr))}}
 p{margin:5px 0 18px}#individual{border-bottom:1px solid var(--line);margin-bottom:18px}#individual button,#restore,#inspect{color:var(--peach);font-size:13px;padding:7px}
 #tip,#toast{position:absolute;background:#161319;border:1px solid #58474f;padding:8px 12px;border-radius:7px;pointer-events:none;font-size:13px}
 #toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);box-shadow:0 4px 16px #0007;z-index:5}

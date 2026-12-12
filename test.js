@@ -159,3 +159,15 @@ for(const id of Object.keys(families)){
  }
  console.log(g.name,g.code,points.size,'vertices checked')
 }
+
+import {palettes,gradientPalette} from './model.js'
+for(const [palette,stops] of Object.entries(palettes)){
+ const doc={...studies.Vortex,pattern:'Staircase',palette}
+ const colors=(minimum,maximum)=>resolve({...doc,minimum,maximum}).parts.map(t=>t.color)
+ const ramp=colors(24,180)
+ assert.equal(ramp[0],stops.at(-1))
+ assert.equal(ramp.at(-1),stops[0])
+ assert.equal(new Set(ramp).size,gradientPalette(palette)?ramp.length:1)
+ for(let h=24;h<=180;h++)assert.deepEqual(colors(h,180),ramp)
+}
+console.log('All palette endpoints, gradients, solids and height stability passed')

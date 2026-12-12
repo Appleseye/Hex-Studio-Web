@@ -6,8 +6,21 @@ export const studies={Vortex,Caldera,Drift}
 export const palettes={
  Oxblood:['#572e43','#964051','#cc6557','#edab77','#f7dfba'],
  Moonstone:['#393749','#66597b','#9588ad','#d7b8b0','#f2e2d4'],
- Ember:['#a44655','#c56b72','#766285','#be986d'],Mineral:['#385757','#5c7d75','#a1ab96','#c2ba9e'],
- Clay:['#a85c40','#c48261','#d9ad85'],Chalk:['#d4cfbf'],Graphite:['#67606b'],Garnet:['#a44655'],Amethyst:['#89719e']}
+ Ember:['#533449','#a44655','#c56b72','#e89a69','#ffdb91'],
+ Clay:['#67382f','#a85c40','#c48261','#d9ad85','#f1d9b9'],
+ Mineral:['#284048','#385757','#5c7d75','#a1ab96','#d7ceb3'],
+ Lagoon:['#172c50','#185276','#168888','#58bca8','#d1edca'],
+ Glacier:['#253361','#345498','#588acd','#8bcce4','#e4f5fc'],
+ Aurora:['#302658','#594498','#397fa6','#4fc6bb','#c9f7b5'],
+ Fern:['#1e3837','#35624a','#72994e','#bbce68','#fff0ab'],
+ Marigold:['#502c47','#94424b','#d57237','#f1b331','#ffeda5'],
+ Dusk:['#30265b','#62478f','#b45d98','#ec9092','#ffd5a3'],
+ Porcelain:['#273954','#44618a','#8b9eb4','#c9c9bf','#fff4dc'],
+ Patina:['#163c43','#237471','#98a692','#e2b37e','#ffe2bc'],
+ Silver:['#272832','#505361','#848897','#bcc1cb','#f2f3f5'],
+ Chalk:['#d4cfbf'],Graphite:['#67606b'],Garnet:['#a44655'],Amethyst:['#89719e'],
+ Jade:['#438876'],Cobalt:['#4566aa'],Ochre:['#d89c42'],Coral:['#e77d66']
+}
 export const patterns=['Spiral','Ripple','Dunes','Tide','Gradient','Crown','Staircase','Sculpted','Level']
 export const limits={width:[44,120],minimum:[24,180],maximum:[24,180],angle:[-180,180],phase:[-180,180],step:[0,20],wavelength:[44,1200],bevel_width:[0,2],bevel_height:[.2,2],bed_x:[100,1000],bed_y:[100,1000],bed_z:[100,1000],crown_q:[-200,200],crown_r:[-200,200]}
 
@@ -139,7 +152,7 @@ export const key=t=>[t.q,t.r].join(',')
 export const xy=({q,r},w,layout)=>periodic(layout)?periodic(layout).position({q,r}).map(x=>x*w):layout==='strip'?stripXY({q,r},w):layout==='weave'?[q*w,-r*w/Math.sqrt(3)]:layout==='triangle'?[q*w/2,-(r+((q+r)%2?1:2)/3)*w*Math.sqrt(3)/2]:layout?[q*w,-r*w]:[q*w*Math.sqrt(3)/2,-(r+q/2)*w]
 export const rad=a=>a*Math.PI/180
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
-export const gradientPalette=name=>name==='Oxblood'||name==='Moonstone'
+export const gradientPalette=name=>palettes[name].length>1
 function blend(stops,f){
  const u=clamp(f,0,1)*(stops.length-1),i=Math.min(Math.floor(u),stops.length-2)
  const a=parseInt(stops[i].slice(1),16),b=parseInt(stops[i+1].slice(1),16)
@@ -176,7 +189,7 @@ export function resolve(d){
   const fraction=t.height==null?(pattern==='Level'?.5:f):
    .5+(t.height-(minimum+maximum)/2)/Math.max(12,maximum-minimum)
   const pal=palettes[d.palette]
-  const color=gradientPalette(d.palette)?blend(pal,fraction):pal[i%pal.length]
+  const color=gradientPalette(d.palette)?blend(pal,fraction):pal[0]
   return {...t,...shape,x:X,y:Y,h,sides,i,color}
  })
  return {parts,edges,layout:d.layout}

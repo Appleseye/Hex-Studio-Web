@@ -384,9 +384,19 @@ field('wave','angle','Direction',1,'°')
 field('wave','step','Height step',.5)
 field('bevel','bevel_width','Bevel width',.01)
 field('bevel','bevel_height','Bevel height',.01)
-for(const [id,opts] of [['pattern',patterns],['palette',Object.keys(palettes)]]){
- for(const opt of opts)$(id).add(new Option(opt,opt))
- $(id).onchange=()=>{begin();remember();d[id]=$(id).value;refresh()}
+for(const opt of patterns)$('pattern').add(new Option(opt,opt))
+$('pattern').onchange=()=>{begin();remember();d.pattern=$('pattern').value;refresh()}
+for(const [name,colors] of Object.entries(palettes)){
+ const gradient=gradientPalette(name)
+ const b=document.createElement('button'),strip=document.createElement('span')
+ b.dataset.palette=name
+ strip.style.background=gradient?'linear-gradient(90deg,'+colors.join(',')+')':colors[0]
+ b.append(strip,name)
+ b.onclick=()=>{
+  if(name===d.palette)return
+  begin();remember();d.palette=name;refresh()
+ }
+ $(gradient?'gradients':'solids').append(b)
 }
 for(const id of ['bevel_enabled','fluted','numbers'])$(id).onchange=()=>{begin();remember();d[id]=$(id).checked;refresh()}
 $('name').onchange=()=>{begin();remember();d.name=$('name').value.trim()||'Untitled';refresh()}
@@ -415,7 +425,7 @@ function controls(){
   $('height').querySelector('label').textContent=tiles.length>1?'Set all heights':'Tile height'
  }
  for(const [k,f] of Object.entries(fields))if(k!=='height')f.set(d[k])
- for(const id of ['pattern','palette'])$(id).value=d[id]
+ $('pattern').value=d.pattern
  for(const id of ['bevel_enabled','numbers','fluted'])$(id).checked=d[id]
  $('bevel').hidden=!d.bevel_enabled
  fields.phase.div.hidden=fields.wavelength.div.hidden=!['Spiral','Dunes','Ripple','Tide'].includes(d.pattern)
@@ -424,7 +434,8 @@ function controls(){
  $('restore').hidden=!d.tiles.some(t=>t.height!=null)
  if($('swatches').dataset.palette!==d.palette){
   $('swatches').dataset.palette=d.palette
-  $('swatches').innerHTML=gradientPalette(d.palette)?'<div style="border-radius:6px;background:linear-gradient(90deg,'+palettes[d.palette].join(',')+')"></div>':palettes[d.palette].map(c=>'<div style="background:'+c+'"></div>').join('')
+  $('paletteName').textContent=d.palette
+  highlight('swatches','palette',d.palette)
  }
  for(const b of $('studies').children)b.classList.toggle('current',b.dataset.study===d.name)
 }

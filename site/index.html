@@ -67,8 +67,13 @@
     <button id="restore">Reset all custom heights</button>
    </div>
    <div id="finishPanel" hidden>
-    <label for="palette">Material palette</label><select id="palette"></select>
-    <div id="swatches"></div>
+    <div class="paletteHead"><b>Preview color</b><span id="paletteName"></span></div>
+    <div id="swatches">
+     <div class="paletteHead"><small>Gradients</small><small>Low → High</small></div>
+     <div id="gradients" role="group" aria-label="Height gradients"></div>
+     <small>Solids</small>
+     <div id="solids" role="group" aria-label="Solid colors"></div>
+    </div>
     <label class="toggle">Beveled edges<input type="checkbox" id="bevel_enabled"></label>
     <div id="bevel"></div>
     <label class="toggle">Vertical grooves<input type="checkbox" id="fluted"></label>
