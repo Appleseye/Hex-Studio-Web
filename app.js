@@ -409,13 +409,13 @@ for(const [id,name,shapes,cells] of [
  ['weave','Trihexagonal','Triangles and hexagons',[[1,1],[1,-1],[0,0],[2,0]]],
  ['mixed','Truncated square','Octagons and squares',[[.5,.5],[0,0],[1,0],[.5,-.5]]],
  ['strip','Elongated triangular','Bands of squares and triangles',[[0,0],[2,0],[0,1],[1,1],[2,1]]],
- ['voronoi','Voronoi','Irregular cells',[[0,0],[1,0],[0,1],[1,1],[2,0],[2,1]]],
  ...Object.entries(families).map(([id,[name,code]])=>{
   const g=periodic(id)
   const cells=g.patch({grand:2.8,rhombi:1.65,twelve:3.8,snubs:1.35,snubh:1.65}[id])
    .filter(t=>!['snubh','twelve'].includes(id)||g.position(t)[0]>=-.01).map(t=>[t.q,t.r])
   return [id,name,code,cells]
- })
+ }),
+ ['voronoi','Voronoi','Irregular cells',[[0,0],[1,0],[0,1],[1,1],[2,0],[2,1]]]
 ]){
  const b=document.createElement('button')
  b.dataset.layout=id;b.title=name+' tiling / '+shapes

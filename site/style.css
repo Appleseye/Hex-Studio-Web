@@ -160,6 +160,8 @@ body.presenting #stage.immersive.studioOnly.showExit #fullHint{display:block;pos
 #library #libClose{width:40px;margin:0}
 #layouts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
 #layouts button{margin:0;flex-direction:column;gap:5px;padding:12px 4px;white-space:normal;min-width:0;font-size:14px;background:#272128}
+#layouts [data-layout="voronoi"]{position:relative}
+#layouts [data-layout="voronoi"]::before{content:"";position:absolute;pointer-events:none;inset:-6px 0 0 -6px;border:solid #d59983;border-width:1px 0 0 1px;border-top-left-radius:11px}
 #layouts button:hover{background:#392d35}
 #layouts button.active{background:#452b2a;border-color:var(--peach);color:var(--peach)}
 #layouts svg{width:84px;height:56px;stroke-width:.72}
@@ -187,6 +189,7 @@ body.presenting #stage.immersive.studioOnly.showExit #fullHint{display:block;pos
  #library{padding:0 10px 12px}
  #layouts{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
  #layouts button{font-size:12px;padding:6px 2px}
+ #layouts [data-layout="voronoi"]::before{inset:-4px 0 0 -4px}
  #layouts svg{height:32px;width:48px}
  .tray{grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:8px}
  #browse{grid-column:1;grid-row:1;height:46px;gap:1px 9px;padding:4px 10px}
