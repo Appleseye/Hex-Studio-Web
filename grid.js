@@ -7,7 +7,8 @@ export function grid(canvas,stroke,apply,hover){
   if(!w())return
   if(!parts.length){unit=48;x=y=0;return paint()}
   const pts=parts.map(t=>xy(t,1)),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
-  unit=Math.min(85,Math.max(1,(w()-115)/(Math.max(...xs)-Math.min(...xs)+1.2)),Math.max(1,(h()-155)/(Math.max(...ys)-Math.min(...ys)+1)))
+  const compact=canvas.closest('#stage').querySelector('#modeMenu').offsetWidth>0
+  unit=Math.min(85,Math.max(1,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2)),Math.max(1,(h()-(compact?98:155))/(Math.max(...ys)-Math.min(...ys)+1)))
   x=-(Math.max(...xs)+Math.min(...xs))*unit/2;y=(Math.max(...ys)+Math.min(...ys))*unit/2
   paint()
  }
@@ -66,14 +67,39 @@ export function grid(canvas,stroke,apply,hover){
   }
   drag.x=u;drag.y=v
  }
+ const touches=new Map()
+ function gesture(){
+  const [a,b]=touches.values()
+  return {u:(a.offsetX+b.offsetX)/2,v:(a.offsetY+b.offsetY)/2,
+   distance:Math.max(1,Math.hypot(b.offsetX-a.offsetX,b.offsetY-a.offsetY))}
+ }
  canvas.onpointerdown=e=>{
+  if(e.pointerType==='touch'){
+   touches.set(e.pointerId,e)
+   canvas.setPointerCapture(e.pointerId)
+   if(touches.size>1){drag=null;return}
+  }
   if(drag)return
   hover();canvas.setPointerCapture(e.pointerId)
   drag={x:e.offsetX,y:e.offsetY,seen:new Set(),tool:e.button===2?'Erase':e.button===1||e.shiftKey?'Pan':tool}
-  stroke();move(e)
+  stroke()
+  if(e.pointerType!=='touch')move(e)
  }
- canvas.onpointermove=move
- canvas.onlostpointercapture=()=>{drag=null}
+ canvas.onpointermove=e=>{
+  if(!touches.has(e.pointerId))return move(e)
+  if(touches.size>=2){
+   const a=gesture()
+   touches.set(e.pointerId,e)
+   const b=gesture()
+   x+=b.u-a.u;y+=b.v-a.v
+   zoom(b.distance/a.distance,b.u,b.v)
+  }else if(drag&&Math.hypot(e.offsetX-drag.x,e.offsetY-drag.y)>4)move(e)
+ }
+ canvas.onpointerup=e=>{
+  if(drag&&touches.has(e.pointerId))move(e)
+  touches.delete(e.pointerId);drag=null
+ }
+ canvas.onpointercancel=canvas.onlostpointercapture=e=>{touches.delete(e.pointerId);drag=null}
  canvas.onpointerleave=()=>hover()
  canvas.oncontextmenu=e=>e.preventDefault()
  function zoom(f,u=w()/2,v=h()/2){

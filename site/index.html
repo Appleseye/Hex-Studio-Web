@@ -18,6 +18,9 @@
    <div id="drawing" hidden><canvas id="grid" aria-label="Editable hex grid"></canvas>
     <div class="tools glass" id="tools"></div>
    </div>
+   <button class="compact glass" id="modeMenu" aria-controls="modes" aria-expanded="false"><span>3D view</span></button>
+   <button class="compact glass" id="toolMenu" aria-controls="tools" aria-expanded="false"><span>Draw</span></button>
+   <button class="compact glass" id="viewMenu" aria-controls="views" aria-expanded="false"><i data-lucide="scan"></i><span>View</span></button>
    <div class="modes glass" id="modes">
     <button data-mode="3D" class="active"><i data-lucide="box"></i>3D view</button>
     <button data-mode="Draw"><i data-lucide="pencil"></i>Draw</button>
@@ -30,6 +33,7 @@
    </div>
    <div class="bottom">
     <div class="glass views" id="views">
+     <button id="resetView"><i data-lucide="scan"></i>Reset view</button>
      <button data-view="Angle" class="active">Angle</button><button data-view="Top">Top</button><button data-view="Front">Front</button><button data-view="Base" title="Inspect pockets and recessed tile numbers">Underside</button>
     </div>
     <div id="hint"></div>

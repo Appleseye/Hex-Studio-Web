@@ -66,10 +66,39 @@ const drawing=grid($('grid'),()=>{begin();first=true},(tool,t)=>{
 },hover)
 try{scene=createScene($('three'),select,hover,()=>highlight('views','view',''))}
 catch(e){console.warn(e);$('fallback').hidden=false}
+const compact=matchMedia('(max-width:850px), (pointer:coarse) and (max-width:1100px)')
+const menus=['modeMenu','viewMenu','toolMenu']
+function collapse(){
+ for(const id of menus){
+  const toggle=$(id)
+  toggle.setAttribute('aria-expanded','false')
+  $(toggle.getAttribute('aria-controls')).classList.remove('expanded')
+ }
+}
+for(const id of menus){
+ const toggle=$(id)
+ toggle.onclick=()=>{
+  const open=toggle.getAttribute('aria-expanded')==='false'
+  collapse()
+  if(open){
+   toggle.setAttribute('aria-expanded','true')
+   $(toggle.getAttribute('aria-controls')).classList.add('expanded')
+  }
+ }
+}
+compact.addEventListener('change',collapse)
+document.addEventListener('pointerdown',e=>{
+ if(!e.target.closest('.compact,#modes,#views,#tools'))collapse()
+})
+document.addEventListener('keydown',e=>{if(e.key==='Escape')collapse()})
 function changeMode(next){
+ collapse()
+ $('modeMenu').querySelector('span').textContent=next==='3D'?'3D view':next
+ $('toolMenu').hidden=next==='3D'
+ $('stage').classList.toggle('drawOnly',next==='Draw')
  mode=next;highlight('modes','mode',mode)
  $('three').hidden=mode==='Draw';$('drawing').hidden=mode==='3D'
- $('stage').classList.toggle('split',mode==='Split');$('views').hidden=mode==='Draw'
+ $('stage').classList.toggle('split',mode==='Split')
  $('hint').textContent=mode==='3D'?'Drag to orbit  ·  Scroll to zoom  ·  Click a tile to edit':mode==='Draw'?'Drag to paint  ·  Right-click to erase':''
  hover();drawing.fit();scene?.fit()
 }
@@ -78,14 +107,22 @@ function view(v){
  if(mode==='Draw')changeMode('3D')
  highlight('views','view',v);scene?.fit(v)
 }
-$('views').onclick=e=>{const b=e.target.closest('button');if(b)view(b.dataset.view)}
+$('views').onclick=e=>{
+ const b=e.target.closest('button')
+ if(!b)return
+ collapse()
+ if(b.id==='resetView'){
+  drawing.fit()
+  if(mode!=='Draw')view('Angle')
+ }else view(b.dataset.view)
+}
 $('inspect').onclick=()=>view('Base')
 $('fit').onclick=()=>{drawing.fit();scene?.fit()}
 for(const [id,f] of [['plus',1.22],['minus',1/1.22]])$(id).onclick=()=>{if(mode!=='3D')drawing.zoom(f);if(mode!=='Draw')scene?.zoom(f)}
 for(const [tool,icon] of Object.entries({Draw:'pencil',Erase:'eraser',Select:'mouse-pointer-2',Raise:'arrow-up',Lower:'arrow-down',Restore:'rotate-ccw',Pan:'hand'})){
  const b=document.createElement('button')
  b.title=tool+(['Raise','Lower'].includes(tool)?' 6 mm':'');b.dataset.tool=tool;b.innerHTML='<i data-lucide="'+icon+'"></i>'
- b.onclick=()=>{drawing.setTool(tool);highlight('tools','tool',tool);$('hint').textContent=b.title+'  ·  Drag on the grid'}
+ b.onclick=()=>{collapse();$('toolMenu').querySelector('span').textContent=tool;drawing.setTool(tool);highlight('tools','tool',tool);$('hint').textContent=b.title+'  ·  Drag on the grid'}
  $('tools').append(b)
 }
 highlight('tools','tool','Draw')

@@ -104,7 +104,8 @@ export function createScene(host,select,hover,onOrbit){
    }
   }
   const size=box.getSize(pt),w=host.clientWidth||600,h=host.clientHeight||500
-  span=Math.max(1,Math.max(size.x/Math.max(80,w-100),size.y/Math.max(80,h-160))*Math.min(w,h))
+  const compact=host.closest('#stage').querySelector('#modeMenu').offsetWidth>0
+  span=Math.max(1,Math.max(size.x/Math.max(80,w-(compact?26:100)),size.y/Math.max(80,h-(compact?96:160)))*Math.min(w,h))
   if(!parts.length)span=400
   const shift=box.getCenter(new T.Vector3());shift.z=0;shift.applyQuaternion(cam.quaternion)
   orbit.target.add(shift);cam.position.add(shift);orbit.update();resize()
@@ -207,7 +208,8 @@ export function createScene(host,select,hover,onOrbit){
   return ray.intersectObjects(tiles.children,false)[0]?.object.userData.key
  }
  let start
- canvas.addEventListener('pointerdown',e=>{start=e})
+ canvas.addEventListener('pointerdown',e=>{start=e.isPrimary?e:null})
+ canvas.addEventListener('pointercancel',()=>{start=null})
  canvas.addEventListener('pointerup',e=>{if(start&&e.button===0&&Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)<4)select(hit(e));start=null})
  canvas.addEventListener('pointermove',e=>{if(!e.buttons)hover(hit(e),e)})
  canvas.addEventListener('pointerleave',()=>hover())

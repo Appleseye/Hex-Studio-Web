@@ -77,3 +77,31 @@ dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;fo
  .tray{border:0}
  #status{padding-bottom:max(16px,env(safe-area-inset-bottom))}
 }
+
+.compact,#resetView,.drawOnly #views{display:none}
+@media(max-width:850px), (pointer:coarse) and (max-width:1100px){
+ #stage .viewtools,#stage #hint,#stage .modes,#stage .views,#stage .tools{display:none}
+ #stage .compact{display:flex;position:absolute;left:9px;padding:0 11px;height:42px;gap:7px;font-size:13px;background:#171419de}
+ .compact:after{content:'';width:6px;height:6px;border:solid var(--peach);border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg)}
+ #modeMenu,#toolMenu{top:9px}
+ #stage #toolMenu{left:111px}
+ #viewMenu{bottom:9px}
+ #viewMenu:after{transform:translateY(2px) rotate(225deg)}
+ #stage .compact[aria-expanded=true]{color:var(--peach);border-color:#aa7565}
+ #stage .bottom{position:static;transform:none}
+ #stage .expanded:is(#modes,#views,#tools){
+  display:flex;position:absolute;flex-direction:column;align-items:stretch;left:9px;top:55px;bottom:auto;
+  transform:none;z-index:6;max-height:calc(100% - 60px);overflow:auto;overscroll-behavior:contain;
+  background:#1c181efc;min-width:145px;pointer-events:auto
+ }
+ #stage #views.expanded{top:auto;bottom:55px}
+ #stage #tools.expanded{left:111px}
+ #stage .expanded button{justify-content:flex-start;min-height:42px;padding:9px 12px}
+ #stage .tools button:after{content:attr(title);display:block;position:static;background:none;padding:0}
+ #resetView{display:flex;color:var(--peach)}
+ #stage.drawOnly #views [data-view]{display:none}
+ #stage.split{padding:0;flex-direction:row}
+ #stage #drawing{position:static}
+ #grid{position:absolute;inset:0}
+ #stage.split #grid{width:50%}
+}
