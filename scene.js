@@ -57,6 +57,14 @@ function studioMaterial(t,width,neighbors,detailed){
  return material
 }
 
+export function gridBounds(parts){
+ if(!parts.length)return {left:0,back:0,sx:50,sy:50}
+ const xs=parts.flatMap(t=>t.points.map(([x])=>t.x+x))
+ const ys=parts.flatMap(t=>t.points.map(([,y])=>t.y+y))
+ const left=Math.min(...xs),back=Math.max(...ys)
+ return {left,back,sx:Math.max(...xs)-left,sy:back-Math.min(...ys)}
+}
+
 export function createScene(host,select,hover,onOrbit){
  const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'})
  renderer.setPixelRatio(Math.min(devicePixelRatio,2))
@@ -101,9 +109,8 @@ export function createScene(host,select,hover,onOrbit){
  let width=0,height=0,request=0,bounds=new T.Box3(),span=400,focus=null,selection=null,parts=[]
  // Fixed studio corner. Draw the guides behind solids even from the reverse side.
  const guides={},extentMM=new T.Vector3(),fadeMM=new T.Vector3()
- // Model coordinates are millimeters. Zero is the minimum X/Y footprint
- // corner at bed height. Far walls snap outward to a major grid line.
- const origin=new T.Vector3(),farCorner=new T.Vector3()
+ // Shared zero at the rear left of the footprint, on the bed.
+ const origin=new T.Vector3()
  for(const id of ['xy','xz','yz']){
   const material=new T.ShaderMaterial({
    transparent:true,depthWrite:false,side:T.DoubleSide,
@@ -120,7 +127,7 @@ export function createScene(host,select,hover,onOrbit){
     void main(){
      float alpha=(.11*line(10.)+.14*line(50.))*(vertical?.75:1.);
      vec3 p=mm-origin;
-     vec3 over=max(vec3(p.x,extentMM.y-p.y,p.z)-extentMM,vec3(0.))/fadeMM;
+     vec3 over=max(vec3(p.x,-p.y,p.z)-extentMM,vec3(0.))/fadeMM;
      float fade=1.-smoothstep(0.,1.,length(over));
      gl_FragColor=vec4(ink,alpha*fade);
     }`
@@ -250,25 +257,17 @@ export function createScene(host,select,hover,onOrbit){
   for(const m of previous.values()){m.geometry.dispose();m.material.dispose()}
   bounds.setFromObject(tiles)
   const center=bounds.getCenter(new T.Vector3()),r=Math.max(100,bounds.getSize(new T.Vector3()).length()*.55)
-  origin.set(0,0,0);farCorner.set(0,0,0)
-  if(parts.length){
-   const xs=parts.flatMap(t=>t.points.map(([x])=>t.x+x))
-   const ys=parts.flatMap(t=>t.points.map(([,y])=>t.y+y))
-   origin.set(Math.min(...xs),Math.min(...ys),0)
-   const snap=(max,min)=>min+50*Math.ceil((max-min)/50-1e-8)
-   farCorner.set(snap(Math.max(...xs),origin.x),snap(Math.max(...ys),origin.y),0)
-  }
-  // All three rectangles share the same three measured spans.
-  const sx=Math.max(50,farCorner.x-origin.x),sy=Math.max(50,farCorner.y-origin.y)
+  const {left,back,sx,sy}=gridBounds(parts)
+  origin.set(left,back,0)
   const sz=Math.max(24,...parts.map(t=>t.h))
   extentMM.set(sx,sy,sz)
   fadeMM.set(Math.max(70,sx*.52),Math.max(70,sy*.52),Math.max(55,sz*.8,Math.min(sx,sy)*.24))
   const w=sx+fadeMM.x,h=sy+fadeMM.y,z=sz+fadeMM.z
-  const mx=origin.x+w/2,my=origin.y+sy-h/2
+  const mx=origin.x+w/2,my=origin.y-h/2
   guides.xy.scale.set(w,h,1)
   guides.xy.position.set(mx,my,0)
   guides.xz.scale.set(w,z,1)
-  guides.xz.position.set(mx,origin.y+sy,z/2)
+  guides.xz.position.set(mx,origin.y,z/2)
   guides.yz.scale.set(h,z,1)
   guides.yz.position.set(origin.x,my,z/2)
   light.target.position.copy(center)

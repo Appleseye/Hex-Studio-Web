@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {screenCell} from './grid.js'
-import {previewGeometry} from './scene.js'
+import {gridBounds,previewGeometry} from './scene.js'
 import {xy,key as tileKey} from './model.js'
 for(const study of Object.values(studies)){
  for(const tile of study.tiles){
@@ -201,3 +201,17 @@ for(const seed of [713,12,123456789,2147483646]){
  }
 }
 console.log('Seeded Voronoi round trips, picking and extremes passed')
+
+for(const layout of [undefined,'square','mixed','triangle','strip','weave',...Object.keys(families),'voronoi']){
+ for(const doc of gallery(layout)){
+  const {parts}=resolve(doc)
+  const {left,back,sx,sy}=gridBounds(parts)
+  const pts=parts.flatMap(t=>t.points.map(([x,y])=>[t.x+x-left,back-(t.y+y)]))
+  for(const [axis,span] of [sx,sy].entries()){
+   const values=pts.map(p=>p[axis])
+   assert.equal(Math.min(...values),0)
+   assert.equal(Math.max(...values),span)
+  }
+ }
+}
+console.log('All study footprints touch both zero lines')
