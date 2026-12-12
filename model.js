@@ -1,3 +1,4 @@
+import {connect} from './voronoi.js'
 import {periodic} from './periodic.js'
 import Vortex from './site/Vortex.hex.json' with {type:'json'}
 import Caldera from './site/Caldera.hex.json' with {type:'json'}
@@ -76,6 +77,15 @@ export function minWidth(layout){
  return periodic(layout)||['triangle','weave','strip'].includes(layout)?84:44
 }
 function collection(layout){
+ if(layout==='voronoi')return ['Basalt','Atoll','Rift'].map((name,i)=>{
+  const tiles=[]
+  for(let q=-4;q<=4;q++)for(let r=-3;r<=3;r++){
+   const d=Math.hypot(q,r)
+   if([d<=2.5,d<=3.4&&d>1,Math.abs(r-q*.6)<=1.5][i])tiles.push({q:q+i*3,r})
+  }
+  return {...Vortex,schema_version:2,name,layout,tiles,width:96,minimum:28,maximum:116,
+   wavelength:380,pattern:['Dunes','Spiral','Tide'][i],palette:['Silver','Lagoon','Ember'][i]}
+ })
  const grid=periodic(layout),radius={twelve:4,grand:4.9,rhombi:2.6,snubs:2.05,snubh:2.45}[layout]
  const width=layout==='grand'?50:layout==='twelve'?56:86
  return grid.names.map((name,i)=>({
@@ -192,5 +202,5 @@ export function resolve(d){
   const color=gradientPalette(d.palette)?blend(pal,fraction):pal[0]
   return {...t,...shape,x:X,y:Y,h,sides,i,color}
  })
- return {parts,edges,layout:d.layout}
+ return {parts,edges:d.layout==='voronoi'?connect(parts,width):edges,layout:d.layout}
 }

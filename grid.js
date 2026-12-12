@@ -69,7 +69,7 @@ export function grid(canvas,stroke,apply,hover){
   const strip=layout==='strip'?[primary,path(0,1),path(1,1)]:null
   const stripPath=t=>strip[t.r%2===0?0:stripDown(t)?1:2]
   const motif=periodic(layout)
-  const paths=motif?.faces.map((_,i)=>path(i))
+  const paths=motif?.faces.map((_,i)=>layout==='voronoi'?path(i%9,Math.floor(i/9)):path(i))
   if(motif){
    if(unit>=minGridUnit){
     ctx.strokeStyle='#39313a'

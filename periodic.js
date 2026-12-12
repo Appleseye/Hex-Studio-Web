@@ -1,3 +1,4 @@
+import {voronoi} from './voronoi.js'
 // Unit-edge periodic motifs. Encode lattice column and face index in q.
 const root3=Math.sqrt(3),a=n=>.5/Math.tan(Math.PI/n)
 const vec=(angle,r=1)=>[Math.cos(angle*Math.PI/180)*r,Math.sin(angle*Math.PI/180)*r]
@@ -13,6 +14,7 @@ export const families={
 }
 const cache=new Map()
 export function periodic(id){
+ if(id==='voronoi')return voronoi
  if(!Object.hasOwn(families,id))return null
  if(cache.has(id))return cache.get(id)
  const [name,code,n0,d,names]=families[id]

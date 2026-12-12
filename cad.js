@@ -18,11 +18,17 @@ export async function kernel(){
    const hex=b=>section(t.points.map(([x,y])=>[x*(1-b/a),y*(1-b/a)]))
    const shell=hex(0),body=[keep(shell.extrude(h-bh))]
    if(bh)body.push(move(keep(shell.extrude(bh,0,0,(a-bw)/a)),h-bh))
-   const inner=move(keep(hex(2.4).extrude(h-2.38)),-.02)
+   const cavity=t.joints?keep(shell.offset(-2.4,'Miter')):hex(2.4)
+   const inner=move(keep(cavity.extrude(h-2.38)),-.02)
    const union=[keep(add(body).subtract(inner))],cuts=[]
    const pad=hull([cube([11,16,14],[a-11,-8,0]),cube([2.4,16,22.6],[a-2.4,-8,0])])
    const pocket=keep(keep(keep(wing.offset(.1,'Miter')).extrude(6.22)).translate([a,0,-.02]))
-   for(const s of sides){
+   if(t.joints){
+    for(const joint of t.joints){
+     const place=solid=>keep(rot(keep(solid.translate([-a,0,0])),joint.angle).translate([joint.x,joint.y,0]))
+     union.push(place(pad));cuts.push(place(pocket))
+    }
+   }else for(const s of sides){
     union.push(rot(pad,t.start+360*s/t.n));cuts.push(rot(pocket,t.start+360*s/t.n))
    }
    // Seven-segment recesses face the underside. The short bar defines orientation.

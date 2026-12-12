@@ -96,12 +96,44 @@ export function createScene(host,select,hover,onOrbit){
  const floor=new T.Mesh(new T.PlaneGeometry(8000,8000),new T.ShadowMaterial({opacity:.24,color:0x0b0209,transparent:true,depthWrite:false}))
  floor.receiveShadow=true;floor.position.z=-.4;scene.add(floor)
  let width=0,height=0,request=0,bounds=new T.Box3(),span=400,focus=null,selection=null,parts=[]
+ // Fine lines fade away at the edges of each plane. Keep the two
+ // vertical planes on the far side as the camera rotates.
+ const guides={}
+ let guideRadius=300
+ for(const id of ['xy','xz','yz']){
+  const material=new T.ShaderMaterial({
+   transparent:true,depthWrite:false,side:T.DoubleSide,
+   uniforms:{ink:{value:new T.Color(0xffe9df)},vertical:{value:id!=='xy'}},
+   vertexShader:'varying vec2 grid; void main(){grid=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+   fragmentShader:`varying vec2 grid;uniform vec3 ink;uniform bool vertical;
+    float line(float count){
+     vec2 p=grid*count;
+     vec2 d=abs(fract(p+.5)-.5)/max(fwidth(p),vec2(.00001));
+     return (1.-smoothstep(.15,.95,min(d.x,d.y)))*(1.-smoothstep(.18,.55,max(fwidth(p.x),fwidth(p.y))));
+    }
+    void main(){
+     float alpha=(.075*line(48.)+.105*line(12.))*(1.-smoothstep(.26,.5,length(grid)));
+     if(vertical)alpha*=.75*smoothstep(-.001,.003,grid.y)*(1.-smoothstep(.22,.26,abs(grid.x)));
+     gl_FragColor=vec4(ink,alpha);
+    }`
+  })
+  const guide=new T.Mesh(new T.PlaneGeometry(1,1),material)
+  if(id==='xz')guide.rotation.x=Math.PI/2
+  if(id==='yz')guide.rotation.set(Math.PI/2,0,Math.PI/2,'ZXY')
+  guide.visible=false;guides[id]=guide;scene.add(guide)
+ }
+ function plane(id,on){guides[id].visible=on;queue()}
+ function gridTint(light){for(const g of Object.values(guides))g.material.uniforms.ink.value.set(light?0x352936:0xffe9df);queue()}
  const draw=()=>{
   request=0
   if(!host.clientWidth)return
   floor.visible=cam.position.z>orbit.target.z
   contact.visible=floor.visible
   if(focus)focus.visible=orbit.getPolarAngle()<Math.PI/2
+  const center=light.target.position
+  guides.xy.position.set(center.x,center.y,-.65)
+  guides.xz.position.set(center.x,center.y+(cam.position.y>orbit.target.y?-1:1)*guideRadius,0)
+  guides.yz.position.set(center.x+(cam.position.x>orbit.target.x?-1:1)*guideRadius,center.y,0)
   aimLight()
   renderer.render(scene,cam)
  }
@@ -207,6 +239,8 @@ export function createScene(host,select,hover,onOrbit){
   }
   bounds.setFromObject(tiles)
   const center=bounds.getCenter(new T.Vector3()),r=Math.max(100,bounds.getSize(new T.Vector3()).length()*.55)
+  guideRadius=r
+  for(const g of Object.values(guides))g.scale.setScalar(4*r)
   light.target.position.copy(center)
   lastDirection.set(0,0,0)
   Object.assign(light.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:.1,far:r*7})
@@ -243,5 +277,5 @@ export function createScene(host,select,hover,onOrbit){
  canvas.addEventListener('pointerup',e=>{if(start&&e.button===0&&Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)<4)select(hit(e));start=null})
  canvas.addEventListener('pointermove',e=>{if(!e.buttons)hover(hit(e),e)})
  canvas.addEventListener('pointerleave',()=>hover())
- return {fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
+ return {plane,gridTint,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
 }

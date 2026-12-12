@@ -11,7 +11,7 @@ Draw a shape on a hex grid, sculpt the tile heights and turn the result into a 3
 ## Try it
 
 1. Choose Vortex, Caldera or Drift. Switch to **Split** to draw and orbit side by side. Drag with Raise or Lower to change heights by 6 mm. Click a tile in 3D for an exact value.
-2. Change **Hex width** to resize the tiles. Keys stay the same size. **Edge & finish** controls bevels, grooves, numbering and preview colors.
+2. Change **Hex width** to resize the tiles. Keys stay the same size. **Edge & finish** controls bevels, numbering and preview colors.
 3. **Save** downloads a v5-compatible design. **Open** reads a local design. The last workspace also stays in this browser. Opening a study replaces that workspace, so save a copy first.
 4. Use **Export** for an STL kit with assembly maps, an editable design and a tile list. No desktop installation is needed to create STLs.
 

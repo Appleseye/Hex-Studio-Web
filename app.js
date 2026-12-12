@@ -99,6 +99,7 @@ function setSurface(name){
  stage.classList.toggle('lightSurface',['Paper','Sand'].includes(name))
  $('backdropButton').title='Background / '+name
  $('backdropButton').firstElementChild.style.background=hot
+ scene?.gridTint(['Paper','Sand'].includes(name))
  highlight('surfaces','surface',name)
 }
 function surfaceMenu(open){
@@ -112,17 +113,37 @@ for(const [name,[hot,mid]] of Object.entries(surfaces)){
  b.onclick=()=>{
   setSurface(name)
   try{localStorage.setItem(surfaceKey,name)}catch{}
-  surfaceMenu(false);$('backdropButton').focus({preventScroll:true})
+
  }
  $('surfaces').append(b)
 }
+const gridChoice=document.createElement('div')
+gridChoice.id='planes'
+gridChoice.innerHTML='<small>Studio grid</small>'
+for(const [id,label] of [['xy','Floor'],['xz','XZ'],['yz','YZ']]){
+ const button=document.createElement('button')
+ button.textContent=label;button.title=id.toUpperCase()+' grid'
+ const pref=surfaceKey+':'+id
+ function toggle(on){
+  button.setAttribute('aria-pressed',String(on))
+  scene?.plane(id,on)
+ }
+ try{toggle(localStorage.getItem(pref)==='1')}catch{toggle(false)}
+ button.onclick=()=>{
+  const on=button.getAttribute('aria-pressed')!=='true'
+  toggle(on)
+  try{localStorage.setItem(pref,on?'1':'0')}catch{}
+ }
+ gridChoice.append(button)
+}
+$('surfaces').append(gridChoice)
 let surface='Maroon'
 try{const saved=localStorage.getItem(surfaceKey);if(Object.hasOwn(surfaces,saved))surface=saved}catch{}
 setSurface(surface)
 $('backdropButton').onclick=()=>surfaceMenu($('surfaces').hidden)
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#backdrop'))surfaceMenu(false)})
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&!$('surfaces').hidden){surfaceMenu(false);$('backdropButton').focus();e.stopPropagation()}
+ if(e.key==='Escape'&&!$('surfaces').hidden){surfaceMenu(false);$('backdropButton').focus();e.stopImmediatePropagation()}
 })
 
 const immersive=()=>stage.classList.contains('immersive')
@@ -358,7 +379,7 @@ function field(parent,k,label,step=1,unit='mm'){
   if(k==='width'){
    lo=minWidth(d.layout)
    slider.min=number.min=lo
-   const label=periodic(d.layout)||['triangle','weave','strip'].includes(d.layout)?'Edge length':d.layout==='mixed'?'Octagon width':d.layout?'Square width':'Hex width'
+   const label=d.layout==='voronoi'?'Seed spacing':periodic(d.layout)||['triangle','weave','strip'].includes(d.layout)?'Edge length':d.layout==='mixed'?'Octagon width':d.layout?'Square width':'Hex width'
    div.querySelector('label').textContent=label;number.setAttribute('aria-label',label+' value')
   }
   number.value=v;slider.value=v;slider.style.setProperty('--fill',100*(v-lo)/(hi-lo)+'%')}}
@@ -388,6 +409,7 @@ for(const [id,name,shapes,cells] of [
  ['weave','Trihexagonal','Triangles and hexagons',[[1,1],[1,-1],[0,0],[2,0]]],
  ['mixed','Truncated square','Octagons and squares',[[.5,.5],[0,0],[1,0],[.5,-.5]]],
  ['strip','Elongated triangular','Bands of squares and triangles',[[0,0],[2,0],[0,1],[1,1],[2,1]]],
+ ['voronoi','Voronoi','Irregular cells',[[0,0],[1,0],[0,1],[1,1],[2,0],[2,1]]],
  ...Object.entries(families).map(([id,[name,code]])=>{
   const g=periodic(id)
   const cells=g.patch({grand:2.8,rhombi:1.65,twelve:3.8,snubs:1.35,snubh:1.65}[id])
@@ -397,7 +419,7 @@ for(const [id,name,shapes,cells] of [
 ]){
  const b=document.createElement('button')
  b.dataset.layout=id;b.title=name+' tiling / '+shapes
- const code=periodic(id)?.code??({hex:'6.6.6',square:'4.4.4.4',triangle:'3.3.3.3.3.3',weave:'3.6.3.6',mixed:'4.8.8',strip:'3.3.3.4.4'})[id]
+ const code=id==='voronoi'?shapes:periodic(id)?.code??({hex:'6.6.6',square:'4.4.4.4',triangle:'3.3.3.3.3.3',weave:'3.6.3.6',mixed:'4.8.8',strip:'3.3.3.4.4'})[id]
  b.innerHTML=swatch(id==='hex'?undefined:id,cells)+'<span>'+name+'</span><small>'+code.replaceAll('.',' · ')+'</small>'
  $('layouts').append(b)
 }
@@ -539,6 +561,7 @@ function review(){
   const pos=parts.flatMap(t=>t.points.map(p=>(i?t.y:t.x)+p[i]))
   return Math.round(Math.max(...pos)-Math.min(...pos))
  }).join(' x ')+' mm assembled footprint')
+ if(d.layout==='voronoi')lines.push('Keys use only seams with space for both support pads. Increase seed spacing if groups separate.')
  if(groups>1)lines.push(groups+' separate groups. Draw a bridge or erase loose tiles.')
  if(large.length)lines.push('Too large as oriented: tile '+(large[0].i+1)+(large.length>1?' and '+(large.length-1)+' more':''))
  if(groups===1&&!large.length)lines.push('Connected. Individual parts fit the selected build volume.')

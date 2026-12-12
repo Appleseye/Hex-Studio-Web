@@ -173,3 +173,17 @@ for(const [palette,stops] of Object.entries(palettes)){
 console.log('All palette endpoints, gradients, solids and height stability passed')
 
 assert.equal(validate({...studies.Caldera,fluted:true}).fluted,false)
+
+for(const doc of gallery('voronoi')){
+ const {parts,edges}=resolve(validate(doc))
+ assert(edges.length>=parts.length-1)
+ for(const t of parts){
+  closed(build(doc,t))
+  for(const [x,y] of t.points)assert.equal(tileKey(screenCell(t.x+x*.98,-t.y-y*.98,doc.width,'voronoi')),tileKey(t))
+  for(const j of t.joints){
+   const matches=parts.filter(p=>p!==t&&p.joints.some(k=>Math.hypot(p.x+k.x-t.x-j.x,p.y+k.y-t.y-j.y)<1e-6&&Math.cos((k.angle-j.angle)*Math.PI/180)<-.99999))
+   assert.equal(matches.length,1)
+  }
+ }
+}
+console.log('Voronoi meshes, paired pockets and drawing passed')

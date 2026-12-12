@@ -261,3 +261,10 @@ button.primary{background:linear-gradient(115deg,#ffb687,#ff866c);box-shadow:ins
 
 #backdropButton:hover,#backdropButton[aria-expanded=true]{background:#292831;color:white}
 #stage.studioOnly #backdrop{display:none}
+
+#planes{grid-column:1/-1;border-top:1px solid var(--line);margin-top:3px;padding-top:7px;display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#planes small{grid-column:1/-1;margin-left:8px}
+#planes button{justify-content:center;background:#ffffff09}
+#planes [aria-pressed=true]{background:#57382f;color:#ffc4a9}
+#surfaces{max-height:calc(100dvh - 210px);overflow:auto}
+@media(max-width:850px){#surfaces{max-height:min(278px,calc(42dvh - 64px))}}
