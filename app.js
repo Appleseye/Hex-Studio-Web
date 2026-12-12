@@ -33,6 +33,7 @@ function highlight(id,attr,value){
  for(const b of $(id).querySelectorAll('button')){const active=b.dataset[attr]===value;b.classList.toggle('active',active);b.setAttribute('aria-pressed',active)}
 }
 function select(k){
+ if(immersive()){revealExit();return}
  selected=k??null
  scene?.setSelected(selected);drawing.update(data,selected)
  if(selected){tab('shape');$('panel').scrollTop=0}
@@ -67,6 +68,37 @@ const drawing=grid($('grid'),()=>{begin();first=true},(tool,t)=>{
 try{scene=createScene($('three'),select,hover,()=>highlight('views','view',''))}
 catch(e){console.warn(e);$('fallback').hidden=false}
 const compact=matchMedia('(max-width:850px), (pointer:coarse) and (max-width:1100px)')
+const stage=$('stage')
+const immersive=()=>stage.classList.contains('immersive')
+let exitTimer,previousScroll
+function revealExit(){
+ stage.classList.add('showExit')
+ clearTimeout(exitTimer)
+ exitTimer=setTimeout(()=>stage.classList.remove('showExit'),2700)
+}
+function leave(){
+ if(!immersive())return
+ clearTimeout(exitTimer)
+ stage.classList.remove('immersive','showExit')
+ document.body.classList.remove('presenting')
+ if(document.fullscreenElement===stage)document.exitFullscreen().catch(()=>{})
+ settings.scrollTop=previousScroll
+ scene.setSelected(selected)
+ requestAnimationFrame(()=>scene.fit())
+}
+$('expand').hidden=!scene
+$('expand').onclick=()=>{
+ collapse();hover();previousScroll=settings.scrollTop
+ stage.classList.add('immersive')
+ document.body.classList.add('presenting')
+ scene.setSelected(null)
+ revealExit()
+ // Keep the viewport layout if native element fullscreen is unavailable.
+ if(document.fullscreenEnabled&&stage.requestFullscreen)stage.requestFullscreen().catch(()=>{})
+ requestAnimationFrame(()=>scene.fit())
+}
+$('shrink').onclick=leave
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)leave()})
 const menus=['modeMenu','viewMenu','toolMenu']
 function collapse(){
  for(const id of menus){
@@ -167,6 +199,36 @@ function field(parent,k,label,step=1,unit='mm'){
  }
  slider.oninput=()=>apply(+slider.value)
  slider.onchange=()=>{if(editStart)remember();controls()}
+ // Intercept touch before the native range can jump to the finger position.
+ // Keep vertical swipes available for scrolling, even over the thumb.
+ const track=document.createElement('div')
+ track.className='track'
+ slider.before(track);track.append(slider)
+ let drag
+ track.onpointerdown=e=>{
+  if(e.pointerType==='mouse')return
+  if(!e.isPrimary)return
+  e.preventDefault()
+  track.setPointerCapture(e.pointerId)
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,value:+slider.value,active:false}
+ }
+ track.onpointermove=e=>{
+  if(!drag||e.pointerId!==drag.id)return
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+  if(!drag.active){
+   if(Math.abs(dy)>6&&Math.abs(dy)>=Math.abs(dx)){drag=null;return}
+   if(Math.abs(dx)<10||Math.abs(dx)<1.5*Math.abs(dy))return
+   drag.active=true;begin()
+  }
+  const delta=dx*(hi-lo)/Math.max(1,slider.clientWidth-19)
+  slider.value=drag.value+delta
+  apply(+slider.value)
+ }
+ track.onlostpointercapture=e=>{
+  if(drag?.id!==e.pointerId)return
+  if(drag.active)slider.onchange()
+  drag=null
+ }
  number.onchange=()=>{if(number.value!==''&&Number.isFinite(+number.value)){apply(+number.value);remember()}controls()}
  fields[k]={div,set(v){number.value=v;slider.value=v;slider.style.setProperty('--fill',100*(v-lo)/(hi-lo)+'%')}}
  $(parent).append(div)
@@ -269,6 +331,7 @@ worker.onmessage=({data:result})=>{
  }
 }
 window.addEventListener('keydown',e=>{
+ if(immersive()){if(e.key==='Escape')leave();return}
  if($('modal').open||/INPUT|SELECT/.test(e.target.tagName))return
  if(e.ctrlKey||e.metaKey){
   const b={z:e.shiftKey?'redo':'undo',y:'redo',s:'save',o:'open'}[e.key.toLowerCase()]
