@@ -139,9 +139,32 @@ export function createScene(host,select,hover,onOrbit){
  }
  function plane(id,on){guides[id].visible=on;queue()}
  function gridTint(light){for(const g of Object.values(guides))g.material.uniforms.ink.value.set(light?0x352936:0xffe9df);queue()}
+ // Keep the orbit pivot in model space. Offset the orthographic window
+ // independently so an asymmetric silhouette stays centered when rotated.
+ let framing=null,framedRotation=new T.Quaternion()
+ function projectionBox(){
+  const box=new T.Box3(),p=new T.Vector3()
+  for(const mesh of tiles.children){
+   for(const [x,y] of mesh.userData.points)for(const z of [0,mesh.userData.h]){
+    box.expandByPoint(p.set(mesh.position.x+x,mesh.position.y+y,z).applyMatrix4(cam.matrixWorldInverse))
+   }
+  }
+  return box
+ }
+ function centerWindow(){
+  if(!framing||!width||!height)return
+  cam.updateMatrixWorld()
+  const offset=projectionBox().getCenter(new T.Vector3())
+  // Retain the translation produced by pan and cursor-centered zoom.
+  offset.sub(framing.clone().applyMatrix4(cam.matrixWorldInverse))
+  const s=span/Math.min(width,height)/2
+  Object.assign(cam,{left:offset.x-s*width,right:offset.x+s*width,top:offset.y+s*height,bottom:offset.y-s*height})
+  cam.updateProjectionMatrix()
+ }
  const draw=()=>{
   request=0
   if(!host.clientWidth)return
+  if(framing&&!framedRotation.equals(cam.quaternion)){centerWindow();framedRotation.copy(cam.quaternion)}
   floor.visible=cam.position.z>orbit.target.z
   contact.visible=floor.visible
   if(focus)focus.visible=orbit.getPolarAngle()<Math.PI/2
@@ -155,9 +178,7 @@ export function createScene(host,select,hover,onOrbit){
   width=host.clientWidth;height=host.clientHeight
   if(!width||!height)return
   renderer.setSize(width,height,false)
-  const s=span/Math.min(width,height)/2
-  Object.assign(cam,{left:-s*width,right:s*width,top:s*height,bottom:-s*height})
-  cam.updateProjectionMatrix();queue()
+  centerWindow();queue()
  }
  new ResizeObserver(resize).observe(host)
  function fit(view){
@@ -168,18 +189,11 @@ export function createScene(host,select,hover,onOrbit){
   cam.position.copy(center).addScaledVector(dir,Math.max(1500,bounds.getSize(new T.Vector3()).length()*2))
   cam.far=cam.position.distanceTo(center)*3
   cam.zoom=1;orbit.update();cam.updateMatrixWorld()
-  const box=new T.Box3(),pt=new T.Vector3()
-  for(const mesh of tiles.children){
-   for(const [x,y] of mesh.userData.points)for(const z of [0,mesh.userData.h]){
-    box.expandByPoint(pt.set(mesh.position.x+x,mesh.position.y+y,z).applyMatrix4(cam.matrixWorldInverse))
-   }
-  }
-  const size=box.getSize(pt),w=host.clientWidth||600,h=host.clientHeight||500
+  const size=projectionBox().getSize(new T.Vector3()),w=host.clientWidth||600,h=host.clientHeight||500
   const compact=getComputedStyle(host.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
   span=Math.max(1,Math.max(size.x/Math.max(80,w-(compact?26:100)),size.y/Math.max(80,h-(compact?96:160)))*Math.min(w,h))
   if(!parts.length)span=400
-  const shift=box.getCenter(new T.Vector3());shift.z=0;shift.applyQuaternion(cam.quaternion)
-  orbit.target.add(shift);cam.position.add(shift);orbit.update();resize()
+  framing=center.clone();framedRotation.copy(cam.quaternion);resize()
  }
  function setSelected(k){
   selection=k
@@ -292,6 +306,11 @@ export function createScene(host,select,hover,onOrbit){
   contactTexture.needsUpdate=true
   renderer.shadowMap.needsUpdate=true
   if(reset)fit(reset===true?undefined:reset)
+  else if(framing&&parts.length&&!meshes&&!framing.equals(center)){
+   const delta=center.clone().sub(framing)
+   orbit.target.add(delta);cam.position.add(delta);framing.copy(center)
+   orbit.update();centerWindow()
+  }
   setSelected(selection);queue()
  }
  const ray=new T.Raycaster()
