@@ -99,7 +99,7 @@ assert.throws(()=>validate({...sample('mixed'),width:109}))
 console.log('Mixed and square mesh, seam and drawing checks passed')
 
 import {gallery} from './model.js'
-for(const layout of [undefined,'mixed','square','triangle','weave']){
+for(const layout of [undefined,'mixed','square','triangle','weave','strip']){
  const presets=gallery(layout)
  assert.equal(presets.length,3)
  for(const doc of presets){
@@ -107,7 +107,7 @@ for(const layout of [undefined,'mixed','square','triangle','weave']){
   const {parts,edges}=resolve(validate(doc)),seen=new Set([0])
   for(let pass=0;pass<parts.length;pass++)for(const [a,b] of edges)if(seen.has(a)||seen.has(b)){seen.add(a);seen.add(b)}
   assert.equal(seen.size,parts.length)
-  if(layout==='triangle'||layout==='weave')for(const t of parts){
+  if(['triangle','weave','strip'].includes(layout))for(const t of parts){
    closed(build(doc,t))
    for(const [x,y] of [[0,0],...t.points]){
     assert.equal(tileKey(screenCell(t.x+x*.92,-t.y-y*.92,doc.width,layout)),tileKey(t))
@@ -121,7 +121,7 @@ for(const layout of [undefined,'mixed','square','triangle','weave']){
  }
 }
 
-for(const layout of [undefined,'square','mixed','triangle','weave']){
+for(const layout of [undefined,'square','mixed','triangle','weave','strip']){
 
  for(const doc of gallery(layout)){
   for(const palette of ['Moonstone','Oxblood']){

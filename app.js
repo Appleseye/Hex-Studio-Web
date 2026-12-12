@@ -1,5 +1,5 @@
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,Box,Pencil,Columns2,Scan,Plus,Minus,X,Check,Hand,MousePointer2,Eraser} from 'lucide'
-import {gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
+import {profile,xy,stripDown,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
 import {createScene} from './scene.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
@@ -289,15 +289,46 @@ function field(parent,k,label,step=1,unit='mm'){
  number.onchange=()=>{if(number.value!==''&&Number.isFinite(+number.value)){apply(+number.value);remember()}controls()}
  fields[k]={div,set(v){
   if(k==='width'){
-   lo=d.layout==='mixed'?110:['triangle','weave'].includes(d.layout)?84:44
+   lo=d.layout==='mixed'?110:['triangle','weave','strip'].includes(d.layout)?84:44
    slider.min=number.min=lo
-   const label=['triangle','weave'].includes(d.layout)?'Edge length':d.layout==='mixed'?'Octagon width':d.layout?'Square width':'Hex width'
+   const label=['triangle','weave','strip'].includes(d.layout)?'Edge length':d.layout==='mixed'?'Octagon width':d.layout?'Square width':'Hex width'
    div.querySelector('label').textContent=label;number.setAttribute('aria-label',label+' value')
   }
   number.value=v;slider.value=v;slider.style.setProperty('--fill',100*(v-lo)/(hi-lo)+'%')}}
  $(parent).append(div)
 }
 for(const [i,label] of ['Bed width','Bed depth','Build height'].entries())field('printer','bed_'+'xyz'[i],label)
+// Clip a patch of the actual tessellation around a shared vertex or edge.
+function swatch(layout,scale,cx,cy){
+ const polygons=[]
+ for(const offset of layout==='mixed'?[0,.5]:[0]){
+  for(let q=-5+offset;q<=5;q++)for(let r=-5+offset;r<=5;r++){
+   const t={q,r}
+   if(layout==='weave'&&(q-r)%2)continue
+   if(layout==='strip'&&r%2===0&&!stripDown(t))continue
+   const [u,v]=xy(t,scale,layout),x=24+u-cx*scale,y=16-v-cy*scale
+   if(Math.abs(x-24)>24+scale||Math.abs(y-16)>16+scale)continue
+   const {points,n}=profile(layout,t,scale)
+   const path=points.map(([a,b])=>(x+a).toFixed(2)+','+(y-b).toFixed(2)).join(' ')
+   const accent=(layout==='mixed'&&n===4)||(['weave','strip'].includes(layout)&&n===3)
+   polygons.push('<polygon points="'+path+'" fill="currentColor" fill-opacity="'+(accent?.38:.05)+'"/>')
+  }
+ }
+ return '<svg aria-hidden="true" viewBox="0 0 48 32">'+polygons.join('')+'</svg>'
+}
+for(const [id,name,shapes,scale,cx,cy] of [
+ ['hex','Hexagonal','Regular hexagons',17,.18,.18],
+ ['square','Square','Squares',15,.1,.16],
+ ['triangle','Triangular','Equilateral triangles',20,.15,.75],
+ ['weave','Trihexagonal','Triangles and hexagons',14,1,.28],
+ ['mixed','Truncated square','Octagons and squares',18,.08,.08],
+ ['strip','Elongated triangular','Bands of squares and triangles',18,.23,.78]
+]){
+ const b=document.createElement('button')
+ b.dataset.layout=id;b.title=name+' tiling / '+shapes
+ b.innerHTML=swatch(id==='hex'?undefined:id,scale,cx,cy)+'<span>'+name+'</span>'
+ $('layouts').append(b)
+}
 const drafts=new Map()
 $('layouts').onclick=e=>{
  const next=e.target.closest('button')?.dataset.layout

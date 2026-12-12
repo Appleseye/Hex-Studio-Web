@@ -1,6 +1,12 @@
-import {weaveKind,weaveOffsets,key,xy,clamp,profile} from './model.js'
+import {stripHeight,stripDown,stripXY,weaveKind,weaveOffsets,key,xy,clamp,profile} from './model.js'
 // Canvas Y increases downwards. Painting already flips the model's Y.
 export function screenCell(dx,dy,unit,layout){
+ if(layout==='strip'){
+  const x=2*dx/unit,y=dy/unit,band=Math.floor((y+.5)/stripHeight)
+  const q=band+2*Math.round((x-band)/2),h=y-band*stripHeight-.5
+  if(h<0)return {q,r:band*2}
+  return {q:Math.abs(x-q)<=1-h*2/Math.sqrt(3)?q:q+Math.sign(x-q),r:band*2+1}
+ }
  if(layout==='weave'){
   const x=dx/unit,y=dy/unit
   let best=Infinity,center
@@ -57,7 +63,20 @@ export function grid(canvas,stroke,apply,hover){
   }
   const tri=layout==='triangle',primary=path(0),small=path(tri?1:.5)
   const weave=layout==='weave'?[path(1,-1),primary,path(1,1)]:null
-  if(weave&&unit>=9){
+  const strip=layout==='strip'?[primary,path(0,1),path(1,1)]:null
+  const stripPath=t=>strip[t.r%2===0?0:stripDown(t)?1:2]
+  if(strip&&unit>=9){
+   ctx.strokeStyle='#39313a'
+   for(let r=-200;r<=200;r++){
+    if(Math.abs(r*unit*stripHeight/2+y)>h()/2+2*unit)continue
+    for(let q=-200;q<=200;q++){
+     const t={q,r}
+     if(Math.abs(q*unit/2+x)>w()/2+unit||(!(r%2)&&!stripDown(t)))continue
+     const [u,v]=stripXY(t,unit)
+     ctx.save();ctx.translate(u,-v);ctx.stroke(stripPath(t));ctx.restore()
+    }
+   }
+  }else if(weave&&unit>=9){
    ctx.strokeStyle='#39313a'
    const firstRow=Math.max(-200,Math.floor((-h()/2-y-unit)*Math.sqrt(3)/unit))
    for(let r=firstRow;r<=200&&r*unit/Math.sqrt(3)+y<h()/2+unit;r++){
@@ -83,7 +102,7 @@ export function grid(canvas,stroke,apply,hover){
   }
   ctx.font='bold '+clamp(unit*.24,10,19)+'px Space';ctx.textAlign='center';ctx.textBaseline='middle'
   for(const t of parts){
-   const [u,v]=xy(t,unit,layout),hex=weave?weave[1+weaveKind(t.r)]:(tri?(t.q+t.r)%2:!Number.isInteger(t.q))?small:primary
+   const [u,v]=xy(t,unit,layout),hex=strip?stripPath(t):weave?weave[1+weaveKind(t.r)]:(tri?(t.q+t.r)%2:!Number.isInteger(t.q))?small:primary
    ctx.save();ctx.translate(u,-v);ctx.fillStyle=t.color;ctx.fill(hex)
    ctx.lineWidth=selected?.has(key(t))?3:1;ctx.strokeStyle=selected?.has(key(t))?'#fff':'#181319';ctx.stroke(hex)
    ctx.fillStyle=parseInt(t.color.slice(3,5),16)>144?'#241319':'white'
