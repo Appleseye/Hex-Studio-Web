@@ -44,8 +44,7 @@
   </div>
   <div class="tray">
    <div class="trayTitle"><b>Layout</b><small>Tile geometry</small></div>
-   <div id="layouts" role="group" aria-label="Tile layout">
-   </div>
+   <button id="browse" aria-haspopup="dialog"><span id="activeLayout"></span><strong>Browse layouts</strong></button>
    <div class="trayTitle"><b>Studies</b><small>Editable presets</small></div>
    <div id="studies"></div>
    <button id="new"><i data-lucide="plus"></i>Blank</button>
@@ -88,6 +87,10 @@
   <div id="status"><i data-lucide="check"></i><span id="saved">Saved in this browser</span></div>
  </aside>
 </main>
+<dialog id="library" aria-labelledby="libTitle">
+ <div class="libHead"><h2 id="libTitle">Choose a tiling</h2><button id="libClose" aria-label="Close layouts"><i data-lucide="x"></i></button></div>
+ <div id="layouts"></div><small class="legend">Numbers show the sides of each polygon as you go around one corner.</small>
+</dialog>
 <dialog id="modal"><button id="close" title="Close"><i data-lucide="x"></i></button><div id="content"></div></dialog>
 <div id="toast" role="status" hidden></div>
 <script type="module" src="app.js"></script></body></html>

@@ -1,5 +1,6 @@
+import {families,periodic} from './periodic.js'
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,Box,Pencil,Columns2,Scan,Plus,Minus,X,Check,Hand,MousePointer2,Eraser} from 'lucide'
-import {profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
+import {minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
 import {createScene} from './scene.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
@@ -292,9 +293,9 @@ function field(parent,k,label,step=1,unit='mm'){
  number.onchange=()=>{if(number.value!==''&&Number.isFinite(+number.value)){apply(+number.value);remember()}controls()}
  fields[k]={div,set(v){
   if(k==='width'){
-   lo=d.layout==='mixed'?110:['triangle','weave','strip'].includes(d.layout)?84:44
+   lo=minWidth(d.layout)
    slider.min=number.min=lo
-   const label=['triangle','weave','strip'].includes(d.layout)?'Edge length':d.layout==='mixed'?'Octagon width':d.layout?'Square width':'Hex width'
+   const label=periodic(d.layout)||['triangle','weave','strip'].includes(d.layout)?'Edge length':d.layout==='mixed'?'Octagon width':d.layout?'Square width':'Hex width'
    div.querySelector('label').textContent=label;number.setAttribute('aria-label',label+' value')
   }
   number.value=v;slider.value=v;slider.style.setProperty('--fill',100*(v-lo)/(hi-lo)+'%')}}
@@ -323,17 +324,33 @@ for(const [id,name,shapes,cells] of [
  ['triangle','Triangular','Equilateral triangles',[[0,0],[-1,1],[0,1],[1,1]]],
  ['weave','Trihexagonal','Triangles and hexagons',[[1,1],[1,-1],[0,0],[2,0]]],
  ['mixed','Truncated square','Octagons and squares',[[.5,.5],[0,0],[1,0],[.5,-.5]]],
- ['strip','Elongated triangular','Bands of squares and triangles',[[0,0],[2,0],[0,1],[1,1],[2,1]]]
+ ['strip','Elongated triangular','Bands of squares and triangles',[[0,0],[2,0],[0,1],[1,1],[2,1]]],
+ ...Object.entries(families).map(([id,[name,code]])=>{
+  const g=periodic(id)
+  const cells=g.patch({grand:2.8,rhombi:1.65,twelve:3.8,snubs:1.35,snubh:1.65}[id])
+   .filter(t=>!['snubh','twelve'].includes(id)||g.position(t)[0]>=-.01).map(t=>[t.q,t.r])
+  return [id,name,code,cells]
+ })
 ]){
  const b=document.createElement('button')
  b.dataset.layout=id;b.title=name+' tiling / '+shapes
- b.innerHTML=swatch(id==='hex'?undefined:id,cells)+'<span>'+name+'</span>'
+ const code=periodic(id)?.code??({hex:'6.6.6',square:'4.4.4.4',triangle:'3.3.3.3.3.3',weave:'3.6.3.6',mixed:'4.8.8',strip:'3.3.3.4.4'})[id]
+ b.innerHTML=swatch(id==='hex'?undefined:id,cells)+'<span>'+name+'</span><small>'+code.replaceAll('.',' · ')+'</small>'
  $('layouts').append(b)
 }
+const library=$('library')
+$('browse').onclick=()=>{
+ library.showModal()
+ $('layouts').querySelector('.active')?.focus()
+}
+$('libClose').onclick=()=>library.close()
+library.onclick=e=>{if(e.target===library)library.close()}
 const drafts=new Map()
 $('layouts').onclick=e=>{
  const next=e.target.closest('button')?.dataset.layout
- if(!next||next===(d.layout||'hex'))return
+ if(!next)return
+ library.close()
+ if(next===(d.layout||'hex'))return
  drafts.set(d.layout||'hex',clone(d))
  replace(drafts.get(next)??(next==='hex'?studies.Vortex:sample(next)))
 }
@@ -355,6 +372,10 @@ for(const id of ['bevel_enabled','fluted','numbers'])$(id).onchange=()=>{begin()
 $('name').onchange=()=>{begin();remember();d.name=$('name').value.trim()||'Untitled';refresh()}
 function controls(){
  highlight('layouts','layout',d.layout||'hex')
+ if(shownLayout!==(d.layout||'hex')){
+  const active=$('layouts').querySelector('.active')
+  $('activeLayout').replaceChildren(active.firstChild.cloneNode(true),active.querySelector('span').textContent)
+ }
  if(!$('review').hidden)review()
  $('undo').disabled=!undo.length;$('redo').disabled=!redo.length
  $('name').value=d.name;$('export').disabled=!d.tiles.length||!!pending
@@ -476,7 +497,7 @@ worker.onmessage=({data:result})=>{
 }
 window.addEventListener('keydown',e=>{
  if(immersive()){if(e.key==='Escape')leave();return}
- if($('modal').open||/INPUT|SELECT/.test(e.target.tagName))return
+ if(library.open||$('modal').open||/INPUT|SELECT/.test(e.target.tagName))return
  if(e.ctrlKey||e.metaKey){
   const b={z:e.shiftKey?'redo':'undo',y:'redo',s:'save',o:'open'}[e.key.toLowerCase()]
   if(b){e.preventDefault();$(b).click()}

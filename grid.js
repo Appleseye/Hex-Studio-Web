@@ -1,6 +1,8 @@
+import {periodic} from './periodic.js'
 import {stripHeight,stripDown,stripXY,weaveKind,weaveOffsets,key,xy,clamp,profile} from './model.js'
 // Canvas Y increases downwards. Painting already flips the model's Y.
 export function screenCell(dx,dy,unit,layout){
+ if(periodic(layout))return periodic(layout).hit(dx/unit,-dy/unit)
  if(layout==='strip'){
   const x=2*dx/unit,y=dy/unit,band=Math.floor((y+.5)/stripHeight)
   const q=band+2*Math.round((x-band)/2),h=y-band*stripHeight-.5
@@ -43,7 +45,7 @@ export function grid(canvas,stroke,apply,hover){
   if(!parts.length){unit=48;x=y=0;return paint()}
   const pts=parts.flatMap(t=>{
    const [x,y]=xy(t,1,layout)
-   return layout==='weave'?profile(layout,t,1).points.map(([a,b])=>[x+a,y+b]):[[x,y]]
+   return periodic(layout)||layout==='weave'?profile(layout,t,1).points.map(([a,b])=>[x+a,y+b]):[[x,y]]
   }),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
   const compact=getComputedStyle(canvas.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
   unit=Math.min(85,Math.max(1,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2)),Math.max(1,(h()-(compact?98:155))/(Math.max(...ys)-Math.min(...ys)+1.2)))
@@ -61,11 +63,22 @@ export function grid(canvas,stroke,apply,hover){
    for(const [a,b] of profile(layout,{q,r},unit).points)p.lineTo(a,-b)
    p.closePath();return p
   }
-  const tri=layout==='triangle',primary=path(0),small=path(tri?1:.5)
+  const tri=layout==='triangle',primary=path(0),small=path(layout==='mixed'?.5:1)
   const weave=layout==='weave'?[path(1,-1),primary,path(1,1)]:null
   const strip=layout==='strip'?[primary,path(0,1),path(1,1)]:null
   const stripPath=t=>strip[t.r%2===0?0:stripDown(t)?1:2]
-  if(strip&&unit>=9){
+  const motif=periodic(layout)
+  const paths=motif?.faces.map((_,i)=>path(i))
+  if(motif){
+   if(unit>=9){
+    ctx.strokeStyle='#39313a'
+    motif.nearby(-x/unit,y/unit,w()/2/unit+2,h()/2/unit+2,t=>{
+     if(Math.abs(t.q)>200||Math.abs(t.r)>200)return
+     const [u,v]=motif.position(t)
+     ctx.save();ctx.translate(u*unit,-v*unit);ctx.stroke(paths[motif.index(t)]);ctx.restore()
+    })
+   }
+  }else if(strip&&unit>=9){
    ctx.strokeStyle='#39313a'
    for(let r=-200;r<=200;r++){
     if(Math.abs(r*unit*stripHeight/2+y)>h()/2+2*unit)continue
@@ -102,7 +115,7 @@ export function grid(canvas,stroke,apply,hover){
   }
   ctx.font='bold '+clamp(unit*.24,10,19)+'px Space';ctx.textAlign='center';ctx.textBaseline='middle'
   for(const t of parts){
-   const [u,v]=xy(t,unit,layout),hex=strip?stripPath(t):weave?weave[1+weaveKind(t.r)]:(tri?(t.q+t.r)%2:!Number.isInteger(t.q))?small:primary
+   const [u,v]=xy(t,unit,layout),hex=motif?paths[motif.index(t)]:strip?stripPath(t):weave?weave[1+weaveKind(t.r)]:(tri?(t.q+t.r)%2:!Number.isInteger(t.q))?small:primary
    ctx.save();ctx.translate(u,-v);ctx.fillStyle=t.color;ctx.fill(hex)
    ctx.lineWidth=selected?.has(key(t))?3:1;ctx.strokeStyle=selected?.has(key(t))?'#fff':'#181319';ctx.stroke(hex)
    ctx.fillStyle=parseInt(t.color.slice(3,5),16)>144?'#241319':'white'

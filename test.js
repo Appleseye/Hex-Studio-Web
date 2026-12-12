@@ -85,7 +85,7 @@ for(const layout of ['mixed','square']){
   for(const t of parts){
    const cell=screenCell(t.x,-t.y,width,layout)
    assert.equal(tileKey(cell),tileKey(t))
-   closed(build(doc,t))
+   if(!periodic(layout)||doc===presets[0])closed(build(doc,t))
    closed(build(doc,{...t,h:24,i:126}))
   }
   for(const [i,j,s] of edges){
@@ -98,8 +98,9 @@ for(const layout of ['mixed','square']){
 assert.throws(()=>validate({...sample('mixed'),width:109}))
 console.log('Mixed and square mesh, seam and drawing checks passed')
 
+import {families,periodic} from './periodic.js'
 import {gallery} from './model.js'
-for(const layout of [undefined,'mixed','square','triangle','weave','strip']){
+for(const layout of [undefined,'mixed','square','triangle','weave','strip',...Object.keys(families)]){
  const presets=gallery(layout)
  assert.equal(presets.length,3)
  for(const doc of presets){
@@ -107,7 +108,7 @@ for(const layout of [undefined,'mixed','square','triangle','weave','strip']){
   const {parts,edges}=resolve(validate(doc)),seen=new Set([0])
   for(let pass=0;pass<parts.length;pass++)for(const [a,b] of edges)if(seen.has(a)||seen.has(b)){seen.add(a);seen.add(b)}
   assert.equal(seen.size,parts.length)
-  if(['triangle','weave','strip'].includes(layout))for(const t of parts){
+  if(['triangle','weave','strip',...Object.keys(families)].includes(layout))for(const t of parts){
    closed(build(doc,t))
    for(const [x,y] of [[0,0],...t.points]){
     assert.equal(tileKey(screenCell(t.x+x*.92,-t.y-y*.92,doc.width,layout)),tileKey(t))
@@ -121,7 +122,7 @@ for(const layout of [undefined,'mixed','square','triangle','weave','strip']){
  }
 }
 
-for(const layout of [undefined,'square','mixed','triangle','weave','strip']){
+for(const layout of [undefined,'square','mixed','triangle','weave','strip',...Object.keys(families)]){
 
  for(const doc of gallery(layout)){
   for(const palette of ['Moonstone','Oxblood']){
@@ -135,3 +136,26 @@ for(const layout of [undefined,'square','mixed','triangle','weave','strip']){
  }
 }
 console.log('Global height sweeps preserve pattern colors')
+
+for(const id of Object.keys(families)){
+ const g=periodic(id)
+ const points=new Map()
+ g.nearby(0,0,7,7,(t,f)=>{
+  const [x,y]=g.position(t)
+  for(const [a,b] of f.points){
+   const u=x+a,v=y+b
+   if(Math.hypot(u,v)>4.01)continue
+   const key=[u,v].map(z=>Math.round(z*1e5)).join()
+   if(!points.has(key))points.set(key,[])
+   points.get(key).push([Math.atan2(-b,-a),f.n])
+  }
+ })
+ assert(points.size)
+ for(const list of points.values()){
+  const actual=list.sort((a,b)=>a[0]-b[0]).map(p=>p[1])
+  const expected=g.code.split('.').map(Number)
+  assert.equal(actual.length,expected.length)
+  assert([actual,actual.slice().reverse()].some(order=>order.some((_,i)=>expected.every((n,j)=>order[(i+j)%order.length]===n))),id+' '+actual)
+ }
+ console.log(g.name,g.code,points.size,'vertices checked')
+}

@@ -132,31 +132,41 @@ body.presenting #stage.immersive.showExit #fullHint{display:block;position:absol
 #kit{width:100%;justify-content:center}
 
 .tray{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 16px;padding:12px 20px}
-#layouts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-column:2/-1;gap:8px}
-#layouts button{min-width:0;border:1px solid #443940;background:#211c21;padding:6px 3px;font-size:13px;white-space:normal;line-height:1.12;gap:5px}
-#layouts svg{stroke:currentColor;stroke-width:1.25;width:42px;height:28px;flex:none;overflow:visible}
-#layouts button span{max-width:11ch}
-#layouts button:hover{background:#342931}
-#layouts button.active{border-color:var(--peach);color:var(--peach);background:#412927}
 
+#browse{grid-column:2/-1;justify-content:space-between;border:1px solid #60464a;background:#2c2229;min-height:48px;padding:6px 14px}
+#browse strong{color:var(--peach);font-size:14px}
+#browse strong:after{content:'  ›';font-size:18px}
+#activeLayout{display:flex;align-items:center;gap:10px;white-space:normal;text-align:left}
+#activeLayout svg,#layouts svg{stroke:currentColor;stroke-width:1.05;width:48px;height:32px;flex:none}
+#activeLayout svg{color:var(--peach)}
+#library{width:min(820px,96vw);padding:0 18px 18px;max-height:88dvh;overscroll-behavior:contain}
+.libHead{position:sticky;top:0;background:#1d191f;display:flex;align-items:center;justify-content:space-between;padding:13px 0;z-index:1}
+.libHead h2{font-size:21px;margin:0}
+#library #libClose{width:40px;margin:0}
+#layouts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+#layouts button{margin:0;flex-direction:column;gap:5px;padding:12px 4px;white-space:normal;min-width:0;font-size:14px;background:#272128}
+#layouts button:hover{background:#392d35}
+#layouts button.active{background:#452b2a;border-color:var(--peach);color:var(--peach)}
+#layouts svg{width:84px;height:56px;stroke-width:.72}
+#library .legend{display:block;color:#c5b4bd;margin:14px 0 0}
+#layouts small{color:#c5b4bd;letter-spacing:.04em}
+#layouts button:focus-visible{outline:2px solid var(--peach)}
 #studies button,#new{height:54px}
 @media(max-width:1120px){
  .tray{grid-template-columns:minmax(0,1fr) auto;gap:7px;padding:9px}
- #layouts{grid-column:1/-1}
+ #browse{grid-column:1/-1}
 }
-@media(max-width:1320px){
- #layouts{gap:4px}
- #layouts button{flex-direction:column;gap:2px;font-size:12px;padding:5px 1px}
- #layouts svg{width:36px;height:24px}
- #studies button,#new{height:44px;min-width:0}
- #new{min-width:52px}
+@media(max-width:700px){
+ #library{padding:0 10px 12px}
+ #layouts{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ #layouts button{font-size:12px;padding:6px 2px}
+ #layouts svg{height:32px;width:48px}
+ #browse{font-size:13px;padding:5px 8px;gap:4px}
+ #browse strong{font-size:12px}
+ #activeLayout{gap:5px}
+ #activeLayout svg{width:34px;height:24px}
 }
-@media(max-width:620px){
- #layouts{grid-template-columns:repeat(3,minmax(0,1fr))}
- #layouts button{height:45px;flex-direction:row;gap:5px;font-size:clamp(10px,2.85vw,13px)}
- #layouts svg{width:30px;height:20px}
-}
-@media(max-width:359px){#layouts svg{width:24px;height:16px}}
 @media(max-width:540px){
- #studies button{height:60px;flex-direction:column;gap:0;font-size:11px}
+ #studies button{min-width:0;height:60px;flex-direction:column;gap:0;font-size:11px}
+ #new{min-width:52px}
 }
