@@ -1,6 +1,17 @@
-import {key,xy,clamp,profile} from './model.js'
+import {weaveKind,weaveOffsets,key,xy,clamp,profile} from './model.js'
 // Canvas Y increases downwards. Painting already flips the model's Y.
 export function screenCell(dx,dy,unit,layout){
+ if(layout==='weave'){
+  const x=dx/unit,y=dy/unit
+  let best=Infinity,center
+  for(let j=Math.floor(y/Math.sqrt(3));j<=Math.ceil(y/Math.sqrt(3));j++){
+   const q=j+2*Math.round((x-j)/2),dist=(q-x)**2+(j*Math.sqrt(3)-y)**2
+   if(dist<best){best=dist;center={q,r:3*j}}
+  }
+  const {q,r}=center
+  for(const [a,b] of weaveOffsets)if((x-q)*a+(y-r/Math.sqrt(3))*b/Math.sqrt(3)>1)return {q:q+a,r:r+b}
+  return center
+ }
  if(layout==='triangle'){
   const x=2*dx/unit,y=2*dy/(unit*Math.sqrt(3)),r=Math.floor(y)
   const up=2*Math.round((x-r)/2)+r
@@ -24,7 +35,10 @@ export function grid(canvas,stroke,apply,hover){
  function fit(){
   if(!w())return
   if(!parts.length){unit=48;x=y=0;return paint()}
-  const pts=parts.map(t=>xy(t,1,layout)),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
+  const pts=parts.flatMap(t=>{
+   const [x,y]=xy(t,1,layout)
+   return layout==='weave'?profile(layout,t,1).points.map(([a,b])=>[x+a,y+b]):[[x,y]]
+  }),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
   const compact=getComputedStyle(canvas.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
   unit=Math.min(85,Math.max(1,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2)),Math.max(1,(h()-(compact?98:155))/(Math.max(...ys)-Math.min(...ys)+1.2)))
   x=-(Math.max(...xs)+Math.min(...xs))*unit/2;y=(Math.max(...ys)+Math.min(...ys))*unit/2
@@ -36,13 +50,23 @@ export function grid(canvas,stroke,apply,hover){
   canvas.width=w()*ratio;canvas.height=h()*ratio
   ctx.scale(canvas.width/w(),canvas.height/h())
   ctx.translate(w()/2+x,h()/2+y)
-  function path(q){
+  function path(q,r=0){
    const p=new Path2D()
-   for(const [a,b] of profile(layout,{q,r:0},unit).points)p.lineTo(a,-b)
+   for(const [a,b] of profile(layout,{q,r},unit).points)p.lineTo(a,-b)
    p.closePath();return p
   }
   const tri=layout==='triangle',primary=path(0),small=path(tri?1:.5)
-  if(unit>=9){
+  const weave=layout==='weave'?[path(1,-1),primary,path(1,1)]:null
+  if(weave&&unit>=9){
+   ctx.strokeStyle='#39313a'
+   const firstRow=Math.max(-200,Math.floor((-h()/2-y-unit)*Math.sqrt(3)/unit))
+   for(let r=firstRow;r<=200&&r*unit/Math.sqrt(3)+y<h()/2+unit;r++){
+    for(let q=-200+Math.abs(r%2);q<=200;q+=2){
+     if(Math.abs(q*unit+x)>w()/2+unit)continue
+     ctx.save();ctx.translate(q*unit,r*unit/Math.sqrt(3));ctx.stroke(weave[1+weaveKind(r)]);ctx.restore()
+    }
+   }
+  }else if(unit>=9){
    ctx.strokeStyle='#39313a'
    for(const offset of layout==='mixed'?[0,.5]:[0]){
     for(let q=-200+offset;q<=200;q++){
@@ -59,12 +83,12 @@ export function grid(canvas,stroke,apply,hover){
   }
   ctx.font='bold '+clamp(unit*.24,10,19)+'px Space';ctx.textAlign='center';ctx.textBaseline='middle'
   for(const t of parts){
-   const [u,v]=xy(t,unit,layout),hex=(tri?(t.q+t.r)%2:!Number.isInteger(t.q))?small:primary
+   const [u,v]=xy(t,unit,layout),hex=weave?weave[1+weaveKind(t.r)]:(tri?(t.q+t.r)%2:!Number.isInteger(t.q))?small:primary
    ctx.save();ctx.translate(u,-v);ctx.fillStyle=t.color;ctx.fill(hex)
    ctx.lineWidth=selected?.has(key(t))?3:1;ctx.strokeStyle=selected?.has(key(t))?'#fff':'#181319';ctx.stroke(hex)
    ctx.fillStyle=parseInt(t.color.slice(3,5),16)>144?'#241319':'white'
    if(unit>=21)ctx.fillText(t.i+1,0,0,unit*(hex===small?.35:.8))
-   if(t.height!=null&&unit>=16)ctx.fillRect(-2,unit*(tri?.15:hex===small?.2:.3),4,4)
+   if(t.height!=null&&unit>=16)ctx.fillRect(-2,unit*(t.n===3?.15:hex===small?.2:.3),4,4)
    ctx.restore()
   }
  }

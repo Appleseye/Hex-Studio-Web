@@ -4,7 +4,7 @@ import {zipSync,strToU8} from 'fflate'
 const ready=kernel()
 const cache=new Map()
 function map(d,parts,under){
- const r=d.width/Math.sqrt(3),xs=parts.map(t=>t.x),ys=parts.map(t=>t.y)
+ const r=d.layout==='weave'?d.width:d.width/Math.sqrt(3),xs=parts.map(t=>t.x),ys=parts.map(t=>t.y)
  const sign=under?1:-1
  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[Math.min(...xs)-r-4,Math.min(...ys.map(y=>y*sign))-r-4,Math.max(...xs)-Math.min(...xs)+2*r+8,Math.max(...ys)-Math.min(...ys)+2*r+8].join(' ')+'">'+parts.map(t=>'<g transform="translate('+t.x+' '+sign*t.y+')"><polygon stroke="#342533" fill="#fff5eb" points="'+t.points.map(([x,y])=>[x,sign*y].join(',')).join(' ')+'"/><text text-anchor="middle" y="5" font-size="14">'+(t.i+1)+'</text></g>').join('')+'</svg>'
 }

@@ -1,5 +1,5 @@
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,Box,Pencil,Columns2,Scan,Plus,Minus,X,Check,Hand,MousePointer2,Eraser} from 'lucide'
-import {gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
+import {gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
 import {createScene} from './scene.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
@@ -289,9 +289,9 @@ function field(parent,k,label,step=1,unit='mm'){
  number.onchange=()=>{if(number.value!==''&&Number.isFinite(+number.value)){apply(+number.value);remember()}controls()}
  fields[k]={div,set(v){
   if(k==='width'){
-   lo=d.layout==='mixed'?110:d.layout==='triangle'?84:44
+   lo=d.layout==='mixed'?110:['triangle','weave'].includes(d.layout)?84:44
    slider.min=number.min=lo
-   const label=d.layout==='triangle'?'Triangle side':d.layout==='mixed'?'Octagon width':d.layout?'Square width':'Hex width'
+   const label=['triangle','weave'].includes(d.layout)?'Edge length':d.layout==='mixed'?'Octagon width':d.layout?'Square width':'Hex width'
    div.querySelector('label').textContent=label;number.setAttribute('aria-label',label+' value')
   }
   number.value=v;slider.value=v;slider.style.setProperty('--fill',100*(v-lo)/(hi-lo)+'%')}}
@@ -351,7 +351,7 @@ function controls(){
  $('restore').hidden=!d.tiles.some(t=>t.height!=null)
  if($('swatches').dataset.palette!==d.palette){
   $('swatches').dataset.palette=d.palette
-  $('swatches').innerHTML=palettes[d.palette].map(c=>'<div style="background:'+c+'"></div>').join('')
+  $('swatches').innerHTML=gradientPalette(d.palette)?'<div style="border-radius:6px;background:linear-gradient(90deg,'+palettes[d.palette].join(',')+')"></div>':palettes[d.palette].map(c=>'<div style="background:'+c+'"></div>').join('')
  }
  for(const b of $('studies').children)b.classList.toggle('current',b.dataset.study===d.name)
 }

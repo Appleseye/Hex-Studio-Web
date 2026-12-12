@@ -11,17 +11,28 @@ export const patterns=['Spiral','Ripple','Dunes','Tide','Gradient','Crown','Stai
 export const limits={width:[44,120],minimum:[24,180],maximum:[24,180],angle:[-180,180],phase:[-180,180],step:[0,20],wavelength:[44,1200],bevel_width:[0,2],bevel_height:[.2,2],bed_x:[100,1000],bed_y:[100,1000],bed_z:[100,1000],crown_q:[-200,200],crown_r:[-200,200]}
 
 export const ratio=Math.SQRT2-1
+export const weaveKind=r=>r-3*Math.round(r/3)
+export const weaveOffsets=[[1,1],[1,-1],[0,-2],[-1,-1],[-1,1],[0,2]]
 export function profile(layout,t,width){
- const n=layout==='triangle'?3:layout==='mixed'?(Number.isInteger(t.q)?8:4):layout==='square'?4:6
- const flat=n===3?width/Math.sqrt(3):layout==='mixed'&&n===4?width*ratio:width
- const start=n===3?((t.q+t.r)%2?90:-90):n===6?-30:n===4&&layout==='mixed'?45:0
+ const n=layout==='triangle'||layout==='weave'&&weaveKind(t.r)?3:layout==='mixed'?(Number.isInteger(t.q)?8:4):layout==='square'?4:6
+ const flat=layout==='weave'&&n===6?width*Math.sqrt(3):n===3?width/Math.sqrt(3):layout==='mixed'&&n===4?width*ratio:width
+ const start=layout==='weave'&&n===3?-90*weaveKind(t.r):n===3?((t.q+t.r)%2?90:-90):n===6?-30:n===4&&layout==='mixed'?45:0
  const points=Array.from({length:n},(_,i)=>{
   const a=rad(start+(i+.5)*360/n),r=flat/2/Math.cos(Math.PI/n)
   return [r*Math.cos(a),r*Math.sin(a)]
  })
  return {n,flat,start,points}
 }
+function weave(name,centers,settings){
+ const tiles=new Map()
+ for(const [q,r] of centers){
+  tiles.set([q,r].join(),{q,r})
+  for(const [x,y] of weaveOffsets)tiles.set([q+x,r+y].join(),{q:q+x,r:r+y})
+ }
+ return {...Vortex,schema_version:2,layout:'weave',tiles:[...tiles.values()],name,width:86,minimum:28,maximum:116,pattern:'Ripple',wavelength:310,fluted:false,...settings}
+}
 export function sample(layout){
+ if(layout==='weave')return weave('Bloom',[[0,0],[2,0],[-2,0],[1,3],[-1,3],[1,-3],[-1,-3]],{})
  if(layout==='triangle'){
   const tiles=[]
   for(let r=0;r<4;r++)for(let q=3-r;q<=3+r;q++)tiles.push({q:q+1,r})
@@ -45,6 +56,9 @@ export function gallery(layout){
   }))
   return {...base,name,tiles,...settings}
  }
+ if(layout==='weave')return [base,
+  weave('Lace',[[0,0],[2,0],[3,3],[5,3],[6,6]],{palette:'Mineral',pattern:'Tide',angle:40}),
+  weave('Halo',[[2,0],[-2,0],[1,3],[-1,3],[1,-3],[-1,-3]],{palette:'Moonstone',pattern:'Spiral'})]
  if(layout==='triangle')return [base,
   study('Prism',['.#####.','#######','#######','.#####.'],{pattern:'Ripple',wavelength:220,palette:'Moonstone'}),
   study('Reef',['....#####','..#######','#######..','#####....'],{pattern:'Dunes',angle:35,wavelength:270,palette:'Mineral'})]
@@ -56,11 +70,11 @@ export function gallery(layout){
 }
 export function validate(d){
  const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Open a v5 .hex.json file.')}
- check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&['mixed','square','triangle'].includes(d.layout))&&Object.keys(d).every(k=>k==='layout'||Object.hasOwn(Vortex,k)))
+ check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&['mixed','square','triangle','weave'].includes(d.layout))&&Object.keys(d).every(k=>k==='layout'||Object.hasOwn(Vortex,k)))
  check(typeof d.name==='string'&&d.name.trim()&&d.name.length<=80&&patterns.includes(d.pattern)&&typeof d.palette==='string'&&Object.hasOwn(palettes,d.palette))
  for(const [k,[a,b]] of Object.entries(limits))check(Number.isFinite(d[k])&&d[k]>=a&&d[k]<=b)
  for(const k of ['numbers','bevel_enabled','fluted'])check(typeof d[k]==='boolean')
- if(d.layout==='triangle')check(d.width>=84)
+ if(['triangle','weave'].includes(d.layout))check(d.width>=84)
  if(d.layout==='mixed')check(d.width>=110)
  check(d.minimum<=d.maximum&&Array.isArray(d.tiles)&&d.tiles.length<=127)
  const used=new Set()
@@ -68,15 +82,25 @@ export function validate(d){
   check(t&&Object.keys(t).every(k=>['q','r','height'].includes(k))&&[t.q,t.r].every(v=>Number.isInteger(v*(d.layout==='mixed'?2:1))&&Math.abs(v)<=200))
   check(t.height==null||Number.isFinite(t.height)&&t.height>=24&&t.height<=180)
   check(Number.isInteger(t.q-t.r))
+  if(d.layout==='weave')check((t.q-t.r)%2===0)
   check(!used.has(key(t)));used.add(key(t))
  }
  return d
 }
 export const dirs=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]]
 export const key=t=>[t.q,t.r].join(',')
-export const xy=({q,r},w,layout)=>layout==='triangle'?[q*w/2,-(r+((q+r)%2?1:2)/3)*w*Math.sqrt(3)/2]:layout?[q*w,-r*w]:[q*w*Math.sqrt(3)/2,-(r+q/2)*w]
+export const xy=({q,r},w,layout)=>layout==='weave'?[q*w,-r*w/Math.sqrt(3)]:layout==='triangle'?[q*w/2,-(r+((q+r)%2?1:2)/3)*w*Math.sqrt(3)/2]:layout?[q*w,-r*w]:[q*w*Math.sqrt(3)/2,-(r+q/2)*w]
 export const rad=a=>a*Math.PI/180
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
+export const gradientPalette=name=>name==='Oxblood'||name==='Moonstone'
+function blend(stops,f){
+ const u=clamp(f,0,1)*(stops.length-1),i=Math.min(Math.floor(u),stops.length-2)
+ const a=parseInt(stops[i].slice(1),16),b=parseInt(stops[i+1].slice(1),16)
+ return '#'+[16,8,0].map(shift=>{
+  const x=(a>>shift)&255,y=(b>>shift)&255
+  return Math.round(x+(y-x)*(u-i)).toString(16).padStart(2,'0')
+ }).join('')
+}
 export function resolve(d){
  const {tiles,width,minimum,maximum,phase,angle,wavelength,pattern,step}=d
  const ids=new Map(tiles.map((t,i)=>[key(t),i])),edges=[]
@@ -97,11 +121,15 @@ export function resolve(d){
   h=t.height??+clamp(h,minimum,maximum).toFixed(4)
   const sides=[]
   const shape=profile(d.layout,t,width)
-  const offsets=shape.n===3?(shape.start===90?[[0,-1],[-1,0],[1,0]]:[[0,1],[1,0],[-1,0]]):d.layout?shape.points.map((_,i)=>{const a=rad(shape.start+i*360/shape.n),m=d.layout==='mixed'&&Math.abs(Math.sin(a)*Math.cos(a))>.1?.5:1;return [Math.sign(Math.round(Math.cos(a)))*m,-Math.sign(Math.round(Math.sin(a)))*m]}):dirs
+  const offsets=d.layout==='weave'?(shape.n===6?weaveOffsets:shape.start===90?[[0,-2],[-1,1],[1,1]]:[[0,2],[1,-1],[-1,-1]]):shape.n===3?(shape.start===90?[[0,-1],[-1,0],[1,0]]:[[0,1],[1,0],[-1,0]]):d.layout?shape.points.map((_,i)=>{const a=rad(shape.start+i*360/shape.n),m=d.layout==='mixed'&&Math.abs(Math.sin(a)*Math.cos(a))>.1?.5:1;return [Math.sign(Math.round(Math.cos(a)))*m,-Math.sign(Math.round(Math.sin(a)))*m]}):dirs
   offsets.forEach(([q,r],s)=>{const j=ids.get([t.q+q,t.r+r].join(','));if(j!=null){sides.push(s);if(j>i)edges.push([i,j,s])}})
-  return {...t,...shape,x:X,y:Y,h,sides,i}
+  // Use the continuous pattern before height quantization. Moving either
+  // bound must never reclassify the whole field when one tile rounds up.
+  const fraction=t.height==null?(pattern==='Level'?.5:f):
+   .5+(t.height-(minimum+maximum)/2)/Math.max(12,maximum-minimum)
+  const pal=palettes[d.palette]
+  const color=gradientPalette(d.palette)?blend(pal,fraction):pal[i%pal.length]
+  return {...t,...shape,x:X,y:Y,h,sides,i,color}
  })
- const hs=parts.map(t=>t.h),min=Math.min(...hs),max=Math.max(...hs),pal=palettes[d.palette]
- parts.forEach(t=>t.color=pal[['Oxblood','Moonstone'].includes(d.palette)?max>min?Math.round(4*(t.h-min)/(max-min)):2:t.i%pal.length])
  return {parts,edges,layout:d.layout}
 }
