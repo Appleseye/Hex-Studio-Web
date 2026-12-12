@@ -91,6 +91,11 @@ function tab(id){
   $(name).classList.toggle('active',id===name);$(name+'Panel').hidden=id!==name
  }
  $('individual').hidden=!current()||id!=='shape';$('panel').scrollTop=0
+ const tabs=document.querySelector('.tabs')
+ if(getComputedStyle(tabs).position==='sticky'){
+  const delta=$('panel').getBoundingClientRect().top-tabs.getBoundingClientRect().bottom
+  if(delta<0)window.scrollBy(0,delta)
+ }
 }
 $('finish').onclick=()=>tab('finish');$('shape').onclick=()=>tab('shape')
 $('deselect').onclick=()=>select(null)
