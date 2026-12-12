@@ -101,8 +101,6 @@ export function createScene(host,select,hover,onOrbit){
  let width=0,height=0,request=0,bounds=new T.Box3(),span=400,focus=null,selection=null,parts=[]
  // Fixed studio corner. Draw the guides behind solids even from the reverse side.
  const guides={},extentMM=new T.Vector3(),fadeMM=new T.Vector3()
- const ruler=document.createElement('div')
- ruler.id='ruler';host.append(ruler)
  // Model coordinates are millimeters. Zero is the minimum X/Y footprint
  // corner at bed height. Far walls snap outward to a major grid line.
  const origin=new T.Vector3(),farCorner=new T.Vector3()
@@ -140,15 +138,6 @@ export function createScene(host,select,hover,onOrbit){
   floor.visible=cam.position.z>orbit.target.z
   contact.visible=floor.visible
   if(focus)focus.visible=orbit.getPolarAngle()<Math.PI/2
-  ruler.hidden=!Object.values(guides).some(g=>g.visible)
-  if(!ruler.hidden){
-   const px=host.clientWidth*cam.zoom/(cam.right-cam.left)
-   const target=Math.min(108,host.clientWidth*.27)/px
-   const base=10**Math.floor(Math.log10(target))
-   const mm=base*(target/base>=5?5:target/base>=2?2:1)
-   ruler.style.width=(px*mm)+'px'
-   ruler.textContent=Number(mm.toPrecision(3))+' mm'
-  }
   aimLight()
   renderer.render(scene,cam)
  }

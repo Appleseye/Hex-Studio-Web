@@ -119,7 +119,7 @@ for(const [name,[hot,mid]] of Object.entries(surfaces)){
 }
 const gridChoice=document.createElement('div')
 gridChoice.id='planes'
-gridChoice.innerHTML='<small>10 mm grid · 50 mm major lines</small>'
+gridChoice.innerHTML='<small>Grid spacing<br>10 mm per square · 50 mm bold</small>'
 for(const [id,label] of [['xy','Floor'],['xz','XZ'],['yz','YZ']]){
  const button=document.createElement('button')
  button.textContent=label;button.title=id.toUpperCase()+' grid'
