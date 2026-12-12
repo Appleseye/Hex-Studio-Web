@@ -36,6 +36,7 @@ export function screenCell(dx,dy,unit,layout){
  else if(Math.abs(b-r)>Math.abs(c-s))r=-q-s
  return {q,r}
 }
+const minGridUnit=12
 export function grid(canvas,stroke,apply,hover){
  const ctx=canvas.getContext('2d')
  let unit=50,x=0,y=0,drag,tool='Draw',parts=[],selected,layout
@@ -48,7 +49,7 @@ export function grid(canvas,stroke,apply,hover){
    return periodic(layout)||layout==='weave'?profile(layout,t,1).points.map(([a,b])=>[x+a,y+b]):[[x,y]]
   }),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
   const compact=getComputedStyle(canvas.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
-  unit=Math.min(85,Math.max(1,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2)),Math.max(1,(h()-(compact?98:155))/(Math.max(...ys)-Math.min(...ys)+1.2)))
+  unit=Math.min(85,Math.max(minGridUnit,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2)),Math.max(minGridUnit,(h()-(compact?98:155))/(Math.max(...ys)-Math.min(...ys)+1.2)))
   x=-(Math.max(...xs)+Math.min(...xs))*unit/2;y=(Math.max(...ys)+Math.min(...ys))*unit/2
   paint()
  }
@@ -70,7 +71,7 @@ export function grid(canvas,stroke,apply,hover){
   const motif=periodic(layout)
   const paths=motif?.faces.map((_,i)=>path(i))
   if(motif){
-   if(unit>=9){
+   if(unit>=minGridUnit){
     ctx.strokeStyle='#39313a'
     motif.nearby(-x/unit,y/unit,w()/2/unit+2,h()/2/unit+2,t=>{
      if(Math.abs(t.q)>200||Math.abs(t.r)>200)return
@@ -78,7 +79,7 @@ export function grid(canvas,stroke,apply,hover){
      ctx.save();ctx.translate(u*unit,-v*unit);ctx.stroke(paths[motif.index(t)]);ctx.restore()
     })
    }
-  }else if(strip&&unit>=9){
+  }else if(strip&&unit>=minGridUnit){
    ctx.strokeStyle='#39313a'
    for(let r=-200;r<=200;r++){
     if(Math.abs(r*unit*stripHeight/2+y)>h()/2+2*unit)continue
@@ -89,7 +90,7 @@ export function grid(canvas,stroke,apply,hover){
      ctx.save();ctx.translate(u,-v);ctx.stroke(stripPath(t));ctx.restore()
     }
    }
-  }else if(weave&&unit>=9){
+  }else if(weave&&unit>=minGridUnit){
    ctx.strokeStyle='#39313a'
    const firstRow=Math.max(-200,Math.floor((-h()/2-y-unit)*Math.sqrt(3)/unit))
    for(let r=firstRow;r<=200&&r*unit/Math.sqrt(3)+y<h()/2+unit;r++){
@@ -98,7 +99,7 @@ export function grid(canvas,stroke,apply,hover){
      ctx.save();ctx.translate(q*unit,r*unit/Math.sqrt(3));ctx.stroke(weave[1+weaveKind(r)]);ctx.restore()
     }
    }
-  }else if(unit>=9){
+  }else if(unit>=minGridUnit){
    ctx.strokeStyle='#39313a'
    for(const offset of layout==='mixed'?[0,.5]:[0]){
     for(let q=-200+offset;q<=200;q++){
@@ -208,11 +209,11 @@ export function grid(canvas,stroke,apply,hover){
  canvas.onpointerleave=()=>hover()
  canvas.oncontextmenu=e=>e.preventDefault()
  function zoom(f,u=w()/2,v=h()/2){
-  const next=clamp(unit*f,1,190)
+  const next=clamp(unit*f,minGridUnit,190)
   x+=(u-w()/2-x)*(1-next/unit);y+=(v-h()/2-y)*(1-next/unit)
   unit=next;paint()
  }
- canvas.onwheel=e=>{e.preventDefault();const {u,v}=point(e);zoom(Math.exp(-e.deltaY*.0015),u,v)}
+ canvas.onwheel=e=>{e.preventDefault();const {u,v}=point(e);if(e.deltaY>0&&unit<=minGridUnit)return;zoom(Math.exp(-e.deltaY*.0015),u,v)}
  new ResizeObserver(paint).observe(canvas)
  return {fit,zoom,setTool:v=>tool=v,update:(data,k)=>{layout=data.layout;parts=data.parts;selected=k;paint()}}
 }
