@@ -1,18 +1,16 @@
-**V6 local preview** — Run `node build.js --offline` with the sibling V6 folder present to create a standalone HTML file. The public site remains on V5.
-
 # Hex Studio for the web
 
 **[Open the designer](https://appleseye.github.io/Hex-Studio-Web/)**
 
-Draw a shape on a hex grid, sculpt the tile heights and turn the result into a 3D-printable kit. Three.js shows the sculpture from any angle. Flip it over to inspect the numbered recesses and butterfly sockets.
+Choose from 11 uniform tilings or a Voronoi grid, draw a shape, sculpt the tile heights and turn the result into a 3D-printable kit. Three.js shows the sculpture from any angle. Flip it over to inspect the numbered recesses and butterfly sockets.
 
 ![Vortex sculpture render](site/vortex.jpg)
 
 ## Try it
 
-1. Choose Vortex, Caldera or Drift. Switch to **Split** to draw and orbit side by side. Drag with Raise or Lower to change heights by 6 mm. Click a tile in 3D for an exact value.
-2. Change **Hex width** to resize the tiles. Keys stay the same size. **Edge & finish** controls bevels, numbering and preview colors.
-3. **Save** downloads a v5-compatible design. **Open** reads a local design. The last workspace also stays in this browser. Opening a study replaces that workspace, so save a copy first.
+1. Use **Browse layouts** to pick a tiling and choose a study or start blank. Desktop **Split** puts drawing and 3D side by side. Drag with Select to edit several heights together.
+2. Adjust the size under **Shape** to resize the tiles. Keys stay the same size. **Edge & finish** controls bevels, numbering and preview colors.
+3. **Save** downloads an editable design. **Open** reads V5 and V6 files. V5 grooves are removed when opened. The last workspace also stays in this browser. Opening a study replaces that workspace, so save a copy first.
 4. Use **Export** for an STL kit with assembly maps, an editable design and a tile list. No desktop installation is needed to create STLs.
 
 | Caldera | Drift |
@@ -21,7 +19,7 @@ Draw a shape on a hex grid, sculpt the tile heights and turn the result into a 3
 
 ## Printing
 
-Print tiles individually, face down as supplied. Each shared edge needs one butterfly key. Test two neighboring tiles and a key before printing the full sculpture. Check dimensions in your slicer. The new browser-generated parts have been tested digitally only.
+Print tiles individually, face down as supplied. Use the key count in PRINT.txt. Voronoi skips seams without room for connectors. Test two neighboring tiles and a key before printing the full sculpture. Check dimensions in your slicer. The new browser-generated parts have been tested digitally only.
 
 The browser uses Manifold for solid geometry. During editing a simplified preview keeps the controls responsive. Detailed meshes load after the interaction. The browser uses segmented digits for recessed numbers. Preview colors depend on your screen and do not specify filament.
 

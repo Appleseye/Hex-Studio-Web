@@ -15,8 +15,11 @@ layout()
 portrait.addEventListener('change',layout)
 const storage='hexstudio:design:v6'
 let d=sample('mixed'),selected=new Set(),mode='3D',data,scene,timer,toastTimer,rev=0,editStart,frame
-try{if(localStorage[storage])d=validate(JSON.parse(localStorage[storage]))}catch{}
-const undo=[],redo=[],fields={},worker=new Worker(globalThis.offlineWorker||new URL('./worker.js',location.href),{type:globalThis.offlineWorker?'classic':'module'})
+try{
+ const saved=localStorage.getItem(storage)??localStorage.getItem('hexstudio:design:v1')
+ if(saved)d=validate(JSON.parse(saved))
+}catch{}
+const undo=[],redo=[],fields={},worker=new Worker(globalThis.offlineWorker||new URL('./worker.js'+new URL(import.meta.url).search,location.href),{type:globalThis.offlineWorker?'classic':'module'})
 const chosen=()=>d.tiles.filter(t=>selected.has(key(t)))
 function message(text){
  $('toast').textContent=text;$('toast').hidden=false
