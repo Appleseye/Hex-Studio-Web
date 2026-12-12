@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "name": "Caldera",
+  "width": 48,
+  "minimum": 28,
+  "maximum": 104,
+  "pattern": "Ripple",
+  "angle": 25,
+  "wavelength": 154,
+  "phase": 143,
+  "crown_q": 0,
+  "crown_r": 0,
+  "step": 1,
+  "bevel_enabled": true,
+  "bevel_width": 0.6,
+  "bevel_height": 1.2,
+  "palette": "Moonstone",
+  "fluted": true,
+  "numbers": true,
+  "bed_x": 220,
+  "bed_y": 220,
+  "bed_z": 250,
+  "tiles": [
+    {
+      "q": -2,
+      "r": 2,
+      "height": null
+    },
+    {
+      "q": -1,
+      "r": 2,
+      "height": null
+    },
+    {
+      "q": 0,
+      "r": 2,
+      "height": null
+    },
+    {
+      "q": 1,
+      "r": 1,
+      "height": null
+    },
+    {
+      "q": 2,
+      "r": 0,
+      "height": null
+    },
+    {
+      "q": 2,
+      "r": -1,
+      "height": null
+    },
+    {
+      "q": 2,
+      "r": -2,
+      "height": null
+    },
+    {
+      "q": 1,
+      "r": -2,
+      "height": null
+    },
+    {
+      "q": 0,
+      "r": -2,
+      "height": null
+    },
+    {
+      "q": -1,
+      "r": -1,
+      "height": null
+    },
+    {
+      "q": -2,
+      "r": 0,
+      "height": null
+    },
+    {
+      "q": -2,
+      "r": 1,
+      "height": null
+    },
+    {
+      "q": -3,
+      "r": 3,
+      "height": null
+    },
+    {
+      "q": -2,
+      "r": 3,
+      "height": null
+    },
+    {
+      "q": -1,
+      "r": 3,
+      "height": null
+    },
+    {
+      "q": 0,
+      "r": 3,
+      "height": null
+    },
+    {
+      "q": 1,
+      "r": 2,
+      "height": null
+    },
+    {
+      "q": 2,
+      "r": 1,
+      "height": null
+    },
+    {
+      "q": 3,
+      "r": 0,
+      "height": null
+    },
+    {
+      "q": 3,
+      "r": -1,
+      "height": null
+    },
+    {
+      "q": 3,
+      "r": -2,
+      "height": null
+    },
+    {
+      "q": 3,
+      "r": -3,
+      "height": null
+    },
+    {
+      "q": 2,
+      "r": -3,
+      "height": null
+    },
+    {
+      "q": 1,
+      "r": -3,
+      "height": null
+    },
+    {
+      "q": 0,
+      "r": -3,
+      "height": null
+    },
+    {
+      "q": -1,
+      "r": -2,
+      "height": null
+    },
+    {
+      "q": -2,
+      "r": -1,
+      "height": null
+    },
+    {
+      "q": -3,
+      "r": 0,
+      "height": null
+    },
+    {
+      "q": -3,
+      "r": 1,
+      "height": null
+    },
+    {
+      "q": -3,
+      "r": 2,
+      "height": null
+    }
+  ]
+}

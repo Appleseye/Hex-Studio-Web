@@ -1,0 +1,230 @@
+import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,Box,Pencil,Columns2,Scan,Plus,Minus,X,Check,Hand,MousePointer2,ArrowUp,ArrowDown,RotateCcw,Eraser} from 'lucide'
+import {studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
+import {createScene} from './scene.js'
+import {grid} from './grid.js'
+const $=id=>document.getElementById(id), clone=structuredClone
+const storage='hexstudio:design:v1'
+let d=clone(studies.Vortex),selected=null,mode='3D',data,scene,timer,toastTimer,rev=0,editStart,frame
+try{if(localStorage[storage])d=validate(JSON.parse(localStorage[storage]))}catch{}
+const undo=[],redo=[],fields={},worker=new Worker(new URL('./worker.js',location.href),{type:'module'})
+const current=()=>d.tiles.find(t=>key(t)===selected)
+function message(text){
+ $('toast').textContent=text;$('toast').hidden=false
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3800)
+}
+function hover(k,e){
+ const t=data?.parts.find(t=>key(t)===k),tip=$('tip')
+ tip.hidden=!t
+ if(!t)return
+ tip.textContent='Tile '+(t.i+1)+'  ·  '+t.h+' mm'
+ const b=$('stage').getBoundingClientRect()
+ tip.style.left=clamp(e.clientX-b.left+14,4,b.width-155)+'px';tip.style.top=Math.max(5,e.clientY-b.top-46)+'px'
+}
+function highlight(id,attr,value){
+ for(const b of $(id).querySelectorAll('button')){const active=b.dataset[attr]===value;b.classList.toggle('active',active);b.setAttribute('aria-pressed',active)}
+}
+function select(k){
+ selected=k??null
+ scene?.setSelected(selected);drawing.update(data,selected)
+ if(selected){tab('shape');$('panel').scrollTop=0}
+ controls()
+}
+function begin(){editStart=clone(d)}
+function remember(){
+ if(!editStart)begin()
+ undo.push(editStart);editStart=null
+ if(undo.length>80)undo.shift()
+ redo.length=0
+}
+function replace(value){begin();remember();d=clone(value);selected=null;refresh('Angle');tab('shape');highlight('views','view','Angle')}
+function back(from,to){
+ if(!from.length)return
+ to.push(clone(d));d=from.pop();editStart=null;selected=null;refresh(true)
+}
+$('undo').onclick=()=>back(undo,redo)
+$('redo').onclick=()=>back(redo,undo)
+let first=true
+const drawing=grid($('grid'),()=>{begin();first=true},(tool,t)=>{
+ const i=d.tiles.findIndex(v=>key(v)===key(t))
+ if(tool==='Select')return select(i<0?null:key(t))
+ if(tool==='Draw'&&i>=0||tool!=='Draw'&&i<0)return
+ if(tool==='Draw'&&d.tiles.length>=127)return message('This design has reached 127 tiles.')
+ if(first){remember();first=false}
+ if(tool==='Draw')d.tiles.push({...t,height:null})
+ else if(tool==='Erase'){d.tiles.splice(i,1);if(selected===key(t))selected=null}
+ else d.tiles[i].height=tool==='Restore'?null:clamp(data.parts[i].h+(tool==='Raise'?6:-6),24,180)
+ refresh()
+},hover)
+try{scene=createScene($('three'),select,hover,()=>highlight('views','view',''))}
+catch(e){console.warn(e);$('fallback').hidden=false}
+function changeMode(next){
+ mode=next;highlight('modes','mode',mode)
+ $('three').hidden=mode==='Draw';$('drawing').hidden=mode==='3D'
+ $('stage').classList.toggle('split',mode==='Split');$('views').hidden=mode==='Draw'
+ $('hint').textContent=mode==='3D'?'Drag to orbit  ·  Scroll to zoom  ·  Click a tile to edit':mode==='Draw'?'Drag to paint  ·  Right-click to erase':''
+ hover();drawing.fit();scene?.fit()
+}
+$('modes').onclick=e=>{const b=e.target.closest('button');if(b)changeMode(b.dataset.mode)}
+function view(v){
+ if(mode==='Draw')changeMode('3D')
+ highlight('views','view',v);scene?.fit(v)
+}
+$('views').onclick=e=>{const b=e.target.closest('button');if(b)view(b.dataset.view)}
+$('inspect').onclick=()=>view('Base')
+$('fit').onclick=()=>{drawing.fit();scene?.fit()}
+for(const [id,f] of [['plus',1.22],['minus',1/1.22]])$(id).onclick=()=>{if(mode!=='3D')drawing.zoom(f);if(mode!=='Draw')scene?.zoom(f)}
+for(const [tool,icon] of Object.entries({Draw:'pencil',Erase:'eraser',Select:'mouse-pointer-2',Raise:'arrow-up',Lower:'arrow-down',Restore:'rotate-ccw',Pan:'hand'})){
+ const b=document.createElement('button')
+ b.title=tool+(['Raise','Lower'].includes(tool)?' 6 mm':'');b.dataset.tool=tool;b.innerHTML='<i data-lucide="'+icon+'"></i>'
+ b.onclick=()=>{drawing.setTool(tool);highlight('tools','tool',tool);$('hint').textContent=b.title+'  ·  Drag on the grid'}
+ $('tools').append(b)
+}
+highlight('tools','tool','Draw')
+for(const name of Object.keys(studies)){
+ const b=document.createElement('button')
+ b.innerHTML='<img alt="" src="'+name.toLowerCase()+'.jpg">'+name;b.dataset.study=name
+ b.onclick=()=>replace(studies[name]);$('studies').append(b)
+}
+$('new').onclick=()=>{replace({...studies.Vortex,name:'Untitled',tiles:[]});changeMode('Draw')}
+function tab(id){
+ for(const name of ['shape','finish']){
+  $(name).classList.toggle('active',id===name);$(name+'Panel').hidden=id!==name
+ }
+ $('individual').hidden=!current()||id!=='shape';$('panel').scrollTop=0
+}
+$('finish').onclick=()=>tab('finish');$('shape').onclick=()=>tab('shape')
+$('deselect').onclick=()=>select(null)
+$('resetTile').onclick=()=>{begin();remember();current().height=null;refresh()}
+$('restore').onclick=()=>{begin();remember();d.tiles.forEach(t=>t.height=null);refresh()}
+function field(parent,k,label,step=1,unit='mm'){
+ const [lo,hi]=limits[k]??[24,180]
+ const div=document.createElement('div')
+ div.className='field'
+ div.innerHTML='<div class="row"><label for="r-'+k+'">'+label+'</label><div class="num"><input aria-label="'+label+' value" type="number">'+unit+'</div></div><input type="range" id="r-'+k+'">'
+ const [number,slider]=div.querySelectorAll('input')
+ for(const input of [number,slider]){
+  input.min=lo;input.max=hi;input.step=step
+  input.onpointerdown=begin
+  input.onkeydown=e=>{if(e.key==='Enter')input.blur();else if(!e.repeat)begin()}
+ }
+ function apply(v){
+  if(!editStart)begin()
+  v=clamp(v,lo,hi)
+  if(k==='height')current().height=v
+  else d[k]=k==='minimum'?Math.min(v,d.maximum):k==='maximum'?Math.max(v,d.minimum):v
+  refresh()
+ }
+ slider.oninput=()=>apply(+slider.value)
+ slider.onchange=()=>{if(editStart)remember();controls()}
+ number.onchange=()=>{if(number.value!==''&&Number.isFinite(+number.value)){apply(+number.value);remember()}controls()}
+ fields[k]={div,set(v){number.value=v;slider.value=v;slider.style.setProperty('--fill',100*(v-lo)/(hi-lo)+'%')}}
+ $(parent).append(div)
+}
+field('height','height','Tile height',.1)
+field('sizing','width','Hex width',.5)
+field('bounds','minimum','Minimum height')
+field('bounds','maximum','Maximum height')
+field('wave','phase','Wave position',1,'°')
+field('wave','wavelength','Wavelength')
+field('wave','angle','Direction',1,'°')
+field('wave','step','Height step',.5)
+field('bevel','bevel_width','Bevel width',.1)
+field('bevel','bevel_height','Bevel height',.1)
+for(const [id,opts] of [['pattern',patterns],['palette',Object.keys(palettes)]]){
+ for(const opt of opts)$(id).add(new Option(opt,opt))
+ $(id).onchange=()=>{begin();remember();d[id]=$(id).value;refresh()}
+}
+for(const id of ['bevel_enabled','fluted','numbers'])$(id).onchange=()=>{begin();remember();d[id]=$(id).checked;refresh()}
+$('name').onchange=()=>{begin();remember();d.name=$('name').value.trim()||'Untitled';refresh()}
+function controls(){
+ $('undo').disabled=!undo.length;$('redo').disabled=!redo.length
+ $('name').value=d.name;$('export').disabled=!d.tiles.length||!!pending
+ $('stats').textContent=d.tiles.length+(d.tiles.length===1?' tile':' tiles')+'   ·   '+data.edges.length+(data.edges.length===1?' key':' keys')+'   ·   '+(d.tiles.length?Math.max(...data.parts.map(t=>t.h)):'—')+' mm tall'
+ const t=current()
+ $('individual').hidden=!t||$('shapePanel').hidden
+ if(t){$('tileName').textContent='Tile '+(d.tiles.indexOf(t)+1);fields.height.set(data.parts[d.tiles.indexOf(t)].h);$('resetTile').disabled=t.height==null}
+ for(const [k,f] of Object.entries(fields))if(k!=='height')f.set(d[k])
+ for(const id of ['pattern','palette'])$(id).value=d[id]
+ for(const id of ['bevel_enabled','numbers','fluted'])$(id).checked=d[id]
+ $('bevel').hidden=!d.bevel_enabled
+ fields.phase.div.hidden=fields.wavelength.div.hidden=!['Spiral','Dunes','Ripple','Tide'].includes(d.pattern)
+ fields.angle.div.hidden=!['Dunes','Gradient','Tide'].includes(d.pattern)
+ fields.maximum.div.hidden=fields.step.div.hidden=d.pattern==='Level'
+ $('restore').hidden=!d.tiles.some(t=>t.height!=null)
+ if($('swatches').dataset.palette!==d.palette){
+  $('swatches').dataset.palette=d.palette
+  $('swatches').innerHTML=palettes[d.palette].map(c=>'<div style="background:'+c+'"></div>').join('')
+ }
+ for(const b of $('studies').children)b.classList.toggle('current',b.dataset.study===d.name)
+}
+let pending=null,needFit=false
+function refresh(reset=false){
+ data=resolve(d);rev++;controls();hover()
+ needFit=reset||needFit
+ if(!frame)frame=requestAnimationFrame(()=>{
+  drawing.update(data,selected)
+  if(needFit)drawing.fit()
+  scene?.update(d,data,needFit);scene?.setSelected(selected)
+  frame=0;needFit=false
+ })
+ clearTimeout(timer)
+ timer=setTimeout(()=>{
+  persist()
+  if(scene&&d.tiles.length)worker.postMessage({d,id:rev,mode:'preview'})
+ },140)
+}
+function persist(){
+ try{localStorage.setItem(storage,JSON.stringify(d))}catch{$('saved').textContent='Storage unavailable · Save a copy'}
+}
+window.addEventListener('pagehide',persist)
+function download(file,name){
+ const link=document.createElement('a')
+ link.download=name;link.href=URL.createObjectURL(new Blob([file],{type:'application/octet-stream'}))
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+const filename=()=>d.name.replace(/[^a-z0-9_-]+/ig,'-')
+$('save').onclick=()=>download(JSON.stringify(d,null,2),filename()+'.hex.json')
+$('open').onclick=()=>$('file').click()
+$('file').onchange=async()=>{
+ const f=$('file').files[0];if(!f)return
+ try{if(f.size>1048576)throw Error();replace(validate(JSON.parse(await f.text())))}
+ catch{message('Choose a valid v5 .hex.json design under 1 MB.')}
+ $('file').value=''
+}
+function dialog(html){$('content').innerHTML=html;$('modal').showModal()}
+$('close').onclick=()=>$('modal').close()
+$('help').onclick=()=>dialog('<h2>Make a hex sculpture</h2><p>Choose a study or start blank. Draw adds tiles, Raise and Lower change heights by 6 mm, and Restore returns tiles to the pattern. Click a tile in 3D for an exact height.</p><p>Drag to orbit, right-drag to pan and scroll to zoom. Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Export a printable STL kit directly, or open a SCAD snapshot in OpenSCAD for further editing. Save downloads an editable design. Work stays in this browser.</p><a href="licenses.txt" target="_blank">Software credits</a>')
+$('export').onclick=()=>{
+ const {parts,edges}=data,seen=new Set([0])
+ for(let pass=0;pass<parts.length;pass++)for(const [a,b] of edges)if(seen.has(a)||seen.has(b)){seen.add(a);seen.add(b)}
+ const disconnected=seen.size!==parts.length
+ dialog('<h2>Export sculpture</h2><p>'+parts.length+' tiles · '+edges.length+' butterfly keys</p>'+(disconnected?'<p>Some groups are disconnected. Keys only join adjacent tiles.</p>':'')+'<p>Print each tile face down as supplied. Start with two neighbors and one key to test fit. Check your bed size and slice before printing.</p><p>The ZIP includes numbered maps, a design file and OpenSCAD source. Browser STLs use segmented digits. OpenSCAD uses Arial.</p><button class="primary" id="kit">Download STL kit · ZIP</button><button id="scad">Download OpenSCAD · SCAD</button>')
+ for(const id of ['kit','scad'])$(id).onclick=()=>{
+  $('modal').close();pending=filename();$('export').disabled=true;$('saved').textContent='Building export…'
+  worker.postMessage({id:rev,d,mode:id})
+ }
+}
+function failed(){
+ pending=null;$('saved').textContent='Geometry unavailable · Save your design';message('Could not build the mesh. Save your design and reload.');controls()
+}
+worker.onerror=failed
+worker.onmessage=({data:result})=>{
+ if(result.error){console.warn(result.error);failed();return}
+ if(result.mode==='preview'){
+  if(result.id===rev)scene?.update(d,data,false,result.meshes)
+ }else{
+  download(result.file,pending+(result.mode==='scad'?'.scad':'.zip'));pending=null;controls()
+  $('saved').textContent='Export ready';message('Download created')
+ }
+}
+window.addEventListener('keydown',e=>{
+ if($('modal').open||/INPUT|SELECT/.test(e.target.tagName))return
+ if(e.ctrlKey||e.metaKey){
+  const b={z:e.shiftKey?'redo':'undo',y:'redo',s:'save',o:'open'}[e.key.toLowerCase()]
+  if(b){e.preventDefault();$(b).click()}
+ }else if(e.key==='F1'){e.preventDefault();$('help').click()}
+ else if(e.key==='Escape')select(null)
+ else if(e.key.toLowerCase()==='f')$('fit').click()
+})
+createIcons({icons:{Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,Box,Pencil,Columns2,Scan,Plus,Minus,X,Check,Hand,MousePointer2,ArrowUp,ArrowDown,RotateCcw,Eraser}})
+refresh('Angle');changeMode(scene?'3D':'Draw')

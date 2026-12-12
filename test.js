@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict'
+import {studies,validate,resolve,patterns} from './model.js'
+import {kernel,binary} from './cad.js'
+const build=await kernel()
+function closed(mesh){
+ const {triVerts:idx,vertProperties:p}=mesh
+ assert(p.length&&idx.length)
+ const edges=new Set()
+ for(let i=0;i<idx.length;i+=3){
+  for(let j=0;j<3;j++){
+   const a=idx[i+j],b=idx[i+(j+1)%3]
+   assert.notEqual(a,b)
+   if(!edges.delete(b+':'+a)){
+    assert(!edges.has(a+':'+b))
+    edges.add(a+':'+b)
+   }
+  }
+ }
+ assert.equal(edges.size,0)
+}
+const key=build(null)
+closed(key)
+for(const [k,n] of [16,10,6.2].entries()){
+ const vals=key.vertProperties.filter((v,i)=>i%3===k)
+ assert(Math.abs(Math.max(...vals)-Math.min(...vals)-n)<.001)
+}
+for(const study of Object.values(studies)){
+ const {parts,edges}=resolve(validate(study))
+ assert.equal(edges.length*2,parts.reduce((n,t)=>n+t.sides.length,0))
+ for(const t of parts){
+  const mesh=build(study,t)
+  closed(mesh)
+  assert.equal(binary(mesh,t.h).length,84+50*mesh.triVerts.length/3)
+ }
+ for(const pattern of patterns)assert(resolve({...study,pattern}).parts.every(t=>t.h>=study.minimum&&t.h<=study.maximum))
+}
+const d=studies.Vortex
+assert.equal(resolve(d).edges.length,84)
+assert.deepEqual(resolve(d).parts.slice(0,6).map(t=>t.h),[88,28,82,88,28,82])
+assert.throws(()=>validate({...d,tiles:[d.tiles[0],d.tiles[0]]}))
+assert.throws(()=>validate({...d,width:NaN}))
+for(const width of [44,120]){
+ const doc={...d,width,fluted:true,minimum:24,maximum:24}
+ const parts=resolve(doc).parts
+ closed(build(doc,{...parts[1],i:126,sides:[0,1,2,3,4,5]}))
+}
+console.log('Geometry, design constraints and assembly counts passed')
