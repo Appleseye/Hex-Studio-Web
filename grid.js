@@ -1,4 +1,12 @@
 import {key,xy,clamp} from './model.js'
+// Canvas Y increases downwards. Painting already flips the model's Y.
+export function screenCell(dx,dy,unit){
+ const a=dx*2/(unit*Math.sqrt(3)),b=dy/unit-a/2,c=-a-b
+ let q=Math.round(a),r=Math.round(b),s=Math.round(c)
+ if(Math.abs(a-q)>Math.max(Math.abs(b-r),Math.abs(c-s)))q=-r-s
+ else if(Math.abs(b-r)>Math.abs(c-s))r=-q-s
+ return {q,r}
+}
 export function grid(canvas,stroke,apply,hover){
  const ctx=canvas.getContext('2d')
  let unit=50,x=0,y=0,drag,tool='Draw',parts=[],selected
@@ -45,11 +53,7 @@ export function grid(canvas,stroke,apply,hover){
   }
  }
  function cell(u,v){
-  const a=(u-w()/2-x)*2/(unit*Math.sqrt(3)),b=-(v-h()/2-y)/unit-a/2,c=-a-b
-  let q=Math.round(a),r=Math.round(b),s=Math.round(c)
-  if(Math.abs(a-q)>Math.max(Math.abs(b-r),Math.abs(c-s)))q=-r-s
-  else if(Math.abs(b-r)>Math.abs(c-s))r=-q-s
-  return {q,r}
+  return screenCell(u-w()/2-x,v-h()/2-y,unit)
  }
  // Snapshot coordinates during dispatch. Cached event offsets can change
  // after dispatch or pointer capture, especially during multi-touch.

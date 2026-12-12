@@ -1,4 +1,14 @@
 import assert from 'node:assert/strict'
+import {screenCell} from './grid.js'
+import {xy,key as tileKey} from './model.js'
+for(const study of Object.values(studies)){
+ for(const tile of study.tiles){
+  for(const unit of [18.5,48,112]){
+   const [x,y]=xy(tile,unit)
+   assert.equal(tileKey(screenCell(x,-y,unit)),tileKey(tile),'Touch must hit the painted tile')
+  }
+ }
+}
 import {studies,validate,resolve,patterns} from './model.js'
 import {kernel,binary} from './cad.js'
 const build=await kernel()
