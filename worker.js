@@ -13,7 +13,7 @@ onmessage=async({data:{d,id,mode}})=>{
   const {parts,edges}=resolve(validate(d))
   const build=await ready
   const meshes=parts.map(t=>{
-   const key=[t.n,t.start,t.i,t.flat,t.h,t.sides.join(','),d.fluted,d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
+   const key=[t.n,t.start,t.i,t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
    if(!cache.has(key)){
     if(cache.size>=255)cache.delete(cache.keys().next().value)
     const {vertProperties,triVerts}=build(d,t)

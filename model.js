@@ -145,7 +145,7 @@ export function validate(d){
   if(d.layout==='weave')check((t.q-t.r)%2===0)
   check(!used.has(key(t)));used.add(key(t))
  }
- return d
+ return d.fluted?{...d,fluted:false}:d
 }
 export const dirs=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]]
 export const key=t=>[t.q,t.r].join(',')

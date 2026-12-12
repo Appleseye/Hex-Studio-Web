@@ -82,6 +82,49 @@ try{scene=createScene($('three'),select,hover,()=>highlight('views','view',''))}
 catch(e){console.warn(e);$('fallback').hidden=false}
 const compact=matchMedia('(max-width:850px), (pointer:coarse) and (max-width:1100px)')
 const stage=$('stage')
+const surfaces={
+ Maroon:['#592936','#341922','#180f17'],
+ Midnight:['#303e61','#1b253e','#090f1c'],
+ Spruce:['#344f4a','#172f2d','#091919'],
+ Graphite:['#45464c','#26272d','#141418'],
+ Black:['#0a0a0c','#050506','#000000'],
+ Slate:['#818b9b','#5b6676','#394250'],
+ Sand:['#f6e8d1','#ddcbb5','#bba895'],
+ Paper:['#ffffff','#f3f4f6','#dfe2e6']
+}
+const surfaceKey='hexstudio:background:v6'
+function setSurface(name){
+ const [hot,mid,edge]=surfaces[name]
+ stage.style.setProperty('--sky','radial-gradient(ellipse at 48% 39%,'+hot+','+mid+' 58%,'+edge+')')
+ stage.classList.toggle('lightSurface',['Paper','Sand'].includes(name))
+ $('backdropButton').title='Background / '+name
+ $('backdropButton').firstElementChild.style.background=hot
+ highlight('surfaces','surface',name)
+}
+function surfaceMenu(open){
+ $('surfaces').hidden=!open
+ $('backdropButton').setAttribute('aria-expanded',String(open))
+}
+for(const [name,[hot,mid]] of Object.entries(surfaces)){
+ const b=document.createElement('button')
+ b.dataset.surface=name
+ b.innerHTML='<i style="background:linear-gradient(135deg,'+hot+','+mid+')"></i>'+name
+ b.onclick=()=>{
+  setSurface(name)
+  try{localStorage.setItem(surfaceKey,name)}catch{}
+  surfaceMenu(false);$('backdropButton').focus({preventScroll:true})
+ }
+ $('surfaces').append(b)
+}
+let surface='Maroon'
+try{const saved=localStorage.getItem(surfaceKey);if(Object.hasOwn(surfaces,saved))surface=saved}catch{}
+setSurface(surface)
+$('backdropButton').onclick=()=>surfaceMenu($('surfaces').hidden)
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#backdrop'))surfaceMenu(false)})
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!$('surfaces').hidden){surfaceMenu(false);$('backdropButton').focus();e.stopPropagation()}
+})
+
 const immersive=()=>stage.classList.contains('immersive')
 let exitTimer,previousScroll
 function studioState(active){
@@ -398,7 +441,7 @@ for(const [name,colors] of Object.entries(palettes)){
  }
  $(gradient?'gradients':'solids').append(b)
 }
-for(const id of ['bevel_enabled','fluted','numbers'])$(id).onchange=()=>{begin();remember();d[id]=$(id).checked;refresh()}
+for(const id of ['bevel_enabled','numbers'])$(id).onchange=()=>{begin();remember();d[id]=$(id).checked;refresh()}
 $('name').onchange=()=>{begin();remember();d.name=$('name').value.trim()||'Untitled';refresh()}
 function controls(){
  highlight('layouts','layout',d.layout||'hex')
@@ -426,7 +469,7 @@ function controls(){
  }
  for(const [k,f] of Object.entries(fields))if(k!=='height')f.set(d[k])
  $('pattern').value=d.pattern
- for(const id of ['bevel_enabled','numbers','fluted'])$(id).checked=d[id]
+ for(const id of ['bevel_enabled','numbers'])$(id).checked=d[id]
  $('bevel').hidden=!d.bevel_enabled
  fields.phase.div.hidden=fields.wavelength.div.hidden=!['Spiral','Dunes','Ripple','Tide'].includes(d.pattern)
  fields.angle.div.hidden=!['Dunes','Gradient','Tide'].includes(d.pattern)

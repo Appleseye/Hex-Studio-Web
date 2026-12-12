@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hex Studio · V6 preview</title><link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hex Studio · V6</title><link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg"></head>
 <body>
 <header>
- <div class="brand"><img src="mark.svg" width="36" alt="">Hex Studio</div>
+ <div class="brand"><img src="mark.svg" width="36" alt="">Hex Studio <span class="version">V6</span></div>
  <div class="history"><button id="undo" title="Undo (Ctrl Z)"><i data-lucide="undo-2"></i></button><button id="redo" title="Redo (Ctrl Shift Z)"><i data-lucide="redo-2"></i></button></div>
  <div class="spacer"></div>
  <button id="help" title="Quick guide (F1)"><i data-lucide="circle-help"></i></button>
@@ -35,6 +35,10 @@
     </div>
     <div id="hint"></div>
    </div>
+   <div id="backdrop">
+    <button class="glass" id="backdropButton" aria-label="Change 3D background" aria-expanded="false" aria-controls="surfaces"><i></i><span>Background</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="m4 10 4-4 4 4"/></svg></button>
+    <div class="glass" id="surfaces" hidden role="group" aria-label="3D background"></div>
+   </div>
    <div id="tip" hidden></div>
   </div>
   <div class="tray">
@@ -46,7 +50,7 @@
  </section>
  <aside>
   <div class="project">
-   <label for="name" class="eyebrow">V6 PREVIEW</label>
+   <label for="name" class="eyebrow">SCULPTURE</label>
    <div class="name"><input id="name" maxlength="80" aria-label="Design name"><label for="name"><i data-lucide="pencil"></i></label></div>
    <div id="stats"></div>
   </div>
@@ -76,7 +80,6 @@
     </div>
     <label class="toggle">Beveled edges<input type="checkbox" id="bevel_enabled"></label>
     <div id="bevel"></div>
-    <label class="toggle">Vertical grooves<input type="checkbox" id="fluted"></label>
     <p>Three shallow channels on each tall sidewall.</p>
     <label class="toggle">Underside numbers<input type="checkbox" id="numbers"></label>
     <p>Recess tile IDs to match the assembly map.</p>

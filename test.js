@@ -171,3 +171,5 @@ for(const [palette,stops] of Object.entries(palettes)){
  for(let h=24;h<=180;h++)assert.deepEqual(colors(h,180),ramp)
 }
 console.log('All palette endpoints, gradients, solids and height stability passed')
+
+assert.equal(validate({...studies.Caldera,fluted:true}).fluted,false)

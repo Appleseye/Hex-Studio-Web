@@ -14,7 +14,7 @@ export async function kernel(){
   const wing=section(outline)
   try{
    if(!t)return keep(wing.extrude(6.2)).getMesh()
-   const {h,sides}=t,a=t.flat/2,r=a*Math.tan(Math.PI/t.n)*2,bw=d.bevel_enabled?d.bevel_width:0,bh=bw?d.bevel_height:0
+   const {h,sides}=t,a=t.flat/2,bw=d.bevel_enabled?d.bevel_width:0,bh=bw?d.bevel_height:0
    const hex=b=>section(t.points.map(([x,y])=>[x*(1-b/a),y*(1-b/a)]))
    const shell=hex(0),body=[keep(shell.extrude(h-bh))]
    if(bh)body.push(move(keep(shell.extrude(bh,0,0,(a-bw)/a)),h-bh))
@@ -24,10 +24,6 @@ export async function kernel(){
    const pocket=keep(keep(keep(wing.offset(.1,'Miter')).extrude(6.22)).translate([a,0,-.02]))
    for(const s of sides){
     union.push(rot(pad,t.start+360*s/t.n));cuts.push(rot(pocket,t.start+360*s/t.n))
-   }
-   if(d.fluted&&h>26+bh){
-    const groove=hull([cube([1,1.4,h-24-bh],[a-.02,-.7,24]),cube([1.45,1.4,h-24.9-bh],[a-.45,-.7,24.45])])
-    for(let s=0;s<t.n;s++)for(const y of [-r/5,0,r/5])cuts.push(rot(keep(groove.translate([0,y,0])),t.start+360*s/t.n))
    }
    // Seven-segment recesses face the underside. The short bar defines orientation.
    if(d.numbers){

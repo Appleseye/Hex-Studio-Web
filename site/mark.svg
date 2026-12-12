@@ -1,6 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
- <path fill="#ffcf9d" d="M11 3h18l10 10-10 10H11L1 13Z"/>
- <path fill="#ff936f" d="M11 25h18v13H11Z"/>
- <path fill="#df685e" d="M1 15.8 9.4 24.3v13L1 29Z"/>
- <path fill="#af4659" d="M39 15.8 30.6 24.3v13L39 29Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44">
+ <defs>
+  <linearGradient id="top" x2=".9" y2="1"><stop stop-color="#ffe6bb"/><stop offset="1" stop-color="#ffa174"/></linearGradient>
+  <linearGradient id="side" x2="0" y2="1"><stop stop-color="#ff9569"/><stop offset="1" stop-color="#ec5263"/></linearGradient>
+ </defs>
+ <path fill="url(#top)" d="M13 3h18l12 10-12 10H13L1 13Z"/>
+ <path fill="url(#side)" d="M13 25h18v16H13Z"/>
+ <path fill="#e36655" d="M1 15.6 11 24v16L1 31.6Z"/>
+ <path fill="#a63a51" d="M43 15.6 33 24v16l10-8.4Z"/>
+ <path fill="#fff0cf" d="M13 3h18l12 10L31 5H13L1 13Z"/>
 </svg>

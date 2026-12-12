@@ -15,7 +15,7 @@
   "bevel_width": 0.6,
   "bevel_height": 1.2,
   "palette": "Moonstone",
-  "fluted": true,
+  "fluted": false,
   "numbers": true,
   "bed_x": 220,
   "bed_y": 220,
