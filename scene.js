@@ -100,16 +100,18 @@ export function createScene(host,select,hover,onOrbit){
  floor.receiveShadow=true;floor.position.z=-.4;scene.add(floor)
  let width=0,height=0,request=0,bounds=new T.Box3(),span=400,focus=null,selection=null,parts=[]
  // Fixed studio corner. Draw the guides behind solids even from the reverse side.
- const guides={}
+ const guides={},extentMM=new T.Vector3(),fadeMM=new T.Vector3()
+ const ruler=document.createElement('div')
+ ruler.id='ruler';host.append(ruler)
  // Model coordinates are millimeters. Zero is the minimum X/Y footprint
  // corner at bed height. Far walls snap outward to a major grid line.
  const origin=new T.Vector3(),farCorner=new T.Vector3()
  for(const id of ['xy','xz','yz']){
   const material=new T.ShaderMaterial({
    transparent:true,depthWrite:false,side:T.DoubleSide,
-   uniforms:{origin:{value:origin},axes:{value:id==='xy'?0:id==='xz'?1:2},ink:{value:new T.Color(0xffe9df)},vertical:{value:id!=='xy'}},
+   uniforms:{extentMM:{value:extentMM},fadeMM:{value:fadeMM},origin:{value:origin},axes:{value:id==='xy'?0:id==='xz'?1:2},ink:{value:new T.Color(0xffe9df)},vertical:{value:id!=='xy'}},
    vertexShader:' varying vec3 mm; void main(){mm=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=.99999*gl_Position.w;}',
-   fragmentShader:`uniform vec3 ink;uniform bool vertical; varying vec3 mm; uniform vec3 origin; uniform int axes;
+   fragmentShader:`uniform vec3 extentMM,fadeMM,ink;uniform bool vertical; varying vec3 mm; uniform vec3 origin; uniform int axes;
     float line(float count){
      vec3 local=mm-origin;
      vec2 p=(axes==0?local.xy:axes==1?local.xz:local.yz)/count;
@@ -119,7 +121,10 @@ export function createScene(host,select,hover,onOrbit){
     }
     void main(){
      float alpha=(.11*line(10.)+.14*line(50.))*(vertical?.75:1.);
-     gl_FragColor=vec4(ink,alpha);
+     vec3 p=mm-origin;
+     vec3 over=max(vec3(p.x,extentMM.y-p.y,p.z)-extentMM,vec3(0.))/fadeMM;
+     float fade=1.-smoothstep(0.,1.,length(over));
+     gl_FragColor=vec4(ink,alpha*fade);
     }`
   })
   const guide=new T.Mesh(new T.PlaneGeometry(1,1),material)
@@ -135,6 +140,15 @@ export function createScene(host,select,hover,onOrbit){
   floor.visible=cam.position.z>orbit.target.z
   contact.visible=floor.visible
   if(focus)focus.visible=orbit.getPolarAngle()<Math.PI/2
+  ruler.hidden=!Object.values(guides).some(g=>g.visible)
+  if(!ruler.hidden){
+   const px=host.clientWidth*cam.zoom/(cam.right-cam.left)
+   const target=Math.min(108,host.clientWidth*.27)/px
+   const base=10**Math.floor(Math.log10(target))
+   const mm=base*(target/base>=5?5:target/base>=2?2:1)
+   ruler.style.width=(px*mm)+'px'
+   ruler.textContent=Number(mm.toPrecision(3))+' mm'
+  }
   aimLight()
   renderer.render(scene,cam)
  }
@@ -257,14 +271,17 @@ export function createScene(host,select,hover,onOrbit){
   }
   // All three rectangles share the same three measured spans.
   const sx=Math.max(50,farCorner.x-origin.x),sy=Math.max(50,farCorner.y-origin.y)
-  const sz=50*Math.ceil(Math.max(50,...parts.map(t=>t.h))/50)
-  const mx=origin.x+sx/2,my=origin.y+sy/2
-  guides.xy.scale.set(sx,sy,1)
+  const sz=Math.max(24,...parts.map(t=>t.h))
+  extentMM.set(sx,sy,sz)
+  fadeMM.set(Math.max(70,sx*.52),Math.max(70,sy*.52),Math.max(55,sz*.8,Math.min(sx,sy)*.24))
+  const w=sx+fadeMM.x,h=sy+fadeMM.y,z=sz+fadeMM.z
+  const mx=origin.x+w/2,my=origin.y+sy-h/2
+  guides.xy.scale.set(w,h,1)
   guides.xy.position.set(mx,my,0)
-  guides.xz.scale.set(sx,sz,1)
-  guides.xz.position.set(mx,origin.y+sy,sz/2)
-  guides.yz.scale.set(sy,sz,1)
-  guides.yz.position.set(origin.x,my,sz/2)
+  guides.xz.scale.set(w,z,1)
+  guides.xz.position.set(mx,origin.y+sy,z/2)
+  guides.yz.scale.set(h,z,1)
+  guides.yz.position.set(origin.x,my,z/2)
   light.target.position.copy(center)
   lastDirection.set(0,0,0)
   Object.assign(light.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:.1,far:r*7})

@@ -472,6 +472,14 @@ for(const [name,colors] of Object.entries(palettes)){
 }
 for(const id of ['bevel_enabled','numbers'])$(id).onchange=()=>{begin();remember();d[id]=$(id).checked;refresh()}
 $('name').onchange=()=>{begin();remember();d.name=$('name').value.trim()||'Untitled';refresh()}
+function dimensions(parts){
+ const values=[0,1].map(i=>{
+  const coords=parts.flatMap(t=>t.points.map(p=>(i?t.y:t.x)+p[i]))
+  return Math.max(...coords)-Math.min(...coords)
+ })
+ values.push(Math.max(...parts.map(t=>t.h)))
+ return values.map(x=>+x.toFixed(1)).join(' × ')+' mm'
+}
 function controls(){
  highlight('layouts','layout',d.layout||'hex')
  if(shownLayout!==(d.layout||'hex')){
@@ -481,7 +489,7 @@ function controls(){
  if(!$('review').hidden)review()
  $('undo').disabled=!undo.length;$('redo').disabled=!redo.length
  $('name').value=d.name;$('export').disabled=!d.tiles.length||!!pending
- $('stats').textContent=d.tiles.length+(d.tiles.length===1?' tile':' tiles')+'   ·   '+data.edges.length+(data.edges.length===1?' key':' keys')+'   ·   '+(d.tiles.length?Math.max(...data.parts.map(t=>t.h)):'—')+' mm tall'
+ $('stats').textContent=d.tiles.length+(d.tiles.length===1?' tile':' tiles')+'   ·   '+data.edges.length+(data.edges.length===1?' key':' keys')+'   ·   '+(d.tiles.length?dimensions(data.parts):'')
  renderStudies()
  const tiles=chosen()
  $('individual').hidden=!tiles.length||$('shapePanel').hidden
