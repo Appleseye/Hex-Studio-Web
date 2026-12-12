@@ -1,8 +1,8 @@
 import {periodic} from './periodic.js'
 import {stripHeight,stripDown,stripXY,weaveKind,weaveOffsets,key,xy,clamp,profile} from './model.js'
 // Canvas Y increases downwards. Painting already flips the model's Y.
-export function screenCell(dx,dy,unit,layout){
- if(periodic(layout))return periodic(layout).hit(dx/unit,-dy/unit)
+export function screenCell(dx,dy,unit,layout,settings){
+ if(periodic(layout,settings))return periodic(layout,settings).hit(dx/unit,-dy/unit)
  if(layout==='strip'){
   const x=2*dx/unit,y=dy/unit,band=Math.floor((y+.5)/stripHeight)
   const q=band+2*Math.round((x-band)/2),h=y-band*stripHeight-.5
@@ -39,14 +39,14 @@ export function screenCell(dx,dy,unit,layout){
 const minGridUnit=12
 export function grid(canvas,stroke,apply,hover){
  const ctx=canvas.getContext('2d')
- let unit=50,x=0,y=0,drag,tool='Draw',parts=[],selected,layout
+ let unit=50,x=0,y=0,drag,tool='Draw',parts=[],selected,layout,settings
  const w=()=>canvas.clientWidth,h=()=>canvas.clientHeight
  function fit(){
   if(!w())return
   if(!parts.length){unit=48;x=y=0;return paint()}
   const pts=parts.flatMap(t=>{
-   const [x,y]=xy(t,1,layout)
-   return periodic(layout)||layout==='weave'?profile(layout,t,1).points.map(([a,b])=>[x+a,y+b]):[[x,y]]
+   const [x,y]=xy(t,1,layout,settings)
+   return periodic(layout,settings)||layout==='weave'?profile(layout,t,1,settings).points.map(([a,b])=>[x+a,y+b]):[[x,y]]
   }),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
   const compact=getComputedStyle(canvas.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
   unit=Math.min(85,Math.max(minGridUnit,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2)),Math.max(minGridUnit,(h()-(compact?98:155))/(Math.max(...ys)-Math.min(...ys)+1.2)))
@@ -61,14 +61,14 @@ export function grid(canvas,stroke,apply,hover){
   ctx.translate(w()/2+x,h()/2+y)
   function path(q,r=0){
    const p=new Path2D()
-   for(const [a,b] of profile(layout,{q,r},unit).points)p.lineTo(a,-b)
+   for(const [a,b] of profile(layout,{q,r},unit,settings).points)p.lineTo(a,-b)
    p.closePath();return p
   }
   const tri=layout==='triangle',primary=path(0),small=path(layout==='mixed'?.5:1)
   const weave=layout==='weave'?[path(1,-1),primary,path(1,1)]:null
   const strip=layout==='strip'?[primary,path(0,1),path(1,1)]:null
   const stripPath=t=>strip[t.r%2===0?0:stripDown(t)?1:2]
-  const motif=periodic(layout)
+  const motif=periodic(layout,settings)
   const paths=motif?.faces.map((_,i)=>layout==='voronoi'?path(i%9,Math.floor(i/9)):path(i))
   if(motif){
    if(unit>=minGridUnit){
@@ -116,7 +116,7 @@ export function grid(canvas,stroke,apply,hover){
   }
   ctx.font='bold '+clamp(unit*.24,10,19)+'px Space';ctx.textAlign='center';ctx.textBaseline='middle'
   for(const t of parts){
-   const [u,v]=xy(t,unit,layout),hex=motif?paths[motif.index(t)]:strip?stripPath(t):weave?weave[1+weaveKind(t.r)]:(tri?(t.q+t.r)%2:!Number.isInteger(t.q))?small:primary
+   const [u,v]=xy(t,unit,layout,settings),hex=motif?paths[motif.index(t)]:strip?stripPath(t):weave?weave[1+weaveKind(t.r)]:(tri?(t.q+t.r)%2:!Number.isInteger(t.q))?small:primary
    ctx.save();ctx.translate(u,-v);ctx.fillStyle=t.color;ctx.fill(hex)
    ctx.lineWidth=selected?.has(key(t))?3:1;ctx.strokeStyle=selected?.has(key(t))?'#fff':'#181319';ctx.stroke(hex)
    ctx.fillStyle=parseInt(t.color.slice(3,5),16)>144?'#241319':'white'
@@ -126,7 +126,7 @@ export function grid(canvas,stroke,apply,hover){
   }
  }
  function cell(u,v){
-  return screenCell(u-w()/2-x,v-h()/2-y,unit,layout)
+  return screenCell(u-w()/2-x,v-h()/2-y,unit,layout,settings)
  }
  // Snapshot coordinates during dispatch. Cached event offsets can change
  // after dispatch or pointer capture, especially during multi-touch.
@@ -215,5 +215,5 @@ export function grid(canvas,stroke,apply,hover){
  }
  canvas.onwheel=e=>{e.preventDefault();const {u,v}=point(e);if(e.deltaY>0&&unit<=minGridUnit)return;zoom(Math.exp(-e.deltaY*.0015),u,v)}
  new ResizeObserver(paint).observe(canvas)
- return {fit,zoom,setTool:v=>tool=v,update:(data,k)=>{layout=data.layout;parts=data.parts;selected=k;paint()}}
+ return {fit,zoom,setTool:v=>tool=v,update:(data,k)=>{settings=data;layout=data.layout;parts=data.parts;selected=k;paint()}}
 }

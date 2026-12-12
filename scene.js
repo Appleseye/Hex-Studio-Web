@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
-import {key,profile} from './model.js'
+import {key,profile,meshKey} from './model.js'
 
 // Match the CAD profile while the worker computes pockets and engravings.
 export function previewGeometry(d,h,t=profile(d.layout,{q:0},d.width)){
@@ -8,12 +8,15 @@ export function previewGeometry(d,h,t=profile(d.layout,{q:0},d.width)){
  const shoulder=width?h-d.bevel_height:h
  const ring=(inset,z)=>t.points.map(([x,y])=>[x*(1-2*inset/t.flat),y*(1-2*inset/t.flat),z])
  const base=ring(0,0),rim=ring(0,shoulder),top=ring(width,h),points=[]
+ const lip=ring(2.4,0),ceiling=ring(2.4,h-2.4)
  function band(a,b,i,j){points.push(...a[i],...a[j],...b[j],...a[i],...b[j],...b[i])}
  for(let i=0;i<t.n;i++){
   const j=(i+1)%t.n
   band(base,rim,i,j)
   if(width)band(rim,top,i,j)
-  points.push(0,0,h,...top[i],...top[j],0,0,0,...base[j],...base[i])
+  band(lip,base,i,j)
+  band(lip,ceiling,j,i)
+  points.push(0,0,h,...top[i],...top[j],0,0,h-2.4,...ceiling[j],...ceiling[i])
  }
  const g=new T.BufferGeometry()
  g.setAttribute('position',new T.Float32BufferAttribute(points,3))
@@ -99,21 +102,26 @@ export function createScene(host,select,hover,onOrbit){
  // Fine lines fade away at the edges of each plane. Keep the two
  // vertical planes on the far side as the camera rotates.
  const guides={}
- let guideRadius=300
+ // Model coordinates are millimeters. Zero is the minimum X/Y footprint
+ // corner at bed height. Far walls snap outward to a major grid line.
+ const origin=new T.Vector3(),farCorner=new T.Vector3()
  for(const id of ['xy','xz','yz']){
   const material=new T.ShaderMaterial({
    transparent:true,depthWrite:false,side:T.DoubleSide,
-   uniforms:{ink:{value:new T.Color(0xffe9df)},vertical:{value:id!=='xy'}},
-   vertexShader:'varying vec2 grid; void main(){grid=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-   fragmentShader:`varying vec2 grid;uniform vec3 ink;uniform bool vertical;
+   uniforms:{walls:{value:new T.Vector2()},corner:{value:new T.Vector2()},origin:{value:origin},axes:{value:id==='xy'?0:id==='xz'?1:2},ink:{value:new T.Color(0xffe9df)},vertical:{value:id!=='xy'}},
+   vertexShader:'varying vec2 grid; varying vec3 mm; void main(){grid=uv-.5;mm=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+   fragmentShader:`varying vec2 grid;uniform vec3 ink;uniform bool vertical; varying vec3 mm; uniform vec3 origin; uniform int axes;uniform vec2 walls;uniform vec2 corner;
     float line(float count){
-     vec2 p=grid*count;
+     vec3 local=mm-origin;
+     vec2 p=(axes==0?local.xy:axes==1?local.xz:local.yz)/count;
      vec2 d=abs(fract(p+.5)-.5)/max(fwidth(p),vec2(.00001));
      return (1.-smoothstep(.15,.95,min(d.x,d.y)))*(1.-smoothstep(.18,.55,max(fwidth(p.x),fwidth(p.y))));
     }
     void main(){
-     float alpha=(.075*line(48.)+.105*line(12.))*(1.-smoothstep(.26,.5,length(grid)));
-     if(vertical)alpha*=.75*smoothstep(-.001,.003,grid.y)*(1.-smoothstep(.22,.26,abs(grid.x)));
+     float alpha=(.11*line(10.)+.14*line(50.))*(1.-smoothstep(.26,.5,length(grid)));
+     if(vertical)alpha*=.75*step(0.,mm.z)*(1.-smoothstep(.22,.26,abs(grid.x)));
+     vec2 inside=(mm.xy-corner)*walls;
+     if((axes!=2 && inside.x<-.01)||(axes!=1 && inside.y<-.01))discard;
      gl_FragColor=vec4(ink,alpha);
     }`
   })
@@ -131,9 +139,14 @@ export function createScene(host,select,hover,onOrbit){
   contact.visible=floor.visible
   if(focus)focus.visible=orbit.getPolarAngle()<Math.PI/2
   const center=light.target.position
-  guides.xy.position.set(center.x,center.y,-.65)
-  guides.xz.position.set(center.x,center.y+(cam.position.y>orbit.target.y?-1:1)*guideRadius,0)
-  guides.yz.position.set(center.x+(cam.position.x>orbit.target.x?-1:1)*guideRadius,center.y,0)
+  guides.xy.position.set(center.x,center.y,0)
+  guides.xz.position.set(center.x,cam.position.y>orbit.target.y?origin.y:farCorner.y,0)
+  guides.yz.position.set(cam.position.x>orbit.target.x?origin.x:farCorner.x,center.y,0)
+  for(const guide of Object.values(guides)){
+   const {walls,corner}=guide.material.uniforms
+   corner.value.set(guides.yz.position.x,guides.xz.position.y)
+   walls.value.set(guides.yz.visible?Math.sign(cam.position.x-orbit.target.x):0,guides.xz.visible?Math.sign(cam.position.y-orbit.target.y):0)
+  }
   aimLight()
   renderer.render(scene,cam)
  }
@@ -187,7 +200,7 @@ export function createScene(host,select,hover,onOrbit){
  }
  function update(d,data,reset,meshes){
   parts=data.parts
-  for(const m of tiles.children){m.geometry.dispose();m.material.dispose()}
+  const previous=new Map(tiles.children.map(m=>[m.userData.signature,m]))
   tiles.clear()
 
   const neighbors=parts.map(()=>new Float32Array(6))
@@ -197,9 +210,15 @@ export function createScene(host,select,hover,onOrbit){
    neighbors[j][(s+3)%6]=parts[i].h/d.width
   }
   for(const t of parts){
+   const signature=meshKey(d,t),old=previous.get(signature)
+   const stamp=t.color+'/'+neighbors[t.i].join(',')
+   const detail=meshes?.[t.i]??old?.userData.detail
+   if(old&&old.userData.stamp===stamp&&(!detail||old.userData.detail)){
+    previous.delete(signature);tiles.add(old);continue
+   }
    let g
-   if(meshes){
-    const {vertProperties,triVerts}=meshes[t.i]
+   if(detail){
+    const {vertProperties,triVerts}=detail
     g=new T.BufferGeometry()
     g.setAttribute('position',new T.BufferAttribute(vertProperties,3))
     g.setIndex(new T.BufferAttribute(triVerts,1))
@@ -233,13 +252,21 @@ export function createScene(host,select,hover,onOrbit){
    const material=studioMaterial(t,d.width,neighbors[t.i],true)
    const m=new T.Mesh(g,material)
    m.castShadow=m.receiveShadow=true
-   m.userData={key:key(t),h:t.h,points:t.points,flat:t.flat}
+   m.userData={signature,stamp,detail,key:key(t),h:t.h,points:t.points,flat:t.flat}
    m.position.set(t.x,t.y,0)
    tiles.add(m)
   }
+  for(const m of previous.values()){m.geometry.dispose();m.material.dispose()}
   bounds.setFromObject(tiles)
   const center=bounds.getCenter(new T.Vector3()),r=Math.max(100,bounds.getSize(new T.Vector3()).length()*.55)
-  guideRadius=r
+  origin.set(0,0,0);farCorner.set(0,0,0)
+  if(parts.length){
+   const xs=parts.flatMap(t=>t.points.map(([x])=>t.x+x))
+   const ys=parts.flatMap(t=>t.points.map(([,y])=>t.y+y))
+   origin.set(Math.min(...xs),Math.min(...ys),0)
+   const snap=(max,min)=>min+50*Math.ceil((max-min)/50-1e-8)
+   farCorner.set(snap(Math.max(...xs),origin.x),snap(Math.max(...ys),origin.y),0)
+  }
   for(const g of Object.values(guides))g.scale.setScalar(4*r)
   light.target.position.copy(center)
   lastDirection.set(0,0,0)
@@ -277,5 +304,5 @@ export function createScene(host,select,hover,onOrbit){
  canvas.addEventListener('pointerup',e=>{if(start&&e.button===0&&Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)<4)select(hit(e));start=null})
  canvas.addEventListener('pointermove',e=>{if(!e.buttons)hover(hit(e),e)})
  canvas.addEventListener('pointerleave',()=>hover())
- return {plane,gridTint,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
+ return {known:()=>tiles.children.map(m=>m.userData.detail?m.userData.signature:null),plane,gridTint,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
 }

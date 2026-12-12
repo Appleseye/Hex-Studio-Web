@@ -119,7 +119,7 @@ for(const [name,[hot,mid]] of Object.entries(surfaces)){
 }
 const gridChoice=document.createElement('div')
 gridChoice.id='planes'
-gridChoice.innerHTML='<small>Studio grid</small>'
+gridChoice.innerHTML='<small>10 mm grid · 50 mm major lines</small>'
 for(const [id,label] of [['xy','Floor'],['xz','XZ'],['yz','YZ']]){
  const button=document.createElement('button')
  button.textContent=label;button.title=id.toUpperCase()+' grid'
@@ -325,7 +325,7 @@ $('deselect').onclick=()=>select(null)
 $('resetTile').onclick=()=>{begin();remember();chosen().forEach(t=>t.height=null);refresh()}
 $('restore').onclick=()=>{begin();remember();d.tiles.forEach(t=>t.height=null);refresh()}
 function field(parent,k,label,step=1,unit='mm'){
- let [lo,hi]=limits[k]??[24,180]
+ let [lo,hi]=k==='irregularity'?[0,100]:limits[k]??[24,180]
  const div=document.createElement('div')
  div.className='field'
  div.innerHTML='<div class="row"><label for="r-'+k+'">'+label+'</label><div class="num"><input aria-label="'+label+' value" type="number">'+unit+'</div></div><input type="range" id="r-'+k+'">'
@@ -441,6 +441,13 @@ $('layouts').onclick=e=>{
 }
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
+field('variation','irregularity','Irregularity',1,'%')
+$('shuffle').onclick=()=>{
+ begin();remember()
+ d.seed=1+Math.floor(Math.random()*2147483646)
+ if(d.irregularity===0)d.irregularity=75
+ refresh()
+}
 field('bounds','minimum','Minimum height')
 field('bounds','maximum','Maximum height')
 field('wave','phase','Wave position',1,'°')
@@ -489,7 +496,8 @@ function controls(){
   number.placeholder=mixed?'Mixed':''
   $('height').querySelector('label').textContent=tiles.length>1?'Set all heights':'Tile height'
  }
- for(const [k,f] of Object.entries(fields))if(k!=='height')f.set(d[k])
+ $('variation').hidden=d.layout!=='voronoi'
+ for(const [k,f] of Object.entries(fields))if(k!=='height')f.set(d[k]??75)
  $('pattern').value=d.pattern
  for(const id of ['bevel_enabled','numbers'])$(id).checked=d[id]
  $('bevel').hidden=!d.bevel_enabled
@@ -505,6 +513,16 @@ function controls(){
  for(const b of $('studies').children)b.classList.toggle('current',b.dataset.study===d.name)
 }
 let pending=null,needFit=false,lastSaved=JSON.stringify(d)
+let previewBusy=false,queuedRevision=0
+function requestDetails(){
+ if(!scene||!d.tiles.length)return
+ if(frame){requestAnimationFrame(requestDetails);return}
+ if(previewBusy){queuedRevision=rev;return}
+ const known=scene.known()
+ if(known.length===d.tiles.length&&known.every(Boolean))return
+ previewBusy=true
+ worker.postMessage({d,id:rev,mode:'preview',known})
+}
 function refresh(reset=false){
  data=resolve(d);rev++;controls();hover()
  needFit=reset||needFit
@@ -517,8 +535,8 @@ function refresh(reset=false){
  clearTimeout(timer)
  timer=setTimeout(()=>{
   persist()
-  if(scene&&d.tiles.length)worker.postMessage({d,id:rev,mode:'preview'})
- },140)
+  requestDetails()
+ },mode==='Split'?35:85)
 }
 function persist(){
  const value=JSON.stringify(d)
@@ -584,6 +602,11 @@ function failed(){
 }
 worker.onerror=failed
 worker.onmessage=({data:result})=>{
+ if(result.mode==='preview'){
+  previewBusy=false
+  if(queuedRevision===rev)requestDetails()
+  queuedRevision=0
+ }
  if(result.error){console.warn(result.error);failed();return}
  if(result.mode==='preview'){
   if(result.id===rev)scene?.update(d,data,false,result.meshes)

@@ -47,8 +47,8 @@ function stripStudy(name,rows,settings){
  })
  return {...Vortex,schema_version:2,layout:'strip',tiles,name,width:86,minimum:28,maximum:110,pattern:'Dunes',wavelength:340,fluted:false,...settings}
 }
-export function profile(layout,t,width){
- const grid=periodic(layout)
+export function profile(layout,t,width,settings){
+ const grid=periodic(layout,settings)
  if(grid){
   const {n,start,flat,points}=grid.faces[grid.index(t)]
   return {n,start,flat:flat*width,points:points.map(([x,y])=>[x*width,y*width])}
@@ -140,7 +140,11 @@ export function gallery(layout){
 }
 export function validate(d){
  const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Open a v5 .hex.json file.')}
- check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>k==='layout'||Object.hasOwn(Vortex,k)))
+ check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>k==='layout'||Object.hasOwn(Vortex,k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
+ if(d.layout==='voronoi'){
+  if(d.seed!==undefined)check(Number.isInteger(d.seed)&&d.seed>=1&&d.seed<2147483647)
+  if(d.irregularity!==undefined)check(Number.isFinite(d.irregularity)&&d.irregularity>=0&&d.irregularity<=100)
+ }
  check(typeof d.name==='string'&&d.name.trim()&&d.name.length<=80&&patterns.includes(d.pattern)&&typeof d.palette==='string'&&Object.hasOwn(palettes,d.palette))
  for(const [k,[a,b]] of Object.entries(limits))check(Number.isFinite(d[k])&&d[k]>=a&&d[k]<=b)
  for(const k of ['numbers','bevel_enabled','fluted'])check(typeof d[k]==='boolean')
@@ -159,7 +163,7 @@ export function validate(d){
 }
 export const dirs=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]]
 export const key=t=>[t.q,t.r].join(',')
-export const xy=({q,r},w,layout)=>periodic(layout)?periodic(layout).position({q,r}).map(x=>x*w):layout==='strip'?stripXY({q,r},w):layout==='weave'?[q*w,-r*w/Math.sqrt(3)]:layout==='triangle'?[q*w/2,-(r+((q+r)%2?1:2)/3)*w*Math.sqrt(3)/2]:layout?[q*w,-r*w]:[q*w*Math.sqrt(3)/2,-(r+q/2)*w]
+export const xy=({q,r},w,layout,settings)=>periodic(layout,settings)?periodic(layout,settings).position({q,r}).map(x=>x*w):layout==='strip'?stripXY({q,r},w):layout==='weave'?[q*w,-r*w/Math.sqrt(3)]:layout==='triangle'?[q*w/2,-(r+((q+r)%2?1:2)/3)*w*Math.sqrt(3)/2]:layout?[q*w,-r*w]:[q*w*Math.sqrt(3)/2,-(r+q/2)*w]
 export const rad=a=>a*Math.PI/180
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 export const gradientPalette=name=>palettes[name].length>1
@@ -174,7 +178,7 @@ function blend(stops,f){
 export function resolve(d){
  const {tiles,width,minimum,maximum,phase,angle,wavelength,pattern,step}=d
  const ids=new Map(tiles.map((t,i)=>[key(t),i])),edges=[]
- const coords=tiles.map(t=>xy(t,width,d.layout)),n=tiles.length
+ const coords=tiles.map(t=>xy(t,width,d.layout,d)),n=tiles.length
  const mean=i=>coords.reduce((a,p)=>a+p[i],0)/n
  const cx=mean(0),cy=mean(1),along=coords.map(([x,y])=>x*Math.cos(rad(angle))+y*Math.sin(rad(angle)))
  const rr=tiles.map(({q,r},i)=>periodic(d.layout)?Math.hypot(...coords[i]):d.layout?Math.hypot(q-d.crown_q,r-d.crown_r):Math.max(Math.abs(q-d.crown_q),Math.abs(r-d.crown_r),Math.abs(q+r-d.crown_q-d.crown_r)))
@@ -190,8 +194,8 @@ export function resolve(d){
   if(step)h=minimum+Math.round((h-minimum)/step)*step
   h=t.height??+clamp(h,minimum,maximum).toFixed(4)
   const sides=[]
-  const shape=profile(d.layout,t,width)
-  const grid=periodic(d.layout)
+  const shape=profile(d.layout,t,width,d)
+  const grid=periodic(d.layout,d)
   const offsets=grid?grid.faces[grid.index(t)].offsets:d.layout==='strip'?stripNeighbors(t):d.layout==='weave'?(shape.n===6?weaveOffsets:shape.start===90?[[0,-2],[-1,1],[1,1]]:[[0,2],[1,-1],[-1,-1]]):shape.n===3?(shape.start===90?[[0,-1],[-1,0],[1,0]]:[[0,1],[1,0],[-1,0]]):d.layout?shape.points.map((_,i)=>{const a=rad(shape.start+i*360/shape.n),m=d.layout==='mixed'&&Math.abs(Math.sin(a)*Math.cos(a))>.1?.5:1;return [Math.sign(Math.round(Math.cos(a)))*m,-Math.sign(Math.round(Math.sin(a)))*m]}):dirs
   offsets.forEach(([q,r],s)=>{const j=ids.get([t.q+q,t.r+r].join(','));if(j!=null){sides.push(s);if(j>i)edges.push([i,j,s])}})
   // Use the continuous pattern before height quantization. Moving either
@@ -202,5 +206,9 @@ export function resolve(d){
   const color=gradientPalette(d.palette)?blend(pal,fraction):pal[0]
   return {...t,...shape,x:X,y:Y,h,sides,i,color}
  })
- return {parts,edges:d.layout==='voronoi'?connect(parts,width):edges,layout:d.layout}
+ return {parts,edges:d.layout==='voronoi'?connect(parts,width,periodic(d.layout,d)):edges,layout:d.layout,seed:d.seed,irregularity:d.irregularity}
+}
+
+export function meshKey(d,t){
+ return [d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
 }

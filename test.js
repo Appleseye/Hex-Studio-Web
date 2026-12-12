@@ -187,3 +187,17 @@ for(const doc of gallery('voronoi')){
  }
 }
 console.log('Voronoi meshes, paired pockets and drawing passed')
+
+for(const seed of [713,12,123456789,2147483646]){
+ for(const irregularity of [0,1,50,75,100]){
+  const doc=validate({...gallery('voronoi')[0],seed,irregularity})
+  const {parts}=resolve(doc)
+  assert.deepEqual(resolve(validate(JSON.parse(JSON.stringify(doc)))).parts,parts)
+  for(const t of parts){
+   if(irregularity===0)assert.equal(t.n,4)
+   assert.equal(tileKey(screenCell(t.x,-t.y,doc.width,doc.layout,doc)),tileKey(t))
+   if(t.i<2)closed(build(doc,t))
+  }
+ }
+}
+console.log('Seeded Voronoi round trips, picking and extremes passed')

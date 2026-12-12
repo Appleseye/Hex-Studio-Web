@@ -268,3 +268,8 @@ button.primary{background:linear-gradient(115deg,#ffb687,#ff866c);box-shadow:ins
 #planes [aria-pressed=true]{background:#57382f;color:#ffc4a9}
 #surfaces{max-height:calc(100dvh - 210px);overflow:auto}
 @media(max-width:850px){#surfaces{max-height:min(278px,calc(42dvh - 64px))}}
+
+#variation{display:flex;flex-direction:column-reverse;margin-bottom:16px}
+#variation .field{margin-bottom:12px}
+#shuffle{border:1px solid #71483e;background:#362729;color:var(--peach)}
+#shuffle:hover{background:#52312d}

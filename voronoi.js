@@ -1,8 +1,17 @@
 // A seamless 9x9 seed field. Coordinates stay stable across edits and reloads.
 const size=9,mod=i=>((i%size)+size)%size
 const index=({q,r})=>mod(q)+size*mod(r)
-let seed=713
-const jitter=()=>((seed=seed*16807%2147483647)/2147483647-.5)*.54
+const cache=new Map()
+export function makeField({seed=713,irregularity=75}={}){
+ const id=seed+':'+irregularity
+ if(cache.has(id))return cache.get(id)
+ const field=createField(seed,irregularity)
+ if(cache.size>=4)cache.delete(cache.keys().next().value)
+ cache.set(id,field)
+ return field
+}
+function createField(seed,irregularity){
+const jitter=()=>((seed=seed*16807%2147483647)/2147483647-.5)*(.54*irregularity/75)
 const seeds=Array.from({length:size*size},()=>[jitter(),jitter()])
 function position(t){
  const [x,y]=seeds[index(t)]
@@ -26,6 +35,7 @@ function cell(i){
   })
   points=out
  }
+ points=points.filter((p,j)=>Math.hypot(...p.map((v,k)=>v-points[(j+1)%points.length][k]))>1e-9)
  const edges=points.map((p,j)=>{
   const next=points[(j+1)%points.length],mid=p.map((c,k)=>(c+next[k])/2)
   const {nx,ny,d,offset}=planes.find(a=>Math.abs(a.dist(mid))<1e-8)
@@ -45,8 +55,9 @@ function hit(x,y){
  })
  return found
 }
-export const voronoi={faces,index,position,nearby,hit}
-export function connect(parts,width){
+return {faces,index,position,nearby,hit}
+}
+export function connect(parts,width,{faces}){
  const ids=new Map(parts.map(t=>[[t.q,t.r].join(),t.i])),edges=[],choices=[]
  for(const t of parts){
   t.sides=[];t.joints=[]
