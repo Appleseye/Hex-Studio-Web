@@ -87,7 +87,7 @@ dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;fo
  #stage .modes svg,#stage .modes [data-mode="Split"]{display:none}
  #stage .compact{display:flex;position:absolute;left:9px;padding:0 11px;height:42px;gap:7px;font-size:13px;background:#171419de}
  .compact:after{content:'';width:6px;height:6px;border:solid var(--peach);border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg)}
- #stage #toolMenu{top:9px;left:145px;height:44px}
+ #stage #toolMenu{top:9px;left:182px;height:44px}
  #viewMenu{bottom:9px}
  #viewMenu:after{transform:translateY(2px) rotate(225deg)}
  #stage .compact[aria-expanded=true]{color:var(--peach);border-color:#aa7565}
@@ -98,7 +98,7 @@ dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;fo
   background:#1c181efc;min-width:145px;pointer-events:auto
  }
  #stage #views.expanded{top:auto;bottom:55px}
- #stage #tools.expanded{left:min(145px,100% - 154px)}
+ #stage #tools.expanded{left:min(182px,100% - 154px)}
  #stage .expanded button{justify-content:flex-start;min-height:42px;padding:9px 12px}
  #stage .tools button:after{content:attr(title);display:block;position:static;background:none;padding:0}
  #resetView{display:flex;color:var(--peach)}
@@ -113,16 +113,19 @@ dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;fo
 @media (any-pointer:coarse) and (hover:none){
  .track input[type=range]{pointer-events:none}
 }
-#expand,#shrink,#fullHint{display:none}
-@media(max-width:850px), (pointer:coarse) and (max-width:1100px){
- #stage:not(.drawOnly) #expand{display:flex;position:absolute;top:9px;right:9px;width:42px;height:42px}
-}
+#fullHint{display:none}
+#stage #expand{padding:8px 11px;min-width:38px;border-left:1px solid #ffffff24}
+#stage #expand svg{display:block}
+#stage #expand[aria-pressed=true]{color:var(--peach);border:0}
 body.presenting{overflow:hidden}
 body.presenting header,body.presenting aside,body.presenting .tray,body.presenting #toast{display:none}
 body.presenting main,body.presenting #workspace{display:block;height:100%;overflow:visible}
 body.presenting #stage.immersive{position:fixed;inset:0;width:100%;height:100%;height:100dvh;z-index:20;background-color:#24161d;padding:0;border:0}
 body.presenting #stage.immersive>:not(#three){display:none}
-body.presenting #stage.immersive.showExit #shrink{display:flex;position:absolute;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));width:44px;height:44px}
+body.presenting #stage.immersive.showExit #modes{display:flex;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:5}
+body.presenting #stage #modes [data-mode]{display:none}
+body.presenting #stage #three{width:100%;height:100%;flex:1}
+body.presenting #stage #fullHint{background:#171419ce;padding:6px 12px;border-radius:8px;white-space:nowrap}
 body.presenting #stage.immersive.showExit #fullHint{display:block;position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);pointer-events:none}
 
 #review{padding:14px;margin-bottom:18px;border:1px solid #74534c;background:#2b2024;border-radius:14px;font-size:14px;line-height:1.45}

@@ -1,5 +1,5 @@
 import {families,periodic} from './periodic.js'
-import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,Minus,X,Check,Hand,MousePointer2,Eraser} from 'lucide'
+import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser} from 'lucide'
 import {minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
 import {createScene} from './scene.js'
 import {grid} from './grid.js'
@@ -31,7 +31,7 @@ function hover(k,e){
  tip.style.left=clamp(e.clientX-b.left+14,4,b.width-155)+'px';tip.style.top=Math.max(5,e.clientY-b.top-46)+'px'
 }
 function highlight(id,attr,value){
- for(const b of $(id).querySelectorAll('button')){const active=b.dataset[attr]===value;b.classList.toggle('active',active);b.setAttribute('aria-pressed',active)}
+ for(const b of $(id).querySelectorAll('button[data-'+attr+']')){const active=b.dataset[attr]===value;b.classList.toggle('active',active);b.setAttribute('aria-pressed',active)}
 }
 function select(k){
  if(immersive()){revealExit();return}
@@ -84,6 +84,15 @@ const compact=matchMedia('(max-width:850px), (pointer:coarse) and (max-width:110
 const stage=$('stage')
 const immersive=()=>stage.classList.contains('immersive')
 let exitTimer,previousScroll
+function studioState(active){
+ const button=$('expand')
+ button.setAttribute('aria-pressed',String(active))
+ button.title=active?'Exit full screen (Esc)':'Full screen'
+ button.setAttribute('aria-label',button.title)
+ button.querySelector('path').setAttribute('d',active?'M9 3v6H3m12-6v6h6m-6 12v-6h6M9 21v-6H3':'M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6')
+ $('three').hidden=!active&&mode==='Draw'
+ $('fullHint').textContent=matchMedia('(pointer:coarse)').matches?'Tap to show exit':'Esc to return to the editor'
+}
 function revealExit(){
  stage.classList.add('showExit')
  clearTimeout(exitTimer)
@@ -95,12 +104,15 @@ function leave(){
  stage.classList.remove('immersive','showExit')
  document.body.classList.remove('presenting')
  if(document.fullscreenElement===stage)document.exitFullscreen().catch(()=>{})
+ studioState(false)
  settings.scrollTop=previousScroll
  scene.setSelected(selected)
- requestAnimationFrame(()=>scene.fit())
+ requestAnimationFrame(()=>{if(mode!=='Draw')scene.fit();$('expand').focus({preventScroll:true})})
 }
 $('expand').hidden=!scene
 $('expand').onclick=()=>{
+ if(immersive())return leave()
+ studioState(true)
  collapse();hover();previousScroll=settings.scrollTop
  stage.classList.add('immersive')
  document.body.classList.add('presenting')
@@ -110,7 +122,9 @@ $('expand').onclick=()=>{
  if(document.fullscreenEnabled&&stage.requestFullscreen)stage.requestFullscreen().catch(()=>{})
  requestAnimationFrame(()=>scene.fit())
 }
-$('shrink').onclick=leave
+stage.addEventListener('pointermove',e=>{
+ if(immersive()&&e.pointerType==='mouse'&&!e.buttons&&e.clientY<90)revealExit()
+})
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)leave()})
 const menus=['viewMenu','toolMenu']
 function collapse(){
@@ -149,7 +163,7 @@ function changeMode(next){
  $('hint').textContent=mode==='3D'?'Drag to orbit  ·  Scroll to zoom  ·  Click a tile to edit':mode==='Draw'?'Drag to paint  ·  Right-click to erase':''
  hover();drawing.fit();scene?.fit()
 }
-$('modes').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.mode!==mode)changeMode(b.dataset.mode);else collapse()}
+$('modes').onclick=e=>{const b=e.target.closest('button');if(b?.dataset.mode&&b.dataset.mode!==mode)changeMode(b.dataset.mode);else collapse()}
 function view(v){
  if(mode==='Draw')changeMode('3D')
  highlight('views','view',v);scene?.fit(v)
@@ -165,7 +179,6 @@ $('views').onclick=e=>{
 }
 $('inspect').onclick=()=>view('Base')
 $('fit').onclick=()=>{drawing.fit();scene?.fit()}
-for(const [id,f] of [['plus',1.22],['minus',1/1.22]])$(id).onclick=()=>{if(mode!=='3D')drawing.zoom(f);if(mode!=='Draw')scene?.zoom(f)}
 for(const [tool,icon] of Object.entries({Draw:'pencil',Erase:'eraser',Select:'mouse-pointer-2',Pan:'hand'})){
  const b=document.createElement('button')
  b.title=tool;b.setAttribute('aria-label',tool);b.dataset.tool=tool;b.innerHTML='<i data-lucide="'+icon+'"></i>'
@@ -505,5 +518,5 @@ window.addEventListener('keydown',e=>{
  else if(e.key==='Escape')select(null)
  else if(e.key.toLowerCase()==='f')$('fit').click()
 })
-createIcons({icons:{Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,Minus,X,Check,Hand,MousePointer2,Eraser}})
+createIcons({icons:{Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser}})
 refresh('Angle');changeMode(scene&&d.tiles.length?'3D':'Draw')

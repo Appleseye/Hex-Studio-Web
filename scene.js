@@ -44,6 +44,7 @@ function studioMaterial(t,width,neighbors,detailed){
     axis=mat2(.5,.8660254,-.8660254,.5)*axis;
    }
    float above=smoothstep(0.,.22,p.z);
+   outgoingLight+=diffuseColor.rgb*0.26;
    outgoingLight*=mix(1.,max(.45,exp(-.55*occlusion)),above);
    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
    outgoingLight*=.975+.05*grain;
@@ -67,15 +68,24 @@ export function createScene(host,select,hover,onOrbit){
  const orbit=new OrbitControls(cam,canvas)
  orbit.zoomToCursor=true;orbit.rotateSpeed=.68;orbit.minZoom=.15;orbit.maxZoom=24
  const tiles=new T.Group()
- scene.add(tiles,new T.HemisphereLight(0xfff4f0,0xcabddd,1.22))
- const light=new T.DirectionalLight(0xffebd9,1.85)
- light.castShadow=true;light.shadow.mapSize.set(1024,1024)
- light.shadow.normalBias=.24;light.shadow.bias=-.00012;light.shadow.radius=18
- const rim=new T.DirectionalLight(0xffd1b5,.92)
- rim.position.set(1,2,1)
- const fill=new T.DirectionalLight(0xffedd7,1.6)
- fill.position.set(-.3,-.5,-1)
- scene.add(light,light.target,rim,fill)
+ // One camera-relative soft key. A small diffuse floor keeps unlit faces readable.
+ const light=new T.DirectionalLight(0xffeee0,3.65)
+ light.castShadow=true
+ const resolution=matchMedia('(pointer:coarse)').matches?1024:2048
+ light.shadow.mapSize.set(resolution,resolution)
+ light.shadow.normalBias=.22;light.shadow.bias=-.00012;light.shadow.radius=3
+ scene.add(tiles,light,light.target)
+ const direction=new T.Vector3(),lastDirection=new T.Vector3()
+ function aimLight(){
+  const below=Math.max(0,-(cam.position.z-orbit.target.z)/cam.position.distanceTo(orbit.target))
+  // Bring the key toward the lens underneath so it reaches inside the shells.
+  const spread=1-.94*below**3
+  direction.set(-.78*spread,.52*spread,1).normalize().applyQuaternion(cam.quaternion)
+  if(direction.distanceToSquared(lastDirection)<1e-12)return
+  lastDirection.copy(direction)
+  light.position.copy(light.target.position).addScaledVector(direction,light.shadow.camera.right*3)
+  renderer.shadowMap.needsUpdate=true
+ }
  const contactCanvas=document.createElement('canvas')
  contactCanvas.width=contactCanvas.height=512
  const contactTexture=new T.CanvasTexture(contactCanvas)
@@ -83,7 +93,7 @@ export function createScene(host,select,hover,onOrbit){
   map:contactTexture,color:0x09030b,transparent:true,depthWrite:false,opacity:.84
  }))
  scene.add(contact)
- const floor=new T.Mesh(new T.PlaneGeometry(8000,8000),new T.ShadowMaterial({opacity:.17,color:0x0b0209,transparent:true,depthWrite:false}))
+ const floor=new T.Mesh(new T.PlaneGeometry(8000,8000),new T.ShadowMaterial({opacity:.34,color:0x0b0209,transparent:true,depthWrite:false}))
  floor.receiveShadow=true;floor.position.z=-.4;scene.add(floor)
  let width=0,height=0,request=0,bounds=new T.Box3(),span=400,focus=null,selection=null,parts=[]
  const draw=()=>{
@@ -92,6 +102,7 @@ export function createScene(host,select,hover,onOrbit){
   floor.visible=cam.position.z>orbit.target.z
   contact.visible=floor.visible
   if(focus)focus.visible=orbit.getPolarAngle()<Math.PI/2
+  aimLight()
   renderer.render(scene,cam)
  }
  const queue=()=>{if(!request)request=requestAnimationFrame(draw)}
@@ -197,7 +208,7 @@ export function createScene(host,select,hover,onOrbit){
   bounds.setFromObject(tiles)
   const center=bounds.getCenter(new T.Vector3()),r=Math.max(100,bounds.getSize(new T.Vector3()).length()*.55)
   light.target.position.copy(center)
-  light.position.copy(center).addScaledVector(new T.Vector3(-1,-.65,1.6),r*2)
+  lastDirection.set(0,0,0)
   Object.assign(light.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:.1,far:r*7})
   light.shadow.camera.updateProjectionMatrix()
   floor.position.x=center.x;floor.position.y=center.y
