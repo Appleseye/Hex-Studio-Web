@@ -9,33 +9,55 @@ export const palettes={
  Clay:['#a85c40','#c48261','#d9ad85'],Chalk:['#d4cfbf'],Graphite:['#67606b'],Garnet:['#a44655'],Amethyst:['#89719e']}
 export const patterns=['Spiral','Ripple','Dunes','Tide','Gradient','Crown','Staircase','Sculpted','Level']
 export const limits={width:[44,120],minimum:[24,180],maximum:[24,180],angle:[-180,180],phase:[-180,180],step:[0,20],wavelength:[44,1200],bevel_width:[0,2],bevel_height:[.2,2],bed_x:[100,1000],bed_y:[100,1000],bed_z:[100,1000],crown_q:[-200,200],crown_r:[-200,200]}
+
+export const ratio=Math.SQRT2-1
+export function profile(layout,t,width){
+ const n=layout==='mixed'?(Number.isInteger(t.q)?8:4):layout==='square'?4:6
+ const flat=layout==='mixed'&&n===4?width*ratio:width
+ const start=n===6?-30:n===4&&layout==='mixed'?45:0
+ const points=Array.from({length:n},(_,i)=>{
+  const a=rad(start+(i+.5)*360/n),r=flat/2/Math.cos(Math.PI/n)
+  return [r*Math.cos(a),r*Math.sin(a)]
+ })
+ return {n,flat,start,points}
+}
+export function sample(layout){
+ const tiles=[]
+ for(let q=-1;q<=1;q++)for(let r=-1;r<=1;r++){
+  tiles.push({q,r})
+  if(layout==='mixed'&&q<1&&r<1)tiles.push({q:q+.5,r:r+.5})
+ }
+ return {...Vortex,schema_version:2,layout,name:layout==='mixed'?'Arcade':'Plaza',tiles,width:layout==='mixed'?112:60,pattern:'Ripple',wavelength:210,minimum:28,maximum:80,fluted:false}
+}
 export function validate(d){
  const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Open a v5 .hex.json file.')}
- check(d?.schema_version===1&&Object.keys(d).every(k=>Object.hasOwn(Vortex,k)))
+ check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&['mixed','square'].includes(d.layout))&&Object.keys(d).every(k=>k==='layout'||Object.hasOwn(Vortex,k)))
  check(typeof d.name==='string'&&d.name.trim()&&d.name.length<=80&&patterns.includes(d.pattern)&&typeof d.palette==='string'&&Object.hasOwn(palettes,d.palette))
  for(const [k,[a,b]] of Object.entries(limits))check(Number.isFinite(d[k])&&d[k]>=a&&d[k]<=b)
  for(const k of ['numbers','bevel_enabled','fluted'])check(typeof d[k]==='boolean')
+ if(d.layout==='mixed')check(d.width>=110)
  check(d.minimum<=d.maximum&&Array.isArray(d.tiles)&&d.tiles.length<=127)
  const used=new Set()
  for(const t of d.tiles){
-  check(t&&Object.keys(t).every(k=>['q','r','height'].includes(k))&&[t.q,t.r].every(v=>Number.isInteger(v)&&Math.abs(v)<=200))
+  check(t&&Object.keys(t).every(k=>['q','r','height'].includes(k))&&[t.q,t.r].every(v=>Number.isInteger(v*(d.layout==='mixed'?2:1))&&Math.abs(v)<=200))
   check(t.height==null||Number.isFinite(t.height)&&t.height>=24&&t.height<=180)
+  check(Number.isInteger(t.q-t.r))
   check(!used.has(key(t)));used.add(key(t))
  }
  return d
 }
 export const dirs=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]]
 export const key=t=>[t.q,t.r].join(',')
-export const xy=({q,r},w)=>[q*w*Math.sqrt(3)/2,-(r+q/2)*w]
+export const xy=({q,r},w,layout)=>layout?[q*w,-r*w]:[q*w*Math.sqrt(3)/2,-(r+q/2)*w]
 export const rad=a=>a*Math.PI/180
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 export function resolve(d){
  const {tiles,width,minimum,maximum,phase,angle,wavelength,pattern,step}=d
  const ids=new Map(tiles.map((t,i)=>[key(t),i])),edges=[]
- const coords=tiles.map(t=>xy(t,width)),n=tiles.length
+ const coords=tiles.map(t=>xy(t,width,d.layout)),n=tiles.length
  const mean=i=>coords.reduce((a,p)=>a+p[i],0)/n
  const cx=mean(0),cy=mean(1),along=coords.map(([x,y])=>x*Math.cos(rad(angle))+y*Math.sin(rad(angle)))
- const rr=tiles.map(({q,r})=>Math.max(Math.abs(q-d.crown_q),Math.abs(r-d.crown_r),Math.abs(q+r-d.crown_q-d.crown_r)))
+ const rr=tiles.map(({q,r})=>d.layout?Math.hypot(q-d.crown_q,r-d.crown_r):Math.max(Math.abs(q-d.crown_q),Math.abs(r-d.crown_r),Math.abs(q+r-d.crown_q-d.crown_r)))
  const lo=Math.min(...along),span=Math.max(...along)-lo,k=2*Math.PI/wavelength
  const parts=tiles.map((t,i)=>{
   const [X,Y]=coords[i],x=X-cx,y=Y-cy,p=rad(phase),u=along[i]-cx*Math.cos(rad(angle))-cy*Math.sin(rad(angle)),v=y*Math.cos(rad(angle))-x*Math.sin(rad(angle))
@@ -48,10 +70,12 @@ export function resolve(d){
   if(step)h=minimum+Math.round((h-minimum)/step)*step
   h=t.height??+clamp(h,minimum,maximum).toFixed(4)
   const sides=[]
-  dirs.forEach(([q,r],s)=>{const j=ids.get([t.q+q,t.r+r].join(','));if(j!=null){sides.push(s);if(j>i)edges.push([i,j,s])}})
-  return {...t,x:X,y:Y,h,sides,i}
+  const shape=profile(d.layout,t,width)
+  const offsets=d.layout?shape.points.map((_,i)=>{const a=rad(shape.start+i*360/shape.n),m=d.layout==='mixed'&&Math.abs(Math.sin(a)*Math.cos(a))>.1?.5:1;return [Math.sign(Math.round(Math.cos(a)))*m,-Math.sign(Math.round(Math.sin(a)))*m]}):dirs
+  offsets.forEach(([q,r],s)=>{const j=ids.get([t.q+q,t.r+r].join(','));if(j!=null){sides.push(s);if(j>i)edges.push([i,j,s])}})
+  return {...t,...shape,x:X,y:Y,h,sides,i}
  })
  const hs=parts.map(t=>t.h),min=Math.min(...hs),max=Math.max(...hs),pal=palettes[d.palette]
  parts.forEach(t=>t.color=pal[['Oxblood','Moonstone'].includes(d.palette)?max>min?Math.round(4*(t.h-min)/(max-min)):2:t.i%pal.length])
- return {parts,edges}
+ return {parts,edges,layout:d.layout}
 }

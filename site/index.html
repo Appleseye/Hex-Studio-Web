@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hex Studio · Sculpture designer</title><link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hex Studio · V6 preview</title><link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg"></head>
 <body>
 <header>
  <div class="brand"><img src="mark.svg" width="36" alt="">Hex Studio</div>
@@ -15,7 +15,7 @@
  <section id="workspace">
   <div id="stage">
    <div id="three"><div id="fallback" hidden>3D needs WebGL 2. Use Draw to edit your design.</div></div>
-   <div id="drawing" hidden><canvas id="grid" aria-label="Editable hex grid"></canvas>
+   <div id="drawing" hidden><canvas id="grid" aria-label="Editable tile grid"></canvas>
     <div class="tools glass" id="tools"></div>
    </div>
    <button id="expand" class="glass" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/></svg></button>
@@ -50,14 +50,23 @@
  </section>
  <aside>
   <div class="project">
-   <label for="name" class="eyebrow">DESIGN</label>
+   <label for="name" class="eyebrow">V6 PREVIEW</label>
    <div class="name"><input id="name" maxlength="80" aria-label="Design name"><label for="name"><i data-lucide="pencil"></i></label></div>
    <div id="stats"></div>
   </div>
   <div class="tabs"><button class="active" id="shape">Shape</button><button id="finish">Edge &amp; finish</button></div>
   <div id="panel">
+   <section id="review" hidden>
+    <div class="row"><b>Export review</b><button id="dismiss">Close</button></div>
+    <div id="checks" role="status"></div>
+    <details><summary>Printer space in mm</summary><div id="printer"></div></details>
+    <p>Print face down. Test two neighbors and a key before the full set. Check the slice for support and clearance.</p>
+    <button class="primary" id="kit">Download STL kit</button>
+   </section>
    <div id="individual" hidden><div class="row"><b id="tileName"></b><button id="resetTile">Use pattern</button><button id="deselect" title="Deselect"><i data-lucide="x"></i></button></div><div id="height"></div></div>
    <div id="shapePanel">
+    <label class="row" for="layout">Start a layout</label>
+    <select id="layout"><option value="hex">Hexagons</option><option value="square">Squares</option><option value="mixed">Octagons + squares</option></select>
     <div id="sizing"></div>
     <label class="row" for="pattern">Height pattern</label><select id="pattern"></select>
     <div id="bounds"></div><div id="wave"></div>

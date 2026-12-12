@@ -74,3 +74,26 @@ for(const width of [44,120]){
  closed(build(doc,{...parts[1],i:126,sides:[0,1,2,3,4,5]}))
 }
 console.log('Geometry, design constraints and assembly counts passed')
+
+import {sample} from './model.js'
+for(const layout of ['mixed','square']){
+ const doc=sample(layout)
+ for(const width of layout==='mixed'?[110,120]:[44,120]){
+  doc.width=width
+  const {parts,edges}=resolve(validate(doc))
+  assert.equal(edges.length,layout==='mixed'?28:12)
+  for(const t of parts){
+   const cell=screenCell(t.x,-t.y,width,layout)
+   assert.equal(tileKey(cell),tileKey(t))
+   closed(build(doc,t))
+   closed(build(doc,{...t,h:24,i:126}))
+  }
+  for(const [i,j,s] of edges){
+   const a=parts[i],b=parts[j],theta=(a.start+s*360/a.n)*Math.PI/180
+   const gap=(a.flat+b.flat)/2
+   assert(Math.hypot(a.x+gap*Math.cos(theta)-b.x,a.y+gap*Math.sin(theta)-b.y)<1e-6)
+  }
+ }
+}
+assert.throws(()=>validate({...sample('mixed'),width:109}))
+console.log('Mixed and square mesh, seam and drawing checks passed')

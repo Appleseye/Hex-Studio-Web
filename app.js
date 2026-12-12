@@ -1,5 +1,5 @@
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,Box,Pencil,Columns2,Scan,Plus,Minus,X,Check,Hand,MousePointer2,ArrowUp,ArrowDown,RotateCcw,Eraser} from 'lucide'
-import {studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
+import {sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
 import {createScene} from './scene.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
@@ -12,10 +12,10 @@ function layout(){
 }
 layout()
 portrait.addEventListener('change',layout)
-const storage='hexstudio:design:v1'
-let d=clone(studies.Vortex),selected=null,mode='3D',data,scene,timer,toastTimer,rev=0,editStart,frame
+const storage='hexstudio:design:v6'
+let d=sample('mixed'),selected=null,mode='3D',data,scene,timer,toastTimer,rev=0,editStart,frame
 try{if(localStorage[storage])d=validate(JSON.parse(localStorage[storage]))}catch{}
-const undo=[],redo=[],fields={},worker=new Worker(new URL('./worker.js',location.href),{type:'module'})
+const undo=[],redo=[],fields={},worker=new Worker(globalThis.offlineWorker||new URL('./worker.js',location.href),{type:globalThis.offlineWorker?'classic':'module'})
 const current=()=>d.tiles.find(t=>key(t)===selected)
 function message(text){
  $('toast').textContent=text;$('toast').hidden=false
@@ -162,11 +162,11 @@ for(const [tool,icon] of Object.entries({Draw:'pencil',Erase:'eraser',Select:'mo
 highlight('tools','tool','Draw')
 for(const name of Object.keys(studies)){
  const b=document.createElement('button')
- b.innerHTML='<img alt="" src="'+name.toLowerCase()+'.jpg">'+name;b.dataset.study=name
+ b.innerHTML='<img alt="" src="'+(globalThis.thumbs?.[name]||name.toLowerCase()+'.jpg')+'">'+name;b.dataset.study=name
  b.onclick=()=>replace(studies[name]);$('studies').append(b)
 }
 $('new').onclick=()=>{
- replace({...studies.Vortex,name:'Untitled',tiles:[]})
+ replace({...d,name:'Untitled',tiles:[]})
  $('tools').querySelector('[data-tool=Draw]').click()
  changeMode('Draw')
 }
@@ -186,7 +186,7 @@ $('deselect').onclick=()=>select(null)
 $('resetTile').onclick=()=>{begin();remember();current().height=null;refresh()}
 $('restore').onclick=()=>{begin();remember();d.tiles.forEach(t=>t.height=null);refresh()}
 function field(parent,k,label,step=1,unit='mm'){
- const [lo,hi]=limits[k]??[24,180]
+ let [lo,hi]=limits[k]??[24,180]
  const div=document.createElement('div')
  div.className='field'
  div.innerHTML='<div class="row"><label for="r-'+k+'">'+label+'</label><div class="num"><input aria-label="'+label+' value" type="number">'+unit+'</div></div><input type="range" id="r-'+k+'">'
@@ -236,8 +236,21 @@ function field(parent,k,label,step=1,unit='mm'){
   drag=null
  }
  number.onchange=()=>{if(number.value!==''&&Number.isFinite(+number.value)){apply(+number.value);remember()}controls()}
- fields[k]={div,set(v){number.value=v;slider.value=v;slider.style.setProperty('--fill',100*(v-lo)/(hi-lo)+'%')}}
+ fields[k]={div,set(v){
+  if(k==='width'){
+   lo=d.layout==='mixed'?110:44
+   slider.min=number.min=lo
+   const label=d.layout==='mixed'?'Octagon width':d.layout?'Square width':'Hex width'
+   div.querySelector('label').textContent=label;number.setAttribute('aria-label',label+' value')
+  }
+  number.value=v;slider.value=v;slider.style.setProperty('--fill',100*(v-lo)/(hi-lo)+'%')}}
  $(parent).append(div)
+}
+for(const [i,label] of ['Bed width','Bed depth','Build height'].entries())field('printer','bed_'+'xyz'[i],label)
+$('layout').onchange=()=>{
+ const layout=$('layout').value
+ replace(layout==='hex'?studies.Vortex:sample(layout))
+ message('New layout opened. Undo restores your previous design.')
 }
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
@@ -256,6 +269,8 @@ for(const [id,opts] of [['pattern',patterns],['palette',Object.keys(palettes)]])
 for(const id of ['bevel_enabled','fluted','numbers'])$(id).onchange=()=>{begin();remember();d[id]=$(id).checked;refresh()}
 $('name').onchange=()=>{begin();remember();d.name=$('name').value.trim()||'Untitled';refresh()}
 function controls(){
+ $('layout').value=d.layout||'hex'
+ if(!$('review').hidden)review()
  $('undo').disabled=!undo.length;$('redo').disabled=!redo.length
  $('name').value=d.name;$('export').disabled=!d.tiles.length||!!pending
  $('stats').textContent=d.tiles.length+(d.tiles.length===1?' tile':' tiles')+'   ·   '+data.edges.length+(data.edges.length===1?' key':' keys')+'   ·   '+(d.tiles.length?Math.max(...data.parts.map(t=>t.h)):'—')+' mm tall'
@@ -312,21 +327,43 @@ $('open').onclick=()=>$('file').click()
 $('file').onchange=async()=>{
  const f=$('file').files[0];if(!f)return
  try{if(f.size>1048576)throw Error();replace(validate(JSON.parse(await f.text())))}
- catch{message('Choose a valid v5 .hex.json design under 1 MB.')}
+ catch{message('Choose a valid V5 or V6 .hex.json design under 1 MB.')}
  $('file').value=''
 }
 function dialog(html){$('content').innerHTML=html;$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
-$('help').onclick=()=>dialog('<h2>Make a hex sculpture</h2><p>Choose a study or start blank. Draw adds tiles, Raise and Lower change heights by 6 mm, and Restore returns tiles to the pattern. Click a tile in 3D for an exact height.</p><p>Drag to orbit, right-drag to pan and scroll to zoom. Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Export a printable STL kit directly, or open a SCAD snapshot in OpenSCAD for further editing. Save downloads an editable design. Work stays in this browser.</p><a href="licenses.txt" target="_blank">Software credits</a>')
+$('help').onclick=()=>dialog('<h2>Make a tiled sculpture</h2><p>Choose a study or start blank. Draw adds tiles, Raise and Lower change heights by 6 mm, and Restore returns tiles to the pattern. Click a tile in 3D for an exact height.</p><p>Drag to orbit, right-drag to pan and scroll to zoom. Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Export checks connections and bed size. Download the ZIP for STL files, numbered maps and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>')
+function review(){
+ const {parts,edges}=data
+ const adj=parts.map(()=>[])
+ for(const [a,b] of edges){adj[a].push(b);adj[b].push(a)}
+ const seen=new Set()
+ function visit(i){if(!seen.has(i)){seen.add(i);adj[i].forEach(visit)}}
+ let groups=0
+ for(const t of parts)if(!seen.has(t.i)){groups++;visit(t.i)}
+ const sizes=parts.map(t=>[0,1].map(i=>2*Math.max(...t.points.map(p=>p[i]))))
+ const large=parts.filter(t=>sizes[t.i][0]>d.bed_x+.00001||sizes[t.i][1]>d.bed_y+.00001||t.h>d.bed_z)
+ const lines=[parts.length+' tiles / '+edges.length+' keys']
+ if(parts.length)lines.push([0,1].map(i=>{
+  const pos=parts.map(t=>i?t.y:t.x)
+  return Math.round(Math.max(...pos.map((v,j)=>v+sizes[j][i]/2))-Math.min(...pos.map((v,j)=>v-sizes[j][i]/2)))
+ }).join(' x ')+' mm assembled footprint')
+ if(groups>1)lines.push(groups+' separate groups. Draw a bridge or erase loose tiles.')
+ if(large.length)lines.push('Too large as oriented: tile '+(large[0].i+1)+(large.length>1?' and '+(large.length-1)+' more':''))
+ if(groups===1&&!large.length)lines.push('Connected. Individual parts fit the selected build volume.')
+ if(d.layout)lines.push('Experimental layout. Physical fit untested.')
+ $('checks').textContent=lines.join('\n')
+ $('kit').disabled=!!pending||groups!==1||!!large.length
+}
 $('export').onclick=()=>{
- const {parts,edges}=data,seen=new Set([0])
- for(let pass=0;pass<parts.length;pass++)for(const [a,b] of edges)if(seen.has(a)||seen.has(b)){seen.add(a);seen.add(b)}
- const disconnected=seen.size!==parts.length
- dialog('<h2>Export sculpture</h2><p>'+parts.length+' tiles · '+edges.length+' butterfly keys</p>'+(disconnected?'<p>Some groups are disconnected. Keys only join adjacent tiles.</p>':'')+'<p>Print each tile face down as supplied. Start with two neighbors and one key to test fit. Check your bed size and slice before printing.</p><p>The ZIP includes numbered maps, a design file and OpenSCAD source. Browser STLs use segmented digits. OpenSCAD uses Arial.</p><button class="primary" id="kit">Download STL kit · ZIP</button><button id="scad">Download OpenSCAD · SCAD</button>')
- for(const id of ['kit','scad'])$(id).onclick=()=>{
-  $('modal').close();pending=filename();$('export').disabled=true;$('saved').textContent='Building export…'
-  worker.postMessage({id:rev,d,mode:id})
- }
+ $('review').hidden=false;review();$('panel').scrollTop=0
+ if(portrait.matches)settings.scrollTop+= $('review').getBoundingClientRect().top-settings.getBoundingClientRect().top-8
+ else $('review').scrollIntoView({block:'nearest'})
+}
+$('dismiss').onclick=()=>{$('review').hidden=true}
+$('kit').onclick=()=>{
+ pending=filename();controls();$('saved').textContent='Building export...'
+ worker.postMessage({id:rev,d,mode:'kit'})
 }
 function failed(){
  pending=null;$('saved').textContent='Geometry unavailable · Save your design';message('Could not build the mesh. Save your design and reload.');controls()
@@ -337,7 +374,7 @@ worker.onmessage=({data:result})=>{
  if(result.mode==='preview'){
   if(result.id===rev)scene?.update(d,data,false,result.meshes)
  }else{
-  download(result.file,pending+(result.mode==='scad'?'.scad':'.zip'));pending=null;controls()
+  download(result.file,pending+'.zip');pending=null;controls()
   $('saved').textContent='Export ready';message('Download created')
  }
 }

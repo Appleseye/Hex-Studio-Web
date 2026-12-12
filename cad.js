@@ -1,8 +1,7 @@
 import init from 'manifold-3d'
-import {resolve,validate} from './model.js'
 export const outline=[[-8,-5],[-2.2,-2.5],[2.2,-2.5],[8,-5],[8,5],[2.2,2.5],[-2.2,2.5],[-8,5]]
 export async function kernel(){
- const m=await init();m.setup()
+ const m=await init(globalThis.embeddedWasm?{wasmBinary:globalThis.embeddedWasm,locateFile:name=>name}:{});m.setup()
  const {Manifold:M,CrossSection:C}=m
  return function build(d,t){
   const owned=[],keep=o=>(owned.push(o),o)
@@ -15,8 +14,8 @@ export async function kernel(){
   const wing=section(outline)
   try{
    if(!t)return keep(wing.extrude(6.2)).getMesh()
-   const {h,sides}=t,a=d.width/2,r=a*2/Math.sqrt(3),bw=d.bevel_enabled?d.bevel_width:0,bh=bw?d.bevel_height:0
-   const hex=b=>section(Array.from({length:6},(_,i)=>[(a-b)*2/Math.sqrt(3)*Math.cos(i*Math.PI/3),(a-b)*2/Math.sqrt(3)*Math.sin(i*Math.PI/3)]))
+   const {h,sides}=t,a=t.flat/2,r=a*Math.tan(Math.PI/t.n)*2,bw=d.bevel_enabled?d.bevel_width:0,bh=bw?d.bevel_height:0
+   const hex=b=>section(t.points.map(([x,y])=>[x*(1-b/a),y*(1-b/a)]))
    const shell=hex(0),body=[keep(shell.extrude(h-bh))]
    if(bh)body.push(move(keep(shell.extrude(bh,0,0,(a-bw)/a)),h-bh))
    const inner=move(keep(hex(2.4).extrude(h-2.38)),-.02)
@@ -24,11 +23,11 @@ export async function kernel(){
    const pad=hull([cube([11,16,14],[a-11,-8,0]),cube([2.4,16,22.6],[a-2.4,-8,0])])
    const pocket=keep(keep(keep(wing.offset(.1,'Miter')).extrude(6.22)).translate([a,0,-.02]))
    for(const s of sides){
-    union.push(rot(pad,60*s-30));cuts.push(rot(pocket,60*s-30))
+    union.push(rot(pad,t.start+360*s/t.n));cuts.push(rot(pocket,t.start+360*s/t.n))
    }
    if(d.fluted&&h>26+bh){
     const groove=hull([cube([1,1.4,h-24-bh],[a-.02,-.7,24]),cube([1.45,1.4,h-24.9-bh],[a-.45,-.7,24.45])])
-    for(let s=0;s<6;s++)for(const y of [-r/5,0,r/5])cuts.push(rot(keep(groove.translate([0,y,0])),60*s-30))
+    for(let s=0;s<t.n;s++)for(const y of [-r/5,0,r/5])cuts.push(rot(keep(groove.translate([0,y,0])),t.start+360*s/t.n))
    }
    // Seven-segment recesses face the underside. The short bar defines orientation.
    if(d.numbers){
@@ -65,13 +64,4 @@ export function binary(mesh,h){
   pos+=2
  }
  return buf
-}
-export function snapshot(d,engine){
- const {parts,edges}=resolve(validate(d))
- const values={output:'assembly',tile_number:1,hex_width:d.width,tile_count:parts.length,minimum_height:d.minimum,maximum_height:d.maximum,
- top_bevel_width:d.bevel_enabled?d.bevel_width:0,top_bevel_height:d.bevel_height,layout:'custom',height_style:'custom',
- custom_coordinates:parts.map(t=>[t.q,t.r]),custom_heights:parts.map(t=>t.h),custom_tile_colors:parts.map(t=>t.color.slice(1).match(/../g).map(x=>parseInt(x,16)/255)),
- palette:d.palette.toLowerCase(),surface:d.fluted?'fluted':'plain',engrave_numbers:d.numbers,joint_clearance:.1,wall:2.4,face_thickness:2.4,seam:0,
- flow_angle:d.angle,wave_length:d.wavelength,wave_phase:d.phase,height_steps:0,retaining_screws:false,show_keys:true,explosion:12,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z}
- return '// Hex Studio  •  '+edges.length+' keys. Set output to tile, underside, key or assembly.\n'+Object.entries(values).map(([k,v])=>k+' = '+JSON.stringify(v)+';').join('\n')+'\n'+engine
 }

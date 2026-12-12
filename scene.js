@@ -1,19 +1,16 @@
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
-import {key} from './model.js'
+import {key,profile} from './model.js'
 
 // Match the CAD profile while the worker computes pockets and engravings.
-export function previewGeometry(d,h){
+export function previewGeometry(d,h,t=profile(d.layout,{q:0},d.width)){
  const width=d.bevel_enabled?d.bevel_width:0
  const shoulder=width?h-d.bevel_height:h
- const ring=(inset,z)=>Array.from({length:6},(_,i)=>{
-  const angle=i*Math.PI/3,r=(d.width-2*inset)/Math.sqrt(3)
-  return [r*Math.cos(angle),r*Math.sin(angle),z]
- })
+ const ring=(inset,z)=>t.points.map(([x,y])=>[x*(1-2*inset/t.flat),y*(1-2*inset/t.flat),z])
  const base=ring(0,0),rim=ring(0,shoulder),top=ring(width,h),points=[]
  function band(a,b,i,j){points.push(...a[i],...a[j],...b[j],...a[i],...b[j],...b[i])}
- for(let i=0;i<6;i++){
-  const j=(i+1)%6
+ for(let i=0;i<t.n;i++){
+  const j=(i+1)%t.n
   band(base,rim,i,j)
   if(width)band(rim,top,i,j)
   points.push(0,0,h,...top[i],...top[j],0,0,0,...base[j],...base[i])
@@ -119,9 +116,8 @@ export function createScene(host,select,hover,onOrbit){
   cam.zoom=1;orbit.update();cam.updateMatrixWorld()
   const box=new T.Box3(),pt=new T.Vector3()
   for(const mesh of tiles.children){
-   for(let i=0;i<6;i++)for(const z of [0,mesh.userData.h]){
-    const a=i*Math.PI/3,r=mesh.userData.radius
-    box.expandByPoint(pt.set(mesh.position.x+r*Math.cos(a),mesh.position.y+r*Math.sin(a),z).applyMatrix4(cam.matrixWorldInverse))
+   for(const [x,y] of mesh.userData.points)for(const z of [0,mesh.userData.h]){
+    box.expandByPoint(pt.set(mesh.position.x+x,mesh.position.y+y,z).applyMatrix4(cam.matrixWorldInverse))
    }
   }
   const size=box.getSize(pt),w=host.clientWidth||600,h=host.clientHeight||500
@@ -138,7 +134,7 @@ export function createScene(host,select,hover,onOrbit){
    const match=mesh.userData.key===k
    mesh.material.emissive.set(match?0x482218:0)
    if(match){
-    const pts=Array.from({length:6},(_,i)=>new T.Vector3(Math.cos(i*Math.PI/3),Math.sin(i*Math.PI/3),0).multiplyScalar(mesh.userData.radius-1.5))
+    const pts=mesh.userData.points.map(([x,y])=>new T.Vector3(x,y,0).multiplyScalar(1-4/mesh.userData.flat))
     focus=new T.LineLoop(new T.BufferGeometry().setFromPoints(pts),new T.LineBasicMaterial({color:0xfff1ca}))
     focus.position.copy(mesh.position);focus.position.z=mesh.userData.h+.2;scene.add(focus)
    }
@@ -149,9 +145,10 @@ export function createScene(host,select,hover,onOrbit){
   parts=data.parts
   for(const m of tiles.children){m.geometry.dispose();m.material.dispose()}
   tiles.clear()
-  const radius=d.width/Math.sqrt(3)
+
   const neighbors=parts.map(()=>new Float32Array(6))
   for(const [i,j,s] of data.edges){
+   if(d.layout)continue
    neighbors[i][s]=parts[j].h/d.width
    neighbors[j][(s+3)%6]=parts[i].h/d.width
   }
@@ -163,7 +160,7 @@ export function createScene(host,select,hover,onOrbit){
     g.setAttribute('position',new T.BufferAttribute(vertProperties,3))
     g.setIndex(new T.BufferAttribute(triVerts,1))
     g=g.toNonIndexed()
-   }else g=previewGeometry(d,t.h)
+   }else g=previewGeometry(d,t.h,t)
    g.computeVertexNormals()
    {
     // Bake cavity shading into the actual triangles. This keeps IDs and
@@ -173,7 +170,7 @@ export function createScene(host,select,hover,onOrbit){
     for(let j=0;j<pos.count;j+=3){
      const z=(pos.getZ(j)+pos.getZ(j+1)+pos.getZ(j+2))/3
      const nx=norm.getX(j),ny=norm.getY(j),nz=norm.getZ(j)
-     const interior=nx*pos.getX(j)+ny*pos.getY(j)<d.width/2-.7
+     const interior=nx*pos.getX(j)+ny*pos.getY(j)<t.flat/2-.7
      let light=1
      if(nz<-.99){
       light=z<.01?1.45:Math.abs(z-6.2)<.01?.075:Math.abs(z-t.h+1.8)<.01?.035:.72
@@ -192,7 +189,7 @@ export function createScene(host,select,hover,onOrbit){
    const material=studioMaterial(t,d.width,neighbors[t.i],true)
    const m=new T.Mesh(g,material)
    m.castShadow=m.receiveShadow=true
-   m.userData={key:key(t),h:t.h,radius}
+   m.userData={key:key(t),h:t.h,points:t.points,flat:t.flat}
    m.position.set(t.x,t.y,0)
    tiles.add(m)
   }
@@ -208,10 +205,9 @@ export function createScene(host,select,hover,onOrbit){
   ctx.clearRect(0,0,512,512)
   ctx.beginPath()
   for(const t of parts){
-   for(let i=0;i<6;i++){
-    const a=i*Math.PI/3
-    const x=256+scale*(t.x-center.x+radius*Math.cos(a))
-    const y=256-scale*(t.y-center.y+radius*Math.sin(a))
+   for(let i=0;i<t.n;i++){
+    const x=256+scale*(t.x-center.x+t.points[i][0])
+    const y=256-scale*(t.y-center.y+t.points[i][1])
     if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y)
    }
    ctx.closePath()

@@ -1,6 +1,11 @@
-import {key,xy,clamp} from './model.js'
+import {key,xy,clamp,profile} from './model.js'
 // Canvas Y increases downwards. Painting already flips the model's Y.
-export function screenCell(dx,dy,unit){
+export function screenCell(dx,dy,unit,layout){
+ if(layout){
+  const x=dx/unit,y=dy/unit,q=Math.round(x),r=Math.round(y)
+  if(layout==='mixed'&&Math.abs(x-q)+Math.abs(y-r)>Math.SQRT1_2)return {q:Math.floor(x)+.5,r:Math.floor(y)+.5}
+  return {q,r}
+ }
  const a=dx*2/(unit*Math.sqrt(3)),b=dy/unit-a/2,c=-a-b
  let q=Math.round(a),r=Math.round(b),s=Math.round(c)
  if(Math.abs(a-q)>Math.max(Math.abs(b-r),Math.abs(c-s)))q=-r-s
@@ -9,12 +14,12 @@ export function screenCell(dx,dy,unit){
 }
 export function grid(canvas,stroke,apply,hover){
  const ctx=canvas.getContext('2d')
- let unit=50,x=0,y=0,drag,tool='Draw',parts=[],selected
+ let unit=50,x=0,y=0,drag,tool='Draw',parts=[],selected,layout
  const w=()=>canvas.clientWidth,h=()=>canvas.clientHeight
  function fit(){
   if(!w())return
   if(!parts.length){unit=48;x=y=0;return paint()}
-  const pts=parts.map(t=>xy(t,1)),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
+  const pts=parts.map(t=>xy(t,1,layout)),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
   const compact=getComputedStyle(canvas.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
   unit=Math.min(85,Math.max(1,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2)),Math.max(1,(h()-(compact?98:155))/(Math.max(...ys)-Math.min(...ys)+1)))
   x=-(Math.max(...xs)+Math.min(...xs))*unit/2;y=(Math.max(...ys)+Math.min(...ys))*unit/2
@@ -26,34 +31,39 @@ export function grid(canvas,stroke,apply,hover){
   canvas.width=w()*ratio;canvas.height=h()*ratio
   ctx.scale(canvas.width/w(),canvas.height/h())
   ctx.translate(w()/2+x,h()/2+y)
-  const hex=new Path2D()
-  for(let i=0;i<6;i++)hex.lineTo(unit*Math.cos(i*Math.PI/3)/Math.sqrt(3),unit*Math.sin(i*Math.PI/3)/Math.sqrt(3))
-  hex.closePath()
+  function path(q){
+   const p=new Path2D()
+   for(const [a,b] of profile(layout,{q},unit).points)p.lineTo(a,-b)
+   p.closePath();return p
+  }
+  const primary=path(0),small=path(.5)
   if(unit>=9){
    ctx.strokeStyle='#39313a'
-   for(let q=-200;q<=200;q++){
-    const u=q*unit*Math.sqrt(3)/2
-    if(Math.abs(u+x)>w()/2+unit)continue
-    const a=Math.max(-200,Math.floor((-h()/2-y)/unit-q/2)),b=Math.min(200,Math.ceil((h()/2-y)/unit-q/2))
-    for(let r=a;r<=b;r++){
-     const v=(r+q/2)*unit
-     ctx.save();ctx.translate(u,v);ctx.stroke(hex);ctx.restore()
+   for(const offset of layout==='mixed'?[0,.5]:[0]){
+    for(let q=-200+offset;q<=200;q++){
+     const u=q*unit*(layout?1:Math.sqrt(3)/2)
+     if(Math.abs(u+x)>w()/2+unit)continue
+     const shift=layout?0:q/2
+     const a=Math.max(-200,Math.floor((-h()/2-y)/unit-shift)),b=Math.min(200,Math.ceil((h()/2-y)/unit-shift))
+     for(let r=a+offset;r<=Math.min(200,b+offset);r++){
+      ctx.save();ctx.translate(u,(r+shift)*unit);ctx.stroke(offset?small:primary);ctx.restore()
+     }
     }
    }
   }
   ctx.font='bold '+clamp(unit*.24,10,19)+'px Space';ctx.textAlign='center';ctx.textBaseline='middle'
   for(const t of parts){
-   const [u,v]=xy(t,unit)
+   const [u,v]=xy(t,unit,layout),hex=Number.isInteger(t.q)?primary:small
    ctx.save();ctx.translate(u,-v);ctx.fillStyle=t.color;ctx.fill(hex)
    ctx.lineWidth=key(t)===selected?3:1;ctx.strokeStyle=key(t)===selected?'#fff':'#181319';ctx.stroke(hex)
    ctx.fillStyle=parseInt(t.color.slice(3,5),16)>144?'#241319':'white'
-   if(unit>=21)ctx.fillText(t.i+1,0,0)
-   if(t.height!=null&&unit>=16)ctx.fillRect(-2,unit*.3,4,4)
+   if(unit>=21)ctx.fillText(t.i+1,0,0,unit*(hex===small?.35:.8))
+   if(t.height!=null&&unit>=16)ctx.fillRect(-2,unit*(hex===small?.2:.3),4,4)
    ctx.restore()
   }
  }
  function cell(u,v){
-  return screenCell(u-w()/2-x,v-h()/2-y,unit)
+  return screenCell(u-w()/2-x,v-h()/2-y,unit,layout)
  }
  // Snapshot coordinates during dispatch. Cached event offsets can change
  // after dispatch or pointer capture, especially during multi-touch.
@@ -142,5 +152,5 @@ export function grid(canvas,stroke,apply,hover){
  }
  canvas.onwheel=e=>{e.preventDefault();const {u,v}=point(e);zoom(Math.exp(-e.deltaY*.0015),u,v)}
  new ResizeObserver(paint).observe(canvas)
- return {fit,zoom,setTool:v=>tool=v,update:(data,k)=>{parts=data.parts;selected=k;paint()}}
+ return {fit,zoom,setTool:v=>tool=v,update:(data,k)=>{layout=data.layout;parts=data.parts;selected=k;paint()}}
 }
