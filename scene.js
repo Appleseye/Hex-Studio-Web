@@ -44,7 +44,7 @@ function studioMaterial(t,width,neighbors,detailed){
     axis=mat2(.5,.8660254,-.8660254,.5)*axis;
    }
    float above=smoothstep(0.,.22,p.z);
-   outgoingLight+=diffuseColor.rgb*0.26;
+   outgoingLight+=diffuseColor.rgb*0.36;
    outgoingLight*=mix(1.,max(.45,exp(-.55*occlusion)),above);
    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
    outgoingLight*=.975+.05*grain;
@@ -69,11 +69,11 @@ export function createScene(host,select,hover,onOrbit){
  orbit.zoomToCursor=true;orbit.rotateSpeed=.68;orbit.minZoom=.15;orbit.maxZoom=24
  const tiles=new T.Group()
  // One camera-relative soft key. A small diffuse floor keeps unlit faces readable.
- const light=new T.DirectionalLight(0xffeee0,3.65)
+ const light=new T.DirectionalLight(0xffeee0,3.05)
  light.castShadow=true
  const resolution=matchMedia('(pointer:coarse)').matches?1024:2048
  light.shadow.mapSize.set(resolution,resolution)
- light.shadow.normalBias=.22;light.shadow.bias=-.00012;light.shadow.radius=3
+ light.shadow.normalBias=.22;light.shadow.bias=-.00012;light.shadow.radius=resolution/170;light.shadow.intensity=.53
  scene.add(tiles,light,light.target)
  const direction=new T.Vector3(),lastDirection=new T.Vector3()
  function aimLight(){
@@ -90,10 +90,10 @@ export function createScene(host,select,hover,onOrbit){
  contactCanvas.width=contactCanvas.height=512
  const contactTexture=new T.CanvasTexture(contactCanvas)
  const contact=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
-  map:contactTexture,color:0x09030b,transparent:true,depthWrite:false,opacity:.84
+  map:contactTexture,color:0x09030b,transparent:true,depthWrite:false,opacity:.64
  }))
  scene.add(contact)
- const floor=new T.Mesh(new T.PlaneGeometry(8000,8000),new T.ShadowMaterial({opacity:.34,color:0x0b0209,transparent:true,depthWrite:false}))
+ const floor=new T.Mesh(new T.PlaneGeometry(8000,8000),new T.ShadowMaterial({opacity:.24,color:0x0b0209,transparent:true,depthWrite:false}))
  floor.receiveShadow=true;floor.position.z=-.4;scene.add(floor)
  let width=0,height=0,request=0,bounds=new T.Box3(),span=400,focus=null,selection=null,parts=[]
  const draw=()=>{

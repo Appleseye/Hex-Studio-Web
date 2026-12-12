@@ -27,12 +27,10 @@
     <button data-mode="Split"><i data-lucide="columns-2"></i>Split</button>
     <button id="expand" title="Full screen" aria-label="Full screen" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/></svg></button>
    </div>
-   <div class="viewtools glass">
-    <button id="fit" title="Fit to view (F)"><i data-lucide="scan"></i></button>
-   </div>
    <div class="bottom">
     <div class="glass views" id="views">
-     <button id="resetView"><i data-lucide="scan"></i>Reset view</button>
+     <button id="fit" title="Fit to view (F)" aria-label="Fit to view"><i data-lucide="scan"></i>Fit</button>
+     <button id="resetView">Reset angle</button>
      <button data-view="Angle" class="active">Angle</button><button data-view="Top">Top</button><button data-view="Front">Front</button><button data-view="Base" title="Inspect pockets and recessed tile numbers">Underside</button>
     </div>
     <div id="hint"></div>

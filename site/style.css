@@ -15,11 +15,11 @@ main{display:grid;grid-template-columns:minmax(0,1fr) clamp(316px,25vw,385px);he
 #three,#drawing{position:relative;min-width:0;flex:1;overflow:hidden}
 #drawing{order:-1;background:#16151a}canvas{width:100%;height:100%;touch-action:none;display:block;cursor:grab}canvas:active{cursor:grabbing}#grid{cursor:crosshair}
 .glass{background:#171419e8;border:1px solid #ffffff22;border-radius:12px;box-shadow:0 5px 18px #10070d35;padding:4px}
-.modes,.viewtools,.tools,.bottom{position:absolute}
+.modes,.tools,.bottom{position:absolute}
 .modes{top:20px;left:50%;transform:translateX(-50%)}.glass button{font-size:13px;padding:9px 13px}
 .glass .active,.glass button.active:hover{color:#fff3e9;background:#49363c;box-shadow:inset 0 0 0 1px #ffeeee13}.active svg{stroke:var(--peach)}
-.viewtools{top:20px;right:20px}.viewtools button,.tools button{padding:10px}
-.tools{top:82px;left:16px}.tools button{position:relative}.tools button:hover:after{content:attr(title);position:absolute;left:44px;background:#151317;padding:5px 9px;border-radius:5px;z-index:1}
+.tools button{padding:10px}
+.tools{top:108px;left:16px}.tools button{position:relative}.tools button:hover:after{content:attr(title);position:absolute;left:44px;background:#151317;padding:5px 9px;border-radius:5px;z-index:1}
 .bottom{bottom:20px;left:20px;right:20px;justify-content:space-between;pointer-events:none}.views{pointer-events:auto}
 #hint,small,#status,p{color:var(--muted);font-size:13px;line-height:1.55}#hint{margin-left:auto;text-align:right;max-width:48%}
 .tray{border-top:1px solid var(--line);padding:18px 22px;gap:16px;overflow-x:auto}.trayTitle{display:grid;gap:3px}.trayTitle small{white-space:nowrap;font-size:12px}
@@ -44,7 +44,7 @@ dialog{width:min(450px,94vw);border-radius:16px;border:1px solid #54434b;backgro
 dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;font-weight:600}dialog p{font-size:15px}dialog button:not(#close){width:100%;margin-top:10px;border:1px solid #4e4149}a{color:var(--peach)}
 #fallback{padding:100px 25px}#shapePanel>label{margin-top:18px}
 @media(max-width:1120px){.trayTitle{display:none}.tray{gap:8px;padding:12px}#studies{gap:6px}#studies button{min-width:100px;padding-right:7px}.bottom:has(.views:not([hidden])) #hint{display:none}}
-@media(max-width:850px){main{display:block;height:auto}#workspace{height:max(500px,62dvh)}aside{border-left:0;border-top:1px solid var(--line)}#panel{overflow:visible}.project{padding:15px 20px}.name input{font-size:24px}.tray{padding:9px 12px}#studies button,#new{height:49px}header{padding:0 12px;gap:2px;height:58px}header button{padding:8px}header button span,.history{display:none}.brand{margin:0;font-size:19px;gap:6px}.brand img{width:28px}button.primary{padding:9px 12px}.viewtools{top:72px;right:10px}.modes{top:12px}.glass button{padding:8px 10px}.bottom{left:50%;right:auto;transform:translateX(-50%);bottom:10px}#hint{white-space:nowrap;max-width:none}.tools{left:8px;top:72px}#drawing:not(:last-child){min-width:0}.split{flex-direction:column}#stage.split{padding:58px 0 52px}.split .tools{display:flex;top:2px;left:4px}.split .tools button{padding:5px}.split .viewtools{display:none}.split .tools button:hover:after{display:none}}
+@media(max-width:850px){main{display:block;height:auto}#workspace{height:max(500px,62dvh)}aside{border-left:0;border-top:1px solid var(--line)}#panel{overflow:visible}.project{padding:15px 20px}.name input{font-size:24px}.tray{padding:9px 12px}#studies button,#new{height:49px}header{padding:0 12px;gap:2px;height:58px}header button{padding:8px}header button span,.history{display:none}.brand{margin:0;font-size:19px;gap:6px}.brand img{width:28px}button.primary{padding:9px 12px}.modes{top:12px}.glass button{padding:8px 10px}.bottom{left:50%;right:auto;transform:translateX(-50%);bottom:10px}#hint{white-space:nowrap;max-width:none}.tools{left:8px;top:72px}#drawing:not(:last-child){min-width:0}.split{flex-direction:column}#stage.split{padding:58px 0 52px}.split .tools{display:flex;top:2px;left:4px}.split .tools button{padding:5px}.split .tools button:hover:after{display:none}}
 @media(max-width:540px){#new{min-width:56px;font-size:12px}#new svg{display:none}#studies button{min-width:70px;font-size:12px;padding:0;justify-content:center;position:relative;isolation:isolate}#studies img{width:100%;height:35px}#studies button{color:white}.tray{gap:5px}#studies{gap:4px}.brand{font-size:17px}header button{padding:7px}header button.primary svg{display:none}}
 @media(max-width:850px){.history{display:flex;padding-left:3px;border:0}.history button{padding:5px}} @media(max-width:410px){.brand{font-size:0;gap:0}header{padding:0 8px;gap:1px}}
 
@@ -72,7 +72,7 @@ dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;fo
  .split .tools{flex-direction:column;top:0;left:2px}
  .split .tools button{padding:clamp(1px,calc(3svh - 16px),6px)}
  .split .tools svg{height:15px;width:15px}
- .viewtools{right:6px;top:60px}
+
  #hint{font-size:11px}
  .tray{border:0}
  #status{padding-bottom:max(16px,env(safe-area-inset-bottom))}
@@ -80,16 +80,16 @@ dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;fo
 
 .compact,#resetView,.drawOnly #views{display:none}
 @media(max-width:850px), (pointer:coarse) and (max-width:1100px){
- #stage .viewtools,#stage #hint,#stage .views,#stage .tools{display:none}
+ #stage #hint,#stage .views,#stage .tools{display:none}
  #stage .modes{top:9px;left:9px;transform:none;padding:3px;gap:2px}
  #stage .modes button{height:36px;padding:0 9px;min-width:48px}
  #stage .modes button.active{color:var(--peach)}
  #stage .modes svg,#stage .modes [data-mode="Split"]{display:none}
  #stage .compact{display:flex;position:absolute;left:9px;padding:0 11px;height:42px;gap:7px;font-size:13px;background:#171419de}
  .compact:after{content:'';width:6px;height:6px;border:solid var(--peach);border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg)}
- #stage #toolMenu{top:9px;left:182px;height:44px}
- #viewMenu{bottom:9px}
- #viewMenu:after{transform:translateY(2px) rotate(225deg)}
+ #stage #toolMenu{top:61px;left:105px;height:44px}
+ #viewMenu{top:61px}
+
  #stage .compact[aria-expanded=true]{color:var(--peach);border-color:#aa7565}
  #stage .bottom{position:static;transform:none}
  #stage .expanded:is(#modes,#views,#tools){
@@ -97,12 +97,12 @@ dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;fo
   transform:none;z-index:6;max-height:calc(100% - 60px);overflow:auto;overscroll-behavior:contain;
   background:#1c181efc;min-width:145px;pointer-events:auto
  }
- #stage #views.expanded{top:auto;bottom:55px}
- #stage #tools.expanded{left:min(182px,100% - 154px)}
+ #stage #views.expanded{top:107px;bottom:auto;max-height:calc(100% - 112px)}
+ #stage #tools.expanded{top:107px;left:105px;max-height:calc(100% - 112px)}
  #stage .expanded button{justify-content:flex-start;min-height:42px;padding:9px 12px}
  #stage .tools button:after{content:attr(title);display:block;position:static;background:none;padding:0}
  #resetView{display:flex;color:var(--peach)}
- #stage.drawOnly #views [data-view]{display:none}
+ #stage.drawOnly #views :is([data-view],#resetView){display:none}
  #stage.split{padding:0;flex-direction:row}
  #stage #drawing{position:static}
  #grid{position:absolute;inset:0}
@@ -121,12 +121,12 @@ body.presenting{overflow:hidden}
 body.presenting header,body.presenting aside,body.presenting .tray,body.presenting #toast{display:none}
 body.presenting main,body.presenting #workspace{display:block;height:100%;overflow:visible}
 body.presenting #stage.immersive{position:fixed;inset:0;width:100%;height:100%;height:100dvh;z-index:20;background-color:#24161d;padding:0;border:0}
-body.presenting #stage.immersive>:not(#three){display:none}
-body.presenting #stage.immersive.showExit #modes{display:flex;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:5}
-body.presenting #stage #modes [data-mode]{display:none}
-body.presenting #stage #three{width:100%;height:100%;flex:1}
+body.presenting #stage.immersive.studioOnly>:not(#three){display:none}
+body.presenting #stage.immersive.studioOnly.showExit #modes{display:flex;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:5}
+body.presenting #stage.studioOnly #modes [data-mode]{display:none}
+body.presenting #stage.studioOnly #three{width:100%;height:100%;flex:1}
 body.presenting #stage #fullHint{background:#171419ce;padding:6px 12px;border-radius:8px;white-space:nowrap}
-body.presenting #stage.immersive.showExit #fullHint{display:block;position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);pointer-events:none}
+body.presenting #stage.immersive.studioOnly.showExit #fullHint{display:block;position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);pointer-events:none}
 
 #review{padding:14px;margin-bottom:18px;border:1px solid #74534c;background:#2b2024;border-radius:14px;font-size:14px;line-height:1.45}
 #checks{margin:8px 0;color:#ffc4a5;white-space:pre-line}
@@ -189,4 +189,23 @@ body.presenting #stage.immersive.showExit #fullHint{display:block;position:absol
 @media(max-width:370px){
  #studies button{font-size:11px}
  #studies img{width:35%}
+}
+@media(min-width:851px) and (pointer:fine),(min-width:1101px){
+ #stage .bottom{position:static;transform:none}
+ #stage #hint{position:absolute;right:20px;bottom:18px}
+ #stage #views{display:flex;position:absolute;top:20px;left:16px}
+ #stage.drawOnly #views [data-view]{display:none}
+ #stage #fit{color:var(--peach)}
+ #stage .modes{left:auto;right:16px;transform:none}
+ #stage #tools{top:105px;left:16px;flex-direction:column}
+ #stage.split{padding:0}
+ #stage.split #tools button{padding:9px}
+ body.presenting #stage.immersive.studioOnly.showExit #modes{right:auto}
+}
+@media(min-width:851px) and (max-width:1100px) and (pointer:fine){
+ #stage #views,#stage .modes{top:12px}
+ #stage #views button,#stage .modes button{padding:9px 7px;font-size:12px}
+ #stage #views{left:7px}
+ #stage .modes{right:7px}
+ #stage .modes [data-mode] svg{display:none}
 }

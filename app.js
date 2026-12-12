@@ -34,7 +34,7 @@ function highlight(id,attr,value){
  for(const b of $(id).querySelectorAll('button[data-'+attr+']')){const active=b.dataset[attr]===value;b.classList.toggle('active',active);b.setAttribute('aria-pressed',active)}
 }
 function select(k){
- if(immersive()){revealExit();return}
+ if(immersive()&&mode==='3D'){revealExit();return}
  selected=new Set(k?[k]:[])
  showSelection()
 }
@@ -90,7 +90,7 @@ function studioState(active){
  button.title=active?'Exit full screen (Esc)':'Full screen'
  button.setAttribute('aria-label',button.title)
  button.querySelector('path').setAttribute('d',active?'M9 3v6H3m12-6v6h6m-6 12v-6h6M9 21v-6H3':'M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6')
- $('three').hidden=!active&&mode==='Draw'
+ stage.classList.toggle('studioOnly',active&&mode==='3D')
  $('fullHint').textContent=matchMedia('(pointer:coarse)').matches?'Tap to show exit':'Esc to return to the editor'
 }
 function revealExit(){
@@ -107,7 +107,7 @@ function leave(){
  studioState(false)
  settings.scrollTop=previousScroll
  scene.setSelected(selected)
- requestAnimationFrame(()=>{if(mode!=='Draw')scene.fit();$('expand').focus({preventScroll:true})})
+ requestAnimationFrame(()=>{drawing.fit();if(mode!=='Draw')scene.fit();$('expand').focus({preventScroll:true})})
 }
 $('expand').hidden=!scene
 $('expand').onclick=()=>{
@@ -116,11 +116,11 @@ $('expand').onclick=()=>{
  collapse();hover();previousScroll=settings.scrollTop
  stage.classList.add('immersive')
  document.body.classList.add('presenting')
- scene.setSelected(null)
+ if(mode==='3D')scene.setSelected(null)
  revealExit()
  // Keep the viewport layout if native element fullscreen is unavailable.
  if(document.fullscreenEnabled&&stage.requestFullscreen)stage.requestFullscreen().catch(()=>{})
- requestAnimationFrame(()=>scene.fit())
+ requestAnimationFrame(()=>{drawing.fit();if(mode!=='Draw')scene.fit()})
 }
 stage.addEventListener('pointermove',e=>{
  if(immersive()&&e.pointerType==='mouse'&&!e.buttons&&e.clientY<90)revealExit()
@@ -157,7 +157,13 @@ function changeMode(next){
  collapse()
  $('toolMenu').hidden=next==='3D'
  $('stage').classList.toggle('drawOnly',next==='Draw')
- mode=next;highlight('modes','mode',mode)
+ mode=next
+ if(immersive()){
+  studioState(true)
+  scene.setSelected(mode==='3D'?null:selected)
+  revealExit()
+ }
+ highlight('modes','mode',mode)
  $('three').hidden=mode==='Draw';$('drawing').hidden=mode==='3D'
  $('stage').classList.toggle('split',mode==='Split')
  $('hint').textContent=mode==='3D'?'Drag to orbit  ·  Scroll to zoom  ·  Click a tile to edit':mode==='Draw'?'Drag to paint  ·  Right-click to erase':''
@@ -172,6 +178,7 @@ $('views').onclick=e=>{
  const b=e.target.closest('button')
  if(!b)return
  collapse()
+ if(b.id==='fit')return
  if(b.id==='resetView'){
   drawing.fit()
   if(mode!=='Draw')view('Angle')
@@ -509,7 +516,9 @@ worker.onmessage=({data:result})=>{
  }
 }
 window.addEventListener('keydown',e=>{
- if(immersive()){if(e.key==='Escape')leave();return}
+ if(immersive()&&e.key==='Escape'){leave();return}
+ if(immersive()&&mode==='3D')return
+ if(immersive()&&e.key.toLowerCase()==='s')return
  if(library.open||$('modal').open||/INPUT|SELECT/.test(e.target.tagName))return
  if(e.ctrlKey||e.metaKey){
   const b={z:e.shiftKey?'redo':'undo',y:'redo',s:'save',o:'open'}[e.key.toLowerCase()]
