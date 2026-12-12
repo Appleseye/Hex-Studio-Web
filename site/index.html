@@ -43,6 +43,13 @@
    <div id="tip" hidden></div>
   </div>
   <div class="tray">
+   <div class="trayTitle"><b>Layout</b><small>Tile geometry</small></div>
+   <div id="layouts" role="group" aria-label="Tile layout">
+    <button data-layout="hex"><svg viewBox="0 0 32 32"><path d="M2 16 9 4H23L30 16 23 28H9Z"/></svg>Hexagons</button>
+    <button data-layout="square"><svg viewBox="0 0 32 32"><path d="M4 4H28V28H4Z M16 4V28M4 16H28"/></svg>Squares</button>
+    <button data-layout="triangle"><svg viewBox="0 0 32 32"><path d="M2 28 16 4 30 28Z M9 16H23L16 28Z"/></svg>Triangles</button>
+    <button data-layout="mixed" title="Octagons and squares"><svg viewBox="0 0 32 32"><path d="M10 2H22L30 10V22L22 30H10L2 22V10Z M2 2H10L2 10Z M22 2H30V10Z M30 22V30H22Z M2 22V30H10Z"/></svg>Octagons</button>
+   </div>
    <div class="trayTitle"><b>Studies</b><small>Editable presets</small></div>
    <div id="studies"></div>
    <button id="new"><i data-lucide="plus"></i>Blank</button>
@@ -65,8 +72,6 @@
    </section>
    <div id="individual" hidden><div class="row"><b id="tileName"></b><button id="resetTile">Use pattern</button><button id="deselect" title="Deselect"><i data-lucide="x"></i></button></div><div id="height"></div></div>
    <div id="shapePanel">
-    <label class="row" for="layout">Start a layout</label>
-    <select id="layout"><option value="hex">Hexagons</option><option value="square">Squares</option><option value="mixed">Octagons + squares</option></select>
     <div id="sizing"></div>
     <label class="row" for="pattern">Height pattern</label><select id="pattern"></select>
     <div id="bounds"></div><div id="wave"></div>

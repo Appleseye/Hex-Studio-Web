@@ -12,9 +12,9 @@ export const limits={width:[44,120],minimum:[24,180],maximum:[24,180],angle:[-18
 
 export const ratio=Math.SQRT2-1
 export function profile(layout,t,width){
- const n=layout==='mixed'?(Number.isInteger(t.q)?8:4):layout==='square'?4:6
- const flat=layout==='mixed'&&n===4?width*ratio:width
- const start=n===6?-30:n===4&&layout==='mixed'?45:0
+ const n=layout==='triangle'?3:layout==='mixed'?(Number.isInteger(t.q)?8:4):layout==='square'?4:6
+ const flat=n===3?width/Math.sqrt(3):layout==='mixed'&&n===4?width*ratio:width
+ const start=n===3?((t.q+t.r)%2?90:-90):n===6?-30:n===4&&layout==='mixed'?45:0
  const points=Array.from({length:n},(_,i)=>{
   const a=rad(start+(i+.5)*360/n),r=flat/2/Math.cos(Math.PI/n)
   return [r*Math.cos(a),r*Math.sin(a)]
@@ -22,6 +22,11 @@ export function profile(layout,t,width){
  return {n,flat,start,points}
 }
 export function sample(layout){
+ if(layout==='triangle'){
+  const tiles=[]
+  for(let r=0;r<4;r++)for(let q=3-r;q<=3+r;q++)tiles.push({q:q+1,r})
+  return {...Vortex,schema_version:2,layout,name:'Delta',tiles,width:90,pattern:'Gradient',angle:64,minimum:26,maximum:112,fluted:false}
+ }
  const tiles=[]
  for(let q=-1;q<=1;q++)for(let r=-1;r<=1;r++){
   tiles.push({q,r})
@@ -40,6 +45,9 @@ export function gallery(layout){
   }))
   return {...base,name,tiles,...settings}
  }
+ if(layout==='triangle')return [base,
+  study('Prism',['.#####.','#######','#######','.#####.'],{pattern:'Ripple',wavelength:220,palette:'Moonstone'}),
+  study('Reef',['....#####','..#######','#######..','#####....'],{pattern:'Dunes',angle:35,wavelength:270,palette:'Mineral'})]
  return layout==='mixed'?[base,
   study('Cloister',['####','####','#..#','####','####'],{pattern:'Gradient',angle:55,palette:'Moonstone',maximum:126}),
   study('Braid',['##...','###..','.###.','..###','...##'],{pattern:'Tide',angle:45,wavelength:410,palette:'Mineral',maximum:118})]:
@@ -48,10 +56,11 @@ export function gallery(layout){
 }
 export function validate(d){
  const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Open a v5 .hex.json file.')}
- check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&['mixed','square'].includes(d.layout))&&Object.keys(d).every(k=>k==='layout'||Object.hasOwn(Vortex,k)))
+ check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&['mixed','square','triangle'].includes(d.layout))&&Object.keys(d).every(k=>k==='layout'||Object.hasOwn(Vortex,k)))
  check(typeof d.name==='string'&&d.name.trim()&&d.name.length<=80&&patterns.includes(d.pattern)&&typeof d.palette==='string'&&Object.hasOwn(palettes,d.palette))
  for(const [k,[a,b]] of Object.entries(limits))check(Number.isFinite(d[k])&&d[k]>=a&&d[k]<=b)
  for(const k of ['numbers','bevel_enabled','fluted'])check(typeof d[k]==='boolean')
+ if(d.layout==='triangle')check(d.width>=84)
  if(d.layout==='mixed')check(d.width>=110)
  check(d.minimum<=d.maximum&&Array.isArray(d.tiles)&&d.tiles.length<=127)
  const used=new Set()
@@ -65,7 +74,7 @@ export function validate(d){
 }
 export const dirs=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]]
 export const key=t=>[t.q,t.r].join(',')
-export const xy=({q,r},w,layout)=>layout?[q*w,-r*w]:[q*w*Math.sqrt(3)/2,-(r+q/2)*w]
+export const xy=({q,r},w,layout)=>layout==='triangle'?[q*w/2,-(r+((q+r)%2?1:2)/3)*w*Math.sqrt(3)/2]:layout?[q*w,-r*w]:[q*w*Math.sqrt(3)/2,-(r+q/2)*w]
 export const rad=a=>a*Math.PI/180
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 export function resolve(d){
@@ -88,7 +97,7 @@ export function resolve(d){
   h=t.height??+clamp(h,minimum,maximum).toFixed(4)
   const sides=[]
   const shape=profile(d.layout,t,width)
-  const offsets=d.layout?shape.points.map((_,i)=>{const a=rad(shape.start+i*360/shape.n),m=d.layout==='mixed'&&Math.abs(Math.sin(a)*Math.cos(a))>.1?.5:1;return [Math.sign(Math.round(Math.cos(a)))*m,-Math.sign(Math.round(Math.sin(a)))*m]}):dirs
+  const offsets=shape.n===3?(shape.start===90?[[0,-1],[-1,0],[1,0]]:[[0,1],[1,0],[-1,0]]):d.layout?shape.points.map((_,i)=>{const a=rad(shape.start+i*360/shape.n),m=d.layout==='mixed'&&Math.abs(Math.sin(a)*Math.cos(a))>.1?.5:1;return [Math.sign(Math.round(Math.cos(a)))*m,-Math.sign(Math.round(Math.sin(a)))*m]}):dirs
   offsets.forEach(([q,r],s)=>{const j=ids.get([t.q+q,t.r+r].join(','));if(j!=null){sides.push(s);if(j>i)edges.push([i,j,s])}})
   return {...t,...shape,x:X,y:Y,h,sides,i}
  })

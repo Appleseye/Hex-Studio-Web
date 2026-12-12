@@ -289,19 +289,21 @@ function field(parent,k,label,step=1,unit='mm'){
  number.onchange=()=>{if(number.value!==''&&Number.isFinite(+number.value)){apply(+number.value);remember()}controls()}
  fields[k]={div,set(v){
   if(k==='width'){
-   lo=d.layout==='mixed'?110:44
+   lo=d.layout==='mixed'?110:d.layout==='triangle'?84:44
    slider.min=number.min=lo
-   const label=d.layout==='mixed'?'Octagon width':d.layout?'Square width':'Hex width'
+   const label=d.layout==='triangle'?'Triangle side':d.layout==='mixed'?'Octagon width':d.layout?'Square width':'Hex width'
    div.querySelector('label').textContent=label;number.setAttribute('aria-label',label+' value')
   }
   number.value=v;slider.value=v;slider.style.setProperty('--fill',100*(v-lo)/(hi-lo)+'%')}}
  $(parent).append(div)
 }
 for(const [i,label] of ['Bed width','Bed depth','Build height'].entries())field('printer','bed_'+'xyz'[i],label)
-$('layout').onchange=()=>{
- const layout=$('layout').value
- replace(layout==='hex'?studies.Vortex:sample(layout))
- message('New layout opened. Undo restores your previous design.')
+const drafts=new Map()
+$('layouts').onclick=e=>{
+ const next=e.target.closest('button')?.dataset.layout
+ if(!next||next===(d.layout||'hex'))return
+ drafts.set(d.layout||'hex',clone(d))
+ replace(drafts.get(next)??(next==='hex'?studies.Vortex:sample(next)))
 }
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
@@ -320,7 +322,7 @@ for(const [id,opts] of [['pattern',patterns],['palette',Object.keys(palettes)]])
 for(const id of ['bevel_enabled','fluted','numbers'])$(id).onchange=()=>{begin();remember();d[id]=$(id).checked;refresh()}
 $('name').onchange=()=>{begin();remember();d.name=$('name').value.trim()||'Untitled';refresh()}
 function controls(){
- $('layout').value=d.layout||'hex'
+ highlight('layouts','layout',d.layout||'hex')
  if(!$('review').hidden)review()
  $('undo').disabled=!undo.length;$('redo').disabled=!redo.length
  $('name').value=d.name;$('export').disabled=!d.tiles.length||!!pending
@@ -394,7 +396,7 @@ $('file').onchange=async()=>{
 }
 function dialog(html){$('content').innerHTML=html;$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
-$('help').onclick=()=>dialog('<h2>Make a tiled sculpture</h2><p>Choose a study or start blank. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p>Drag to orbit, right-drag to pan and scroll to zoom. Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Export checks connections and bed size. Download the ZIP for STL files, numbered maps and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>')
+$('help').onclick=()=>dialog('<h2>Make a tiled sculpture</h2><p>Choose a layout above the studies. Switching layouts keeps your other drafts until you reload. Save a copy to keep each design. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p>Drag to orbit, right-drag to pan and scroll to zoom. Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Export checks connections and bed size. Download the ZIP for STL files, numbered maps and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>')
 function review(){
  const {parts,edges}=data
  const adj=parts.map(()=>[])
@@ -403,12 +405,12 @@ function review(){
  function visit(i){if(!seen.has(i)){seen.add(i);adj[i].forEach(visit)}}
  let groups=0
  for(const t of parts)if(!seen.has(t.i)){groups++;visit(t.i)}
- const sizes=parts.map(t=>[0,1].map(i=>2*Math.max(...t.points.map(p=>p[i]))))
+ const sizes=parts.map(t=>[0,1].map(i=>Math.max(...t.points.map(p=>p[i]))-Math.min(...t.points.map(p=>p[i]))))
  const large=parts.filter(t=>sizes[t.i][0]>d.bed_x+.00001||sizes[t.i][1]>d.bed_y+.00001||t.h>d.bed_z)
  const lines=[parts.length+' tiles / '+edges.length+' keys']
  if(parts.length)lines.push([0,1].map(i=>{
-  const pos=parts.map(t=>i?t.y:t.x)
-  return Math.round(Math.max(...pos.map((v,j)=>v+sizes[j][i]/2))-Math.min(...pos.map((v,j)=>v-sizes[j][i]/2)))
+  const pos=parts.flatMap(t=>t.points.map(p=>(i?t.y:t.x)+p[i]))
+  return Math.round(Math.max(...pos)-Math.min(...pos))
  }).join(' x ')+' mm assembled footprint')
  if(groups>1)lines.push(groups+' separate groups. Draw a bridge or erase loose tiles.')
  if(large.length)lines.push('Too large as oriented: tile '+(large[0].i+1)+(large.length>1?' and '+(large.length-1)+' more':''))

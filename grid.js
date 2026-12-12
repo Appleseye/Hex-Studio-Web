@@ -1,6 +1,11 @@
 import {key,xy,clamp,profile} from './model.js'
 // Canvas Y increases downwards. Painting already flips the model's Y.
 export function screenCell(dx,dy,unit,layout){
+ if(layout==='triangle'){
+  const x=2*dx/unit,y=2*dy/(unit*Math.sqrt(3)),r=Math.floor(y)
+  const up=2*Math.round((x-r)/2)+r
+  return {q:Math.abs(x-up)<=y-r?up:up+Math.sign(x-up),r}
+ }
  if(layout){
   const x=dx/unit,y=dy/unit,q=Math.round(x),r=Math.round(y)
   if(layout==='mixed'&&Math.abs(x-q)+Math.abs(y-r)>Math.SQRT1_2)return {q:Math.floor(x)+.5,r:Math.floor(y)+.5}
@@ -21,7 +26,7 @@ export function grid(canvas,stroke,apply,hover){
   if(!parts.length){unit=48;x=y=0;return paint()}
   const pts=parts.map(t=>xy(t,1,layout)),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
   const compact=getComputedStyle(canvas.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
-  unit=Math.min(85,Math.max(1,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2)),Math.max(1,(h()-(compact?98:155))/(Math.max(...ys)-Math.min(...ys)+1)))
+  unit=Math.min(85,Math.max(1,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2)),Math.max(1,(h()-(compact?98:155))/(Math.max(...ys)-Math.min(...ys)+1.2)))
   x=-(Math.max(...xs)+Math.min(...xs))*unit/2;y=(Math.max(...ys)+Math.min(...ys))*unit/2
   paint()
  }
@@ -33,32 +38,33 @@ export function grid(canvas,stroke,apply,hover){
   ctx.translate(w()/2+x,h()/2+y)
   function path(q){
    const p=new Path2D()
-   for(const [a,b] of profile(layout,{q},unit).points)p.lineTo(a,-b)
+   for(const [a,b] of profile(layout,{q,r:0},unit).points)p.lineTo(a,-b)
    p.closePath();return p
   }
-  const primary=path(0),small=path(.5)
+  const tri=layout==='triangle',primary=path(0),small=path(tri?1:.5)
   if(unit>=9){
    ctx.strokeStyle='#39313a'
    for(const offset of layout==='mixed'?[0,.5]:[0]){
     for(let q=-200+offset;q<=200;q++){
-     const u=q*unit*(layout?1:Math.sqrt(3)/2)
+     const u=q*unit*(tri?.5:layout?1:Math.sqrt(3)/2)
      if(Math.abs(u+x)>w()/2+unit)continue
-     const shift=layout?0:q/2
-     const a=Math.max(-200,Math.floor((-h()/2-y)/unit-shift)),b=Math.min(200,Math.ceil((h()/2-y)/unit-shift))
+     const shift=layout?0:q/2,dy=tri?unit*Math.sqrt(3)/2:unit
+     const a=Math.max(-200,Math.floor((-h()/2-y)/dy-shift)-1),b=Math.min(200,Math.ceil((h()/2-y)/dy-shift))
      for(let r=a+offset;r<=Math.min(200,b+offset);r++){
-      ctx.save();ctx.translate(u,(r+shift)*unit);ctx.stroke(offset?small:primary);ctx.restore()
+      const inverted=tri&&(q+r)%2
+      ctx.save();ctx.translate(u,tri?(r+(inverted?1:2)/3)*dy:(r+shift)*unit);ctx.stroke(inverted||offset?small:primary);ctx.restore()
      }
     }
    }
   }
   ctx.font='bold '+clamp(unit*.24,10,19)+'px Space';ctx.textAlign='center';ctx.textBaseline='middle'
   for(const t of parts){
-   const [u,v]=xy(t,unit,layout),hex=Number.isInteger(t.q)?primary:small
+   const [u,v]=xy(t,unit,layout),hex=(tri?(t.q+t.r)%2:!Number.isInteger(t.q))?small:primary
    ctx.save();ctx.translate(u,-v);ctx.fillStyle=t.color;ctx.fill(hex)
    ctx.lineWidth=selected?.has(key(t))?3:1;ctx.strokeStyle=selected?.has(key(t))?'#fff':'#181319';ctx.stroke(hex)
    ctx.fillStyle=parseInt(t.color.slice(3,5),16)>144?'#241319':'white'
    if(unit>=21)ctx.fillText(t.i+1,0,0,unit*(hex===small?.35:.8))
-   if(t.height!=null&&unit>=16)ctx.fillRect(-2,unit*(hex===small?.2:.3),4,4)
+   if(t.height!=null&&unit>=16)ctx.fillRect(-2,unit*(tri?.15:hex===small?.2:.3),4,4)
    ctx.restore()
   }
  }

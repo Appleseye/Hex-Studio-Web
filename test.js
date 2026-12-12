@@ -99,7 +99,7 @@ assert.throws(()=>validate({...sample('mixed'),width:109}))
 console.log('Mixed and square mesh, seam and drawing checks passed')
 
 import {gallery} from './model.js'
-for(const layout of [undefined,'mixed','square']){
+for(const layout of [undefined,'mixed','square','triangle']){
  const presets=gallery(layout)
  assert.equal(presets.length,3)
  for(const doc of presets){
@@ -107,5 +107,15 @@ for(const layout of [undefined,'mixed','square']){
   const {parts,edges}=resolve(validate(doc)),seen=new Set([0])
   for(let pass=0;pass<parts.length;pass++)for(const [a,b] of edges)if(seen.has(a)||seen.has(b)){seen.add(a);seen.add(b)}
   assert.equal(seen.size,parts.length)
+  if(layout==='triangle')for(const t of parts){
+   closed(build(doc,t))
+   for(const [x,y] of [[0,0],...t.points]){
+    assert.equal(tileKey(screenCell(t.x+x*.92,-t.y-y*.92,doc.width,layout)),tileKey(t))
+   }
+   for(const [a,b,i] of edges.filter(([a])=>a===t.i)){
+    const rad=(t.start+i*120)*Math.PI/180
+    assert(Math.hypot(t.x+t.flat*Math.cos(rad)-parts[b].x,t.y+t.flat*Math.sin(rad)-parts[b].y)<1e-6)
+   }
+  }
  }
 }

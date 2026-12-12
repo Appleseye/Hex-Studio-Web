@@ -130,4 +130,24 @@ body.presenting #stage.immersive.showExit #fullHint{display:block;position:absol
 #review summary{cursor:pointer}
 #review p{font-size:13px;color:#dfced0}
 #kit{width:100%;justify-content:center}
-#layout{margin-bottom:16px}
+
+.tray{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 16px;padding:12px 20px}
+#layouts{display:grid;grid-template-columns:repeat(4,1fr);grid-column:2/-1;gap:8px}
+#layouts button{min-width:0;border:1px solid #443940;background:#211c21;padding:7px 4px;font-size:14px}
+#layouts svg{fill:#ffffff08;stroke:currentColor;width:23px;height:23px;stroke-linejoin:round}
+#layouts button:hover{background:#342931}
+#layouts button.active{border-color:var(--peach);color:var(--peach);background:#412927}
+#layouts .active svg{fill:#ffa7812b}
+#studies button,#new{height:54px}
+@media(max-width:1120px){
+ .tray{grid-template-columns:minmax(0,1fr) auto;gap:7px;padding:9px}
+ #layouts{grid-column:1/-1}
+}
+@media(max-width:620px){
+ #layouts{gap:4px}
+ #layouts button{flex-direction:column;gap:2px;font-size:clamp(11px,3vw,13px);padding:5px 1px}
+ #layouts svg{width:21px;height:21px}
+ #studies button,#new{height:44px;min-width:0}
+ #new{min-width:52px}
+}
+
