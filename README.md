@@ -6,7 +6,7 @@ Draw a pattern of tiles, turn it into a 3D relief and watch the shadows change a
 
 [![Vortex in Hex Studio with a stained oak preview and linked hex width and side length controls](docs/vortex.jpg)](https://appleseye.github.io/Hex-Studio-Web/)
 
-*Vortex in stained oak. Each hex has a 2-inch side. The 36 tiles form a relief about 22 × 24¼ inches across.*
+*Vortex in oak with a Honey stain. Each hex has a 2-inch side. The 36 tiles form a relief about 22 × 24¼ inches across.*
 
 ## Try a design
 
@@ -49,7 +49,7 @@ Choose a method in **Build**, then select **Export to real life**. Review the fi
 
 ![Vortex viewed from underneath, with the U-keys visible across adjacent walls and the panel settings open](docs/panel.jpg)
 
-*The same Vortex from below. Turn off Bottom plate to reveal the open backs. Toggle Show installed U-keys to see the slots beneath them.*
+*The same Vortex from below. All 84 U-keys share one profile. In Panel construction, turn off Bottom plate and switch to Underside. Toggle Show installed U-keys to reveal the slots.*
 
 **Before you build**, test one joint with your actual material. Keys align adjacent tiles and have no load rating. Support each tile independently. Verify tooling, clearance and workholding in CAM before machining. Hex Studio leaves toolpaths to your CAM software.
 
