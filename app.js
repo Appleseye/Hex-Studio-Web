@@ -679,7 +679,8 @@ function controls(){
  $('undo').disabled=!undo.length;$('redo').disabled=!redo.length
  $('name').value=d.name;$('export').disabled=!d.tiles.length||!!pending
  $('exportBottom').disabled=$('export').disabled
- $('stats').textContent=d.tiles.length+(d.tiles.length===1?' tile':' tiles')+'   ·   '+data.edges.length+(data.edges.length===1?' key':' keys')+'   ·   '+(d.tiles.length?dimensions(data.parts):'')
+ $('counts').textContent=d.tiles.length+(d.tiles.length===1?' tile':' tiles')+'   ·   '+data.edges.length+(data.edges.length===1?' key':' keys')
+ $('dimensions').textContent=d.tiles.length?dimensions(data.parts):'—'
  renderStudies()
  const tiles=chosen()
  $('individual').hidden=!tiles.length||$('shapePanel').hidden
