@@ -492,7 +492,7 @@ export function wallSheets(walls,d){
  return pages
 }
 
-export function panelSchedule(family,rows,d){
+export function panelSchedule(family,rows,d,patterns=[]){
  const t=family[0].tile,w=wallSet(t,d),open=openBack(d),f=uKey(d)?fork(d):null
  const xs=t.points.map(p=>p[0]),ys=t.points.map(p=>p[1])
  const [l,r]=span(xs),[b,u]=span(ys),scale=Math.min(225/(r-l),190/(u-b))
@@ -531,29 +531,54 @@ export function panelSchedule(family,rows,d){
   sameSides&&connected?operation+'   '+sidesLabel(entries[0].sides):''
  ].filter(Boolean).join('   /   ')
  const top=common?132:104
- const walls=(common?text(340,103,common,14):'')+(columns.length===1?
-  text(340,top,'TILES',14)+entries.map((e,i)=>text(340+i%6*95,top+35+Math.floor(i/6)*29,e.id,16)).join(''):
-  row(top)+entries.map((e,i)=>{
+ const count=rows.length,total=count*t.n
+ const noun=({3:'TRIANGULAR',4:'SQUARE',6:'HEXAGONAL',8:'OCTAGONAL',12:'DODECAGONAL'})[t.n]||t.n+'-SIDED'
+ const allSlots=f&&entries.every(e=>e.sides.length===t.n)
+ const identical=columns.length===1
+ const batchTitle='MAKE '+count+' '+noun+' TILE'+(count===1?'':'S')+(rows.length<family.length?' ON THIS PAGE':'')
+ const summary=total+(allSlots?' slotted':'')+' walls  +  '+count+' cap'+(count===1?'':'s')+(open?'':'  +  '+count+' base'+(count===1?'':'s'))
+ function batchView(){
+  const h=entries[0].height,width=w[0].length,k=Math.min(174/width,143/h)
+  const x=465-width*k/2,y=329+h*k/2
+  const idSet=new Set(rows.flatMap(({tile})=>Array.from({length:t.n},(_,i)=>panelID(tile.i+1,i+1))))
+  const refs=patterns.filter(g=>g.ids.some(id=>idSet.has(id))).map(g=>g.code)
+  const slot=allSlots?f:null
+  const p=[[0,0],...(slot?[[width/2-slot.slot/2,0],[width/2-slot.slot/2,slot.depth],[width/2+slot.slot/2,slot.depth],[width/2+slot.slot/2,0]]:[]),[width,0],[width,h],[0,h],[0,0]]
+  const info=[
+   t.n+' walls per tile, '+total+' walls in all',
+   'Cut width '+length(d,width)+' '+unit(d)+' on outside face',
+   'Wall height '+length(d,h)+' '+unit(d),
+   allSlots?'One centered slot in every wall':sameSides&&connected?operation+'  '+sidesLabel(entries[0].sides):'No key cuts',
+   ...(allSlots?[f.slot+' mm wide x '+f.depth+' mm up from rim']:[]),
+   refs.length?'Wall pattern   /   '+refs.join(', '):''
+  ].filter(Boolean)
+  return text(340,105,'ASSEMBLY MAP IDS',14)+entries.map((e,i)=>text(340+i%8*78,135+Math.floor(i/8)*26,e.id,18)).join('')+
+   path('M340 184H960','#ced7db',1)+text(340,216,allSlots?'ONE SLOTTED WALL   /   OUTSIDE FACE   /   CAP UP':'WALL BLANK   /   OUTSIDE FACE   /   CAP UP',15)+
+   path('M'+p.map(([a,b])=>[x+a*k,y-b*k]).join('L'))+dimension(d,x,x+width*k,438,width)+
+   '<g transform="rotate(-90)">'+dimension(d,-y,-y+h*k,365,h)+'</g>'+
+   info.map((v,i)=>text(595,267+i*31,v,Math.min(15,592/v.length))).join('')
+ }
+ const walls=identical?batchView():(common?text(340,103,common,14):'')+(row(top)+entries.map((e,i)=>{
    const y=top+29+i*(common?21:22)
    return path('M336 '+(y+6)+'H960','#ced7db',.7)+row(y,e)
   }).join(''))
- const stock=stockSize(d.thickness,d.inch),s=w[0],id=t.i+1
+ const stock=stockSize(d.thickness,d.inch),s=w[0]
  const note=(y,v)=>text(40,y,v,Math.min(13,1460/v.length))
  return '<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">'+
   '<rect width="1000" height="707" fill="white"/>'+
-  text(40,52,'PANEL SCHEDULE   /   '+t.n+' SIDES   /   '+family.length+' SETS TOTAL',20)+text(960,52,unit(d).toUpperCase()+(rows.length<family.length?'   /   '+rows.length+' ON THIS PAGE':''),14,'end')+
+  text(40,49,batchTitle,21)+text(960,48,summary,15,'end')+
   path('M40 72H960M320 88V492M40 508H960')+
-  text(40,103,'TOP VIEW   /   TILE '+id,14)+ring(t.points)+ring(w.map(s=>s.inner))+
+  text(40,103,rotates?'TOP VIEW BEFORE TURN':'TOP VIEW OF EACH TILE',14)+ring(t.points)+ring(w.map(s=>s.inner))+
   path(lines(w.map((s,i)=>[xy(t.points[i]),xy(s.inner)])),'#007e86',1.5)+labels+
   walls+
-  ['PER TILE   /   '+t.n+' WALLS','Side stock '+stock,'Outer '+length(d,s.length)+' / inner '+length(d,s.short),
+  ['DIMENSIONS IN '+unit(d).toUpperCase()+' UNLESS MARKED','Side stock '+stock,'Outside '+length(d,s.length)+' / inside '+length(d,s.short),
    'Ends '+fmt(s.left)+' deg from square','Cap '+stockSize(capSize(d),d.inch)+' '+lid(d)+(open?' / open':' / base '+stockSize(9,d.inch))].map((v,i)=>text(40,378+i*25,v,13)).join('')+
   [
-   'Measure wall height on the outside face.'+(lid(d)==='overlay'||!open?' Finished height adds '+stockSize((open?0:9)+(lid(d)==='overlay'?capSize(d):0),d.inch)+' for '+(open?'the cap':lid(d)==='overlay'?'cap and base':'the base')+'.':''),
-   'Match tile numbers to sheet labels. T'+String(id).padStart(2,'0')+' uses cap C'+id+(open?'':' and base B'+id)+'. Mark each wall inside, arrow toward cap.',
+   (identical?'Use the same wall layout for every tile above.':'Measure wall height on the outside face.')+(lid(d)==='overlay'||!open?' Finished height adds '+stockSize((open?0:9)+(lid(d)==='overlay'?capSize(d):0),d.inch)+' for '+(open?'the cap':lid(d)==='overlay'?'cap and base':'the base')+'.':''),
+   'Match tile numbers to sheet labels. '+entries[0].id+' uses cap C'+(rows[0].tile.i+1)+(open?'':' and base B'+(rows[0].tile.i+1))+'. Mark each wall inside, arrow toward cap.',
    rotates?'Turn from the top view by the listed degrees. L = left, R = right. Keep side labels attached.':'',
    lid(d)==='miter'?'Cut cap edges and wall tops at 45 degrees, outside long.':lid(d)==='inset'?'Fit the cap flush inside the walls.':'Seat the cap on top of the walls.',
-   connected?(f?'Center slots on marked sides. Fit to key stock. Target '+f.slot+' mm wide x '+f.depth+' mm deep from rim.':
+   connected&&!(allSlots&&identical)?(f?'Center slots on marked sides. Fit to key stock. Target '+f.slot+' mm wide x '+f.depth+' mm deep from rim.':
     'Center '+(straight(d)?'straight':'butterfly')+' pockets on the listed sides. Cut '+keyDepth(d)+' mm deep under the '+(open?'rim.':'base.')):'',
    connected&&open&&!f&&blockDepth(d.thickness)?'Bond one backing block per seat flush inside the rim before cutting. See blocks.csv.':'',
    d.numbers?'Center each ID upright as shown on the underside map.':''

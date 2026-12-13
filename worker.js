@@ -77,6 +77,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    files['bevels.csv']=strToU8(rows.join('\n'))
    if(references)files['PRINT.txt']=strToU8(new TextDecoder().decode(files['PRINT.txt'])+'\nVoronoi bevels vary by edge. See bevels.csv for widths perpendicular to each edge in local DXF coordinates. Section A-A measures only the marked cut.')
   }
+  const patterns=panel?templates(d,{parts,edges},inch,stem):null
   const drawingOptions={...d,inch}
   if(panel)files['Workshop summary.txt']=strToU8(d.name+' / Workshop summary\n\n'+estimate(d,{parts,edges},inch).join('\n\n'))
   const sheets=[assembly(drawingOptions,parts,edges.length,groups.length)]
@@ -153,7 +154,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
     for(let j=0;j<family.length;j+=16){
      const batch=family.slice(j,j+16)
      const page=name+'-panels'+(j?'-'+(1+j/16):'')
-     const svg=family.length===1?panelSheet(t,drawingOptions,wallSet(t,d)):panelSchedule(family,batch,drawingOptions)
+     const svg=family.length===1?panelSheet(t,drawingOptions,wallSet(t,d)):panelSchedule(family,batch,drawingOptions,patterns.walls)
      sheets.push(svg)
      files['drawings/'+page+'.svg']=strToU8(svg)
      pages.push('<img alt="'+page+'" src="drawings/'+page+'.svg">')
@@ -245,7 +246,6 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
   }
   files['parts.csv']=strToU8(index.join('\n'))
   if(panel){
-   const patterns=templates(d,{parts,edges},inch,stem)
    files['Templates - Letter.pdf']=patterns.pdf
    files['Pattern index.csv']=strToU8(patterns.csv)
    for(const [i,svg] of wallSheets(patterns.walls,drawingOptions).entries()){
