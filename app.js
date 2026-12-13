@@ -1,6 +1,6 @@
 import {navigationPreference} from './navigation.js'
 import {bodyGroups} from './groups.js'
-import {wallSet,lid,capSize,blockDepth,panels,stockVolume,openBack,checkSupports} from './fabrication.js'
+import {uKey,fork,wallSet,lid,capSize,blockDepth,panels,stockVolume,openBack,checkSupports} from './fabrication.js'
 import {families,periodic} from './periodic.js'
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye} from 'lucide'
 import {neighborOffsets,minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,ranges,limits} from './model.js'
@@ -513,6 +513,8 @@ function controls(){
  $('wood').hidden=d.method!=='panel'
  $('stock').value=String(d.thickness??3)
  if($('stock').selectedIndex<0)$('stock').value=''
+ $('showKeyOption').hidden=!uKey(d)
+ $('join').options[0].disabled=!openBack(d)
  $('join').value=d.join||'butterfly'
  $('lid').value=lid(d)
  $('bevel_enabled').disabled=lid(d)!=='overlay'
@@ -522,7 +524,7 @@ function controls(){
  $('method').value=d.method||'print'
  $('thickness').value=d.thickness??3
  $('sideStock').hidden=d.method!=='panel'
- $('stockInfo').textContent=d.method==='panel'?(openBack(d)?blockDepth(d.thickness)?'Open · two blocks per key':'Open · slots in walls':'9 mm base')+' · '+capSize(d)+' mm cap · '+(lid(d)==='overlay'?'Use measured stock':'Square outer edge'):d.method==='cnc'?'Solid body · underside pockets · ~'+(data.parts.reduce((s,t)=>s+stockVolume(t),0)*2.7e-6).toFixed(2)+' kg in aluminum before cuts':''
+ $('stockInfo').textContent=d.method==='panel'?(uKey(d)?'Open · U-key · minimum height '+(fork(d).height+capSize(d)+1).toFixed(1)+' mm':openBack(d)?blockDepth(d.thickness)?'Open · two blocks per key':'Open · slots in walls':'9 mm base')+' · '+capSize(d)+' mm cap · '+(lid(d)==='overlay'?'Use measured stock':'Square outer edge'):d.method==='cnc'?'Solid body · underside pockets · ~'+(data.parts.reduce((s,t)=>s+stockVolume(t),0)*2.7e-6).toFixed(2)+' kg in aluminum before cuts':''
 
  highlight('layouts','layout',d.layout||'hex')
  if(shownLayout!==(d.layout||'hex')){
@@ -575,8 +577,11 @@ function requestDetails(){
  if(known.length===d.tiles.length&&known.every(Boolean))return
  // Keep the simple preview during edits that cannot yet be fabricated.
  if(d.method==='panel')try{
-  for(const t of data.parts){wallSet(t,d);if(openBack(d))checkSupports(t,d.thickness)}
- }catch{return}
+  for(const t of data.parts){wallSet(t,d);if(openBack(d))checkSupports(t,d.thickness,d)}
+ }catch(err){
+  if(uKey(d))$('stockInfo').textContent=err.message+' See export checks.'
+  return
+ }
  previewBusy=true
  worker.postMessage({d,id:rev,mode:'preview',known})
 }
@@ -636,6 +641,7 @@ $('file').onchange=async()=>{
 function dialog(html){$('content').innerHTML=html;$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
 $('help').onclick=()=>{dialog('<h2>Make a tiled sculpture</h2><p>Choose Browse layouts to switch tile geometry. Switching layouts keeps your other drafts until you reload. Save a copy to keep each design. Erase removes one tile at a time. Wide erase also clears tiles sharing an edge. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p><label>Navigation <select id="navigation"><option value="auto">Auto</option><option value="pad">Touchpad</option><option value="mouse">Mouse</option></select></label></p><p>Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan.</p><p> Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Export checks connections and bed size. Download the ZIP for STL files, dimensioned part sheets, DXF profiles, numbered maps and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>');navigationPreference($('navigation'))}
+$('showKeys').onchange=()=>scene?.showKeys($('showKeys').checked)
 $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('method').onchange=$('thickness').onchange=e=>{
  begin();remember()
  const next=$('method').value
@@ -649,7 +655,7 @@ $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('
  if(next==='panel'){
   d.plate=$('plate').checked
   d.thickness=clamp(+(e.target.id==='stock'&&$('stock').value||$('thickness').value)||3,1,24)
-  d.join=$('join').value;d.lid=$('lid').value
+  d.join=e.target.id==='plate'&&!d.plate?'u':d.plate&&$('join').value==='u'?'straight':$('join').value;d.lid=$('lid').value
   if(lid(d)!=='overlay')d.bevel_enabled=false
  }
  refresh()
@@ -684,13 +690,14 @@ function review(){
   const short=[],blocked=[],marks=[]
   for(const t of parts){
    try{wallSet(t,d)}catch(err){(err.message.includes('number')?marks:short).push(t.i+1);continue}
-   if(openBack(d))try{checkSupports(t,d.thickness)}catch{blocked.push(t.i+1)}
+   if(openBack(d))try{checkSupports(t,d.thickness,d)}catch{blocked.push(t.i+1)}
   }
   if(short.length)lines.push('Insufficient room for joints on tiles '+short.join(', ')+'. Reduce stock thickness or enlarge width or height.')
-  if(blocked.length)lines.push('Blocks would collide on tiles '+blocked.join(', ')+'. Enable the bottom plate or resize.')
+  if(blocked.length&&uKey(d))lines.push('U-key clearance fails on tiles '+blocked.join(', ')+'. Allow at least '+(fork(d).height+capSize(d)+1).toFixed(1)+' mm height. Increase width for tight corners, reduce thickness or choose another joint.')
+  else if(blocked.length)lines.push('Blocks would collide on tiles '+blocked.join(', ')+'. Enable the bottom plate or resize.')
   if(marks.length)lines.push('No room for IDs on tiles '+marks.join(', ')+'. Disable numbers or increase width.')
   invalid=marks.length>0||short.length>0||blocked.length>0
-  if(openBack(d)&&blockDepth(d.thickness))lines.push(2*edges.length+' backing blocks')
+  if(openBack(d)&&!uKey(d)&&blockDepth(d.thickness))lines.push(2*edges.length+' backing blocks')
  }
  if(method==='cnc'){
   const liters=parts.reduce((s,t)=>s+stockVolume(t),0)/1e6

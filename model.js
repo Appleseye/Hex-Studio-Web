@@ -144,7 +144,8 @@ export function validate(d){
  check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>['lid','join','method','thickness','layout','plate'].includes(k)||Object.hasOwn(Vortex,k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
  check(d.method===undefined||['print','cnc','panel'].includes(d.method))
  check(d.lid===undefined||['overlay','inset','miter'].includes(d.lid))
- check(d.join===undefined||['straight','butterfly'].includes(d.join))
+ check(d.join===undefined||['straight','butterfly','u'].includes(d.join))
+ check(d.method!=='panel'||d.join!=='u'||d.plate===false)
  check(d.plate===undefined||typeof d.plate==="boolean")
  check(d.thickness===undefined||Number.isFinite(d.thickness)&&d.thickness>=1&&d.thickness<=24)
  if(d.layout==='voronoi'){

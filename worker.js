@@ -1,6 +1,6 @@
-import {seatLocations,straight,capSize,lid,blockDepth,wallSet,panelID,openBack,checkSupports,panels,methods} from './fabrication.js'
+import {fork,uKey,seatLocations,straight,capSize,lid,blockDepth,wallSet,panelID,openBack,checkSupports,panels,methods} from './fabrication.js'
 import {kernel,binary,keyShape} from './cad.js'
-import {panelSheet,drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
+import {forkSheet,panelSheet,drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
 import {bodyGroups} from './groups.js'
 import {drawingPDF} from './pdf.js'
 import {validate,resolve,meshKey} from './model.js'
@@ -17,9 +17,10 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
   const {parts,edges}=resolve(validate(d))
   const panel=d.method==='panel',stock=panel||d.method==='cnc'
   if(panel&&d.thickness===undefined)d={...d,thickness:3}
-  const open=openBack(d),style=lid(d),cap=capSize(d),blocksNeeded=open&&blockDepth(d.thickness)>0
+  const u=uKey(d),f=u?fork(d):null
+  const open=openBack(d),style=lid(d),cap=capSize(d),blocksNeeded=open&&!u&&blockDepth(d.thickness)>0
   if(style!=='overlay')d={...d,bevel_enabled:false}
-  if(open)for(const t of parts){panels(t,d.thickness,false);checkSupports(t,d.thickness)}
+  if(open)for(const t of parts){panels(t,d.thickness,false);checkSupports(t,d.thickness,d)}
   const build=await ready
   const pieces=[]
   const meshes=parts.map(t=>{
@@ -53,6 +54,12 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
   const sheets=[assembly(d,parts,edges.length,groups.length)]
   files['drawings/000-assembly.svg']=strToU8(sheets[0])
   const pages=['<img alt="Assembly" src="drawings/000-assembly.svg">']
+  if(u&&edges.length){
+   const svg=forkSheet(d,edges.length)
+   sheets.push(svg)
+   files['drawings/001-u-key-assembly.svg']=strToU8(svg)
+   pages.push('<img alt="U-key assembly" src="drawings/001-u-key-assembly.svg">')
+  }
   const index=['sheet,quantity,tile_id,stl,mark_clockwise_degrees']
   function sheet(name,mesh,t,copies){
    const quantity=t?(copies?.length??1):edges.length
@@ -91,7 +98,7 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
   }
   if(edges.length){
    const mesh=build(d)
-   const keyName=straight(d)?'straight-key':'butterfly-key'
+   const keyName=u?'u-key':straight(d)?'straight-key':'butterfly-key'
    files[keyName+'.stl']=binary(mesh)
    sheet(keyName,mesh)
    index.push(keyName+','+edges.length+',,'+keyName+'.stl,')
@@ -99,10 +106,10 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
   if(stock){
    const guide=methods[d.method]+' / millimeters. Reference geometry only. Confirm material, tooling, workholding and fit on a sample. No toolpaths.\n'+
     'Tile STLs are face down. DXFs use assembled XY looking down from above. Flip Y for underside setups. STOCK is the envelope, FACE the finished top, BASE the underside boundary. Use one layer at a time.\n'+
-    'Cut key pockets 6.2 mm deep from below with nominal 0.10 mm contour clearance. MARK is an optional 0.6 mm recess. Verify cutter compensation and corner radii. Make '+edges.length+' keys.\n'+
+    (u?'Cut through the entire wall from the rim, '+f.slot+' wide x '+f.depth+' deep. Use '+f.w+' mm stock for walls and keys.':'Cut key pockets 6.2 mm deep from below with nominal 0.10 mm contour clearance.')+' MARK is an optional 0.6 mm recess. Verify cutter compensation and corner radii. Make '+edges.length+' keys.\n'+
     (panel?'Use the cap DXF for the lid. '+(style==='miter'?'Cut cap edges and wall tops at 45 degrees, outer faces long.':style==='inset'?'Fit the cap inside the side ring with its face flush.':'Seat the full cap on the ring.')+
      (open?' Mark the cap underside before bonding. '+(blocksNeeded?'Bond blocks flush inside rim before cutting seats. See blocks.csv.':'Cut seats directly into walls.'):' Cut seats under the 9 mm base.')+
-     (straight(d)?' Glue 16 x 8 x 6 mm straight keys into square-ended seats. No mechanical retention.':' Use rounded butterfly keys.')+' Measure seat centers from the left looking at the outside wall, cap up. See seats.csv and cuts.csv.':'Use solid blanks. Machine top bevel and underside in separate setups.')+
+     (u?' Hold tiles touching, align slots, insert one U-key from beneath with prongs toward caps. Seat bridge flush with rim. Glue for retention after dry fit.':straight(d)?' Glue 16 x 8 x 6 mm straight keys into square-ended seats. No mechanical retention.':' Use rounded butterfly keys.')+' Measure seat centers from the left looking at the outside wall, cap up. See seats.csv and cuts.csv.'+(u?' Wall-faces DXFs are outside views, cap up. Profiles show end miters. U-key row gives overall width and clear opening.':'') +'':'Use solid blanks. Machine top bevel and underside in separate setups.')+
     (files['bevels.csv']?' See bevels.csv for varying widths.':'')
    delete files['PRINT.txt']
    files['BUILD.txt']=strToU8(guide+(panel?'\nRoot tile STLs show the bonded result. Import the components of ONE tile together at their saved coordinates, face down, to see the separate pieces. Do not make both sets. T08-S03 means tile 8, side 3. Vertical corner seams are tight miters. A closed base sits below it. Seam lines are joints, never extra cuts. Mark the inside face and cap direction before bonding.':'')+(panel&&d.layout==='voronoi'?'\nLABEL text below each DXF end profile is for reference only. Cut STOCK only.':''))
@@ -115,13 +122,19 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
    for(const t of parts){
     const sides=wallSet(t,d),name=tileName(t.i+1)+'-panels'
     for(const [label,h] of (open?[['cap',cap]]:[['cap',cap],['base',9]]))rows.push([t.i+1,label,'','','','','',h].join(','))
-    for(const b of seatLocations(t,d.thickness))seats.push([t.i+1,panelID(t.i+1,b.side+1),+b.offset.toFixed(5),6.2,straight(d)?'straight':'butterfly'].join(','))
-    if(open)for(const b of checkSupports(t,d.thickness)){
+    for(const b of seatLocations(t,d.thickness))seats.push([t.i+1,panelID(t.i+1,b.side+1),+b.offset.toFixed(5),u?f.depth:6.2,u?'u-key':straight(d)?'straight':'butterfly'].join(','))
+    if(blocksNeeded)for(const b of checkSupports(t,d.thickness,d)){
      blocks.push([t.i+1,vor?panelID(t.i+1,b.side+1):b.side+1,+b.offset.toFixed(5),12,+(blockDepth(d.thickness)).toFixed(5),10].join(','))
      rows.push([t.i+1,vor?'block-'+panelID(t.i+1,b.side+1):'block-side-'+(b.side+1),12,12,10,0,0,+(blockDepth(d.thickness)).toFixed(5)].join(','))
     }
     sides.forEach((s,i)=>{
-     const label=vor?panelID(t.i+1,i+1):undefined
+     const label=vor||u?panelID(t.i+1,i+1):undefined
+     if(u){
+      const seat=seatLocations(t,d.thickness).find(b=>b.side===i)
+      const x=seat?.offset
+      const face=[[0,0],...(seat?[[x-f.slot/2,0],[x-f.slot/2,f.depth],[x+f.slot/2,f.depth],[x+f.slot/2,0]]:[]),[s.length,0],[s.length,s.h],[0,s.h]]
+      files['wall-faces/'+label+'.dxf']=strToU8(profileDXF(face,{top:[],base:[],label}))
+     }
      rows.push([t.i+1,label||i+1,...[s.length,s.short,s.h,s.left,s.right,d.thickness].map(v=>+v.toFixed(5))].join(','))
      files['profiles/'+(label||tileName(t.i+1)+'-side-'+(i+1))+'.dxf']=strToU8(profileDXF(s.profile,{top:[],base:[],label}))
     })
@@ -130,9 +143,10 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
     files['drawings/'+name+'.svg']=strToU8(svg)
     pages.push('<img alt="'+name+'" src="drawings/'+name+'.svg">')
    }
+   if(u&&edges.length)rows.push(['U-key x '+edges.length,'u-key',f.width,f.gap,f.height,0,0,f.w].join(','))
    files['seats.csv']=strToU8(seats.join('\n'))
    if(blocksNeeded)files['blocks.csv']=strToU8(blocks.join('\n'))
-   files['cuts.csv']=strToU8(rows.map((r,i)=>r+','+(i?style:'top_joint')+','+(i?(style==='miter'&&!/,(base|block-)/.test(r)?45:0):'lid_or_wall_top_cut_deg')).join('\n'))
+   files['cuts.csv']=strToU8(rows.map((r,i)=>r+','+(i?r.startsWith('U-key')?'':style:'top_joint')+','+(i?(style==='miter'&&!/,(base|block-|u-key)/.test(r)?45:0):'lid_or_wall_top_cut_deg')).join('\n'))
   }
   files['parts.csv']=strToU8(index.join('\n'))
   files['Drawing set.pdf']=drawingPDF(sheets)

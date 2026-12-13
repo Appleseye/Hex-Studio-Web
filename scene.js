@@ -1,4 +1,4 @@
-import {lid,capSize,supports,openBack,base,cap,panels} from './fabrication.js'
+import {fork,uKey,seatLocations,lid,capSize,supports,openBack,base,cap,panels} from './fabrication.js'
 import {navigation} from './navigation.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -103,7 +103,8 @@ export function createScene(host,select,hover,onOrbit){
  const resolution=matchMedia('(pointer:coarse)').matches?1024:2048
  light.shadow.mapSize.set(resolution,resolution)
  light.shadow.normalBias=.22;light.shadow.bias=-.00012;light.shadow.radius=resolution/170;light.shadow.intensity=.53
- scene.add(tiles,light,light.target)
+ const connectors=new T.Group()
+ scene.add(connectors,tiles,light,light.target)
  const direction=new T.Vector3(),lastDirection=new T.Vector3()
  function aimLight(){
   const below=Math.max(0,-(cam.position.z-orbit.target.z)/cam.position.distanceTo(orbit.target))
@@ -289,7 +290,7 @@ export function createScene(host,select,hover,onOrbit){
        walls.forEach(({inner},i)=>segments.push(...inner,t.h,...walls[(i+1)%t.n].inner,t.h,...inner,t.h,...t.points[i],t.h))
       }catch{}
       if(openBack(d)&&detail){
-       for(const b of supports(t,d.thickness)){
+       if(!uKey(d))for(const b of supports(t,d.thickness)){
         const [a,c,u,v]=b.corners
         segments.push(...a,0,...a,10,...c,0,...c,10,...a,10,...c,10)
         for(const [p,q] of [[a,c],[c,u],[u,v],[v,a]])segments.push(...p,0,...q,0,...p,0,...p,10)
@@ -316,6 +317,19 @@ export function createScene(host,select,hover,onOrbit){
    tiles.add(m)
   }
   for(const m of previous.values())m.traverse(o=>{o.geometry.dispose();o.material.dispose()})
+  for(const child of connectors.children){child.dispose();child.geometry.dispose();child.material.dispose()}
+  connectors.clear()
+  if(uKey(d)&&data.edges.length&&tiles.children.every(m=>m.userData.detail)){
+   const f=fork(d),shape=new T.Shape(f.outline.map(p=>new T.Vector2(...p)))
+   const g=new T.ExtrudeGeometry(shape,{depth:f.w,bevelEnabled:false})
+   g.translate(0,0,-f.w/2);g.rotateX(Math.PI/2)
+   const keys=new T.InstancedMesh(g,new T.MeshStandardMaterial({color:0xe1ad68,roughness:.7}),data.edges.length)
+   data.edges.forEach(([i,j,s],k)=>{
+    const t=parts[i],p=seatLocations(t,f.w)[t.sides.indexOf(s)]
+    keys.setMatrixAt(k,new T.Matrix4().makeRotationZ(p.angle*Math.PI/180).setPosition(t.x+p.x,t.y+p.y,0))
+   })
+   connectors.add(keys)
+  }
   bounds.setFromObject(tiles)
   const center=bounds.getCenter(new T.Vector3()),r=Math.max(100,bounds.getSize(new T.Vector3()).length()*.55)
   const {left,back,sx,sy}=gridBounds(parts)
@@ -372,5 +386,5 @@ export function createScene(host,select,hover,onOrbit){
  canvas.addEventListener('pointerup',e=>{if(start&&e.button===0&&Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)<4)select(hit(e));start=null})
  canvas.addEventListener('pointermove',e=>{if(!e.buttons)hover(hit(e),e)})
  canvas.addEventListener('pointerleave',()=>hover())
- return {known:()=>tiles.children.map(m=>m.userData.detail?m.userData.signature:null),plane,gridTint,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
+ return {showKeys:on=>{connectors.visible=on;queue()},known:()=>tiles.children.map(m=>m.userData.detail?m.userData.signature:null),plane,gridTint,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
 }

@@ -346,7 +346,7 @@ for(const layout of [undefined,'square','triangle','mixed','strip','weave',...Ob
 }
 console.log('Fabrication modes, panel miters, pocket and ID levels passed')
 
-import {checkSupports} from './fabrication.js'
+import {fork,seatLocations,checkSupports} from './fabrication.js'
 for(const doc of [pearl,sample('mixed'),studies.Vortex]){
  const open=validate({...doc,method:'panel',plate:false,thickness:3})
  const {parts,edges}=resolve(open)
@@ -407,6 +407,37 @@ for(const lid of ['overlay','miter','inset'])for(const plate of [false,true])for
  assert(strFromU8(files['cuts.csv']).includes(lid))
 }
 console.log('Wood joinery combinations passed')
+for(const w of [1,3,6,11.7,12,18,24]){
+ const d=validate({...studies.Vortex,method:'panel',plate:false,join:'u',lid:'overlay',thickness:w,width:240,tiles:[{q:0,r:0,height:120},{q:1,r:0,height:100}]})
+ const f=fork(d),keyMesh=build(d),{parts}=resolve(d)
+ closed(keyMesh)
+ const near=(a,b)=>assert(Math.abs(a-b)<.00001*Math.max(1,b),a+' vs '+b)
+ near(f.gap-2*w,.2);near(f.slot-w,.2);near(f.depth-f.web,.1)
+ near(meshVolume(keyMesh),w*(f.width*f.height-f.gap*f.web))
+ const centers=parts.map(t=>{
+  checkSupports(t,w,d)
+  const [p]=seatLocations(t,w)
+  const blank=build(d,{...t,sides:[]}),cut=build(d,t)
+  closed(cut)
+  assert(Math.abs(meshVolume(blank)-meshVolume(cut)-w*f.slot*f.depth)<.1)
+  return [t.x+p.x,t.y+p.y,p.angle]
+ })
+ near(centers[0][0],centers[1][0]);near(centers[0][1],centers[1][1])
+ near(Math.cos((centers[0][2]-centers[1][2])*Math.PI/180),-1)
+ if(w===12){
+  d.lid='miter'
+  assert.throws(()=>checkSupports({...parts[0],h:42},w,d))
+  await globalThis.onmessage({data:{d,mode:'kit'}})
+  assert(!result.error,result.error)
+  const files=unzipSync(result.file)
+  assert(strFromU8(files['cuts.csv']).split('\n').at(-1).endsWith(',,0'))
+  assert(!files['blocks.csv']&&files['u-key.stl']&&files['profiles/u-key.dxf'])
+  assert(files['drawings/001-u-key-assembly.svg'])
+  assert(strFromU8(files['seats.csv']).includes('18.1,u-key'))
+  assert.equal(Object.keys(files).filter(n=>n.startsWith('wall-faces/')).length,12)
+ }
+}
+console.log('U-key alignment, clearance, slot volume and exports passed')
 
 const vd={...gallery('voronoi')[0],method:'panel',plate:false,thickness:3,tiles:[{q:0,r:0}]}
 await globalThis.onmessage({data:{d:vd,mode:'kit'}})

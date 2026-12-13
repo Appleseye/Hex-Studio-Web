@@ -86,7 +86,9 @@ The root tile STL represents the bonded tile. For separate pieces, import the ST
 
 For wood, set the actual side thickness from 1 to 24 mm. New panel designs start at 12 mm. Panel and CNC width and height controls reach 600 mm. The full cap sits on the walls. The flush inset fits inside full-height walls. The 45° miter uses matching cap and wall stock with the outside edges long. Inset and miter use square exterior edges. Cap DXFs show the finished profiles.
 
-Straight keys are 16 × 8 × 6 mm glued strips with 0.1 mm clearance per side in square-ended seats. They align tiles during glue-up and rely on the bond for retention. Rounded butterflies remain available. Open walls 11 mm or thicker take pockets directly. Thinner walls get backing blocks at least 4 mm deep. Test the actual stock and adhesive on a joint first.
+Turning off **Bottom plate** selects a U-key cut from the same stock as the walls. Switch to Underside and toggle **Show installed U-keys** to inspect the through slots. Insert prongs toward the cap with the bridge flush at the rim. Glue prevents withdrawal. The profile, slot sizes and clearances appear on the U-key assembly sheet. Wall-face DXFs are outside views. Use the end profiles for the miters. U-keys require no blocks and need at least three wall thicknesses plus 1 mm of clear height under the cap.
+
+Straight keys are 16 × 8 × 6 mm glued strips with 0.1 mm clearance per side in square-ended seats. They align tiles during glue-up and rely on the bond for retention. Rounded butterflies remain available. For straight and butterfly keys, open walls 11 mm or thicker take pockets directly. Thinner walls get backing blocks at least 4 mm deep. Test the actual stock and adhesive on a joint first.
 
 The machining and panel exports are reference designs. They do not include machine code or certified tolerances.
 

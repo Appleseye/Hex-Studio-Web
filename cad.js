@@ -1,7 +1,7 @@
 import init from 'manifold-3d'
-import {lid,capSize,straight,wallSet,blockDepth,openBack,panels,base as bottom,cap,supports,panelID} from './fabrication.js'
+import {fork,uKey,lid,capSize,straight,wallSet,blockDepth,openBack,panels,base as bottom,cap,supports,panelID} from './fabrication.js'
 const corners=[[-8,-5],[-2.2,-2.5],[2.2,-2.5],[8,-5],[8,5],[2.2,2.5],[-2.2,2.5],[-8,5]]
-export const keyShape=d=>straight(d)?[[-8,-4],[8,-4],[8,4],[-8,4]]:outline
+export const keyShape=d=>uKey(d)?fork(d).outline:straight(d)?[[-8,-4],[8,-4],[8,4],[-8,4]]:outline
 export const radius=1.8
 // Tangent arcs at both the lobes and the re-entrant waist corners.
 export const outline=corners.flatMap(([x,y],i)=>{
@@ -31,7 +31,7 @@ export async function kernel(){
   const hull=a=>keep(M.hull(a))
   const wing=section(keyShape(d))
   try{
-   if(!t)return keep(wing.extrude(straight(d)?6:6.2)).getMesh()
+   if(!t)return keep(wing.extrude(uKey(d)?d.thickness:straight(d)?6:6.2)).getMesh()
    const cap=capSize(d),style=lid(d)
    const {h,sides}=t,a=t.flat/2,bw=style==='overlay'&&d.bevel_enabled?d.bevel_width:0,bh=bw?d.bevel_height:0
    const hex=b=>section(t.points.map(([x,y])=>[x*(1-b/a),y*(1-b/a)]))
@@ -54,15 +54,16 @@ export async function kernel(){
     union.push(keep(add(body).subtract(inner)))
    }
    const pad=openBack(d)?cube([blockDepth(d.thickness)+.2,12,10],[a-d.thickness-blockDepth(d.thickness),-6,0]):hull([cube([11,16,14],[a-11,-8,0]),cube([2.4,16,22.6],[a-2.4,-8,0])])
-   const pocket=keep(keep(keep(wing.offset(.1,'Miter')).extrude(6.22)).translate([a,0,-.02]))
+   const u=uKey(d),f=u?fork(d):null
+   const pocket=u?cube([d.thickness+.2,f.slot,f.depth+.02],[a-d.thickness-.1,-f.slot/2,-.02]):keep(keep(keep(wing.offset(.1,'Miter')).extrude(6.22)).translate([a,0,-.02]))
    if(t.joints){
     for(const joint of t.joints){
      const place=solid=>keep(rot(keep(solid.translate([-a,0,0])),joint.angle).translate([joint.x,joint.y,0]))
-     if(!stock||openBack(d)&&blockDepth(d.thickness))union.push(place(pad))
+     if(!stock||openBack(d)&&!u&&blockDepth(d.thickness))union.push(place(pad))
      cuts.push(place(pocket))
     }
    }else for(const s of sides){
-    if(!stock||openBack(d)&&blockDepth(d.thickness))union.push(rot(pad,t.start+360*s/t.n))
+    if(!stock||openBack(d)&&!u&&blockDepth(d.thickness))union.push(rot(pad,t.start+360*s/t.n))
     cuts.push(rot(pocket,t.start+360*s/t.n))
    }
    // Seven-segment recesses face the underside. The short bar defines orientation.
@@ -102,7 +103,7 @@ export async function kernel(){
      const quad=[t.points[i],t.points[j],walls[j].inner,wall.inner],z=open?0:bottom
      save(panelID(t.i+1,i+1),style==='miter'?hull([...quad.map(p=>at(p,z)),...quad.map((p,k)=>at(p,k<2?h:h-cap))]):prism(quad,z,wall.h))
     })
-    if(open)for(const b of supports(t,d.thickness))save('block-'+panelID(t.i+1,b.side+1),prism(b.corners,0,10))
+    if(open&&!u)for(const b of supports(t,d.thickness))save('block-'+panelID(t.i+1,b.side+1),prism(b.corners,0,10))
    }
    if(!result.volume())throw Error('Empty mesh')
    return result.getMesh()
