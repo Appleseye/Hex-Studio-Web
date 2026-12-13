@@ -457,7 +457,7 @@ function field(parent,k,label,step=1,unit='mm'){
   const denom=converted&&snap?(k.startsWith('bevel_')?64:snap):0
   const range=denom?inchGrid(lo,hi,denom):{min:lo,max:hi,step}
   slider.min=range.min;slider.max=range.max;slider.step=range.step
-  slider.title=denom?'Snaps to 1/'+denom+' in · Change in Build settings':''
+  slider.title=denom?'Snaps to 1/'+denom+' in · Change in Build':''
   if(converted)slider.setAttribute('aria-valuetext',inches(v)+' inches')
   else slider.removeAttribute('aria-valuetext')
   number.type=converted?'text':'number'
@@ -673,7 +673,7 @@ function controls(){
  $('sheetMode').value=d.sheetMode||'saw'
  $('wrapLabel').hidden=!cnc
  $('wrap').checked=d.wrap!==false
- $('wrapNote').textContent=cnc?'Long grain follows the 8 ft edge. Shared cuts need one tool diameter. Check splits at export.':'Long grain follows the 8 ft edge. Change wood and stain in Edge & finish.'
+ $('wrapNote').textContent=cnc?'Long grain follows the 8 ft edge. Shared cuts need one tool diameter. Check splits at export.':'Long grain follows the 8 ft edge. Change wood and stain in Finish.'
  $('gapLabel').textContent=(cnc?'Bit diameter':'Saw kerf')+(inch?' (in)':' (mm)')
  for(const id of ['cutGap','thickness'])$(id).type=inch?'text':'number'
  $('cutGap').value=(inch?inches:display)(cnc?d.bit??6.35:d.kerf??3)
@@ -864,7 +864,7 @@ $('file').onchange=async()=>{
 }
 function dialog(html){$('content').innerHTML=html;$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
-$('help').onclick=()=>{dialog('<h2>Make a tiled sculpture</h2><p>Choose Browse layouts to switch tile geometry. Switching layouts keeps your other drafts until you reload. Save a copy to keep each design. Erase removes one tile at a time. Wide erase also clears tiles sharing an edge. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p><label>Navigation <select id="navigation"><option value="auto">Auto</option><option value="pad">Touchpad</option><option value="mouse">Mouse</option></select></label></p><p>Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan.</p><p> Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Build settings contains units, manufacturing method and joinery. Export checks connections and bed size. The ZIP includes files for your manufacturing method, PDF drawings and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>');navigationPreference($('navigation'))}
+$('help').onclick=()=>{dialog('<h2>Make a tiled sculpture</h2><p>Choose Browse layouts to switch tile geometry. Switching layouts keeps your other drafts until you reload. Save a copy to keep each design. Erase removes one tile at a time. Wide erase also clears tiles sharing an edge. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p><label>Navigation <select id="navigation"><option value="auto">Auto</option><option value="pad">Touchpad</option><option value="mouse">Mouse</option></select></label></p><p>Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan.</p><p> Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Set bevels in Shape. Choose colors and materials in Finish. Open Build for units, manufacturing method, joinery and underside numbers. Export checks connections and bed size. The ZIP includes files for your manufacturing method, PDF drawings and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>');navigationPreference($('navigation'))}
 $('showKeys').onchange=()=>scene?.showKeys($('showKeys').checked)
 $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('method').onchange=$('thickness').onchange=e=>{
  if(e.target.id==='stock'&&!$('stock').value){

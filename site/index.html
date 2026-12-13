@@ -61,7 +61,7 @@
    <div class="name"><input id="name" maxlength="80" aria-label="Design name"><label for="name"><i data-lucide="pencil"></i></label></div>
    <div id="stats"><span id="counts"></span><span id="dimensions" title="Assembled width × depth × height"></span></div>
   </div>
-  <div class="tabs"><button class="active" id="shape" aria-controls="shapePanel" aria-pressed="true">Shape</button><button id="finish" aria-controls="finishPanel" aria-pressed="false">Edge &amp; finish</button><button id="build" aria-controls="buildBox" aria-pressed="false">Build settings</button></div>
+  <div class="tabs"><button class="active" id="shape" aria-controls="shapePanel" aria-pressed="true">Shape</button><button id="finish" aria-controls="finishPanel" aria-pressed="false">Finish</button><button id="build" aria-controls="buildBox" aria-pressed="false">Build</button></div>
   <div id="panel">
    <div id="buildBox" hidden>
     <div class="row buildHead"><strong>Units</strong><div id="units" role="group" aria-label="Measurement units"><button id="metric">mm</button><button id="imperial">in</button></div></div>
@@ -88,6 +88,9 @@
     </div>
     <label class="toggle" id="showKeyOption" hidden>Show installed U-keys<input id="showKeys" type="checkbox" checked></label>
     <small id="stockInfo"></small>
+    <label class="toggle">Underside numbers<input type="checkbox" id="numbers"></label>
+    <p>Recess tile IDs to match the assembly map.</p>
+    <button id="inspect">Inspect underside</button>
    <section id="review" tabindex="-1" hidden>
     <div class="row"><b>Export review</b><button id="dismiss">Close</button></div>
     <div id="printerBox" hidden>
@@ -123,6 +126,8 @@
      <div id="levelInfo"><small id="levelSummary"></small><div id="levelList"></div></div>
     </section>
     <div id="wave"></div>
+    <label class="toggle">Beveled edges<input type="checkbox" id="bevel_enabled"></label>
+    <small id="bevelHint" hidden>In Build, set Top joint to Full cap to enable bevels.</small><div id="bevel"></div>
     <button id="restore">Reset all custom heights</button>
    </div>
    <div id="finishPanel" hidden>
@@ -150,11 +155,6 @@
      <small>Solids</small>
      <div id="solids" role="group" aria-label="Solid colors"></div>
     </div>
-    <label class="toggle">Beveled edges<input type="checkbox" id="bevel_enabled"></label>
-    <small id="bevelHint" hidden>Choose Full cap under Build settings to bevel the outer edge.</small><div id="bevel"></div>
-    <label class="toggle">Underside numbers<input type="checkbox" id="numbers"></label>
-    <p>Recess tile IDs to match the assembly map.</p>
-    <button id="inspect">Inspect underside</button>
    </div>
    <button id="exportBottom" class="primary" aria-controls="review"><i data-lucide="download"></i>Export to real life</button>
   </div>

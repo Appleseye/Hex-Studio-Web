@@ -29,7 +29,7 @@ aside{min-height:0;border-left:1px solid var(--line);display:flex;flex-direction
 .name input{font-size:28px;font-weight:600;letter-spacing:-1px;background:none;border:0;width:100%;min-width:0;padding:3px 0}.name label{cursor:pointer;color:#b7a8ae}.name svg{width:15px}
 #stats{display:grid;grid-template-rows:18px 18px;grid-template-columns:minmax(0,1fr);font:13px/18px Space;color:#ccc2c4;margin-top:6px;white-space:nowrap}
 #dimensions{color:#f4e7df;overflow-x:auto;scrollbar-width:none}
-.tabs{padding:0 15px;border-bottom:1px solid var(--line);gap:8px;justify-content:space-between;font-size:13px}.tabs button{border-radius:0;padding:12px 0;color:var(--muted);border-bottom:2px solid transparent}.tabs button.active{border-color:var(--peach);color:var(--peach)}
+.tabs{padding:0 15px;border-bottom:1px solid var(--line);gap:8px;justify-content:space-between;font-size:13px}.tabs button{flex:1;justify-content:center;border-radius:0;padding:12px 0;color:var(--muted);border-bottom:2px solid transparent}.tabs button.active{border-color:var(--peach);color:var(--peach)}
 #panel{overflow:auto;scrollbar-width:thin;padding:21px 25px;flex:1}#status{font-size:12px;gap:7px;border-top:1px solid var(--line);padding:13px 24px}#status svg{width:15px;color:#a3d6b5}
 .row,.toggle{justify-content:space-between;gap:5px}.field{margin-bottom:17px}.num{display:flex;align-items:center;background:#111218;border:1px solid #423c44;padding:5px 8px;border-radius:6px;color:#aba2ac;font-size:12px;gap:6px}
 :is(.num,#buildBox) input[type=text],input[type=number]{appearance:textfield;text-align:right;width:48px;color:#fff3ec;font:14px Space;font-variant-numeric:tabular-nums;padding:0;background:none;border:none}input::-webkit-inner-spin-button{appearance:none}

@@ -13,7 +13,7 @@ Design a tiled relief in your browser. Draw the outline, sculpt the heights and 
 1. **Pick a starting point.** Open **Browse layouts**, choose **Voronoi**, then select **Atoll** to try the ring below. Each of the 12 layouts has three editable studies and a blank canvas.
 2. **Draw the footprint.** On desktop, use **Split** to edit the grid and see the sculpture side by side. On a phone, switch between **Draw** and **3D view**. Draw adds tiles and Erase removes them.
 3. **Shape the surface.** Try Ripple or Dunes, adjust the height bounds, then drag **Select** across a few tiles to give them a shared height. **Use pattern** returns those tiles to the generated surface.
-4. **Finish the piece.** Adjust bevels and underside numbers under **Edge & finish**. Try a gradient to see how the heights flow, or a solid color to study shadows. Colors are for preview only.
+4. **Finish the piece.** Set bevels in **Shape** and underside numbers in **Build**. In **Finish**, try a gradient to see how the heights flow, or a solid color to study shadows. Colors are for preview only.
 5. **Save a copy.** Download the editable `.hex.json` file before starting another study. Your browser remembers the last workspace. Other layout drafts last until you reload.
 
 ![Atoll in Split view with an editable numbered Voronoi grid on the left and its turquoise relief on the right](docs/atoll.jpg)
@@ -32,7 +32,7 @@ The numbers under a tiling describe the polygons meeting at one corner. For exam
 
 ## Choose a build
 
-Open **Build settings** and select a manufacturing method. You can change the construction while keeping the same layout. Use **Export to real life** to review the fit checks and download a versioned ZIP.
+Open **Build** and select a manufacturing method. You can change the construction while keeping the same layout. Use **Export to real life** to review the fit checks and download a versioned ZIP.
 
 | Build | Files for the workshop |
 | --- | --- |
@@ -81,7 +81,7 @@ On shared sheets the ID target marks where to engrave one number per blank. Hold
 
 ## Build details
 
-Choose the method in **Build settings**. The number and bevel settings carry across methods. The assembly map is common to all three.
+Choose the method in **Build**. The number and bevel settings carry across methods. The assembly map is common to all three.
 
 - **3D print** uses an open shell and reinforced key seats. The printer bed limits apply here.
 - **CNC / Solid stock** keeps the body solid. The pockets and optional marks are cut from the underside. The mass estimate uses uncut polygon prisms, excluding keys. The optional STL is a face-down reference mesh. DXFs use the assembled top view. Use BUILD.txt for setup notes. Verify workholding, cutter access, clearances and stock before cutting.
@@ -89,7 +89,7 @@ Choose the method in **Build settings**. The number and bevel settings carry acr
 
 With extra reference files enabled, the root tile STL represents the bonded tile. For separate pieces, import the STLs in one tile's **components** folder together, keeping their shared origin. T01-S03 is tile 1, side 3. All pieces share the face-down orientation of the root STL. Seam lines represent contact surfaces and add no clearance.
 
-Choose mm or inches in **Build settings**. Enter inches as decimals or fractions such as `2 1/2`. Saw drawings show exact fractions where available and mark approximate dimensions with ~ to the nearest 1/32 inch. Stock and joint callouts retain metric sizes where needed. Use the full-size template for fitting. Other drawings use fractions for exact 1/64-inch increments and decimals otherwise. In **Build settings**, inch sliders snap to 1/16 inch by default. Select 1/8 inch or turn snapping off. Bevels use 1/64 inch when snapping is on. Typed measurements bypass the slider grid. A regular hex can be sized by one edge or across flats (edge × √3). Octagons and squares share one edge length. The remaining uniform tilings use the common edge directly. Voronoi shows the mean of all drawn tile sides, which varies with the selection of cells. The switch changes dimensional entries, drawing sets and dimensional CSV columns. DXFs, STLs, saved model coordinates and fabrication notes stay metric. Check actual stock thickness before cutting.
+Choose mm or inches in **Build**. Enter inches as decimals or fractions such as `2 1/2`. Saw drawings show exact fractions where available and mark approximate dimensions with ~ to the nearest 1/32 inch. Stock and joint callouts retain metric sizes where needed. Use the full-size template for fitting. Other drawings use fractions for exact 1/64-inch increments and decimals otherwise. In **Build**, inch sliders snap to 1/16 inch by default. Select 1/8 inch or turn snapping off. Bevels use 1/64 inch when snapping is on. Typed measurements bypass the slider grid. A regular hex can be sized by one edge or across flats (edge × √3). Octagons and squares share one edge length. The remaining uniform tilings use the common edge directly. Voronoi shows the mean of all drawn tile sides, which varies with the selection of cells. The switch changes dimensional entries, drawing sets and dimensional CSV columns. DXFs, STLs, saved model coordinates and fabrication notes stay metric. Check actual stock thickness before cutting.
 
 In **3D print → Export review**, choose **Download test fit** to print two cropped hex walls and a key on a single plate. All new 3D print exports use the same 11.6 mm deep snug joint with 0.05 mm nominal side clearance, including exports from older designs. The test pieces are separate from the full build. For replacement parts that match older 6.2 mm pockets, use the original ZIP.
 
