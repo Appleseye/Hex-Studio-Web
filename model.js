@@ -175,6 +175,10 @@ function blend(stops,f){
   return Math.round(x+(y-x)*(u-i)).toString(16).padStart(2,'0')
  }).join('')
 }
+export function neighborOffsets(d,t,shape=profile(d.layout,t,d.width,d)){
+  const grid=periodic(d.layout,d)
+  return grid?grid.faces[grid.index(t)].offsets:d.layout==='strip'?stripNeighbors(t):d.layout==='weave'?(shape.n===6?weaveOffsets:shape.start===90?[[0,-2],[-1,1],[1,1]]:[[0,2],[1,-1],[-1,-1]]):shape.n===3?(shape.start===90?[[0,-1],[-1,0],[1,0]]:[[0,1],[1,0],[-1,0]]):d.layout?shape.points.map((_,i)=>{const a=rad(shape.start+i*360/shape.n),m=d.layout==='mixed'&&Math.abs(Math.sin(a)*Math.cos(a))>.1?.5:1;return [Math.sign(Math.round(Math.cos(a)))*m,-Math.sign(Math.round(Math.sin(a)))*m]}):dirs
+}
 export function resolve(d){
  const {tiles,width,minimum,maximum,phase,angle,wavelength,pattern,step}=d
  const ids=new Map(tiles.map((t,i)=>[key(t),i])),edges=[]
@@ -195,8 +199,7 @@ export function resolve(d){
   h=t.height??+clamp(h,minimum,maximum).toFixed(4)
   const sides=[]
   const shape=profile(d.layout,t,width,d)
-  const grid=periodic(d.layout,d)
-  const offsets=grid?grid.faces[grid.index(t)].offsets:d.layout==='strip'?stripNeighbors(t):d.layout==='weave'?(shape.n===6?weaveOffsets:shape.start===90?[[0,-2],[-1,1],[1,1]]:[[0,2],[1,-1],[-1,-1]]):shape.n===3?(shape.start===90?[[0,-1],[-1,0],[1,0]]:[[0,1],[1,0],[-1,0]]):d.layout?shape.points.map((_,i)=>{const a=rad(shape.start+i*360/shape.n),m=d.layout==='mixed'&&Math.abs(Math.sin(a)*Math.cos(a))>.1?.5:1;return [Math.sign(Math.round(Math.cos(a)))*m,-Math.sign(Math.round(Math.sin(a)))*m]}):dirs
+  const offsets=neighborOffsets(d,t,shape)
   offsets.forEach(([q,r],s)=>{const j=ids.get([t.q+q,t.r+r].join(','));if(j!=null){sides.push(s);if(j>i)edges.push([i,j,s])}})
   // Use the continuous pattern before height quantization. Moving either
   // bound must never reclassify the whole field when one tile rounds up.

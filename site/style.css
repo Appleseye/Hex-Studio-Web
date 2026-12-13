@@ -87,7 +87,7 @@ dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;fo
  #status{padding-bottom:max(16px,env(safe-area-inset-bottom))}
 }
 
-#quickErase,.compact,#resetView,.drawOnly #views{display:none}
+.compact,#resetView,.drawOnly #views{display:none}
 @media(max-width:850px), (pointer:coarse) and (max-width:1100px){
  #stage #hint,#stage .views,#stage .tools{display:none}
  #stage .modes{top:9px;left:9px;transform:none;padding:3px;gap:2px}
@@ -100,10 +100,7 @@ dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;fo
  #stage #viewMenu{width:44px;padding:0}
  #stage #viewMenu:after,#stage.drawOnly #viewMenu{display:none}
  #viewMenu svg{width:22px;height:22px}
- #stage #toolMenu{width:86px}
- #stage.drawOnly #quickErase{display:flex;position:absolute;right:101px;top:9px;width:48px;height:46px;color:#ffb49d;background:#241a20ee;border-color:#93584e}
- #quickErase svg{width:24px;height:24px}
- #stage.drawOnly #quickErase[aria-pressed=true]{background:var(--peach);color:#23151b;border-color:#ffe1ce}
+ #stage #toolMenu{width:111px}
 
  #stage .compact[aria-expanded=true]{color:var(--peach);border-color:#aa7565}
  #stage .bottom{position:static;transform:none}
@@ -283,6 +280,11 @@ button.primary{background:linear-gradient(115deg,#ffb687,#ff866c);box-shadow:ins
 #shuffle:hover{background:#52312d}
 @media(max-width:345px){
  #stage .modes button{padding:0 5px;min-width:39px}
- #stage #toolMenu{width:75px;padding:0 5px}
- #stage.drawOnly #quickErase{right:89px}
+ #stage #toolMenu{width:108px;padding:0 5px}
+}
+
+#tools [data-tool="Wide erase"] svg{transform:scale(1.22);stroke-width:2.5}
+@media(max-width:850px),(pointer:coarse) and (max-width:1100px){
+ #stage #tools.expanded{top:56px;max-height:calc(100% - 59px)}
+ #stage #tools.expanded button{min-height:39px;padding:7px 12px}
 }

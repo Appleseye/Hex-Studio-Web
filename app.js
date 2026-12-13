@@ -1,6 +1,6 @@
 import {families,periodic} from './periodic.js'
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye} from 'lucide'
-import {minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
+import {neighborOffsets,minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
 import {createScene} from './scene.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
@@ -71,6 +71,17 @@ const drawing=grid($('grid'),add=>{begin();first=true;extend=add},(tool,t)=>{
    else selected.add(key(t))
   }
   showSelection()
+  return
+ }
+ if(tool==='Wide erase'){
+  const brush=new Set([key(t)])
+  for(const [q,r] of neighborOffsets(d,t))brush.add(key({q:t.q+q,r:t.r+r}))
+  const remaining=d.tiles.filter(v=>!brush.has(key(v)))
+  if(remaining.length===d.tiles.length)return
+  if(first){remember();first=false}
+  for(const id of brush)selected.delete(id)
+  d.tiles=remaining
+  refresh()
   return
  }
  if(tool==='Draw'&&i>=0||tool!=='Draw'&&i<0)return
@@ -253,22 +264,15 @@ $('views').onclick=e=>{
 }
 $('inspect').onclick=()=>view('Base')
 $('fit').onclick=()=>{drawing.fit();scene?.fit()}
-let previousTool='Draw'
-$('quickErase').onclick=()=>{
- const tool=$('quickErase').getAttribute('aria-pressed')==='true'?previousTool:'Erase'
- $('tools').querySelector('[data-tool="'+tool+'"]').click()
-}
-for(const [tool,icon] of Object.entries({Draw:'pencil',Erase:'eraser',Select:'mouse-pointer-2',Pan:'hand'})){
+for(const [tool,icon] of Object.entries({Draw:'pencil',Erase:'eraser','Wide erase':'eraser',Select:'mouse-pointer-2',Pan:'hand'})){
  const b=document.createElement('button')
  b.title=tool;b.setAttribute('aria-label',tool);b.dataset.tool=tool;b.innerHTML='<i data-lucide="'+icon+'"></i>'
  b.onclick=()=>{
   collapse()
-  if(tool!=='Erase')previousTool=tool
-  $('quickErase').setAttribute('aria-pressed',String(tool==='Erase'))
   $('toolMenu').querySelector('span').textContent=tool
   drawing.setTool(tool)
   highlight('tools','tool',tool)
-  $('hint').textContent=tool==='Select'?'Drag across tiles to select  ·  Ctrl or Cmd to toggle':b.title+'  ·  Drag on the grid'
+  $('hint').textContent=tool==='Wide erase'?'Erase a tile and its edge neighbors':tool==='Select'?'Drag across tiles to select  ·  Ctrl or Cmd to toggle':b.title+'  ·  Drag on the grid'
  }
  $('tools').append(b)
 }
@@ -587,7 +591,7 @@ $('file').onchange=async()=>{
 }
 function dialog(html){$('content').innerHTML=html;$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
-$('help').onclick=()=>dialog('<h2>Make a tiled sculpture</h2><p>Choose Browse layouts to switch tile geometry. Switching layouts keeps your other drafts until you reload. Save a copy to keep each design. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p>Drag to orbit, right-drag to pan and scroll to zoom. Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Export checks connections and bed size. Download the ZIP for STL files, numbered maps and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>')
+$('help').onclick=()=>dialog('<h2>Make a tiled sculpture</h2><p>Choose Browse layouts to switch tile geometry. Switching layouts keeps your other drafts until you reload. Save a copy to keep each design. Erase removes one tile at a time. Wide erase also clears tiles sharing an edge. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p>Drag to orbit, right-drag to pan and scroll to zoom. Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Export checks connections and bed size. Download the ZIP for STL files, numbered maps and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>')
 function review(){
  const {parts,edges}=data
  const adj=parts.map(()=>[])
