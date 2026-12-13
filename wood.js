@@ -1,5 +1,5 @@
 export const woods={
- Maple:['#edcf9e',.28,3],Birch:['#e4be8e',.37,4],Oak:['#c48c54',.68,6],Cherry:['#b96c47',.45,5],Walnut:['#865139',.67,7],Ash:['#dec198',.78,8]
+ Maple:['#edcf9e',.28,3],Birch:['#e4be8e',.37,4],Oak:['#b38b64',.68,6],Cherry:['#b96c47',.45,5],Walnut:['#78513e',.67,7],Ash:['#d2b58b',.78,8]
 }
 export const stains={Natural:'#ffffff',Honey:'#ffb648',Cognac:'#aa461d',Espresso:'#3b1a13',Ebony:'#161923',Whitewash:'#fff8ed'}
 export const vertical=(d,i)=>d.grain==='mixed'?i%2===0:d.grain!=='horizontal'

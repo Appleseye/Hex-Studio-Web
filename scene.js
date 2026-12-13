@@ -1,4 +1,7 @@
-import {woods,tone,vertical} from './wood.js'
+import {timber} from './timber.js'
+import {sheetPlan} from './sheets.js'
+import {panelID} from './fabrication.js'
+import {tone,vertical} from './wood.js'
 import {fork,uKey,seatLocations,lid,capSize,supports,openBack,base,cap,panels} from './fabrication.js'
 import {navigation} from './navigation.js'
 import * as T from 'three'
@@ -30,15 +33,16 @@ export function previewGeometry(d,h,t=profile(d.layout,{q:0},d.width)){
  return g
 }
 
-// Approximate the light blocked by adjacent columns without a screen-space
-// postprocessing pass. Distances are measured in tile widths.
-function woodCoordinates(g,t,d){
+// Map face-up sheet coordinates in millimeters to each finished wall.
+function woodCoordinates(g,t,d,placements){
+ const capBlank=placements.get('C'+(t.i+1)),baseBlank=placements.get('B'+(t.i+1))
+ const minX=Math.min(...t.points.map(p=>p[0])),minY=Math.min(...t.points.map(p=>p[1]))
  const pos=g.attributes.position,n=g.attributes.normal,uv=new Float32Array(pos.count*2)
  const up=vertical(d,t.i),gap=d.sheetMode==='cnc'?d.bit??6.35:d.kerf??3
  let offset=0
  const walls=t.points.map(([x,y],i)=>{
   const [a,b]=t.points[(i+1)%t.n],len=Math.hypot(a-x,b-y)
-  const side={x,y,u:(a-x)/len,v:(b-y)/len,offset}
+  const side={blank:placements.get(panelID(t.i+1,i+1)),x,y,u:(a-x)/len,v:(b-y)/len,offset}
   offset+=len+gap
   return side
  })
@@ -46,11 +50,23 @@ function woodCoordinates(g,t,d){
   let side,best=.82
   for(const wall of walls){
    const dot=n.getX(j)*wall.v-n.getY(j)*wall.u
-   if(dot>best){side=wall;best=dot}
+   // Opposite faces of a regular polygon have parallel grain axes.
+   // Break ties by distance to the actual side, including inner walls.
+   const dist=Math.abs((pos.getX(j)-wall.x)*wall.v-(pos.getY(j)-wall.y)*wall.u)
+   const score=Math.abs(dot)-.03*dist/t.flat
+   if(score>best){side=wall;best=score}
   }
   for(let k=j;k<j+3;k++){
    const x=pos.getX(k),y=pos.getY(k),z=pos.getZ(k)
    const a=side?side.offset+(x-side.x)*side.u+(y-side.y)*side.v:x
+   const blank=side?side.blank:z<base&&baseBlank?baseBlank:capBlank
+   if(blank){
+    const along=side?a-side.offset:x-minX
+    const height=side?z-(openBack(d)?0:base):y-minY
+    uv[k*2]=blank.x+(blank.turn?blank.w-height:along)+blank.sheet*319
+    uv[k*2+1]=blank.y+(blank.turn?along:height)+blank.sheet*173
+    continue
+   }
    uv[k*2]=(side?(up?-z:a):x)+t.i*89
    uv[k*2+1]=(side?(up?a:z):y)+t.i*37
   }
@@ -61,22 +77,7 @@ function studioMaterial(t,width,neighbors,detailed,d){
  const material=new T.MeshStandardMaterial({color:d.wood?tone(d.wood,d.stain):t.color,roughness:.68,flatShading:true,vertexColors:detailed})
  material.customProgramCacheKey=()=>d.wood?'timber':'plain'
  material.onBeforeCompile=shader=>{
-  if(d.wood){
-   shader.uniforms.timber={value:new T.Vector2(...woods[d.wood].slice(1))}
-   shader.vertexShader='attribute vec2 fiber; varying vec2 grainUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngrainUV=fiber;')
-   shader.fragmentShader='varying vec2 grainUV; uniform vec2 timber;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-    #include <color_fragment>
-    float along=grainUV.x;
-    float across=grainUV.y;
-    float warp=across+2.1*sin(along*.022+across*.041)+.32*sin(along*.086+across*.11);
-    float ring=6.28318*warp/timber.y+.74*sin(warp*1.3)+.22*sin(along*.17);
-    float fade=1.-smoothstep(.7,3.,fwidth(ring));
-    float dark=pow(.5+.5*cos(ring),5.);
-    float pore=sin(warp*13.1+along*.21)*sin(warp*4.5-along*.34);
-    float band=sin(warp*.21+sin(along*.02))*.14;
-    diffuseColor.rgb*=1.+timber.x*(band+fade*(.08-.54*dark+.13*sin(ring)+.12*pore*(1.-smoothstep(1.,3.,fwidth(warp)*13.))));
-   `)
-  }
+  if(d.wood)timber(shader,d)
   shader.uniforms.tileWidth={value:width}
   shader.uniforms.neighbors={value:neighbors}
   shader.vertexShader='varying vec3 localPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocalPoint=position;')
@@ -277,6 +278,10 @@ export function createScene(host,select,hover,onOrbit){
   const previous=new Map(tiles.children.map(m=>[m.userData.signature,m]))
   tiles.clear()
 
+  const placements=new Map()
+  if(d.wood&&d.method==='panel')try{
+   for(const bin of sheetPlan(d,data).bins)for(const p of bin.items)placements.set(p.id,{...p,sheet:bin.number})
+  }catch{} // Incomplete designs still get a local grain preview.
   const neighbors=parts.map(()=>new Float32Array(6))
   for(const [i,j,s] of data.edges){
    if(d.layout)continue
@@ -285,7 +290,8 @@ export function createScene(host,select,hover,onOrbit){
   }
   for(const t of parts){
    const signature=meshKey(d,t),old=previous.get(signature)
-   const stamp=[d.wood,d.grain,d.stain,d.sheetMode,d.bit,d.kerf,t.i].join('/')+t.color+'/'+neighbors[t.i].join(',')
+   const placement=d.wood?[placements.get('C'+(t.i+1)),...t.points.map((_,i)=>placements.get(panelID(t.i+1,i+1)))].map(p=>p?[p.x,p.y,p.sheet].join(','):'').join(';'):''
+   const stamp=[placement,d.wood,d.grain,d.stain,d.sheetMode,d.bit,d.kerf,t.i].join('/')+t.color+'/'+neighbors[t.i].join(',')
    const detail=meshes?.[t.i]??old?.userData.detail
    if(old&&old.userData.stamp===stamp&&(!detail||old.userData.detail)){
     previous.delete(signature);tiles.add(old);continue
@@ -323,8 +329,8 @@ export function createScene(host,select,hover,onOrbit){
     }
     g.setAttribute('color',new T.BufferAttribute(color,3))
    }
-   if(d.wood)woodCoordinates(g,t,d)
-     const material=studioMaterial(t,d.width,neighbors[t.i],true,{...d})
+   if(d.wood)woodCoordinates(g,t,d,placements)
+   const material=studioMaterial(t,d.width,neighbors[t.i],true,{...d})
    const m=new T.Mesh(g,material)
      if(d.method==='panel'){
       const z0=openBack(d)?0:base,z1=t.h-capSize(d)
