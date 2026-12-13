@@ -1,3 +1,4 @@
+import {navigation} from './navigation.js'
 import {periodic} from './periodic.js'
 import {stripHeight,stripDown,stripXY,weaveKind,weaveOffsets,key,xy,clamp,profile} from './model.js'
 // Canvas Y increases downwards. Painting already flips the model's Y.
@@ -217,6 +218,10 @@ export function grid(canvas,stroke,apply,hover){
   x+=(u-w()/2-x)*(1-next/unit);y+=(v-h()/2-y)*(1-next/unit)
   unit=next;paint()
  }
+ navigation(canvas,(dx,dy)=>{x+=dx;y+=dy;paint()},null,(f,e)=>{
+  const {u,v}=point(e)
+  zoom(f,u,v)
+ })
  canvas.onwheel=e=>{e.preventDefault();const {u,v}=point(e);if(e.deltaY>0&&unit<=minGridUnit)return;zoom(Math.exp(-e.deltaY*.0015),u,v)}
  new ResizeObserver(paint).observe(canvas)
  return {fit,zoom,setTool:v=>tool=v,update:(data,k)=>{settings=data;layout=data.layout;parts=data.parts;selected=k;paint()}}

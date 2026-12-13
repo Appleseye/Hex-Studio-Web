@@ -1,3 +1,4 @@
+import {navigation} from './navigation.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {key,profile,meshKey} from './model.js'
@@ -78,6 +79,18 @@ export function createScene(host,select,hover,onOrbit){
  cam.position.set(500,-700,600)
  const orbit=new OrbitControls(cam,canvas)
  orbit.zoomToCursor=true;orbit.rotateSpeed=.68;orbit.minZoom=.15;orbit.maxZoom=24
+ navigation(canvas,(dx,dy)=>orbit.pan(dx,dy),(dx,dy)=>{
+  const speed=2*Math.PI*orbit.rotateSpeed/canvas.clientHeight
+  orbit.rotateLeft(-dx*speed);orbit.rotateUp(-dy*speed)
+ },(factor,e)=>{
+  const rect=canvas.getBoundingClientRect()
+  const anchor=new T.Vector3((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2,0)
+  const delta=anchor.clone().unproject(cam)
+  cam.zoom=T.MathUtils.clamp(cam.zoom*factor,orbit.minZoom,orbit.maxZoom)
+  cam.updateProjectionMatrix()
+  delta.sub(anchor.unproject(cam))
+  cam.position.add(delta);orbit.target.add(delta);orbit.update();queue()
+ })
  const tiles=new T.Group()
  // One camera-relative soft key. A small diffuse floor keeps unlit faces readable.
  const light=new T.DirectionalLight(0xffeee0,3.05)

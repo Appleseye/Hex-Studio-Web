@@ -28,7 +28,7 @@ The numbers under a tiling describe the polygons meeting at one corner. For exam
 
 **Inspect scale** — The design name sits above the assembled width, depth and height in millimeters. In **Background**, turn on the floor or either vertical grid. Fine lines are 10 mm apart, with a bold line every 50 mm.
 
-**Navigate** — Drag to orbit, right-drag to pan and scroll to zoom. On touchscreens, use two fingers to pan and pinch. Press **F** to fit, **Esc** to leave fullscreen and **Ctrl/Cmd + Z** to undo.
+**Navigate** — Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan. Choose Touchpad or Mouse in Help if automatic detection gets it wrong. On touchscreens, use two fingers to pan and pinch. Press **F** to fit, **Esc** to leave fullscreen and **Ctrl/Cmd + Z** to undo.
 
 ## Print and assemble
 
