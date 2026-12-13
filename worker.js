@@ -1,8 +1,10 @@
+import {isCNC,partsForCAM,camDXF,keyPart,cutterNote} from './cam.js'
+import {keyDepth,keyNote} from './joints.js'
 import {sheetFiles,sheetPlan} from './sheets.js'
 import {estimate} from './estimate.js'
 import {fork,uKey,seatLocations,straight,capSize,lid,blockDepth,wallSet,panelID,openBack,checkSupports,panels,methods} from './fabrication.js'
 import {kernel,binary,keyShape} from './cad.js'
-import {panelSchedule,forkSheet,panelSheet,drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
+import {capSheet,panelSchedule,forkSheet,panelSheet,drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
 import {panelFamilies,bodyGroups} from './groups.js'
 import {drawingPDF} from './pdf.js'
 import {validate,resolve,meshKey} from './model.js'
@@ -16,8 +18,12 @@ function map(d,parts,under){
 }
 onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
  try{
-  const {parts,edges}=resolve(validate(d))
+  const {parts,edges,joint}=resolve(validate(d))
+  if(joint?.error)throw Error(joint.error)
+  const design=d
+  if(joint)d={...d,resolvedKey:joint.id}
   const panel=d.method==='panel',stock=panel||d.method==='cnc'
+  const cnc=isCNC(d)
   const profiles=references||d.method==='cnc'||(panel&&d.sheetMode==='cnc')
   if(panel&&d.thickness===undefined)d={...d,thickness:3}
   const u=uKey(d),f=u?fork(d):null
@@ -27,7 +33,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
   const build=await ready
   const pieces=[]
   const meshes=parts.map(t=>{
-   if(panel&&profiles&&mode!=='preview'){
+   if(panel&&references&&mode!=='preview'){
     pieces[t.i]=[]
     return build(d,t,pieces[t.i])
    }
@@ -41,7 +47,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    return cache.get(key)
   })
   if(mode==='preview')return postMessage({mode,id,meshes})
-  const files={'design.hex.json':strToU8(JSON.stringify(d,null,2)),
+  const files={'design.hex.json':strToU8(JSON.stringify(design,null,2)),
   'front.svg':strToU8(map(d,parts,false)),'underside.svg':strToU8(map(d,parts,true)),
   'PRINT.txt':strToU8(!edges.length?'Print the tile face down as supplied. Dimensions in mm.':'Rounded R1.8 keys and pockets belong together. Do not mix with earlier sharp keys. Print each numbered tile once, face down as supplied. Print '+edges.length+' copies of the butterfly key. Check fit with two adjacent tiles before printing the full set. Dimensions in mm.'),
   'tiles.csv':strToU8('tile,q,r,height_mm,neighbors\n'+parts.map(t=>[t.i+1,t.q,t.r,t.h,edges.filter(([a,b])=>a===t.i||b===t.i).map(([a,b])=>1+(a===t.i?b:a)).join(' ')].join(',')).join('\n'))}
@@ -72,19 +78,44 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    const {svg,dxf}=drawing(name,mesh,t?.points||keyShape(d),quantity,drawingOptions,t,copies)
    files['drawings/'+name+'.svg']=strToU8(svg)
    sheets.push(svg)
-   if(!t&&profiles)files['profiles/'+name+'.dxf']=strToU8(dxf)
+   if(!t&&profiles)files['profiles/'+name+'.dxf']=strToU8(cnc?camDXF(keyPart(d)):dxf)
    pages.push('<img alt="'+name+'" src="drawings/'+name+'.svg">')
   }
   const tileName=id=>'tile-'+String(id).padStart(3,'0')
-  parts.forEach((t,i)=>{
+  const sheetParts=cnc&&panel?new Map([['key',keyPart(d)]]):null
+  let step
+  if(cnc)try{
+   step=await import('./step.js')
+   await step.loadCAD()
+  }catch{throw Error('Could not load the CAD engine. Check your connection and reload to retry. Your design is still here.')}
+  async function saveCAD(name,items){
+   try{
+    const {bytes}=await step.writeSTEP(items)
+    files['step/'+name+'.step']=bytes
+   }catch(err){throw Error('STEP failed for '+name+'. '+String(err))}
+  }
+  for(const [i,t] of parts.entries()){
    const name=tileName(i+1)
    if(!stock||references)files[name+'.stl']=binary(meshes[i],t.h)
-   if(!profiles)return
+   if(!profiles)continue
+   if(cnc){
+    if(typeof self!=='undefined')postMessage({mode:'progress',id,progress:'Building STEP '+(i+1)+' / '+parts.length})
+    const items=partsForCAM(d,t,meshes[i])
+    await saveCAD(name,items)
+    for(const item of items){
+     if(item.name?.startsWith('block-'))continue
+     sheetParts?.set(item.wall?item.name:(item.name==='cap'?'C':'B')+(i+1),item)
+     const path=item.wall?'wall-faces/'+item.name:'profiles/'+name+(panel?'-'+item.name:'')
+     files[path+'.dxf']=strToU8(camDXF(item))
+    }
+    if(open&&!u&&t.sides.length)files['profiles/'+name+'-rim.dxf']=strToU8(camDXF({path:t.points,pockets:items.filter(p=>p.wall).flatMap(p=>p.pockets||[])}).replace('CUT_OUTSIDE','REF_RIM_DO_NOT_CUT'))
+    if(!references)continue
+   }
    const layers=views(meshes[i])
    if(panel){
     for(const {name:piece,mesh} of pieces[i]){
      if(references)files['components/'+name+'/'+piece+'.stl']=binary(mesh,t.h)
-     if(piece==='cap'){
+     if(piece==='cap'&&!cnc){
       const plan=views(mesh)
       if(open)layers.marks=plan.inside
       const blank=style==='inset'?wallSet(t,d).map(s=>s.inner):t.points
@@ -92,12 +123,16 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
      }
     }
    }
-   files['profiles/'+name+'.dxf']=strToU8(profileDXF(t.points,layers))
-  })
+   if(!cnc)files['profiles/'+name+'.dxf']=strToU8(profileDXF(t.points,layers))
+  }
   for(const {part:t,copies,family} of groups){
    if(family){
     const name=tileName(t.i+1)
     sheet(name,meshes[t.i],t)
+    const capPage=capSheet(family,drawingOptions)
+    sheets.push(capPage)
+    files['drawings/'+name+'-cap.svg']=strToU8(capPage)
+    pages.push('<img alt="Cap" src="drawings/'+name+'-cap.svg">')
     index.push([name,1,t.i+1,name+'.stl',''].join(','))
     for(let j=0;j<family.length;j+=16){
      const batch=family.slice(j,j+16)
@@ -122,20 +157,21 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    const mesh=build(d)
    const keyName=u?'u-key':straight(d)?'straight-key':'butterfly-key'
    if(!stock||references)files[keyName+'.stl']=binary(mesh)
+   if(cnc)await saveCAD(keyName,[keyPart(d)])
    sheet(keyName,mesh)
    index.push(keyName+','+edges.length+',,'+keyName+'.stl,')
   }
   if(stock){
    const guide=methods[d.method]+' / millimeters. Reference geometry only. Confirm material, tooling, workholding and fit on a sample. No toolpaths.\n'+
     (references?'Tile STLs are face down. ':'')+
-    (profiles?'DXFs use assembled XY looking down from above. Flip Y for underside setups. STOCK is the envelope, FACE the finished top, BASE the underside boundary. Use one layer at a time.\n':'Use the saw layouts in the drawing set and the sheet placement schedule.\n')+
-    (!edges.length?'No connections.':u?'Cut through the entire wall from the rim, '+f.slot+' wide x '+f.depth+' deep. Use '+f.w+' mm stock for walls and keys.':'Cut key pockets 6.2 mm deep from below with nominal 0.10 mm contour clearance.')+(d.numbers?' Recess IDs 0.6 mm.':'')+' Verify cutter compensation and corner radii.'+(edges.length?' Make '+edges.length+' keys.':'')+'\n'+
+    (cnc?'STEP solids are in tile-local coordinates, top up. Panel STEP files contain separate solids in assembled position. DXFs are 1:1 mm, viewed from above. Flip Y for underside setups. Use CUT_OUTSIDE for finished outlines. POCKET_BOTTOM and ENGRAVE_BOTTOM give depths in mm. Preserve engraving islands. REF layers are never operations. Confirm cutter radii and test on scrap.\n'+(panel?'Wall faces are outside views, cap up. Cut end miters separately. Sheet DXFs repeat individual operations at the nested positions. Use one source only. CUT_OUTSIDE_BLANK is for walls and pads. Finish miters separately. Verify shared cuts, slot corners and bit access in CAM. '+cutterNote(d)+'\n':''):profiles?'DXFs use assembled XY looking down from above. Flip Y for underside setups. STOCK is the envelope, FACE the finished top, BASE the underside boundary. Use one layer at a time.\n':'Use the saw layouts in the drawing set and the sheet placement schedule.\n')+
+    (!edges.length?'No connections.':u?'Cut through the entire wall from the rim, '+f.slot+' wide x '+f.depth+' deep. Use '+f.w+' mm stock for walls and keys.':keyNote(d)+' Cut key pockets '+keyDepth(d)+' mm deep from below with nominal 0.10 mm contour clearance.')+(d.numbers?' Recess IDs 0.6 mm.':'')+' Verify cutter compensation and corner radii.'+(edges.length?' Make '+edges.length+' keys.':'')+'\n'+
     (panel?(profiles?'Use the cap DXF for the lid. ':'')+(style==='miter'?'Cut cap edges and wall tops at 45 degrees, outer faces long.':style==='inset'?'Fit the cap inside the side ring with its face flush.':'Seat the full cap on the ring.')+
      (!edges.length?'':open?' Mark the cap underside before bonding. '+(blocksNeeded&&edges.length?'Bond blocks flush inside rim before cutting seats. See blocks.csv.':'Cut seats directly into walls.'):' Cut seats under the 9 mm base.')+
-     (!edges.length?'':u?' Hold tiles touching, align slots, insert one U-key from beneath with prongs toward caps. Seat bridge flush with rim. Glue for retention after dry fit.':straight(d)?' Glue 16 x 8 x 6 mm straight keys into square-ended seats. No mechanical retention.':' Use rounded butterfly keys.')+(edges.length?' Measure seat centers from the left looking at the outside wall, cap up. See seats.csv and cuts.csv.':' See cuts.csv.')+(edges.length&&u&&profiles?' Wall-faces DXFs are outside views, cap up. Profiles show end miters. U-key row gives overall width and clear opening.':'') +'':'Use solid blanks. Machine top bevel and underside in separate setups.')+
+     (!edges.length?'':u?' Hold tiles touching, align slots, insert one U-key from beneath with prongs toward caps. Seat bridge flush with rim. Glue for retention after dry fit.':straight(d)?' Glue 16 x 8 x 6 mm straight keys into square-ended seats. No mechanical retention.':' Use rounded butterfly keys.')+(edges.length?' Measure seat centers from the left looking at the outside wall, cap up. See seats.csv and cuts.csv.':' See cuts.csv.')+(edges.length&&u&&profiles?' Wall-faces DXFs are outside views, cap up. See panel drawings for end miters. U-key row gives overall width and clear opening.':'') +'':'Use solid blanks. Machine top bevel and underside in separate setups.')+
     (files['bevels.csv']?' See bevels.csv for varying widths.':'')
    delete files['PRINT.txt']
-   files['BUILD.txt']=strToU8(guide+(panel?'\n'+(references?'Root tile STLs show the bonded result. Import the components of ONE tile together at their saved coordinates, face down, to see the separate pieces. Do not make both sets. ':'')+'T08-S03 means tile 8, side 3. Vertical corner seams are tight miters. A closed base sits below it. Seam lines are joints, never extra cuts. Mark the inside face and cap direction before bonding.':'')+(profiles&&panel&&d.layout==='voronoi'?'\nLABEL text below each DXF end profile is for reference only. Cut STOCK only.':''))
+   files['BUILD.txt']=strToU8(guide+(panel?'\n'+(references?'Root tile STLs show the bonded result. Import the components of ONE tile together at their saved coordinates, face down, to see the separate pieces. Do not make both sets. ':'')+'T08-S03 means tile 8, side 3. Vertical corner seams are tight miters. A closed base sits below it. Seam lines are joints, never extra cuts. Mark the inside face and cap direction before bonding.':'')+(!cnc&&profiles&&panel&&d.layout==='voronoi'?'\nLABEL text below each DXF end profile is for reference only. Cut STOCK only.':''))
   }
   if(panel){
    const seats=['tile,wall,center_from_left_mm,depth_from_rim_mm,key']
@@ -151,14 +187,14 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
     }
     sides.forEach((s,i)=>{
      const label=panelID(t.i+1,i+1)
-     if(u&&profiles){
+     if(u&&profiles&&!cnc){
       const seat=seatLocations(t,d.thickness).find(b=>b.side===i)
       const x=seat?.offset
       const face=[[0,0],...(seat?[[x-f.slot/2,0],[x-f.slot/2,f.depth],[x+f.slot/2,f.depth],[x+f.slot/2,0]]:[]),[s.length,0],[s.length,s.h],[0,s.h]]
       files['wall-faces/'+label+'.dxf']=strToU8(profileDXF(face,{top:[],base:[],label}))
      }
      rows.push([t.i+1,label,...[s.length,s.short,s.h,s.left,s.right,d.thickness].map(v=>+v.toFixed(5))].join(','))
-     if(profiles)files['profiles/'+label+'.dxf']=strToU8(profileDXF(s.profile,{top:[],base:[],label}))
+     if(profiles&&!cnc)files['profiles/'+label+'.dxf']=strToU8(profileDXF(s.profile,{top:[],base:[],label}))
     })
    }
    if(u&&edges.length)rows.push(['U-key x '+edges.length,'u-key',f.width,f.gap,f.height,0,0,f.w].join(','))
@@ -176,7 +212,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
   if(panel){
    const plan=sheetPlan(d,{parts,edges})
    if(plan.oversize.length)throw Error('Oversize blanks '+plan.oversize.join(', '))
-   const layout=sheetFiles(plan,inch,references)
+   const layout=sheetFiles(plan,inch,references,sheetParts)
    for(const [name,svg] of layout.pages){
     sheets.push(svg)
     files['drawings/'+name+'.svg']=strToU8(svg)
@@ -192,7 +228,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    <header><h1>Hex Studio / ${pages.length} sheets</h1>Print or save as PDF in landscape. Dimensions in ${inch?'decimal inches. DXF and STL geometry stays in millimeters':'mm, rounded to 0.01'}. Red lines mark dimensions and the section plane. Grey underside lines show interior levels.
    ${panel?'<p>Vertical joints join mitered sides. Horizontal joints seat the cap and any base. Teal section lines show contact surfaces. Import each tile’s components together at their saved positions for a separate-piece model.</p>':''}
    <p>Matching bodies share a drawing. See parts.csv for the sheet for each tile. Use one of each tile. Hold the part as shown in view 02. Rotate only the ID. CW means clockwise and CCW means counterclockwise.</p>
-   <p>DXF profiles are 1:1 in assembled XY, viewed from above. Isolate one layer at a time. STOCK is the nominal closed outline. FACE and BASE are separate surface boundaries and can overlap STOCK. Flip Y for the face-down tile STL. These are references, not toolpaths. Confirm depth, fit, cutter radii and access before machining.</p></header>`+pages.join(''))
+   ${cnc?'<p>STEP and DXF coordinates are in millimeters. Read BUILD.txt for setup directions. Ignore REF layers.</p>':'<p>DXF profiles are 1:1 in assembled XY, viewed from above. Isolate one layer at a time. STOCK is the nominal closed outline. FACE and BASE are separate surface boundaries and can overlap STOCK. Flip Y for the face-down tile STL. These are references, not toolpaths. Confirm depth, fit, cutter radii and access before machining.</p>'}</header>`+pages.join(''))
   const named={}
   const prefix=stem?stem+'-':''
   if(stem&&!/^[\p{L}\p{N}_-]+-v\d+$/u.test(stem))throw Error('Invalid kit name')

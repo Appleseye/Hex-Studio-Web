@@ -1,3 +1,5 @@
+import {contours,polyline} from './cam.js'
+import {inches} from './units.js'
 import {vertical} from './wood.js'
 import {checkSupports,blockDepth,wallSet,capSize,lid,openBack,seatLocations,panelID,straight,uKey,fork} from './fabrication.js'
 
@@ -117,12 +119,13 @@ const colors={cap:'#ecd2b1',base:'#d7d4e8',pad:'#b6c999',key:'#e7a995',wall:'#c7
 const text=(x,y,s,size=13,anchor='start')=>`<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}">${s}</text>`
 const start='<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648"><rect width="1000" height="707" fill="white"/>'
 const box=(x,y,w,h,fill)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="#324955" stroke-width=".55"/>`
-export function sheetFiles(plan,inch,includeTables=true){
+export function sheetFiles(plan,inch,includeTables=true,cam=null){
  const {bins,cnc,wrap,gap,margin}=plan,unit=inch?'in':'mm',dim=n=>inch?+(n/25.4).toFixed(4):+n.toFixed(3)
  const pages=[],files={},table=['sheet,strip,id,kind,rotation_ccw_deg,'+['stock','x','y','width','height','strip_size'].map(k=>k+'_'+unit).join(',')]
  for(const {number,items,stock,across} of bins){
   const name='sheet-'+String(number).padStart(3,'0')
-  const header=start+text(40,47,'SHEET '+number+' / '+bins.length+'     '+(cnc?'CNC':'SAW')+'   /   '+dim(stock)+' '+unit+' stock',21)+text(960,46,dim(W)+' x '+dim(H)+' '+unit+'   /   '+(cnc?'BIT ':'KERF ')+dim(gap),15,'end')
+  const show=n=>inch?inches(n):dim(n)
+  const header=start+text(40,47,'SHEET '+number+' / '+bins.length+'     '+(cnc?'CNC':'SAW')+'   /   '+show(stock)+' '+unit+' stock',21)+text(960,46,dim(W)+' x '+dim(H)+' '+unit+'   /   '+(cnc?'BIT ':'KERF ')+show(gap),15,'end')
   const scale=920/W,X=x=>40+x*scale,Y=y=>558-y*scale
   let map=header+text(40,79,'FACE UP    /    GRAIN  ---->    /    '+(wrap?'Ordered walls':'Strip order from lower left')+'    /    '+(plan.grain||'vertical')+' wall grain',14)+box(40,98,920,460,'#f0f2f3')
   const dx=[0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015',9,'$INSUNITS',70,4,0,'ENDSEC',0,'SECTION',2,'ENTITIES']
@@ -130,7 +133,7 @@ export function sheetFiles(plan,inch,includeTables=true){
    dx.push(0,'LWPOLYLINE',100,'AcDbEntity',8,layer,100,'AcDbPolyline',90,pts.length,70,1)
    for(const [x,y] of pts)dx.push(10,round(x),20,round(y))
   }
-  outline('SHEET',rect(W,H))
+  outline('REF_SHEET_DO_NOT_CUT',rect(W,H))
   const rows=[]
   for(const p of items){
    const {id,kind,w,h,x,y,shape,strip,stripSize}=p,ww=w*scale,hh=h*scale
@@ -138,17 +141,28 @@ export function sheetFiles(plan,inch,includeTables=true){
    map+=box(X(x),Y(y+h),ww,hh,'#fbfcfc')+`<polygon points="${pts.map(([a,b])=>[X(a),Y(b)]).join(' ')}" fill="${colors[kind]}" stroke="#264755" stroke-width=".6"/>`
    const size=Math.min(13,ww/(id.length*.66),hh*.46)
    if(size>=3)map+=text(X(x+w/2),Y(y+h/2)+size*.33,id,size,'middle')
-   outline('BLANK',rect(w,h).map(([a,b])=>[x+a,y+b]))
-   if(kind==='cap'||kind==='base'||shape.length>4)outline('DETAIL',pts)
-   dx.push(0,'TEXT',100,'AcDbEntity',8,'LABEL',100,'AcDbText',10,x+w*.1,20,y+h*.4,40,Math.min(9,h/4,w/id.length),1,id,100,'AcDbText')
+   const part=cam?.get(kind==='key'?'key':id)
+   if(part){
+    const left=part.wall?0:Math.min(...part.path.map(q=>q[0]))
+    const bottom=part.wall?0:Math.min(...part.path.map(q=>q[1]))
+    contours(part,(layer,polygon)=>{
+     const placed=polygon.map(([u,v,b])=>p.turn?[x+w-v,y+u,b]:[x+u-left,y+v-bottom,b])
+     polyline(dx,layer,placed)
+    })
+    if(!part.wall)outline('REF_BLANK_DO_NOT_CUT',rect(w,h).map(([a,b])=>[x+a,y+b]))
+   }else{
+    outline('CUT_OUTSIDE_BLANK',rect(w,h).map(([a,b])=>[x+a,y+b]))
+    if(kind==='cap'||kind==='base'||shape.length>4)outline('REF_DETAIL_DO_NOT_CUT',pts)
+   }
+   dx.push(0,'TEXT',100,'AcDbEntity',8,'REF_LABEL_DO_NOT_CUT',100,'AcDbText',10,x+w*.1,20,y+h*.4,40,Math.min(9,h/4,w/id.length),1,id,100,'AcDbText')
    const row=[strip,id+(p.turn?' L':''),dim(x),dim(y),dim(w),dim(h),dim(stripSize)]
    rows.push(row);table.push([number,strip,id,kind,p.turn?90:0,dim(stock),...row.slice(2)].join(','))
   }
   files[name+'.dxf']=[...dx,0,'ENDSEC',0,'EOF',''].join('\r\n')
   pages.push([name,map+text(40,586,'(0,0)    C = cap    B = base    T = tile / S = side    K = key   P = pad    |    '+(includeTables?'Coordinates follow.':'See layout CSV.'),14)+
    text(40,614,cnc?'Edge reserve '+dim(margin)+' '+unit+'. One bit gap for shared straight passes. Verify workholding and compensation.':'Rip '+(across?'vertical strips from left, then crosscut from bottom.':'horizontal strips from bottom, then crosscut from left.')+' Trim shorter blanks last. Kerf is between blanks.',13)+
-   text(40,641,'Keep parts face up. Cut outside rectangles first. Shape caps, slots, keys and miters separately.',13)+
-   text(40,668,cnc?'DXF in mm. BLANK and DETAIL overlap. Reference geometry only. Do not cut both layers.':'Check the strip widths and kerf on your stock before cutting.',13)+'</svg>'])
+   text(40,641,cnc?'Top view. Underside operations need a flipped setup. Finish miters separately.':'Keep parts face up. Cut outside rectangles first. Shape caps, slots, keys and miters separately.',13)+
+   text(40,668,cnc?'DXF in mm. CUT_OUTSIDE profiles and wall blanks. REF layers are guides only. Check setups before CAM.':'Check the strip widths and kerf on your stock before cutting.',13)+'</svg>'])
   if(!includeTables)continue
   for(let offset=0;offset<rows.length;offset+=32){
    let svg=header+text(40,84,'BLANK SCHEDULE   /   '+unit.toUpperCase()+'   /   X right, Y up from sheet lower left   /   '+(across?'Vertical strips':'Horizontal strips'),14)

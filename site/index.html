@@ -67,6 +67,11 @@
     <div class="row buildHead"><strong>Units</strong><div id="units" role="group" aria-label="Measurement units"><button id="metric">mm</button><button id="imperial">in</button></div></div>
     <label class="row" for="method">Manufacturing method</label>
     <select id="method"><option value="print">3D print</option><option value="cnc">CNC / Solid stock</option><option value="panel">Panel construction</option></select>
+    <div id="solid" hidden>
+     <label>Stock material<select id="material"><option>Wood</option><option>Aluminum</option><option>Steel</option></select></label>
+     <label>Butterfly key · length × thickness<select id="keySize"></select></label>
+     <small id="keyInfo"></small>
+    </div>
     <label class="toggle" id="plateOption" hidden>Bottom plate<input id="plate" type="checkbox" checked></label>
     <div id="wood" hidden>
     <label>Wall stock<select id="stock"><option value="">Measured thickness</option><option value="3">3 mm · miniature</option><option value="6">6 mm · thin ply</option><option value="9">9 mm · light ply</option><option value="12">12 mm · plywood</option><option value="18">18 mm · heavy ply</option><option value="24">24 mm · thick stock</option></select></label>

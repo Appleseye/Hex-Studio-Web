@@ -1,27 +1,14 @@
 import init from 'manifold-3d'
 import {fork,uKey,lid,capSize,straight,wallSet,blockDepth,openBack,panels,base as bottom,cap,supports,panelID} from './fabrication.js'
-const corners=[[-8,-5],[-2.2,-2.5],[2.2,-2.5],[8,-5],[8,5],[2.2,2.5],[-2.2,2.5],[-8,5]]
-export const keyShape=d=>uKey(d)?fork(d).outline:straight(d)?[[-8,-4],[8,-4],[8,4],[-8,4]]:outline
+import {keyDepth,keyScale,samplePath,butterfly} from './joints.js'
 export const radius=1.8
-// Tangent arcs at both the lobes and the re-entrant waist corners.
-export const outline=corners.flatMap(([x,y],i)=>{
- const angle=j=>Math.atan2(corners[j][1]-y,corners[j][0]-x)
- const incoming=angle((i+7)%8)+Math.PI
- const delta=angle((i+1)%8)-incoming
- const turn=Math.atan2(Math.sin(delta),Math.cos(delta))
- const trim=radius*Math.tan(Math.abs(turn)/2),r=Math.sign(turn)*radius
- const cx=x-trim*Math.cos(incoming)-r*Math.sin(incoming)
- const cy=y-trim*Math.sin(incoming)+r*Math.cos(incoming)
- const n=Math.ceil(Math.abs(turn)/(Math.PI/24))
- return Array.from({length:n+1},(_,k)=>{
-  const a=incoming+turn*k/n
-  return [cx+r*Math.sin(a),cy-r*Math.cos(a)].map(v=>+v.toFixed(7))
- })
-})
+export const outline=samplePath(butterfly())
+export const keyShape=d=>uKey(d)?fork(d).outline:straight(d)?[[-8,-4],[8,-4],[8,4],[-8,4]]:d?.method==='cnc'?samplePath(butterfly(keyScale(d)),Math.PI/80):outline
 export async function kernel(){
  const m=await init(globalThis.embeddedWasm?{wasmBinary:globalThis.embeddedWasm,locateFile:name=>name}:{});m.setup()
  const {Manifold:M,CrossSection:C}=m
  return function build(d,t,pieces){
+  if(t?.resolvedKey)d={...d,resolvedKey:t.resolvedKey}
   const owned=[],keep=o=>(owned.push(o),o)
   const section=p=>keep(new C([p]))
   const cube=(size,at)=>keep(keep(M.cube(size)).translate(at))
@@ -31,7 +18,7 @@ export async function kernel(){
   const hull=a=>keep(M.hull(a))
   const wing=section(keyShape(d))
   try{
-   if(!t)return keep(wing.extrude(uKey(d)?d.thickness:straight(d)?6:6.2)).getMesh()
+   if(!t)return keep(wing.extrude(uKey(d)?d.thickness:straight(d)?6:keyDepth(d))).getMesh()
    const cap=capSize(d),style=lid(d)
    const {h,sides}=t,a=t.flat/2,bw=style==='overlay'&&d.bevel_enabled?d.bevel_width:0,bh=bw?d.bevel_height:0
    const hex=b=>section(t.points.map(([x,y])=>[x*(1-b/a),y*(1-b/a)]))
@@ -55,7 +42,7 @@ export async function kernel(){
    }
    const pad=openBack(d)?cube([blockDepth(d.thickness)+.2,12,10],[a-d.thickness-blockDepth(d.thickness),-6,0]):hull([cube([11,16,14],[a-11,-8,0]),cube([2.4,16,22.6],[a-2.4,-8,0])])
    const u=uKey(d),f=u?fork(d):null
-   const pocket=u?cube([d.thickness+.2,f.slot,f.depth+.02],[a-d.thickness-.1,-f.slot/2,-.02]):keep(keep(keep(wing.offset(.1,'Miter')).extrude(6.22)).translate([a,0,-.02]))
+   const pocket=u?cube([d.thickness+.2,f.slot,f.depth+.02],[a-d.thickness-.1,-f.slot/2,-.02]):keep(keep((d.method==='cnc'?section(samplePath(butterfly(keyScale(d),.1),Math.PI/80)):keep(wing.offset(.1,'Miter'))).extrude(keyDepth(d)+.02)).translate([a,0,-.02]))
    if(t.joints){
     for(const joint of t.joints){
      const place=solid=>keep(rot(keep(solid.translate([-a,0,0])),joint.angle).translate([joint.x,joint.y,0]))

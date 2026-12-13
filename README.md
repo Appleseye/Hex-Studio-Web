@@ -41,9 +41,9 @@ Open **Export** to review connectivity and individual part sizes. Set your build
 Every exported filename starts with the sculpture name and revision, for example `Pearl-v003-tile-008.stl`. The default ZIP contains the PDF, underside map, editable design and instructions, plus files for the selected method.
 
 - **Print** includes numbered tile STLs and a key STL when needed.
-- **Solid stock** includes DXF profiles for machining.
+- **Solid stock** includes STEP solids and DXF profiles for machining.
 - **Saw panels** include cut and sheet schedules, a workshop estimate and any required seat and block lists.
-- **CNC panels** add DXFs for profiles, sheet layouts and applicable slotted walls.
+- **CNC panels** add multi-body tile STEP files, a STEP key when needed and DXFs for profiles, sheet layouts and applicable slotted walls.
 
 Panel drawings group matching outlines. Read the example section once, then use each schedule row for the actual tile height, outside wall height, orientation and connected sides. Match T01-S03 to tile 1, side 3. C1 and B1 mark its cap and optional base. Irregular Voronoi tiles retain individual drawings.
 
@@ -93,17 +93,27 @@ Choose the method above the Shape controls. The number and bevel settings carry 
 
 With extra reference files enabled, the root tile STL represents the bonded tile. For separate pieces, import the STLs in one tile's **components** folder together, keeping their shared origin. T01-S03 is tile 1, side 3. All pieces share the face-down orientation of the root STL. Seam lines represent contact surfaces and add no clearance.
 
-Choose mm or decimal inches in **Build settings**. The switch changes dimensional entries, drawing sets and dimensional CSV columns. DXFs, STLs, saved model coordinates and fabrication notes stay metric. Check actual stock thickness before cutting.
+Choose mm or inches in **Build settings**. Enter inches as decimals or fractions such as `2 1/2`. Drawings use fractions for exact 1/64-inch increments and decimals otherwise. A regular hex can be sized by one edge or across flats (edge × √3). The switch changes dimensional entries, drawing sets and dimensional CSV columns. DXFs, STLs, saved model coordinates and fabrication notes stay metric. Check actual stock thickness before cutting.
 
 Panel export review and the workshop estimate in the ZIP give a first-pass labor range, mass, stock requirements and suggested setups. Labor is a planning heuristic for a single experienced maker including first-time jig work. It is not a shop quote. Sheet counts use rectangular blanks grouped by thickness on 4 × 8 ft sheets with a user-set kerf or bit diameter. Saw layouts use strip cuts. CNC layouts reserve a bit diameter plus 5 mm at each edge and one diameter between blanks for shared straight passes. Keep walls in order to preserve face grain across consecutive sides. Vertical walls have their cap edge on the left. Mixed alternates direction by tile. Split runs are listed in the estimate. Under Edge & finish, choose a wood, adjust stain strength and compare matte, satin or gloss under Studio, Warm or Raking light. Preview species and stains are illustrative and do not change the reference density.
 
-Each sheet has a map in the drawings. The combined placement CSV under sheet-layout lists all coordinates. Enable extra reference files to include the coordinate tables in the PDF too. CNC layouts also include a sheet DXF. Use the lower left as origin. Isolate the BLANK layer before CAM. DETAIL shows selected final outlines and may overlap BLANK. Plan tabs, clamping, tool compensation, slots and miters separately. Check supplier sizes, trim and defects separately.
+Each sheet has a map in the drawings. The combined placement CSV under sheet-layout lists all coordinates. Enable extra reference files to include the coordinate tables in the PDF too. CNC layouts also include a sheet DXF. Use the lower left as origin. The CNC sheet includes CUT_OUTSIDE profiles, rectangular wall and pad blanks, and applicable slots, bottom pockets and ID contours. Use either these nested positions or individual DXFs. Exclude overlapping REF layers. Plan tabs, clamping, tool compensation, slots and miters separately. Check supplier sizes, trim and defects separately.
 
 For wood, set the actual side thickness from 1 to 24 mm. New panel designs start at 12 mm. Panel and CNC width and height controls reach 600 mm. The full cap sits on the walls. The flush inset fits inside full-height walls. The 45° miter uses matching cap and wall stock with the outside edges long. Inset and miter use square exterior edges. Cap DXFs show the finished profiles.
 
-Turning off **Bottom plate** selects a U-key cut from the same stock as the walls. Switch to Underside and toggle **Show installed U-keys** to inspect the through slots. Insert prongs toward the cap with the bridge flush at the rim. Glue prevents withdrawal. The profile, slot sizes and clearances appear on the U-key assembly sheet. Wall-face DXFs are outside views. Use the end profiles for the miters. U-keys require no blocks and need at least three wall thicknesses plus 1 mm of clear height under the cap.
+Turning off **Bottom plate** selects a U-key cut from the same stock as the walls. Switch to Underside and toggle **Show installed U-keys** to inspect the through slots. Insert prongs toward the cap with the bridge flush at the rim. Glue prevents withdrawal. The profile, slot sizes and clearances appear on the U-key assembly sheet. Wall-face DXFs are outside views. Use the STEP parts and panel schedule for the miters. U-keys require no blocks and need at least three wall thicknesses plus 1 mm of clear height under the cap.
 
 Straight keys are 16 × 8 × 6 mm glued strips with 0.1 mm clearance per side in square-ended seats. They align tiles during glue-up and rely on the bond for retention. Rounded butterflies remain available. For straight and butterfly keys, open walls 11 mm or thicker take pockets directly. Thinner walls get backing blocks at least 4 mm deep. Test the actual stock and adhesive on a joint first.
+
+### CNC handoff
+
+The first CNC export fetches the CAD engine (about 23 MB before compression). STEP generation runs locally. Each tile uses its own origin, top up. Open a panel tile as separate solids in place. The single key model is repeated as indicated in BUILD.txt. STEP uses planar faces and analytic circular arcs. The studio preview and optional STL approximate curves with chords.
+
+Use **CUT_OUTSIDE** for profiles, **CUT_OUTSIDE_BLANK** for rectangular blanks, **SLOT_THROUGH** for wall slots, and **POCKET_BOTTOM** or **ENGRAVE_BOTTOM** for the indicated depth in millimeters. Keep ID islands. Plan views use assembled XY. When flipping around X, mirror Y for the underside setup. Wall faces are viewed from outside with the cap up. Ignore **REF** layers. For open-backed pocket joints, machine the rim after bonding supports. U-key slot corners and number recesses may require smaller tools or secondary finishing. Verify tooling, actual stock, setup and fit in CAM before fabrication.
+
+Solid stock uses one project-wide key. Auto targets 38% of the smallest connected tile's flat dimension, stepping down to fit the available depth, other walls, neighboring pockets and ID area. This is a geometric heuristic. The two nominal size series are Hex Studio presets. New CNC projects default to the current unit family. Unit display changes preserve the selected geometry. Old solid designs retain the original 16 × 6.2 mm key until changed. Clearance stays 0.10 mm per side. Material controls gross mass only (wood 600, aluminum 2700, steel 7850 kg/m³). Keys are alignment features with no load rating.
+
+STEP generation uses [Replicad](https://github.com/sgenoud/replicad) and [replicad-opencascadejs](https://www.npmjs.com/package/replicad-opencascadejs) under the licenses in the app credits. The separately loaded WASM can be replaced and the app rebuilt with the pinned dependencies.
 
 The machining and panel exports are reference designs. They do not include machine code or certified tolerances.
 

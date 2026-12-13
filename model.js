@@ -1,3 +1,4 @@
+import {sizes,densities,selectKey} from './joints.js'
 import {connect} from './voronoi.js'
 import {periodic} from './periodic.js'
 import Vortex from './site/Vortex.hex.json' with {type:'json'}
@@ -142,8 +143,10 @@ export function gallery(layout){
 }
 export function validate(d){
  const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Open a v5 .hex.json file.')}
- check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>['levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'].includes(k)||Object.hasOwn(Vortex,k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
+ check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>['keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'].includes(k)||Object.hasOwn(Vortex,k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
  check(d.method===undefined||['print','cnc','panel'].includes(d.method))
+ check(d.keySize===undefined||typeof d.keySize==='string'&&(Object.hasOwn(sizes,d.keySize)||['autoIn','autoMM'].includes(d.keySize)))
+ check(d.material===undefined||typeof d.material==='string'&&Object.hasOwn(densities,d.material))
  check(d.lid===undefined||['overlay','inset','miter'].includes(d.lid))
  check(woodValid(d))
  check(d.levels===undefined||Number.isInteger(d.levels)&&d.levels>=2&&d.levels<=24&&d.step===0)
@@ -228,9 +231,12 @@ export function resolve(d){
   const color=gradientPalette(d.palette)?blend(pal,fraction):pal[0]
   return {...t,...shape,x:X,y:Y,h,sides,i,color}
  })
- return {parts,edges:d.layout==='voronoi'?connect(parts,width,periodic(d.layout,d)):edges,layout:d.layout,seed:d.seed,irregularity:d.irregularity}
+ const links=d.layout==='voronoi'?connect(parts,width,periodic(d.layout,d)):edges
+ const joint=d.method==='cnc'?selectKey(d,parts):undefined
+ if(joint)for(const t of parts)t.resolvedKey=joint.id
+ return {parts,edges:links,joint,layout:d.layout,seed:d.seed,irregularity:d.irregularity}
 }
 
 export function meshKey(d,t){
- return [d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
+ return [t.resolvedKey,d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
 }

@@ -464,13 +464,56 @@ for(const [method,sheetMode] of [['print','saw'],['cnc','saw'],['panel','saw'],[
  assert(has('Drawing set.pdf')&&has('design.hex.json')&&has('underside.svg'))
  assert(!has('.html')&&!has('parts.csv')&&!has('tiles.csv')&&!paths.some(n=>n.startsWith('drawings/')))
  assert.equal(has('.stl'),print)
+ assert.equal(has('.step'),method==='cnc'||sheetMode==='cnc')
  assert.equal(has('.dxf'),method==='cnc'||sheetMode==='cnc')
+ if(sheetMode==='cnc'){
+  const sheet=strFromU8(files['sheet-layout/Sample-v005-sheet-001.dxf'])
+  assert.equal(sheet.split('SLOT_THROUGH').length-1,2)
+  assert.equal(sheet.split('CUT_OUTSIDE_BLANK').length-1,12)
+  assert(sheet.includes('ENGRAVE_BOTTOM_0.6MM')&&sheet.includes('REF_MITER_DO_NOT_CUT'))
+ }
  assert.equal(has('sheet-layout.csv'),panel)
  assert.equal(has('cuts.csv'),panel)
  assert.equal(has('PRINT.txt'),print)
  assert.equal(has('BUILD.txt'),!print)
  if(panel&&sheetMode==='saw')assert(!/DXF|STL/i.test(strFromU8(files['Sample-v005-BUILD.txt'])))
 }
+import {inches,parseInches} from './units.js'
+import {writeSTEP} from './step.js'
+import {keyPart,partsForCAM,camDXF} from './cam.js'
+import {sizes} from './joints.js'
+assert.equal(inches(50.8),'2')
+assert.equal(inches(6),'0.2362')
+assert.equal(inches(25.4*1.875),'1 7/8')
+assert.equal(parseInches('2 1/2'),2.5)
+assert(Number.isNaN(parseInches('3/0')))
+for(const keySize of ['autoIn','autoMM'])for(const layout of [undefined,'square','triangle','mixed','strip','weave',...Object.keys(families),'voronoi']){
+ const d={...(layout?sample(layout):studies.Vortex),method:'cnc',keySize,width:220}
+ const {joint,parts}=resolve(d)
+ assert(!joint.error,joint.error)
+ d.resolvedKey=joint.id
+ assert(joint.id.startsWith(keySize==='autoIn'?'i':'m'))
+ const [len,depth]=sizes[joint.id]
+ const key=keyPart(d)
+ assert.equal(key.h,depth)
+ assert(Math.abs(Math.max(...key.path.map(p=>p[0]))*2-len)<1e-9)
+ const t=parts.find(t=>t.sides.length)
+ const m=build(d,t),items=partsForCAM(d,t,m)
+ const dx=camDXF(items[0])
+ assert(dx.includes('POCKET_BOTTOM_'+depth+'MM')&&dx.includes('\r\n42\r\n'))
+ const {volume,bytes}=await writeSTEP(items)
+ assert(Math.abs(volume-meshVolume(m))<Math.max(.2,volume*.00003))
+ assert(strFromU8(bytes).includes('CYLINDRICAL_SURFACE'))
+}
+assert(resolve({...studies.Vortex,method:'cnc',keySize:'m96'}).joint.error)
+for(const options of [{...workshop},{...workshop,join:'butterfly',lid:'overlay',thickness:6},{...workshop,plate:true,join:'straight',lid:'inset'}]){
+ const d={...options,tiles:studies.Vortex.tiles,numbers:true,minimum:100,maximum:120}
+ const t=resolve(d).parts[7],mesh=build(d,t)
+ const items=partsForCAM(d,t,mesh)
+ const {volume}=await writeSTEP(items)
+ assert(Math.abs(volume-meshVolume(mesh))<2,'STEP vs preview, ID 8')
+}
+console.log('CNC solid and panel STEP, key selection, fractional input and CAM contour checks passed')
 const triangles={...sample('triangle'),method:'panel',plate:false,join:'u',width:200,thickness:6,tiles:Array.from({length:7},(_,q)=>({q,r:0,height:70+q}))}
 const tf=panelFamilies(resolve(triangles).parts)
 assert.equal(tf.length,1)
@@ -481,10 +524,10 @@ await globalThis.onmessage({data:{d:triangles,mode:'kit'}})
 assert(!result.error,result.error)
 const concise=unzipSync(result.file)
 const countPDF=files=>strFromU8(files['Drawing set.pdf'],true).match(/\/Type \/Page\b/g).length
-assert.equal(countPDF(concise),5+sheetPlan(triangles,resolve(triangles)).bins.length)
+assert.equal(countPDF(concise),6+sheetPlan(triangles,resolve(triangles)).bins.length)
 console.log('Seven triangles:',countPDF(concise),'pages vs',countPDF(archive),'with tables')
 const schedule=strFromU8(archive['drawings/tile-001-panels.svg'])
-assert.equal(Object.keys(archive).filter(k=>k.startsWith('drawings/tile-')).length,2)
+assert.equal(Object.keys(archive).filter(k=>k.startsWith('drawings/tile-')).length,3)
 for(let i=0;i<7;i++){
  assert(schedule.includes('>T0'+(i+1)+'<'))
  assert(schedule.includes('>'+(64+i)+'<'))
@@ -500,7 +543,7 @@ const [metricKit,imperialKit]=kits
 for(const name of Object.keys(metricKit).filter(n=>/\.(stl|dxf|json)$/.test(n)))assert.deepEqual(imperialKit[name],metricKit[name])
 assert(strFromU8(imperialKit['Workshop estimate.txt']).includes(' lb'))
 assert(strFromU8(imperialKit['cuts.csv']).includes('thickness_in'))
-assert(strFromU8(imperialKit['drawings/tile-001-panels.svg']).includes('Side stock 0.5 in'))
+assert(strFromU8(imperialKit['drawings/tile-001-panels.svg']).includes('Side stock 1/2 in'))
 assert(strFromU8(imperialKit['seats.csv']).includes('0.75394'))
 console.log('Workshop summary, inch drawings and unchanged machine geometry passed')
 import {sheetPlan,sheetFiles} from './sheets.js'

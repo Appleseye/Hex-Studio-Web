@@ -30,7 +30,7 @@ aside{min-height:0;border-left:1px solid var(--line);display:flex;flex-direction
 #stats{font:13px Space;color:#ccc2c4;margin-top:6px}.tabs{padding:0 15px;border-bottom:1px solid var(--line);gap:8px;justify-content:space-between;font-size:13px}.tabs button{border-radius:0;padding:12px 0;color:var(--muted);border-bottom:2px solid transparent}.tabs button.active{border-color:var(--peach);color:var(--peach)}
 #panel{overflow:auto;scrollbar-width:thin;padding:21px 25px;flex:1}#status{font-size:12px;gap:7px;border-top:1px solid var(--line);padding:13px 24px}#status svg{width:15px;color:#a3d6b5}
 .row,.toggle{justify-content:space-between;gap:5px}.field{margin-bottom:17px}.num{display:flex;align-items:center;background:#111218;border:1px solid #423c44;padding:5px 8px;border-radius:6px;color:#aba2ac;font-size:12px;gap:6px}
-input[type=number]{appearance:textfield;text-align:right;width:48px;color:#fff3ec;font:14px Space;font-variant-numeric:tabular-nums;padding:0;background:none;border:none}input::-webkit-inner-spin-button{appearance:none}
+:is(.num,#buildBox) input[type=text],input[type=number]{appearance:textfield;text-align:right;width:48px;color:#fff3ec;font:14px Space;font-variant-numeric:tabular-nums;padding:0;background:none;border:none}input::-webkit-inner-spin-button{appearance:none}
 input[type=range]{appearance:none;width:100%;margin:11px 0 3px;height:4px;border-radius:12px;background:linear-gradient(to right,#ef6b60,var(--peach) var(--fill),#393b46 var(--fill));cursor:pointer}
 input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:14px;border-radius:50%;background:#ffe8d6;box-shadow:0 0 0 2px #22191c,0 0 0 3px #ff916b66}
 select{display:block;width:100%;border:1px solid #423c44;background:#202128;border-radius:7px;padding:9px;margin:9px 0 19px}
@@ -307,6 +307,7 @@ button.primary{background:linear-gradient(115deg,#ffb687,#ff866c);box-shadow:ins
 #units button[aria-pressed="true"]{background:#ffad82;color:#261519}
 #units button[aria-pressed="false"]{background:transparent;color:#dbccd0}
 #buildBox input[type=number],.num input[type=number]{width:70px}
+:is(.num,#buildBox) input[type=text]{width:79px;font-size:16px}
 #budget{margin-top:5px}
 #review:has(#kit:disabled) #checks{color:#ffd3af}
 #review:has(#kit:disabled){display:flex;flex-direction:column}
@@ -327,7 +328,7 @@ button.primary{background:linear-gradient(115deg,#ffb687,#ff866c);box-shadow:ins
  #planes button{padding:7px;min-height:35px}
  #stage.split #backdrop{left:10px}
 }
-#wood select,#grain{display:block;width:100%;margin:6px 0 12px}
+#wood select,#solid select,#grain{display:block;width:100%;margin:6px 0 12px}
 #wrapNote{display:block;line-height:1.45;margin-bottom:12px}
 #wood .row{margin:5px 0 12px}
 .finishChoices{display:grid;grid-template-columns:repeat(3,1fr);padding:3px;background:#101016;border-radius:10px;margin:6px 0 13px;gap:3px}
@@ -345,7 +346,7 @@ button.primary{background:linear-gradient(115deg,#ffb687,#ff866c);box-shadow:ins
 #species button.active,#stains button.active{border-color:var(--peach);background:#422d29}
 #species i,#stains i{display:block;border-radius:5px;height:32px;width:100%;background-image:repeating-linear-gradient(176deg,#411a061f 1px,transparent 2px 4px,#fff1 5px 6px),repeating-radial-gradient(ellipse 75px 6px at 23% 54%,transparent 10%,#33100430 13%,transparent 17%)}
 #clearWood{font-size:12px;color:var(--peach)}
-#wood label{font-size:14px}#wood select,#method{width:100%;margin:6px 0 10px}#stockInfo:not(:empty){display:block;line-height:1.45;margin:0 0 12px;color:#efd2b7}#sideStock{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:14px}
+#keyInfo{display:block;line-height:1.45;margin-bottom:8px;color:#eedad4}#solid label,#wood label{font-size:14px}#wood select,#method{width:100%;margin:6px 0 10px}#stockInfo:not(:empty){display:block;line-height:1.45;margin:0 0 12px;color:#efd2b7}#sideStock{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:14px}
 @media(max-width:850px){#export b span{display:inline}#export{font-size:13px;padding-inline:10px}}
 @media(max-width:480px){header .brand{font-size:0;gap:0}header{padding:0 8px;gap:1px}}
 @media(max-width:365px){#export b span{display:block}#export{padding:5px 8px;line-height:16px}header button{padding-inline:5px}}

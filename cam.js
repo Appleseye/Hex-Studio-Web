@@ -1,0 +1,112 @@
+import {fork,uKey,lid,straight,wallSet,openBack,seatLocations,capSize,checkSupports,panelID} from './fabrication.js'
+import {butterfly,keyScale,keyDepth} from './joints.js'
+export const isCNC=d=>d.method==='cnc'||(d.method==='panel'&&d.sheetMode==='cnc')
+const rect=(x,y)=>[[-x,-y],[x,-y],[x,y],[-x,y]]
+export function keyPart(d){
+ const path=uKey(d)?fork(d).outline:straight(d)?rect(8,4):butterfly(keyScale(d))
+ return {path,h:uKey(d)?d.thickness:straight(d)?6:keyDepth(d)}
+}
+export function cutterNote(d){
+ if(d.sheetMode!=='cnc'||!uKey(d))return ''
+ const bit=d.bit??6.35,w=fork(d).slot
+ return bit>w+1e-6?'Sheet bit '+bit+' mm exceeds '+w+' mm slot width. Use a separate smaller tool for slots.':''
+}
+// Recover closed digit perimeters only at the bottom of the engraved recess.
+// The manifold kernel has already united the overlapping digit segments.
+export function marks(mesh,z){
+ const {vertProperties:p,triVerts:f,numProp:n}=mesh,edges=new Map()
+ for(let i=0;i<f.length;i+=3){
+  const a=f[i],b=f[i+1],c=f[i+2]
+  if([a,b,c].some(j=>Math.abs(p[j*n+2]-z)>.00008))continue
+  for(const [u,v] of [[a,b],[b,c],[c,a]]){
+   if(!edges.delete(v+','+u))edges.set(u+','+v,[u,v])
+  }
+ }
+ const next=new Map(edges.values()),loops=[]
+ while(next.size){
+  const start=next.keys().next().value,path=[]
+  let i=start
+  do{
+   if(!next.has(i))throw Error('Open number contour')
+   path.push([p[i*n],p[i*n+1]])
+   const j=next.get(i);next.delete(i);i=j
+  }while(i!==start)
+  loops.push(path)
+ }
+ return loops
+}
+const placed=(path,{x,y,angle})=>{
+ const a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a)
+ return path.map(([u,v,b])=>[x+c*u-s*v,y+s*u+c*v,b||0])
+}
+export function partsForCAM(d,t,mesh){
+ const panel=d.method==='panel',open=openBack(d),style=lid(d),h=t.h
+ const walls=panel?wallSet(t,d):[],inner=walls.map(w=>w.inner)
+ const outline=t.points,top=style==='inset'?inner:outline
+ const bw=d.bevel_enabled&&style==='overlay'?d.bevel_width:0
+ const cap={name:panel?'cap':'body',path:top,z:panel?h-capSize(d):0,h:panel?capSize(d):h}
+ if(bw){cap.bevel=d.bevel_height;cap.face=top.map(p=>p.map(x=>x*(1-2*bw/t.flat)))}
+ if(style==='miter')cap.bottom=inner
+ const parts=[cap],base=panel&&!open?{name:'base',path:outline,h:9,z:0}:cap
+ if(base!==cap)parts.push(base)
+ if(d.numbers)base.marks=marks(mesh,base.z+.6)
+ const seats=seatLocations(t,d.thickness||1),u=uKey(d)
+ const wing=straight(d)?rect(8.1,4.1):butterfly(keyScale(d),.1)
+ // Clip the symmetric cutter at its waist for a closed, single-side DXF.
+ const half=straight(d)?[[-8.1,-4.1],[0,-4.1],[0,4.1],[-8.1,4.1]]:
+  [[0,2.5*keyScale(d)+.1],...wing.slice(12),...wing.slice(0,4),[0,-2.5*keyScale(d)-.1]]
+ const pockets=seats.map(seat=>({seat,full:placed(wing,seat),path:placed(half,seat),depth:keyDepth(d)}))
+ if(!open)base.pockets=pockets
+ if(panel){
+  walls.forEach((s,i)=>{
+   const j=(i+1)%t.n,path=[outline[i],outline[j],inner[j],inner[i]],name=panelID(t.i+1,i+1)
+   const part={name,path,z:open?0:9,h:s.h}
+   if(style==='miter')part.drop=d.thickness
+   const seat=seats.find(p=>p.side===i)
+   if(open&&seat){
+    if(u){
+     const {slot,depth}=fork(d),a=seat.offset-slot/2,b=a+slot
+     part.slot={path:placed([[-d.thickness-.1,-slot/2],[.1,-slot/2],[.1,slot/2],[-d.thickness-.1,slot/2]],seat),depth}
+     part.slotFace=[[a,0],[b,0],[b,depth],[a,depth]]
+    }else part.pockets=pockets.filter(p=>p.seat===seat)
+   }
+   part.wall=s
+   parts.push(part)
+  })
+  if(open&&!u)for(const b of checkSupports(t,d.thickness,d)){
+   parts.push({name:'block-'+panelID(t.i+1,b.side+1),z:0,h:10,path:b.corners,pockets:pockets.filter(p=>p.seat.side===b.side)})
+  }
+ }
+ return parts
+}
+export function polyline(data,layer,path){
+ if(path.length<3)throw Error('Incomplete '+layer)
+ data.push(0,'LWPOLYLINE',100,'AcDbEntity',8,layer,100,'AcDbPolyline',90,path.length,70,1)
+ for(const [x,y,b] of path){
+  if(!Number.isFinite(x+y))throw Error('Invalid '+layer)
+  data.push(10,+x.toFixed(8),20,+y.toFixed(8))
+  if(b)data.push(42,+b.toFixed(12))
+ }
+}
+export function camDXF(part){
+ const data=header()
+ contours(part,(layer,path)=>polyline(data,layer,path))
+ return [...data,0,'ENDSEC',0,'EOF',''].join('\r\n')
+}
+function header(){
+ const data=[0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015',9,'$INSUNITS',70,4,0,'ENDSEC',0,'SECTION',2,'ENTITIES']
+ return data
+}
+export function contours(part,add){
+ if(part.wall){
+  const {length:w,h}=part.wall
+  add('CUT_OUTSIDE_BLANK',[[0,0],[w,0],[w,h],[0,h]])
+  if(part.slotFace)add('SLOT_THROUGH',part.slotFace)
+ }else{
+  add('CUT_OUTSIDE',part.path)
+  if(part.face)add('REF_BEVEL_'+part.bevel+'MM_DO_NOT_CUT',part.face)
+  if(part.bottom)add('REF_MITER_DO_NOT_CUT',part.bottom)
+  for(const path of part.marks||[])add('ENGRAVE_BOTTOM_0.6MM',path)
+  for(const p of part.pockets||[])add('POCKET_BOTTOM_'+p.depth+'MM',p.path)
+ }
+}

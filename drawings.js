@@ -1,3 +1,6 @@
+import {cutterNote} from './cam.js'
+import {inches} from './units.js'
+import {keyDepth,keyScale} from './joints.js'
 import {fork,uKey,seatLocations,capSize,straight,blockDepth,lid,wallSet,openBack,supports,methods,panelID,panels,base as bottom,cap} from './fabrication.js'
 const fmt=n=>Number(n.toFixed(2))
 const text=(x,y,s,size=12,anchor='start')=>`<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}">${s}</text>`
@@ -40,7 +43,7 @@ export function views({vertProperties:p,triVerts:idx,numProp}){
  return {marks,visible,bounds,section,sectionBounds,top,base,inside,cut}
 }
 
-const length=(d,v)=>d.inch?+(v/25.4).toFixed(4):fmt(v)
+const length=(d,v)=>d.inch?inches(v):fmt(v)
 const unit=d=>d.inch?'in':'mm'
 function dimension(d,a,b,y,label){
  const m=(a+b)/2
@@ -161,11 +164,11 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
   'Envelope   '+size+ ' '+unit(d),
   'Face   '+length(d,2.4)+' before marking',
   'Bevel   '+(d.bevel_enabled&&d.bevel_width?length(d,d.bevel_width)+' nominal x '+length(d,d.bevel_height)+' high':'none'),
-  'Key seats   '+(t.joints||t.sides).length+' / '+length(d,6.2)+' deep / '+length(d,.1)+' offset',
+  'Key seats   '+(t.joints||t.sides).length+' / '+length(d,keyDepth(d))+' deep / '+length(d,.1)+' offset',
   'Number recess   '+(d.numbers?length(d,.6)+' deep':'none')
- ]:['Envelope   '+size+ ' '+unit(d),'Straight extrusion   '+length(d,bounds[2][1])+' thick','Waist   '+length(d,2*Math.abs(outer.find(([x],i)=>x<0&&outer[(i+1)%outer.length][0]>0)[1]))+' wide','Plan fillets   R'+length(d,1.8)+' nominal','Check fit before making the batch']
+ ]:['Envelope   '+size+ ' '+unit(d),'Straight extrusion   '+length(d,bounds[2][1])+' thick','Waist   '+length(d,2*Math.abs(outer.find(([x],i)=>x<0&&outer[(i+1)%outer.length][0]>0)[1]))+' wide','Plan fillets   R'+length(d,1.8*keyScale(d))+' nominal','Check fit before making the batch']
  let detail=''
- if(!t&&straight(d))notes.splice(1,4,'Strip   '+[16,8,6].map(v=>length(d,v)).join(' x '),'Seat   '+length(d,8.1)+' x '+length(d,8.2),'Depth   '+length(d,6.2)+' / square ends','Glue required / test fit')
+ if(!t&&straight(d))notes.splice(1,4,'Strip   '+[16,8,6].map(v=>length(d,v)).join(' x '),'Seat   '+length(d,8.1)+' x '+length(d,8.2),'Depth   '+length(d,keyDepth(d))+' / square ends','Glue required / test fit')
  if(t&&d.bevel_enabled&&d.bevel_width){
   const [min,max]=span(bevelWidths(d,t))
   const scale=Math.min(64/min,58/d.bevel_height)
@@ -177,7 +180,7 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
    path('M'+x+' 542V514M867 '+(y-3)+'V514M870 545H911M870 '+y+'H911',red,.7)+
    dimension(d,x,867,520,min)+
    '<g transform="translate(908 0) rotate(-90)">'+dimension(d,-y,-545,0,d.bevel_height)+'</g>'
-  notes.splice(1,4,'Face   '+length(d,2.4)+' before recess','Recess   '+(d.numbers?length(d,.6)+' deep':'none'),'Key seats   '+(t.joints||t.sides).length,'Pocket depth   '+length(d,6.2),'Fit offset   '+length(d,.1))
+  notes.splice(1,4,'Face   '+length(d,2.4)+' before recess','Recess   '+(d.numbers?length(d,.6)+' deep':'none'),'Key seats   '+(t.joints||t.sides).length,'Pocket depth   '+length(d,keyDepth(d)),'Fit offset   '+length(d,.1))
  }
  if(t&&d.method==='panel'&&!detail)notes[2]='Top joint   '+style+(style==='miter'?' / 45 deg':'')
  if(t&&(d.method==='cnc'||d.method==='panel')){
@@ -390,12 +393,59 @@ export function forkSheet(d,count){
  ${text(52,565,'1   Cut matching slots through both walls, '+length(d,f.slot)+' wide x '+length(d,f.depth)+' deep from the open rim.',15)}
  ${text(52,598,'2   Bring outside faces together. Insert from below with one prong inside each tile.',15)}
  ${text(52,631,'3   Seat the bridge flush with both rims. Dry fit first. Glue to prevent withdrawal.',15)}
- ${text(52,670,'Clearance '+length(d,.1)+' per side and above bridge. Check stock and kerf on a sample.',13)}
+ ${text(52,651,cutterNote(d),12)}
+ ${text(52,680,'Clearance '+length(d,.1)+' per side and above bridge. Check stock and kerf on a sample.',13)}
  </svg>`
 }
 
 // A shared shop sheet is a cutting schedule, not a claim that the joined
 // boxes are interchangeable. Seat numbers follow the indexed outside edges.
+export function capSheet(family,d){
+ const t=family[0].tile,walls=wallSet(t,d),style=lid(d),stock=capSize(d)
+ const inner=walls.map(s=>s.inner),outer=style==='inset'?inner:t.points
+ const bevel=style==='overlay'&&d.bevel_enabled?d.bevel_width:0
+ const face=bevel?outer.map(p=>p.map(v=>v*(1-2*bevel/t.flat))):outer
+ const back=style==='miter'?inner:outer
+ const [l,r]=span(outer.map(p=>p[0])),[b,u]=span(outer.map(p=>p[1]))
+ const scale=Math.min(335/(r-l),275/(u-b))
+ const xy=([x,y])=>[251+(x-(l+r)/2)*scale,280-(y-(b+u)/2)*scale]
+ const ring=(p,c)=>path('M'+p.map(xy).join('L')+'L'+xy(p[0]),c,1.6)
+ const len=v=>length(d,v)
+ const side=p=>Math.hypot(p[1][0]-p[0][0],p[1][1]-p[0][1])
+ const regular=!t.joints,n=t.n
+ const flat=p=>side(p)/Math.tan(Math.PI/n)
+ const note=(y,v)=>text(42,y,v,Math.min(14,1440/v.length))
+ const cut=style==='miter'?'45 deg all around. Keep the outside face long. Match wall tops at 45 deg.':
+  style==='inset'?'Square edges. Fit flush inside wall ring. Nominal fit, check your glue allowance.':
+  bevel?'Shape the upper edge after cutting the full blank. Keep the lower edge full size.':'Square edges. Seat the full cap on top of the wall ring.'
+ const rows=['Stock thickness     '+len(stock)+' '+unit(d),
+  'Blank X x Y         '+len(r-l)+' x '+len(u-b)]
+ if(regular){
+  rows.push('Outside edge x '+n+'     '+len(side(outer)),'Corner angle        '+fmt(180-360/n)+' deg')
+  if(!(n%2))rows.push('Across flats        '+len(flat(outer)),'Across points       '+len(side(outer)/Math.sin(Math.PI/n)))
+  if(back!==outer)rows.push('Back edge           '+len(side(back)),...(n%2?[]:['Back across flats   '+len(flat(back))]))
+  if(bevel)rows.push('Bevel width x rise  '+len(bevel)+' x '+len(d.bevel_height))
+ }
+ const vertices=regular?'':text(490,190,'POINT    X          Y       FROM BLANK LOWER LEFT',12)+
+  outer.map(([x,y],i)=>text(490,211+i*Math.min(19,230/n),String(i+1).padStart(2,'0')+'       '+String(len(x-l)).padEnd(11)+len(y-b),12)).join('')
+ const labels=regular?'':outer.map((p,i)=>{
+  const [x,y]=xy(p),a=Math.atan2(y-280,x-251)
+  return text(x+18*Math.cos(a),y+18*Math.sin(a)+4,i+1,12,'middle')
+ }).join('')
+ const edge=style==='miter'?'M610 362H851L786 427H610':bevel?'M610 362H801L851 393V427H610':'M610 362H851V427H610'
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">'+
+ '<rect width="1000" height="707" fill="white"/>'+text(40,52,'CAP   /   '+(regular?'REGULAR '+n+'-SIDED':'C'+(t.i+1))+'   /   '+style.toUpperCase(),21)+
+ text(958,52,'QTY '+family.length+'   /   '+unit(d).toUpperCase()+'   /   DO NOT SCALE',14,'end')+path('M40 72H960M460 72V492M40 492H960')+
+ text(42,102,'TOP VIEW   /   FINISHED FACE UP',14)+ring(outer,'#233648')+(back!==outer?ring(back,'#007e86'):bevel?ring(face,'#007e86'):'')+labels+
+ text(250,468,back!==outer?'Teal = smaller underside':bevel?'Teal = bevel shoulder':'Cut on the outline',13,'middle')+
+ rows.map((v,i)=>text(490,110+i*25,v,15)).join('')+vertices+
+ (regular?text(490,337,'EDGE SECTION   /   OUTSIDE FACE UP',13)+path(edge,'#007e86',2)+text(610,461,style==='miter'?'45 deg   /   inset '+len(stock)+' per edge':bevel?'Bevel on top only':'Square edge',13):'')+
+ note(528,'1   Make '+family.length+' cap'+(family.length===1?'':'s')+' from '+len(stock)+' '+unit(d)+' stock. '+(regular?'Follow the C labels in the matching '+n+'-side schedule for tile '+(t.i+1)+'.':'Join numbered vertices in order, then close to point 1.'))+
+ note(563,'2   '+cut)+note(598,'3   '+(openBack(d)&&d.numbers?'Recess each tile ID '+len(.6)+' '+unit(d)+' deep on the underside before bonding. Align with the underside map.':'Mark each cap inside with its matching tile ID before assembly.'))+
+ note(633,'4   Dry fit on the matching walls. Confirm grain direction and ID before bonding.')+
+ note(670,'Dimensions are finished sizes. Blank X and Y follow the sheet layout. Allow for kerf outside the part.')+'</svg>'
+}
+
 export function panelSchedule(family,rows,d){
  const t=family[0].tile,w=wallSet(t,d),open=openBack(d),f=uKey(d)?fork(d):null
  const xs=t.points.map(p=>p[0]),ys=t.points.map(p=>p[1])
@@ -428,7 +478,7 @@ export function panelSchedule(family,rows,d){
   note(535,'TOTAL = finished height. WALL = outside cut height. Mark tile and side inside, arrow toward cap. Example '+panelID(id,1)+'.')+
   note(560,'TURN = degrees left or right from top view to assembly. Keep side labels attached. '+(d.numbers?'Center each ID upright in underside map view.':'IDs are placement labels only.'))+
   note(585,(lid(d)==='miter'?'Cut cap edges and wall tops at 45 degrees, outside long.':lid(d)==='inset'?'Fit cap flush inside walls.':'Seat cap on top of walls.')+' See tile '+id+' for a section example only.')+
-  note(610,(f?'Slot through wall '+length(d,f.slot)+' wide x '+length(d,f.depth)+' up from rim.':('Cut '+(straight(d)?'straight':'butterfly')+' pockets '+length(d,6.2)+' deep under '+(open?'rim.':'base.')))+' Only on listed sides. Centers at outer midpoints.')+
+  note(610,(f?'Slot through wall '+length(d,f.slot)+' wide x '+length(d,f.depth)+' up from rim.':('Cut '+(straight(d)?'straight':'butterfly')+' pockets '+length(d,keyDepth(d))+' deep under '+(open?'rim.':'base.')))+' Only on listed sides. Centers at outer midpoints.')+
   note(635,open&&!f&&blockDepth(d.thickness)?'Bond one backing block per seat flush inside rim before cutting. See blocks.csv.':'Keep unlisted sides plain. Measure centers from left looking at outside face, cap up.')+
   note(660,'Each row makes one tile. Match C and B labels to sheet layouts. Follow the row for height and connections.')+'</svg>'
 }
@@ -470,7 +520,7 @@ export function panelSheet(t,d,sides){
  ${text(40,566,'Cap '+length(d,capSize(d))+' '+unit(d)+' '+lid(d)+'   /   Side stock '+length(d,d.thickness)+' '+unit(d)+'   /   '+(open?'Open back':'Base '+length(d,9)+' '+unit(d))+'   /   Total '+length(d,t.h)+ ' '+unit(d),d.inch?14:16)}
  ${text(40,595,'View each side from outside, cap up. Both end cuts slope inward. Angles are measured from square.',14)}
  ${text(40,619,open&&!blocks.length?'Open rim. Cut seats directly into walls where shown. No backing blocks.':open?'Blocks in teal: '+blocks.length+' pcs, '+length(d,12)+' wide x '+length(d,blockDepth(d.thickness))+' deep x '+length(d,10)+' high. See blocks.csv.':'Cut both end miters to the listed angles. Bond side ring to base.',14)}
- ${text(40,643,uKey(d)?'Through slots '+length(d,fork(d).slot)+' wide x '+length(d,fork(d).depth)+' up from rim. Use marked centers. Insert U-keys from below.':(open?(blocks.length?'Bond blocks flush to rim. Cut seats through both. ':''):'Cut seats under base. ')+(straight(d)?'Glue straight keys.':'Fit butterfly keys.')+' Seats '+length(d,6.2)+' deep.',14)}
+ ${text(40,643,uKey(d)?'Through slots '+length(d,fork(d).slot)+' wide x '+length(d,fork(d).depth)+' up from rim. Use marked centers. Insert U-keys from below.':(open?(blocks.length?'Bond blocks flush to rim. Cut seats through both. ':''):'Cut seats under base. ')+(straight(d)?'Glue straight keys.':'Fit butterfly keys.')+' Seats '+length(d,keyDepth(d))+' deep.',14)}
  ${text(40,667,lid(d)==='miter'?'Wall tops and cap edges: 45 degrees. Outside long. Heights are outside dimensions.':lid(d)==='inset'?'Fit cap inside ring, flush with rim. Support during glue-up.':'Seat full cap on ring. Verify stock. Allow for kerf and glue.',14)}
  </svg>`
 }
