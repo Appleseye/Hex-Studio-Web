@@ -354,7 +354,7 @@ function renderStudies(){
  }
 }
 $('new').onclick=()=>{
- replace({...d,name:'Untitled',tiles:[],step:0,levels:undefined})
+ replace({...d,name:'Untitled',tiles:[],step:0,levels:undefined,increment:undefined})
  $('tools').querySelector('[data-tool=Draw]').click()
  changeMode('Draw')
 }
@@ -540,13 +540,33 @@ field('wave','phase','Wave position',1,'°')
 field('wave','wavelength','Wavelength')
 field('wave','angle','Direction',1,'°')
 field('levelCount','levels','Height levels',1,'')
-let lastLevels=7
+let lastLevels=7,lastIncrement
+const heightMode=()=>d.increment?'increment':d.levels?'stepped':d.step?'legacy':'continuous'
+function setIncrement(value){
+ if(!Number.isFinite(value)||value<.1||value>600){
+  message('Enter a positive increment from 0.1 to 600 mm, or its equivalent in inches.')
+  controls();return
+ }
+ if(value!==d.increment)changeDesign('increment',value)
+ else controls()
+}
+$('increment').onchange=e=>setIncrement(mm(inch?parseInches(e.target.value):Number(e.target.value)))
+$('increment').onkeydown=e=>{
+ if(e.key==='Enter')e.target.blur()
+ if(e.key==='Escape'){controls();e.target.blur()}
+}
+$('pitches').onclick=e=>{
+ const pitch=e.target.closest('button')?.dataset.pitch
+ if(pitch)setIncrement(Number(pitch))
+}
 $('heightModes').onclick=e=>{
  const mode=e.target.closest('button')?.dataset.choice
- if(!mode||!d.step&&!!d.levels===(mode==='stepped'))return
+ if(!mode||heightMode()===mode)return
  begin();remember()
  d.step=0
  if(d.levels)lastLevels=d.levels
+ if(d.increment)lastIncrement=d.increment
+ d.increment=mode==='increment'?(lastIncrement??(inch?6.35:5)):undefined
  d.levels=mode==='stepped'?lastLevels:undefined
  refresh()
 }
@@ -714,19 +734,38 @@ function controls(){
  fields.phase.div.hidden=fields.wavelength.div.hidden=!['Spiral','Dunes','Ripple','Tide'].includes(d.pattern)
  fields.angle.div.hidden=!['Dunes','Gradient','Tide'].includes(d.pattern)
  fields.maximum.div.hidden=$('distribution').hidden=d.pattern==='Level'
- highlight('heightModes','choice',d.levels?'stepped':d.step?'legacy':'continuous')
+ $('incrementMode').hidden=d.method!=='panel'&&!d.increment
+ highlight('heightModes','choice',heightMode())
+ $('incrementBox').hidden=!d.increment
+ if(d.increment){
+  const unit=inch?'in':'mm'
+  $('incrementUnit').textContent=unit
+  $('increment').value=inch?inches(d.increment):d.increment
+  const presets=$('pitches')
+  if(presets.dataset.unit!==unit){
+   presets.dataset.unit=unit
+   presets.replaceChildren(...(inch?[.125,.25,.5,1]:[2,5,10,20]).map(v=>{
+    const b=document.createElement('button')
+    b.dataset.pitch=mm(v);b.textContent=(inch?inches(mm(v)):v)+' '+unit
+    return b
+   }))
+  }
+  highlight('pitches','pitch',String(d.increment))
+ }
  $('levelCount').hidden=!d.levels
- $('levelInfo').hidden=!d.levels&&!d.step
+ $('levelInfo').hidden=!d.levels&&!d.step&&!d.increment
  if(d.step){
   $('levelSummary').textContent='Saved spacing of '+display(d.step)+(inch?' in':' mm')+' preserved. Choose a mode to replace it.'
   $('levelList').textContent=''
- }else if(d.levels){
+ }else if(d.levels||d.increment){
   const values=[...new Set(heightLevels(d))]
   const fixed=d.tiles.filter(t=>t.height!=null).length
   const active=new Set(data.parts.filter(t=>t.height==null).map(t=>t.h))
   const used=active.size
-  $('levelSummary').textContent=(values.length===1?'Equal bounds give one height.':used+' of '+d.levels+' levels used.')+(fixed?' Manual heights kept on '+fixed+(fixed===1?' tile.':' tiles.'):'')
-  const list=group=>group.map(v=>inch?levelInches(v):display(v)).join(' · ')+(inch?' in':' mm')
+  const label=v=>(inch?levelInches(v):v)+(inch?' in':' mm')
+  const limit=d.increment&&d.maximum-values.at(-1)>.00006?' Last full step at '+label(values.at(-1))+'.':''
+  $('levelSummary').textContent=used+' of '+values.length+' levels used.'+limit+(fixed?' Manual heights kept on '+fixed+(fixed===1?' tile.':' tiles.'):'')
+  const list=group=>group.length>12?label(group[0])+' to '+label(group.at(-1))+' ('+group.length+')':group.map(v=>inch?levelInches(v):display(v)).join(' · ')+(inch?' in':' mm')
   const unused=values.filter(v=>!active.has(v))
   $('levelList').textContent=[used?'Used  '+list(values.filter(v=>active.has(v))):'',unused.length?'Unused  '+list(unused):''].filter(Boolean).join('\n')
  }
@@ -896,8 +935,8 @@ function review(){
   const plan=sheetPlan(d,data)
   if(plan.oversize.length){invalid=true;lines.push('Too large for sheet stock: '+plan.oversize.join(', ')+'. Reduce width or change grain.')}
   if(plan.wrap)lines.push(plan.splits.length?plan.splits.length+' wall runs split. See breakdown.':'All wall runs continuous.')
-  const [time,area,...more]=estimate(d,data,inch)
-  $('budget').firstElementChild.textContent=time
+  const [stock,area,...more]=estimate(d,data,inch,plan)
+  $('budget').firstElementChild.textContent=stock
   $('budget').children[1].textContent=area
   $('breakdown').textContent=more.join('\n\n')
  }

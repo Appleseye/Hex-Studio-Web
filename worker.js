@@ -76,7 +76,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    if(references)files['PRINT.txt']=strToU8(new TextDecoder().decode(files['PRINT.txt'])+'\nVoronoi bevels vary by edge. See bevels.csv for widths perpendicular to each edge in local DXF coordinates. Section A-A measures only the marked cut.')
   }
   const drawingOptions={...d,inch}
-  if(panel)files['Workshop estimate.txt']=strToU8(d.name+' / Workshop estimate\n\n'+estimate(d,{parts,edges},inch).join('\n\n'))
+  if(panel)files['Workshop summary.txt']=strToU8(d.name+' / Workshop summary\n\n'+estimate(d,{parts,edges},inch).join('\n\n'))
   const sheets=[assembly(drawingOptions,parts,edges.length,groups.length)]
   files['drawings/000-assembly.svg']=strToU8(sheets[0])
   const pages=['<img alt="Assembly" src="drawings/000-assembly.svg">']

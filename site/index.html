@@ -90,7 +90,7 @@
     <small id="stockInfo"></small>
    <section id="review" tabindex="-1" hidden>
     <div class="row"><b>Export review</b><button id="dismiss">Close</button></div>
-    <div id="budget" hidden><b></b><div></div><details><summary>Materials, setups &amp; time</summary><div id="breakdown"></div></details></div>
+    <div id="budget" hidden><b></b><div></div><details><summary>Materials &amp; setups</summary><div id="breakdown"></div></details></div>
     <button class="primary" id="kit">Download STL kit</button>
     <div id="fitBox" hidden><button id="testFit" aria-describedby="fitNote">Download test fit</button><small id="fitNote"></small></div>
     <div id="checks" role="status"></div>
@@ -109,9 +109,13 @@
     <section id="distribution">
      <small>Height distribution</small>
      <div class="finishChoices" id="heightModes" role="group" aria-label="Height distribution">
-      <button data-choice="continuous">Continuous</button><button data-choice="stepped">Stepped</button>
+      <button data-choice="continuous">Continuous</button><button data-choice="stepped">Stepped</button><button id="incrementMode" data-choice="increment" hidden>Increment</button>
      </div>
      <div id="levelCount"></div>
+     <div id="incrementBox" hidden>
+      <div class="row"><label for="increment">Height increment</label><div class="num"><input id="increment" autocomplete="off" type="text"><span id="incrementUnit"></span></div></div>
+      <div id="pitches" class="finishChoices" role="group" aria-label="Height increment presets"></div>
+     </div>
      <div id="levelInfo"><small id="levelSummary"></small><div id="levelList"></div></div>
     </section>
     <div id="wave"></div>

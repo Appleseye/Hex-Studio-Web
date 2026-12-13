@@ -38,6 +38,22 @@ assert.equal(resolve({...stepped,tiles:[{q:0,r:0,height:47}]}).parts[0].h,47)
 assert.equal(resolve({...stepped,levels:undefined,step:17}).parts[0].h,149)
 assert.throws(()=>validate({...stepped,levels:25}))
 assert.throws(()=>validate({...stepped,levels:2.5}))
+{
+ const d=validate({...stepped,method:'panel',minimum:50.8,maximum:101.6,levels:undefined,increment:6.35})
+ const expected=Array.from({length:9},(_,i)=>+(50.8+i*6.35).toFixed(4))
+ assert.deepEqual(heightLevels(d),expected)
+ assert.deepEqual(resolve(d).parts.map(t=>t.h),resolve({...d,increment:undefined,levels:9}).parts.map(t=>t.h))
+ const partial={...d,maximum:100}
+ assert.deepEqual(heightLevels(partial),expected.slice(0,-1))
+ assert.equal(resolve(partial).parts[0].h,95.25)
+ assert.equal(resolve(partial).parts[3].h,95.25)
+ assert.deepEqual(heightLevels({...d,maximum:50.8}),[50.8])
+ assert.equal(resolve({...d,tiles:[{q:0,r:0,height:53}]}).parts[0].h,53)
+ assert.equal(heightLevels({...d,increment:1.5875}).length,33)
+ for(const increment of [0,-1,Infinity,.001,601])assert.throws(()=>validate({...d,increment}))
+ assert.throws(()=>validate({...d,levels:7}))
+ assert.throws(()=>validate({...d,step:1}))
+}
 const build=await kernel()
 function closed(mesh){
  const {triVerts:idx,vertProperties:p}=mesh
@@ -627,7 +643,9 @@ for(const inch of [false,true]){
 }
 const [metricKit,imperialKit]=kits
 for(const name of Object.keys(metricKit).filter(n=>/\.(stl|dxf|json)$/.test(n)))assert.deepEqual(imperialKit[name],metricKit[name])
-assert(strFromU8(imperialKit['Workshop estimate.txt']).includes(' lb'))
+const workshopSummary=strFromU8(imperialKit['Workshop summary.txt'])
+assert(workshopSummary.includes(' lb')&&workshopSummary.includes('15 pieces'))
+assert(!/hands-on|labor benchmark| h included/.test(workshopSummary))
 assert(strFromU8(imperialKit['cuts.csv']).includes('thickness_in'))
 assert(strFromU8(imperialKit['drawings/tile-001-panels.svg']).includes('Side stock 1/2 in'))
 assert(strFromU8(imperialKit['seats.csv']).includes('0.75394'))

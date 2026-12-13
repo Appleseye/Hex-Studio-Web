@@ -166,13 +166,14 @@ export function gallery(layout){
 }
 export function validate(d){
  const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Open a v5 .hex.json file.')}
- check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>['printJoint','keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'].includes(k)||Object.hasOwn(Vortex,k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
+ check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>['increment','printJoint','keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'].includes(k)||Object.hasOwn(Vortex,k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
  check(d.method===undefined||['print','cnc','panel'].includes(d.method))
  check(d.keySize===undefined||typeof d.keySize==='string'&&(Object.hasOwn(sizes,d.keySize)||['autoIn','autoMM'].includes(d.keySize)))
  check(d.material===undefined||typeof d.material==='string'&&Object.hasOwn(densities,d.material))
  check(d.lid===undefined||['overlay','inset','miter'].includes(d.lid))
  check(woodValid(d))
  check(d.printJoint===undefined||['standard','deep'].includes(d.printJoint))
+ check(d.increment===undefined||Number.isFinite(d.increment)&&d.increment>=.1&&d.increment<=600&&d.levels===undefined&&d.step===0)
  check(d.levels===undefined||Number.isInteger(d.levels)&&d.levels>=2&&d.levels<=24&&d.step===0)
  check(d.sheetMode===undefined||['saw','cnc'].includes(d.sheetMode))
  check(d.wrap===undefined||typeof d.wrap==='boolean')
@@ -219,7 +220,12 @@ export function neighborOffsets(d,t,shape=profile(d.layout,t,d.width,d)){
   const grid=periodic(d.layout,d)
   return grid?grid.faces[grid.index(t)].offsets:d.layout==='strip'?stripNeighbors(t):d.layout==='weave'?(shape.n===6?weaveOffsets:shape.start===90?[[0,-2],[-1,1],[1,1]]:[[0,2],[1,-1],[-1,-1]]):shape.n===3?(shape.start===90?[[0,-1],[-1,0],[1,0]]:[[0,1],[1,0],[-1,0]]):d.layout?shape.points.map((_,i)=>{const a=rad(shape.start+i*360/shape.n),m=d.layout==='mixed'&&Math.abs(Math.sin(a)*Math.cos(a))>.1?.5:1;return [Math.sign(Math.round(Math.cos(a)))*m,-Math.sign(Math.round(Math.sin(a)))*m]}):dirs
 }
-export function heightLevels({minimum,maximum,levels}){
+export function heightLevels({minimum,maximum,levels,increment}){
+ if(increment){
+  // Retain a uniform pitch. Never add a shortened last interval.
+  const count=Math.floor((maximum-minimum)/increment+1e-9)+1
+  return Array.from({length:count},(_,i)=>+(minimum+i*increment).toFixed(4))
+ }
  if(!levels)return []
  return Array.from({length:levels},(_,i)=>+(minimum+(maximum-minimum)*i/(levels-1)).toFixed(4))
 }
@@ -240,7 +246,8 @@ export function resolve(d){
    Tide:.5+.5*Math.sin(p+k*along[i]),Gradient:span>1e-9?(along[i]-lo)/span:.5,
    Crown:1-rr[i]/Math.max(1,...rr),Level:0,Staircase:1-i/Math.max(1,n-1),Sculpted:[1,2/3,5/12,19/24,1/8,7/24,0][i%7]}[pattern]
   let h=minimum+(maximum-minimum)*f
-  if(bands.length)h=bands[Math.round(clamp(f,0,1)*(bands.length-1))]
+  if(d.increment)h=bands[clamp(Math.round((h-minimum)/d.increment+1e-10),0,bands.length-1)]
+  else if(bands.length)h=bands[Math.round(clamp(f,0,1)*(bands.length-1))]
   else if(step)h=minimum+Math.round((h-minimum)/step)*step
   h=t.height??+clamp(h,minimum,maximum).toFixed(4)
   const sides=[]

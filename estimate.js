@@ -7,9 +7,9 @@ const area=p=>Math.abs(p.reduce((sum,[x,y],i)=>{
 },0))/2
 const span=(p,k)=>Math.max(...p.map(v=>v[k]))-Math.min(...p.map(v=>v[k]))
 import {sheetPlan} from './sheets.js'
-export function estimate(d,{parts,edges},inch=false){
+export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edges})){
  const w=d.thickness??3,open=openBack(d),u=uKey(d),keys=edges.length
- const stock=new Map(),cuts=new Set(),angles=new Set(),stops=new Set(),caps=new Set()
+ const stock=new Map(),cuts=new Set(),stops=new Set(),caps=new Set()
  let volume=0,walls=0,blocks=0,blankArea=0
  const blank=(g,x,y)=>{
   if(!stock.has(g))stock.set(g,[])
@@ -26,8 +26,8 @@ export function estimate(d,{parts,edges},inch=false){
   const seats=new Map(seatLocations(t,w).map(s=>[s.side,round(s.offset)]))
   sides.forEach((s,i)=>{
    walls++;blank(w,s.length,s.h)
-   cuts.add([s.length,s.h,s.left,s.right,seats.get(i)??-1].map(round).join('/'))
-   angles.add(round(s.left))
+   cuts.add([s.length,s.h,s.left,s.right,open?seats.get(i)??-1:-1].map(round).join('/'))
+
    if(seats.has(i))stops.add(seats.get(i))
   })
   if(open)blocks+=checkSupports(t,w,d).length
@@ -37,7 +37,7 @@ export function estimate(d,{parts,edges},inch=false){
  if(u)volume+=keys*((f.width*f.height-f.gap*f.web)*w-2*f.slot*f.depth*w)
  for(let i=0;i<blocks;i++)blank(blockDepth(w),12,10)
  volume+=blocks*120*blockDepth(w)
- const plan=sheetPlan(d,{parts,edges})
+
  const total=plan.bins.length,oversize=plan.oversize.length>0
 
  const stockLines=[(plan.cnc?'CNC bit ':'Saw kerf ')+stockSize(plan.gap,inch)+' · '+(d.grain||'vertical')+' grain']
@@ -50,24 +50,22 @@ export function estimate(d,{parts,edges},inch=false){
  const fixtures=['Side miter fence','Cap template','Assembly cradle']
  if(lid(d)==='miter')fixtures.push('45° top bevel')
  if(keys)fixtures.push('Slot stops',u?'U-key jig':straight(d)?'Key strip stop':'Butterfly template')
- const setup=2+fixtures.length*1.35+.35*angles.size+.12*stops.size+.35*caps.size
- const work=setup+walls*.108+cuts.size*.14+parts.length*(lid(d)==='miter'?1.12:lid(d)==='inset'?.92:.68)+keys*.16+blocks*.06+blankArea/1e6*.72
+ const heights=new Set(parts.map(t=>round(t.h)))
  const mass=volume/1e9*650
  const tips=[]
  if(lid(d)==='miter')tips.push('A full cap avoids the 45° top cuts.')
  if(cuts.size>parts.length)tips.push('Try Stepped with fewer height levels to batch more walls.')
- if(stops.size===1)tips.push('One slot stop works for every seat.')
+ if(stops.size===1)tips.push('All seats share one center offset.')
  if(blocks)tips.push('U-keys remove the backing blocks if there is room.')
  return [
-  Math.floor(work*.8)+'–'+Math.ceil(work*1.25)+' h hands-on   ·   ~'+(mass*(inch?2.20462:1)).toFixed(1)+(inch?' lb':' kg'),
+  (walls+parts.length*(open?1:2)+keys+blocks)+' pieces   ·   ~'+(mass*(inch?2.20462:1)).toFixed(1)+(inch?' lb':' kg'),
   (oversize?'Oversize stock needed':total+(total===1?' sheet':' sheets'))+'   ·   '+(blankArea/(inch?92903.04:1e6)).toFixed(1)+(inch?' ft²':' m²')+' of blanks',
   walls+' walls · '+parts.length+' caps'+(open?'':' · '+parts.length+' bases')+' · '+keys+' keys'+(blocks?' · '+blocks+' blocks':''),
   cuts.size+' unique wall cuts · '+caps.size+' cap patterns · '+keys*2+' seats',
   ...stockLines,
-  fixtures.length+' suggested setups (~'+Math.round(setup)+' h included)',
-  fixtures.join(' · '),
+  heights.size+' finished height'+(heights.size===1?'':'s')+' · '+stops.size+' seat center offset'+(stops.size===1?'':'s'),
+  plan.cnc?'Check sheet workholding, backside operations and final miters in CAM.':'Suggested setups · '+fixtures.join(' · '),
   ...tips,
-  'Manual labor benchmark for one experienced woodworker. Includes first-time jigs, cutting, fitting, glue-up and finishing. Excludes drying and installation.',
   '4 × 8 ft sheets by thickness, rectangular blanks. Keys and any backing blocks included. Defects and trim can change yields.',
   'Approximate weight at 650 kg/m³ before finish. Small recesses and bevels ignored.'
  ]
