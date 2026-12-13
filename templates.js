@@ -1,3 +1,4 @@
+import {cutFrame} from './groups.js'
 import {drawingPDF} from './pdf.js'
 import {keyPart,partsForCAM} from './cam.js'
 import {samplePath,keyDepth} from './joints.js'
@@ -27,7 +28,7 @@ export function patternsFor(d,{parts,edges}){
  const open=openBack(d),u=uKey(d)
  let rim
  for(const t of parts){
-  const id=t.i+1
+  const id=t.i+1,{rotate}=cutFrame(t)
   for(const p of partsForCAM({...d,numbers:false},t)){
    if(p.wall){
     const {length:w,h,left,right}=p.wall
@@ -51,9 +52,9 @@ export function patternsFor(d,{parts,edges}){
     }
     add(p.name,p.slotFace?'Slotted wall':seat?'Wall with seat':'Plain wall',d.thickness,face,note,detail,[left,right,grain,seat?.seat.offset,p.drop])
    }else if(p.name==='cap'){
-    add('C'+id,'Cap',p.h,p.path,lid(d)==='miter'?'Outside up / 45 deg all around / keep outside long':p.face?'Outside up / green shows bevel limit':'Outside up / '+lid(d)+' / square edges',p.face?[p.face]:[])
+    add('C'+id,'Cap',p.h,p.path.map(rotate),lid(d)==='miter'?'Outside up / 45 deg all around / keep outside long':p.face?'Outside up / green shows bevel limit':'Outside up / '+lid(d)+' / square edges',p.face?[p.face.map(rotate)]:[])
    }else if(p.name==='base'){
-    const flip=poly=>poly.map(([x,y])=>[x,-y])
+    const flip=poly=>poly.map(rotate).map(([x,y])=>[x,-y])
     add('B'+id,'Base',p.h,flip(p.path),'Underside up / green pockets '+keyDepth(d)+' mm deep',p.pockets.map(q=>flip(samplePath(q.path))))
    }else{
     add('P'+id+'-'+(p.pockets[0].seat.side+1),'Backing block',blockDepth(d.thickness),rect(12,10),'12 mm across rim / bond flush inside before cutting pocket')

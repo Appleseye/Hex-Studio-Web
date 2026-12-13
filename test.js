@@ -277,7 +277,7 @@ for(const layout of [undefined,'square','mixed','triangle','strip','weave',...Ob
 }
 console.log('All study footprints touch both zero lines')
 
-import {panelFamilies,bodyGroups} from './groups.js'
+import {cutFrame,panelFamilies,bodyGroups} from './groups.js'
 import {panelSchedule,sheetFrame} from './drawings.js'
 import {checkProjection} from './projection.test.js'
 let comparisons=0
@@ -684,13 +684,27 @@ assert.equal(countPDF(concise),6+Math.ceil(templates(triangles,resolve(triangles
 console.log('Seven triangles:',countPDF(concise),'pages vs',countPDF(archive),'with tables')
 assert(strFromU8(archive['drawings/wall-details-001.svg']).includes('Template p.'))
 const schedule=strFromU8(archive['drawings/tile-001-panels.svg'])
-assert(schedule.includes('>TURN<')&&schedule.includes('>WALL HEIGHT<'))
+assert(!schedule.includes('>TURN<')&&schedule.includes('Mark S01')&&schedule.includes('>WALL HEIGHT<'))
 assert.equal(Object.keys(archive).filter(k=>k.startsWith('drawings/tile-')).length,3)
 for(let i=0;i<7;i++){
  assert(schedule.includes('>T0'+(i+1)+'<'))
  assert(schedule.includes('>'+(64+i)+'<'))
 }
 console.log('Four method kits and seven triangular panel sets passed')
+// Pearl has multiple assembly orientations for a single square template.
+for(const plate of [false,true]){
+ const d={...gallery('rhombi').find(t=>t.name==='Pearl'),method:'panel',width:101.6,minimum:60,maximum:120,plate,join:plate?'straight':'u',lid:'miter',thickness:6}
+ const data=resolve(d),plan=sheetPlan(d,data)
+ const caps=patternsFor(d,data).filter(g=>g.kind==='Cap')
+ assert.equal(caps.length,3)
+ for(const p of plan.bins.flatMap(b=>b.items).filter(p=>p.origin)){
+  const tile=data.parts[Number(p.id.slice(1))-1]
+  assert(Math.abs(p.shape[0][1])+Math.abs(p.shape[1][1])<1e-5)
+  if(tile.n===4)assert(Math.abs(p.w-101.6)+Math.abs(p.h-101.6)<1e-5)
+  const frame=cutFrame(tile)
+  tile.points.forEach((q,i)=>frame.rotate(q).forEach((v,j)=>assert(Math.abs(v-p.origin[j]-p.shape[i][j])<1e-5)))
+ }
+}
 const kits=[]
 for(const inch of [false,true]){
  await globalThis.onmessage({data:{d:workshop,mode:'kit',references:true,inch}})

@@ -1,3 +1,4 @@
+import {cutFrame} from './groups.js'
 import {keyDepth} from './joints.js'
 import {timber,finishUniforms} from './timber.js'
 import {sheetPlan} from './sheets.js'
@@ -37,7 +38,7 @@ export function previewGeometry(d,h,t=profile(d.layout,{q:0},d.width)){
 // Map face-up sheet coordinates in millimeters to each finished wall.
 function woodCoordinates(g,t,d,placements){
  const capBlank=placements.get('C'+(t.i+1)),baseBlank=placements.get('B'+(t.i+1))
- const minX=Math.min(...t.points.map(p=>p[0])),minY=Math.min(...t.points.map(p=>p[1]))
+ const {rotate}=cutFrame(t)
  const pos=g.attributes.position,n=g.attributes.normal,uv=new Float32Array(pos.count*2)
  const up=vertical(d,t.i),gap=d.sheetMode==='cnc'?d.bit??6.35:d.kerf??3
  let offset=0
@@ -62,8 +63,7 @@ function woodCoordinates(g,t,d,placements){
    const a=side?side.offset+(x-side.x)*side.u+(y-side.y)*side.v:x
    const blank=side?side.blank:z<base&&baseBlank?baseBlank:capBlank
    if(blank){
-    const along=side?a-side.offset:x-minX
-    const height=side?z-(openBack(d)?0:base):y-minY
+    const [along,height]=side?[a-side.offset,z-(openBack(d)?0:base)]:rotate([x,y]).map((v,i)=>v-blank.origin[i])
     uv[k*2]=blank.x+(blank.turn?blank.w-height:along)+blank.sheet*319
     uv[k*2+1]=blank.y+(blank.turn?along:height)+blank.sheet*173
     continue

@@ -1,3 +1,11 @@
+// Regular panel blanks share one bench setup. Keep Voronoi vertex coordinates intact.
+export function cutFrame(t){
+ const [[x,y],[u,v]]=t.points
+ const a=t.joints?0:-Math.atan2(v-y,u-x)
+ const c=Math.cos(a),s=Math.sin(a)
+ return {c,s,degrees:+(a*180/Math.PI).toFixed(6),rotate:([x,y,...rest])=>[c*x-s*y,s*x+c*y,...rest]}
+}
+
 // Match indexed corners by rotation about the tile origin. Keeping corner
 // order makes S01 on the diagram correspond to S01 on every sheet blank.
 export function panelFamilies(parts){

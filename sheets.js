@@ -1,3 +1,4 @@
+import {cutFrame} from './groups.js'
 import {contours,polyline} from './cam.js'
 import {stockSize,shopSize} from './units.js'
 import {vertical} from './wood.js'
@@ -15,8 +16,14 @@ function blanks(d,{parts,edges}){
  const list=[],w=d.thickness??3,u=uKey(d)
  for(const t of parts){
   const id=t.i+1,sides=wallSet(t,d)
-  list.push(blank('C'+id,capSize(d),'cap',lid(d)==='inset'?sides.map(s=>s.inner):t.points))
-  if(!openBack(d))list.push(blank('B'+id,9,'base',t.points))
+  const {rotate,degrees,c,s}=cutFrame(t)
+  const plate=(name,stock,kind,points)=>{
+   const path=points.map(rotate)
+   list.push({...blank(name+id,stock,kind,path),degrees,c,s,
+    origin:path[0].map((_,i)=>Math.min(...path.map(p=>p[i])))})
+  }
+  plate('C',capSize(d),'cap',lid(d)==='inset'?sides.map(s=>s.inner):t.points)
+  if(!openBack(d))plate('B',9,'base',t.points)
   if(openBack(d)&&!u)for(const b of checkSupports(t,w,d)){
    list.push(blank('P'+id+'-'+(b.side+1),blockDepth(w),'pad',rect(12,10)))
   }
@@ -38,22 +45,23 @@ function blanks(d,{parts,edges}){
  return list
 }
 // Rows are full rips, followed by crosscuts. CNC runs use the long grain axis.
-function pack(items,across,wrap,gap,margin){
+function pack(items,across,wrap,gap,margin,groupPlates=false){
  const width=(across?H:W)-2*margin,height=(across?W:H)-2*margin
  const bundles=[],bins=[],splits=new Set()
  let last
  for(const p of items){
   const w=across?p.h:p.w,h=across?p.w:p.h
   if(w>width+1e-7||h>height+1e-7)return null
-  const same=wrap&&p.group&&last?.group===p.group
+  const same=groupPlates&&p.origin&&last?.parts[0].kind===p.kind&&Math.abs(last.h-h)<1e-6&&Math.abs(last.parts[0].w-p.w)<1e-6||
+   wrap&&p.group&&last?.group===p.group
   if(!same||last.w+gap+w>width+1e-7){
-   if(same)splits.add(p.group)
+   if(same&&p.group)splits.add(p.group)
    last={group:p.group,w:0,h,parts:[]};bundles.push(last)
   }
   last.parts.push(p)
   last.w+=w+(last.parts.length>1?gap:0)
  }
- for(const b of bundles.sort((a,b)=>b.h-a.h||b.w-a.w)){
+ for(const b of bundles.sort((a,b)=>round(b.h)-round(a.h)||Number(!!b.parts[0].origin)-Number(!!a.parts[0].origin)||round(b.w)-round(a.w))){
   let row
   for(const bin of bins){
    row=bin.rows.find(r=>r.x+b.w<=width+1e-7&&r.h>=b.h-1e-7)
@@ -107,6 +115,11 @@ export function sheetPlan(d,data){
    })
    return result
   }).filter(Boolean)
+  // Prefer contiguous runs of matching face blanks when they cost no extra sheets.
+  if(!cnc&&list.some(p=>p.origin)){
+   const ordered=[...list].sort((a,b)=>a.kind.localeCompare(b.kind)||round(b.w)-round(a.w)||round(b.h)-round(a.h))
+   options.unshift(...[false,true].map(a=>pack(ordered,a,false,gap,margin,true)).filter(Boolean))
+  }
   const best=options.sort((a,b)=>a.bins.length-b.bins.length)[0]
   if(!best){oversize.push(...list.filter(p=>p.w>W-2*margin||p.h>H-2*margin).map(p=>p.id));continue}
   splits.push(...new Set(best.splits))
@@ -143,10 +156,11 @@ export function sheetFiles(plan,inch,includeTables=true,cam=null){
    if(size>=3)map+=text(X(x+w/2),Y(y+h/2)+size*.33,id,size,'middle')
    const part=cam?.get(kind==='key'?'key':id)
    if(part){
-    const left=part.wall?0:Math.min(...part.path.map(q=>q[0]))
-    const bottom=part.wall?0:Math.min(...part.path.map(q=>q[1]))
+    const rotate=p.origin?([u,v,b])=>[p.c*u-p.s*v,p.s*u+p.c*v,b]:q=>q
+    const left=p.origin?p.origin[0]:part.wall?0:Math.min(...part.path.map(q=>q[0]))
+    const bottom=p.origin?p.origin[1]:part.wall?0:Math.min(...part.path.map(q=>q[1]))
     contours(part,(layer,polygon)=>{
-     const placed=polygon.map(([u,v,b])=>p.turn?[x+w-v,y+u,b]:[x+u-left,y+v-bottom,b])
+     const placed=polygon.map(rotate).map(([u,v,b])=>p.turn?[x+w-v,y+u,b]:[x+u-left,y+v-bottom,b])
      polyline(dx,layer,placed)
     })
     if(!part.wall)outline('REF_BLANK_DO_NOT_CUT',rect(w,h).map(([a,b])=>[x+a,y+b]))
@@ -156,7 +170,7 @@ export function sheetFiles(plan,inch,includeTables=true,cam=null){
    }
    dx.push(0,'TEXT',100,'AcDbEntity',8,'REF_LABEL_DO_NOT_CUT',100,'AcDbText',10,x+w*.1,20,y+h*.4,40,Math.min(9,h/4,w/id.length),1,id,100,'AcDbText')
    const row=[strip,id+(p.turn?' L':''),dim(x),dim(y),dim(w),dim(h),dim(stripSize)]
-   rows.push(cnc?row:[...row.slice(0,2),...[x,y,w,h,stripSize].map(n=>shopSize(n,inch))]);table.push([number,strip,id,kind,p.turn?90:0,dim(stock),...row.slice(2)].join(','))
+   rows.push(cnc?row:[...row.slice(0,2),...[x,y,w,h,stripSize].map(n=>shopSize(n,inch))]);table.push([number,strip,id,kind,p.turn?90:p.degrees||0,dim(stock),...row.slice(2)].join(','))
   }
   files[name+'.dxf']=[...dx,0,'ENDSEC',0,'EOF',''].join('\r\n')
   pages.push([name,map+text(40,586,'(0,0)    C = cap    B = base    T = tile / S = side    K = key   P = pad    |    '+(includeTables?'Coordinates follow.':'See layout CSV.'),14)+
@@ -171,7 +185,7 @@ export function sheetFiles(plan,inch,includeTables=true,cam=null){
     if(i%2===0)svg+=`<rect x="32" y="${101+17*i}" width="934" height="17" fill="#e5edee"/>`
     row.forEach((v,j)=>svg+=text(cols[j],114+17*i,v,13,j<2?'start':'end'))
    })
-   pages.push([name+'-list-'+(offset/32+1),svg+text(40,684,'L = cap edge left, otherwise up. Origins include spacing. Do not subtract kerf again.',13)+'</svg>'])
+   pages.push([name+'-list-'+(offset/32+1),svg+text(40,684,'L = wall top left. Regular caps and bases have S01 at bottom. Origins include spacing.',13)+'</svg>'])
   }
  }
  files['sheet-layout.csv']=table.join('\n')

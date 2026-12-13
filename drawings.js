@@ -1,3 +1,4 @@
+import {cutFrame} from './groups.js'
 import {cutterNote} from './cam.js'
 import {levelInches,shopSize,stockSize} from './units.js'
 import {deepPrint,keyDepth,keyScale} from './joints.js'
@@ -407,7 +408,8 @@ export function forkSheet(d,count){
 // boxes are interchangeable. Seat numbers follow the indexed outside edges.
 export function capSheet(family,d){
  const t=family[0].tile,walls=wallSet(t,d),style=lid(d),stock=capSize(d)
- const inner=walls.map(s=>s.inner),outer=style==='inset'?inner:t.points
+ const {rotate}=cutFrame(t)
+ const inner=walls.map(s=>rotate(s.inner)),outer=style==='inset'?inner:t.points.map(rotate)
  const bevel=style==='overlay'&&d.bevel_enabled?d.bevel_width:0
  const face=bevel?outer.map(p=>p.map(v=>v*(1-2*bevel/t.flat))):outer
  const back=style==='miter'?inner:outer
@@ -441,7 +443,7 @@ export function capSheet(family,d){
  return '<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">'+
  '<rect width="1000" height="707" fill="white"/>'+text(40,52,'CAP   /   '+(regular?'REGULAR '+n+'-SIDED':'C'+(t.i+1))+'   /   '+style.toUpperCase(),21)+
  text(958,52,'QTY '+family.length+'   /   '+unit(d).toUpperCase()+'   /   DO NOT SCALE',14,'end')+path('M40 72H960M460 72V492M40 492H960')+
- text(42,102,'TOP VIEW   /   FINISHED FACE UP',14)+ring(outer,'#233648')+(back!==outer?ring(back,'#007e86'):bevel?ring(face,'#007e86'):'')+labels+
+ text(42,102,regular?'FACE UP   /   S01 ALONG BOTTOM':'TOP VIEW   /   FINISHED FACE UP',14)+ring(outer,'#233648')+(back!==outer?ring(back,'#007e86'):bevel?ring(face,'#007e86'):'')+labels+
  text(250,468,back!==outer?'Teal = smaller underside':bevel?'Teal = bevel shoulder':'Cut on the outline',13,'middle')+
  rows.map((v,i)=>text(490,110+i*25,v,15)).join('')+vertices+
  (regular?text(490,337,'EDGE SECTION   /   OUTSIDE FACE UP',13)+path(edge,'#007e86',2)+text(610,461,style==='miter'?'45 deg   /   inset '+stockSize(stock,d.inch)+' per edge':bevel?'Bevel on top only':'Square edge',13):'')+
@@ -494,47 +496,59 @@ export function wallSheets(walls,d){
 
 export function panelSchedule(family,rows,d,patterns=[]){
  const t=family[0].tile,w=wallSet(t,d),open=openBack(d),f=uKey(d)?fork(d):null
- const xs=t.points.map(p=>p[0]),ys=t.points.map(p=>p[1])
+ const {rotate}=cutFrame(t),points=t.points.map(rotate)
+ const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
  const [l,r]=span(xs),[b,u]=span(ys),scale=Math.min(225/(r-l),190/(u-b))
  const xy=([x,y])=>[172+(x-(l+r)/2)*scale,224-(y-(b+u)/2)*scale]
  const ring=p=>path('M'+p.map(xy).join('L')+'L'+xy(p[0]))
- const labels=t.points.map(([x,y],i)=>{
-  const [a,c]=t.points[(i+1)%t.n],len=Math.hypot(a-x,c-y)
+ const labels=points.map(([x,y],i)=>{
+  const [a,c]=points[(i+1)%t.n],len=Math.hypot(a-x,c-y)
   const [X,Y]=xy([(x+a)/2,(y+c)/2])
   return text(X+18*(c-y)/len,Y+18*(a-x)/len+4,'S'+String(i+1).padStart(2,'0'),12,'middle')
  }).join('')
- const entries=rows.map(({tile,turn})=>({
-  id:'T'+String(tile.i+1).padStart(2,'0'),turn,height:wallSet(tile,d)[0].h,
+ const entries=rows.map(({tile})=>({
+  id:'T'+String(tile.i+1).padStart(2,'0'),tile,height:wallSet(tile,d)[0].h,
   sides:seatLocations(tile,d.thickness).map(p=>p.side+1).sort((a,b)=>a-b)
  }))
  const sameHeight=entries.every(e=>e.height===entries[0].height)
- const rotates=entries.some(e=>e.turn!==0)
  const connected=entries.some(e=>e.sides.length)
  const sameSides=entries.every(e=>e.sides.join()===entries[0].sides.join())
  const sidesLabel=sides=>sides.length===t.n?'All':sides.join(', ')||'None'
  const operation=f?'SLOT SIDES':'POCKET SIDES'
- const columns=[['TILE',82,e=>e.id]]
- if(!sameHeight)columns.push(['WALL HEIGHT',145,e=>length(d,e.height)])
- if(rotates)columns.push(['TURN',96,e=>e.turn?Math.abs(e.turn)+(e.turn>0?' L':' R'):'-'])
- if(!sameSides)columns.push([operation,285,e=>sidesLabel(e.sides)])
+ // Batch by the work at the saw. Placement comes after the cut list.
+ const batches=[]
+ for(const e of entries){
+  let batch=batches.find(b=>Math.abs(b.height-e.height)<1e-6&&b.sides.join()===e.sides.join())
+  if(!batch)batches.push(batch={...e,ids:[]})
+  batch.ids.push(e.id)
+ }
+ batches.sort((a,b)=>a.height-b.height)
+ const columns=[]
+ if(!sameHeight)columns.push(['WALL HEIGHT',133,e=>length(d,e.height)])
+ columns.push(['WALLS',75,e=>e.ids.length*t.n])
+ if(!sameSides)columns.push([operation,212,e=>sidesLabel(e.sides)])
+ const available=620-columns.reduce((n,c)=>n+c[1],0)
+ columns.push(['TILE IDS',available,e=>e.ids.join('  ')])
+ const perLine=Math.max(1,Math.floor(available/47))
+ const cuts=batches.flatMap(b=>Array.from({length:Math.ceil(b.ids.length/perLine)},(_,i)=>({...b,ids:b.ids.slice(i*perLine,(i+1)*perLine)})))
  const row=(y,e)=>{
   let x=340
   return columns.map(([title,width,value])=>{
    const v=e?String(value(e)):title
-   const cell=text(x,y,v,Math.min(e?15:14,(width-8)/(.6*v.length)))
+   const cell=text(x,y,v,Math.min(e?15:14,(width-8)/(.61*v.length)))
    x+=width
    return cell
   }).join('')
  }
  const common=[
   sameHeight?'Wall height '+length(d,entries[0].height)+' '+unit(d):'',
-  sameSides&&connected?operation+'   '+sidesLabel(entries[0].sides):''
+  sameSides&&connected?(f&&entries[0].sides.length===t.n?'Cut one centered slot in every wall':operation+'   '+sidesLabel(entries[0].sides)):''
  ].filter(Boolean).join('   /   ')
  const top=common?132:104
  const count=rows.length,total=count*t.n
  const noun=({3:'TRIANGULAR',4:'SQUARE',6:'HEXAGONAL',8:'OCTAGONAL',12:'DODECAGONAL'})[t.n]||t.n+'-SIDED'
  const allSlots=f&&entries.every(e=>e.sides.length===t.n)
- const identical=columns.length===1
+ const identical=batches.length===1
  const batchTitle='MAKE '+count+' '+noun+' TILE'+(count===1?'':'S')+(rows.length<family.length?' ON THIS PAGE':'')
  const summary=total+(allSlots?' slotted':'')+' walls  +  '+count+' cap'+(count===1?'':'s')+(open?'':'  +  '+count+' base'+(count===1?'':'s'))
  function batchView(){
@@ -558,31 +572,37 @@ export function panelSchedule(family,rows,d,patterns=[]){
    '<g transform="rotate(-90)">'+dimension(d,-y,-y+h*k,365,h)+'</g>'+
    info.map((v,i)=>text(595,267+i*31,v,Math.min(15,592/v.length))).join('')
  }
- const walls=identical?batchView():(common?text(340,103,common,14):'')+(row(top)+entries.map((e,i)=>{
-   const y=top+29+i*(common?21:22)
+ const walls=identical?batchView():(common?text(340,103,common,14):'')+(row(top)+cuts.map((e,i)=>{
+   const y=top+28+i*Math.min(41,326/Math.max(1,cuts.length-1))
    return path('M336 '+(y+6)+'H960','#ced7db',.7)+row(y,e)
   }).join(''))
+ const placement=entries.map(({id,tile},i)=>{
+  const x=63+i*Math.min(84,874/Math.max(1,count-1))
+  const k=21/Math.max(...tile.points.map(p=>Math.hypot(...p)))
+  const pts=tile.points.map(([a,b])=>[x+a*k,564-b*k])
+  return path('M'+pts.join('L')+'L'+pts[0])+
+   path('M'+pts[0]+'L'+pts[1],'#b44a25',4)+text(x,602,id,13,'middle')
+ }).join('')
  const stock=stockSize(d.thickness,d.inch),s=w[0]
  const note=(y,v)=>text(40,y,v,Math.min(13,1460/v.length))
  return '<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">'+
   '<rect width="1000" height="707" fill="white"/>'+
   text(40,49,batchTitle,21)+text(960,48,summary,15,'end')+
   path('M40 72H960M320 88V492M40 508H960')+
-  text(40,103,rotates?'TOP VIEW BEFORE TURN':'TOP VIEW OF EACH TILE',14)+ring(t.points)+ring(w.map(s=>s.inner))+
-  path(lines(w.map((s,i)=>[xy(t.points[i]),xy(s.inner)])),'#007e86',1.5)+labels+
-  walls+
+  text(40,103,'TOP VIEW OF EACH TILE',14)+ring(points)+ring(w.map(s=>rotate(s.inner)))+path('M'+xy(points[0])+'L'+xy(points[1]),'#b44a25',5)+
+  path(lines(w.map((s,i)=>[xy(points[i]),xy(rotate(s.inner))])),'#007e86',1.5)+labels+
+  walls+placement+text(40,529,'PLACE FACE UP    /    Mark S01 with tape. Match the orange edge below, then fit to the assembly map.',14)+
   ['DIMENSIONS IN '+unit(d).toUpperCase()+' UNLESS MARKED','Side stock '+stock,'Outside '+length(d,s.length)+' / inside '+length(d,s.short),
    'Ends '+fmt(s.left)+' deg from square','Cap '+stockSize(capSize(d),d.inch)+' '+lid(d)+(open?' / open':' / base '+stockSize(9,d.inch))].map((v,i)=>text(40,378+i*25,v,13)).join('')+
   [
    (identical?'Use the same wall layout for every tile above.':'Measure wall height on the outside face.')+(lid(d)==='overlay'||!open?' Finished height adds '+stockSize((open?0:9)+(lid(d)==='overlay'?capSize(d):0),d.inch)+' for '+(open?'the cap':lid(d)==='overlay'?'cap and base':'the base')+'.':''),
    'Match tile numbers to sheet labels. '+entries[0].id+' uses cap C'+(rows[0].tile.i+1)+(open?'':' and base B'+(rows[0].tile.i+1))+'. Mark each wall inside, arrow toward cap.',
-   rotates?'Turn from the top view by the listed degrees. L = left, R = right. Keep side labels attached.':'',
    lid(d)==='miter'?'Cut cap edges and wall tops at 45 degrees, outside long.':lid(d)==='inset'?'Fit the cap flush inside the walls.':'Seat the cap on top of the walls.',
    connected&&!(allSlots&&identical)?(f?'Center slots on marked sides. Fit to key stock. Target '+f.slot+' mm wide x '+f.depth+' mm deep from rim.':
     'Center '+(straight(d)?'straight':'butterfly')+' pockets on the listed sides. Cut '+keyDepth(d)+' mm deep under the '+(open?'rim.':'base.')):'',
    connected&&open&&!f&&blockDepth(d.thickness)?'Bond one backing block per seat flush inside the rim before cutting. See blocks.csv.':'',
-   d.numbers?'Center each ID upright as shown on the underside map.':''
-  ].filter(Boolean).map((v,i)=>note(534+i*23,v)).join('')+'</svg>'
+   d.numbers?'For recessed IDs, dry fit first. Mark reading direction using the underside map before cutting.':''
+  ].filter(Boolean).map((v,i)=>note(617+i*13,v)).join('')+'</svg>'
 }
 
 export function panelSheet(t,d,sides){
@@ -597,7 +617,7 @@ export function panelSheet(t,d,sides){
   const [a,c]=points[(i+1)%points.length]
   const [px,py]=xy([(x+a)/2,(y+c)/2])
   const length=Math.hypot(a-x,c-y)
-  return text(px+18*(c-y)/length,py+18*(a-x)/length+4,vor?'S'+String(i+1).padStart(2,'0'):i+1,13,'middle')
+  return text(px+18*(c-y)/length,py+18*(a-x)/length+4,'S'+String(i+1).padStart(2,'0'),13,'middle')
  }).join('')
  return `<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">
  <rect width="1000" height="707" fill="white"/>
@@ -615,10 +635,11 @@ export function panelSheet(t,d,sides){
   return path(lines([[xy([x,y]),xy([x-8.1*Math.cos(r),y-8.1*Math.sin(r)])]]),'#ac482d',2.5)
  }).join('')}
  ${labels}
+ ${vor?'':path('M'+xy(points[0])+'L'+xy(points[1]),'#b44a25',4)}
  ${elevation(t,d,sides)}
  ${text(437,103,'PANEL ID',13)+['OUTER','INNER','HEIGHT','LEFT','RIGHT'].map((v,i)=>text([578,666,752,829,915][i],103,v,13,'end')).join('')}
  ${sides.map((s,i)=>[i+1,s.length,s.short,s.h,s.left,s.right].map((v,j)=>text([506,578,666,752,829,915][j],135+i*rowPitch(sides),!j?panelID(id,v):j>0&&j<4?length(d,v):fmt(v),d.inch?12:14,'end')).join('')).join('')}
- ${text(40,516,'Red ticks locate underside seats. Corner lines show miters. Mark each '+'panel ID'+' inside, arrow up.',13)}
+ ${text(40,516,vor?'Red ticks locate underside seats. Corner lines show miters. Mark each '+'panel ID'+' inside, arrow up.':'Mark S01 on the bottom edge of the flat cap cut. Place it on the orange edge above. Red ticks show seats.',13)}
  ${text(40,566,'Cap '+stockSize(capSize(d),d.inch)+' '+lid(d)+'   /   Side stock '+stockSize(d.thickness,d.inch)+'   /   '+(open?'Open back':'Base '+stockSize(9,d.inch))+'   /   Total '+length(d,t.h)+ ' '+unit(d),d.inch?14:16)}
  ${text(40,595,'View each side from outside, cap up. Both end cuts slope inward. Angles are measured from square.',14)}
  ${text(40,619,open&&!blocks.length?'Open rim. Cut seats directly into walls where shown. No backing blocks.':open?'Blocks in teal: '+blocks.length+' pcs, 12 wide x '+blockDepth(d.thickness).toFixed(2)+' deep x 10 high (mm). See blocks.csv.':'Cut both end miters to the listed angles. Bond side ring to base.',14)}

@@ -88,9 +88,9 @@ export function polyline(data,layer,path){
   if(b)data.push(42,+b.toFixed(12))
  }
 }
-export function camDXF(part){
+export function camDXF(part,rotate){
  const data=header()
- contours(part,(layer,path)=>polyline(data,layer,path))
+ contours(part,(layer,path)=>polyline(data,layer,rotate?path.map(rotate):path))
  return [...data,0,'ENDSEC',0,'EOF',''].join('\r\n')
 }
 function header(){
