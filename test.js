@@ -370,12 +370,42 @@ for(const doc of [pearl,sample('mixed'),studies.Vortex]){
 }
 console.log('Open and closed panel kits passed')
 
+function meshVolume({vertProperties:p,triVerts:idx}){
+ let total=0
+ for(let i=0;i<idx.length;i+=3){
+  const a=3*idx[i],b=3*idx[i+1],c=3*idx[i+2]
+  for(let j=0;j<3;j++){
+   const u=(j+1)%3,v=(j+2)%3
+   total+=p[a+j]*(p[b+u]*p[c+v]-p[b+v]*p[c+u])
+  }
+ }
+ return total/6
+}
+for(const plate of [true,false])for(const study of [studies.Vortex,sample('mixed'),gallery('voronoi')[0]]){
+ const doc={...study,method:'panel',thickness:3,plate,numbers:true}
+ for(const t of resolve(doc).parts.slice(0,6)){
+  const pieces=[]
+  try{panels(t,3,plate);if(!plate)checkSupports(t,3)}catch{assert.equal(doc.layout,'voronoi');continue}
+  const mesh=build(doc,t,pieces)
+  const sum=pieces.reduce((n,{mesh})=>{closed(mesh);return n+meshVolume(mesh)},0)
+  assert.equal(pieces.length,1+t.n+(plate?1:t.sides.length))
+  assert(Math.abs(sum-meshVolume(mesh))<meshVolume(mesh)*.00001,'Panel component volume mismatch')
+ }
+}
+console.log('Panel component closure and volume checks passed')
+
 const vd={...gallery('voronoi')[0],method:'panel',plate:false,thickness:3,tiles:[{q:0,r:0}]}
 await globalThis.onmessage({data:{d:vd,mode:'kit'}})
 assert(!result.error,result.error)
 const vf=unzipSync(result.file)
+assert(vf['components/tile-001/cap.stl'])
+assert(!vf['components/tile-001/base.stl'])
+assert(strFromU8(vf['drawings/000-assembly.svg']).includes('PANEL JOINTS'))
+assert(strFromU8(vf['drawings/tile-001.svg']).includes('TEAL = JOINTS'))
+assert(strFromU8(vf['drawings/tile-001-panels.svg']).includes('Cap joint'))
 for(let i=1;i<=resolve(vd).parts[0].n;i++){
  const label='T01-S'+String(i).padStart(2,'0')
+ assert(vf['components/tile-001/'+label+'.stl'])
  assert(strFromU8(vf['profiles/'+label+'.dxf']).includes(label))
  assert(strFromU8(vf['cuts.csv']).includes(label))
  assert(strFromU8(vf['drawings/tile-001-panels.svg']).includes(label))

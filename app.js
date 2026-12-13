@@ -562,11 +562,11 @@ function requestDetails(){
  const known=scene.known()
  if(known.length===d.tiles.length&&known.every(Boolean))return
  // Keep the simple preview during edits that cannot yet be fabricated.
- if(openBack(d))try{
-  for(const t of data.parts){panels(t,d.thickness,false);checkSupports(t,d.thickness)}
+ if(d.method==='panel')try{
+  for(const t of data.parts){panels(t,d.thickness,d.plate);if(openBack(d))checkSupports(t,d.thickness)}
  }catch{return}
  previewBusy=true
- worker.postMessage({d:d.method==='panel'&&!openBack(d)?{...d,method:'cnc'}:d,id:rev,mode:'preview',known})
+ worker.postMessage({d,id:rev,mode:'preview',known})
 }
 function refresh(reset=false){
  data=resolve(d);rev++;controls();hover()

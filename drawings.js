@@ -1,4 +1,4 @@
-import {openBack,supports,methods,panelID} from './fabrication.js'
+import {openBack,supports,methods,panelID,panels,base as bottom,cap} from './fabrication.js'
 const fmt=n=>Number(n.toFixed(2))
 const text=(x,y,s,size=12,anchor='start')=>`<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}">${s}</text>`
 const path=(d,color='#233648',w=1.4)=>`<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}"/>`
@@ -120,7 +120,25 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
   copies=copies?.map(copy=>({...copy,angle:markAngle(frame,copy.angle)}))
  }
  const data=views(mesh),{bounds,top,base,section}=data
+ const seams=[]
+ if(t&&d.method==='panel'){
+  const frame=sheetFrame(t)
+  const inner=panels(t,d.thickness,d.plate).map(s=>frame.rotate(s.inner))
+  // A joint only crosses material. Leave the hollow center of A-A clear.
+  const crossings=p=>p.flatMap(([x,y],i)=>{
+   const [u,v]=p[(i+1)%p.length]
+   return (y>data.cut)!==(v>data.cut)?[x+(u-x)*(data.cut-y)/(v-y)]:[]
+  })
+  const xs=[...crossings(outer),...crossings(inner)].sort((a,b)=>a-b)
+  for(const z of openBack(d)?[t.h-cap]:[bottom,t.h-cap]){
+   for(let i=1;i<xs.length;i+=2)seams.push([[xs[i-1],z],[xs[i],z]])
+  }
+ }
  const inside=d.method==='panel'&&!openBack(d)?data.visible:data.inside
+ if(t&&openBack(d)){
+  const frame=sheetFrame(t)
+  panels(t,d.thickness,false).forEach((wall,i)=>inside.push([outer[i],frame.rotate(wall.inner)]))
+ }
  const ring=outer.map((a,i)=>[a,outer[(i+1)%outer.length]])
  const ink='#233648',red='#ac482d',grey='#8a9ca8'
  const mirror=edges=>edges.map(pair=>pair.map(([x,y])=>[x,-y]))
@@ -135,15 +153,15 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
  ]:['Envelope   '+size+' mm','Straight extrusion   '+fmt(bounds[2][1])+' thick','Waist   '+fmt(2*Math.abs(outer.find(([x],i)=>x<0&&outer[(i+1)%outer.length][0]>0)[1]))+' wide','Plan fillets   R1.80 nominal','Check fit before making the batch']
  let detail=''
  if(t&&d.bevel_enabled&&d.bevel_width){
-  const scale=Math.min(64/d.bevel_width,58/d.bevel_height)
-  const x=867-d.bevel_width*scale,y=545+d.bevel_height*scale
   const [min,max]=span(bevelWidths(d,t))
+  const scale=Math.min(64/min,58/d.bevel_height)
+  const x=867-min*scale,y=545+d.bevel_height*scale
   const varies=max-min>1e-6
   detail=text(782,482,varies?'BEVEL / NARROWEST':'BEVEL / ENLARGED',13)+
    (varies?text(762,649,'Width '+fmt(min)+' to '+fmt(max)+' mm',12):'')+
    path('M766 545H'+x+'L867 '+y+'V633',ink,1.6)+
    path('M'+x+' 542V514M867 '+(y-3)+'V514M870 545H911M870 '+y+'H911',red,.7)+
-   dimension(x,867,520,d.bevel_width)+
+   dimension(x,867,520,min)+
    '<g transform="translate(908 0) rotate(-90)">'+dimension(-y,-545,0,d.bevel_height)+'</g>'
   notes.splice(1,4,'Face   2.40 before recess','Recess   '+(d.numbers?'0.60 deep':'none'),'Key seats   '+(t.joints||t.sides).length,'Pocket depth   6.20','Fit offset   0.10')
  }
@@ -165,12 +183,12 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
  ${panel('02   UNDERSIDE   /   FLIPPED ABOUT X',730,254,back,[[mirror(inside),grey,1],[mirror(base),ink,1.6]],false,target)}
  </g>
  <g transform="translate(250 ${423+lower/2}) scale(${batch?.87:1}) translate(-250 -423)">
- ${panel('03   SECTION A-A   /   WIDTH AT CUT',254,553,data.sectionBounds,[[section,ink,1.6]],true)}
+ ${panel(seams.length?'03   SECTION A-A   /   TEAL = JOINTS':'03   SECTION A-A   /   WIDTH AT CUT',254,553,data.sectionBounds,[[section,ink,1.6],...(seams.length?[[seams,'#007e86',1.6]]:[])],true)}
  </g>
  <g transform="translate(743 ${423+lower/2}) scale(${batch?.87:1}) translate(-743 -423)">
  ${text(539,447,'04   PART DATA',13)}
  ${detail}
- ${notes.map((s,i)=>text(532,483+i*29,s,14)).join('')}
+ ${notes.map((s,i)=>text(532,483+i*29,s,detail?Math.min(14,375/s.length):14)).join('')}
  </g>
  ${batch?copyStrip(copies,d.numbers):text(39,674,'REFERENCE ONLY    /    Verify tolerances, tool access and internal corner radii before machining.',13)}
  </svg>`
@@ -236,6 +254,11 @@ export function assembly(d,parts,keys,bodies){
   return polygon(plan,project,'#f5f8fa',1)+text(x,y+size*.33,t.i+1,size,'middle')
  }).join('')
  const image=backToFront(tiles).map(({base,roof,t})=>{
+  const bevel=d.method==='panel'&&d.bevel_enabled&&d.bevel_width?d.bevel_height:0
+  const face=bevel?roof.map(([x,y],i)=>{
+   const [a,b]=t.points[i],k=Math.sqrt(3)*d.bevel_width/t.flat
+   return [x-(a+b)*k,y-(a-b)*d.bevel_width/t.flat]
+  }):roof
   let walls=''
   const winding=Math.sign(base.reduce((sum,[x,y],i)=>{
    const [u,v]=base[(i+1)%base.length]
@@ -246,9 +269,18 @@ export function assembly(d,parts,keys,bodies){
    const dx=base[j][0]-base[i][0]
    if(dx*winding>=-1e-7)continue
    const fill=(base[j][1]-base[i][1])*dx>0?'#afc5cc':'#71909e'
-   walls+=polygon([base[i],base[j],roof[j],roof[i]],iso,fill,.75)
+   if(d.method!=='panel'){
+    walls+=polygon([base[i],base[j],roof[j],roof[i]],iso,fill,.75)
+    continue
+   }
+   const edge=z=>[i,j].map(k=>[base[k][0],base[k][1]-z])
+   const levels=[0,...(openBack(d)?[]:[bottom]),t.h-cap,t.h-bevel]
+   for(let k=1;k<levels.length;k++){
+    walls+=polygon([...edge(levels[k-1]),...edge(levels[k]).reverse()],iso,k===levels.length-1?'#d4e3e6':fill,.7)
+   }
+   if(bevel)walls+=polygon([...edge(t.h-bevel),face[j],face[i]],iso,'#e2eded',.55)
   }
-  return `<g data-tile="${t.i+1}">`+walls+polygon(roof,iso,'#edf4f4',.9)+'</g>'
+  return `<g data-tile="${t.i+1}">`+walls+polygon(face,iso,'#edf4f4',.9)+'</g>'
  }).join('')
  const x=width*s/2,y=depth*s/2
  const relative=points.map(project).map(([u,v])=>[u-266,v-348])
@@ -266,7 +298,7 @@ export function assembly(d,parts,keys,bodies){
  ${text(958,51,'GENERAL ARRANGEMENT    /    MM    /    DO NOT SCALE',13,'end')}
  ${path('M20 71H980M20 641H980M532 71V641M532 475H980','#8a9ca8',1)}
  ${text(45,102,'01   PLAN   /   FINISHED FACE UP',14)}
- ${text(555,102,'02   ISOMETRIC   /   SIMPLIFIED',14)}
+ ${text(555,102,d.method==='panel'?'02   ISOMETRIC   /   PANEL JOINTS':'02   ISOMETRIC   /   SIMPLIFIED',14)}
  ${plan}
  <g transform="translate(266 348)">
  ${path(lines(extension),'#ac482d',.65)}
@@ -277,10 +309,34 @@ export function assembly(d,parts,keys,bodies){
  ${['WIDTH','DEPTH','HEIGHT'].map((label,i)=>text(555+i*118,539,label,13)).join('')}
  ${[width,depth,height].map((n,i)=>text(555+i*118,566,fmt(n),20)).join('')}
  ${text(555,612,parts.length+' TILES / '+(bodies??parts.length)+' BODY TYPES / '+keys+' KEYS',14)}
- ${text(42,669,'Matching bodies share a sheet. Use one of each tile. Use the underside map when fitting keys.',13)}
+ ${text(42,669,d.method==='panel'?'Vertical seams = mitered sides. Horizontal seams = 6 mm cap'+(openBack(d)?' only. Open rim below.':' and 9 mm base.')+' See panel sheets.':'Matching bodies share a sheet. Use one of each tile. Use the underside map when fitting keys.',13)}
  </svg>`
 }
 
+// Elevation looking squarely at the longest side, with all visible corner joints.
+function elevation(t,d,sides){
+ const y=149+sides.length*rowPitch(sides),space=487-y
+ if(space<75)return ''
+ const i=sides.indexOf(sides.reduce((a,b)=>b.length>a.length?b:a))
+ const [a,b]=t.points[i],[c,e]=t.points[(i+1)%t.n]
+ const x=t.points.map(([u,v])=>((u-a)*(c-a)+(v-b)*(e-b))/sides[i].length)
+ const [l,r]=span(x),s=Math.min(225/(r-l),space/t.h)
+ const X=u=>fmt(565+(u-(l+r)/2)*s),Y=z=>fmt(y+space/2+(t.h/2-z)*s)
+ const open=openBack(d),z0=open?0:bottom,z1=t.h-cap
+ const k=d.bevel_enabled?2*d.bevel_width/t.flat:0
+ const shoulder=t.h-(k?d.bevel_height:0),origin=-(a*(c-a)+b*(e-b))/sides[i].length
+ const L=X(l),R=X(r),P=Y(z1)
+ const joint=(z,label)=>path('M'+L+' '+Y(z)+'H698','#007e86',1.3)+text(708,Y(z)+4,label,12)
+ return path(lines([[[L,Y(0)],[R,Y(0)]],...[l,r].map(u=>[[X(u),Y(0)],[X(u),Y(shoulder)]])]))+
+  path('M'+L+' '+Y(shoulder)+'L'+X(l+k*(origin-l))+' '+Y(t.h)+'H'+X(r+k*(origin-r))+'L'+R+' '+Y(shoulder))+
+  (k?path('M'+L+' '+Y(shoulder)+'H'+R):'')+
+  path(lines(x.flatMap((u,j)=>x[(j+1)%x.length]>u+1e-6&&u>l+1e-6?[[[X(u),Y(z0)],[X(u),P]]]:[])),'#007e86',1.5)+
+  joint(z1,'Cap joint / 6 below top')+
+  text(708,y-10,'Elevation / side '+(i+1)+' facing you',12)+
+  (open?'':joint(bottom,'Base joint / 9 above rim'))
+}
+
+const rowPitch=sides=>Math.min(26,Math.floor(230/sides.length))
 export function panelSheet(t,d,sides){
  const vor=d.layout==='voronoi',open=openBack(d)
  const blocks=open?supports(t,d.thickness):[]
@@ -300,14 +356,16 @@ export function panelSheet(t,d,sides){
  ${text(40,54,'PANEL CUT LIST   /   TILE '+id,21)}
  ${text(952,54,'MM   /   DEGREES   /   ONE EACH',14,'end')}
  ${path('M40 72H960M40 535H960')}
- ${text(40,103,'CAP VIEW   /   ASSEMBLY ORIENTATION',14)}
+ ${text(40,103,'TOP VIEW   /   CAP REMOVED',14)}
+ ${path(lines(sides.map((s,i)=>[xy(points[i]),xy(s.inner)])),'#007e86',1.8)}
  ${path('M'+points.map(xy).join('L')+'L'+xy(points[0]))}
  ${path('M'+sides.map(s=>xy(s.inner)).join('L')+'L'+xy(sides[0].inner),'#ac482d')}
  ${blocks.map(b=>path('M'+b.corners.map(xy).join('L')+'L'+xy(b.corners[0]),'#007e86',2)).join('')}
  ${labels}
+ ${elevation(t,d,sides)}
  ${text(437,103,vor?'PANEL ID':'SIDE',13)+['OUTER','INNER','HEIGHT','LEFT','RIGHT'].map((v,i)=>text([578,666,752,829,915][i],103,v,13,'end')).join('')}
- ${sides.map((s,i)=>[i+1,s.length,s.short,s.h,s.left,s.right].map((v,j)=>text([506,578,666,752,829,915][j],135+i*26,vor&&!j?panelID(id,v):fmt(v),14,'end')).join('')).join('')}
- ${text(40,516,vor?'Mark each inside face with its panel ID and an arrow toward the cap. S01 starts at the marked edge.':'',13)}
+ ${sides.map((s,i)=>[i+1,s.length,s.short,s.h,s.left,s.right].map((v,j)=>text([506,578,666,752,829,915][j],135+i*rowPitch(sides),vor&&!j?panelID(id,v):fmt(v),14,'end')).join('')).join('')}
+ ${text(40,516,'Corner lines show vertical miters. Mark each inside face with its '+(vor?'panel ID':'side number')+' and an arrow toward the cap.',13)}
  ${text(40,566,'Cap 6 mm   /   Side stock '+d.thickness+' mm   /   '+(open?'Open back':'Base 9 mm')+'   /   Total '+fmt(t.h)+' mm',16)}
  ${text(40,595,'View each side from outside, cap up. Both end cuts slope inward. Angles are measured from square.',14)}
  ${text(40,619,open?'Blocks in teal: '+blocks.length+' pcs, 12 wide x '+fmt(11-d.thickness)+' deep x 10 high. Centers from left in blocks.csv.':'Side DXFs show end profiles. Extrude to listed height. Bond sides between full cap and base.',14)}

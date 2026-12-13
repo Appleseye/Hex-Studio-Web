@@ -80,7 +80,9 @@ Choose the method above the Shape controls. The number and bevel settings carry 
 
 - **3D print** uses an open shell and reinforced key seats. The printer bed limits apply here.
 - **CNC / Solid stock** keeps the body solid. The pockets and optional marks are cut from the underside. The mass estimate uses uncut polygon prisms, excluding keys. The STL is a face-down reference mesh. DXFs use the assembled top view. Use BUILD.txt for setup notes. Verify workholding, cutter access, clearances and stock before cutting.
-- **Panel construction** uses a 6 mm cap and 9 mm base with bonded mitered sides between them. Set actual side thickness before exporting. Studio shows the closed exterior without seam lines. Each assembled tile has a section drawing, a panel schedule and side end profiles. The cuts CSV gives finished sizes without kerf or glue allowance. Short edges may require a thinner side or a revised layout.
+- **Panel construction** uses a 6 mm cap and an optional 9 mm base. Set actual side thickness before exporting. Studio and the assembly drawing show vertical miter joints and horizontal plate seams. The panel sheet shows the side ring with the cap removed and a side elevation. The cuts CSV gives finished sizes without kerf or glue allowance. Short edges may require thinner stock or a revised layout.
+
+The root tile STL represents the bonded tile. For separate pieces, import the STLs in one tile's **components** folder together, keeping their shared origin. T01-S03 is tile 1, side 3. All pieces share the face-down orientation of the root STL. Seam lines represent contact surfaces and add no clearance.
 
 The machining and panel exports are reference designs. They do not include machine code or certified tolerances.
 

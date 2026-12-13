@@ -1,5 +1,5 @@
 import init from 'manifold-3d'
-import {openBack,panels,base as bottom,cap} from './fabrication.js'
+import {openBack,panels,base as bottom,cap,supports,panelID} from './fabrication.js'
 const corners=[[-8,-5],[-2.2,-2.5],[2.2,-2.5],[8,-5],[8,5],[2.2,2.5],[-2.2,2.5],[-8,5]]
 export const radius=1.8
 // Tangent arcs at both the lobes and the re-entrant waist corners.
@@ -20,7 +20,7 @@ export const outline=corners.flatMap(([x,y],i)=>{
 export async function kernel(){
  const m=await init(globalThis.embeddedWasm?{wasmBinary:globalThis.embeddedWasm,locateFile:name=>name}:{});m.setup()
  const {Manifold:M,CrossSection:C}=m
- return function build(d,t){
+ return function build(d,t,pieces){
   const owned=[],keep=o=>(owned.push(o),o)
   const section=p=>keep(new C([p]))
   const cube=(size,at)=>keep(keep(M.cube(size)).translate(at))
@@ -78,7 +78,26 @@ export async function kernel(){
     }
     cuts.push(add(marks))
    }
-   const base=add(union),result=cuts.length?keep(base.subtract(add(cuts))):base
+   const base=add(union),tools=cuts.length?add(cuts):null,result=tools?keep(base.subtract(tools)):base
+   if(pieces&&d.method==='panel'){
+    // Build each blank in assembled coordinates. Apply the same recesses as
+    // the bonded model, including seats crossing a wall and backing block.
+    const open=openBack(d),walls=panels(t,d.thickness,d.plate)
+    const prism=(points,z,height)=>move(keep(section(points).extrude(height)),z)
+    const save=(name,blank)=>{
+     const part=tools?keep(blank.subtract(tools)):blank
+     if(!part.volume())throw Error('Empty panel '+name)
+     pieces.push({name,mesh:part.getMesh()})
+    }
+    const lid=move(keep(shell.extrude(cap-bh)),h-cap)
+    save('cap',bh?add([lid,body[1]]):lid)
+    if(!open)save('base',keep(shell.extrude(bottom)))
+    walls.forEach((wall,i)=>{
+     const j=(i+1)%t.n
+     save(panelID(t.i+1,i+1),prism([t.points[i],t.points[j],walls[j].inner,wall.inner],open?0:bottom,wall.h))
+    })
+    if(open)for(const b of supports(t,d.thickness))save('block-'+panelID(t.i+1,b.side+1),prism(b.corners,0,10))
+   }
    if(!result.volume())throw Error('Empty mesh')
    return result.getMesh()
   }finally{for(const o of owned.reverse())o.delete()}

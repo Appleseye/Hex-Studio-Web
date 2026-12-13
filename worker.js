@@ -20,7 +20,12 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
   const open=openBack(d)
   if(open)for(const t of parts){panels(t,d.thickness,false);checkSupports(t,d.thickness)}
   const build=await ready
+  const pieces=[]
   const meshes=parts.map(t=>{
+   if(panel&&mode!=='preview'){
+    pieces[t.i]=[]
+    return build(d,t,pieces[t.i])
+   }
    const key=meshKey(d,t)
    if(mode==='preview'&&known?.[t.i]===key)return null
    if(!cache.has(key)){
@@ -60,7 +65,14 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
   parts.forEach((t,i)=>{
    const name=tileName(i+1)
    files[name+'.stl']=binary(meshes[i],t.h)
-   files['profiles/'+name+'.dxf']=strToU8(profileDXF(t.points,views(meshes[i])))
+   const layers=views(meshes[i])
+   if(panel){
+    for(const {name:piece,mesh} of pieces[i]){
+     files['components/'+name+'/'+piece+'.stl']=binary(mesh,t.h)
+     if(open&&piece==='cap')layers.marks=views(mesh).inside
+    }
+   }
+   files['profiles/'+name+'.dxf']=strToU8(profileDXF(t.points,layers))
   })
   for(const {part:t,copies} of groups){
    const mesh=copies.length>1&&d.numbers?build({...d,numbers:false},t):meshes[t.i]
@@ -84,7 +96,7 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
     (open?'Open back. Use STOCK for the cap. Mark the underside of the cap before assembly. Bond a 12 mm wide, 10 mm high backing block to the inner wall at each indicated seam, flush with the open rim. Block depth is 11 mm minus actual wall thickness. Cut the key recess through both wall and block after bonding. See cuts.csv and blocks.csv.':panel?'The tile STL represents the bonded assembly. Use STOCK for both cap and base blanks, FACE for the cap bevel and BASE for pocket locations. Side profiles show both end miters. See panel sheets and cuts.csv.':'Use solid blanks. Machine top bevel and underside in separate setups.')+
     (files['bevels.csv']?' See bevels.csv for varying widths.':'')
    delete files['PRINT.txt']
-   files['BUILD.txt']=strToU8(guide+(panel&&d.layout==='voronoi'?'\nT08-S03 means tile 8, side 3. LABEL text below each DXF end profile is for reference only. Cut STOCK only. Transfer the ID and a cap-up arrow to the hidden inner surface before assembly.':''))
+   files['BUILD.txt']=strToU8(guide+(panel?'\nRoot tile STLs show the bonded result. Import the components of ONE tile together at their saved coordinates, face down, to see the separate pieces. Do not make both sets. T08-S03 means tile 8, side 3. Vertical corner seams are tight miters. The full cap sits on the ring. A closed base sits below it. Seam lines are joints, never extra cuts. Mark the inside face and cap direction before bonding.':'')+(panel&&d.layout==='voronoi'?'\nLABEL text below each DXF end profile is for reference only. Cut STOCK only.':''))
   }
   if(panel){
    const vor=d.layout==='voronoi'
@@ -117,6 +129,7 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
    img{display:block;width:100%;margin:18px auto} @page{size:A4 landscape;margin:6mm}
    @media print{body{padding:0;background:white}header{display:none}img{width:96%;height:185mm;object-fit:contain;margin:0 auto;break-inside:avoid}img+img{break-before:page}}</style>
    <header><h1>Hex Studio / ${pages.length} sheets</h1>Print or save as PDF in landscape. Dimensions in mm, rounded to 0.01. Red lines mark dimensions and the section plane. Grey underside lines show interior levels.
+   ${panel?'<p>Vertical joints join mitered sides. Horizontal joints seat the cap and any base. Teal section lines show contact surfaces. Import each tile’s components together at their saved positions for a separate-piece model.</p>':''}
    <p>Matching bodies share a drawing. See parts.csv for the sheet for each tile. Use one of each tile. Hold the part as shown in view 02. Rotate only the ID. CW means clockwise and CCW means counterclockwise.</p>
    <p>DXF profiles are 1:1 in assembled XY, viewed from above. Isolate one layer at a time. STOCK is the nominal closed outline. FACE and BASE are separate surface boundaries and can overlap STOCK. Flip Y for the face-down tile STL. These are references, not toolpaths. Confirm depth, fit, cutter radii and access before machining.</p></header>`+pages.join(''))
   const named={}

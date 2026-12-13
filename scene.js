@@ -1,4 +1,4 @@
-import {openBack} from './fabrication.js'
+import {openBack,base,cap,panels} from './fabrication.js'
 import {navigation} from './navigation.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -281,12 +281,31 @@ export function createScene(host,select,hover,onOrbit){
    }
    const material=studioMaterial(t,d.width,neighbors[t.i],true)
    const m=new T.Mesh(g,material)
+     if(d.method==='panel'){
+      const z0=openBack(d)?0:base,z1=t.h-cap
+      const segments=[]
+      if(openBack(d)&&detail){
+       panels(t,d.thickness,false).forEach(({inner},i)=>{
+        segments.push(...t.points[i],0,...inner,0,...inner,0,...inner,z1)
+       })
+      }
+      t.points.forEach((p,i)=>{
+       const q=t.points[(i+1)%t.n]
+       segments.push(...p,z0,...p,z1,...p,z1,...q,z1)
+       if(z0)segments.push(...p,z0,...q,z0)
+      })
+      const joints=new T.BufferGeometry()
+      joints.setAttribute('position',new T.Float32BufferAttribute(segments,3))
+      const pen=new T.LineBasicMaterial({color:0x1c1014,transparent:true,opacity:.78,depthWrite:false})
+      pen.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ngl_Position.z -= 0.000003 * gl_Position.w;')}
+      m.add(new T.LineSegments(joints,pen))
+     }
    m.castShadow=m.receiveShadow=true
    m.userData={signature,stamp,detail,key:key(t),h:t.h,points:t.points,flat:t.flat}
    m.position.set(t.x,t.y,0)
    tiles.add(m)
   }
-  for(const m of previous.values()){m.geometry.dispose();m.material.dispose()}
+  for(const m of previous.values())m.traverse(o=>{o.geometry.dispose();o.material.dispose()})
   bounds.setFromObject(tiles)
   const center=bounds.getCenter(new T.Vector3()),r=Math.max(100,bounds.getSize(new T.Vector3()).length()*.55)
   const {left,back,sx,sy}=gridBounds(parts)
