@@ -22,8 +22,8 @@ function linework(d){
  }
  return out
 }
-function content(sheet){
- const out=['q 0.84189 0 0 -0.84189 0 595.25 cm 1 j']
+function content(sheet,letter){
+ const out=[letter?'q 2.834645669 0 0 -2.834645669 0 792 cm 1 j':'q 0.84189 0 0 -0.84189 0 595.25 cm 1 j']
  for(const [,tag,attrs,label] of sheet.matchAll(/<(\/g|g|path|polygon|rect|circle|text)\b([^>]*)>([^<]*)/g)){
   const a=Object.fromEntries(Array.from(attrs.matchAll(/([\w-]+)="([^"]*)"/g),m=>[m[1],m[2]]))
   if(tag==='/g'){out.push('Q');continue}
@@ -39,11 +39,15 @@ function content(sheet){
    else throw Error('Unsupported drawing transform')
   }
   if(a.fill&&a.fill!=='none')out.push(rgb(a.fill),'rg')
-  if(tag==='g')continue
+  if(tag==='g'){
+   if(a['data-clip'])out.push(a['data-clip'].split(' ').map(num).join(' '),'re W n')
+   continue
+  }
   if(a.stroke)out.push(rgb(a.stroke),'RG',num(a['stroke-width']||1),'w')
   if(a['stroke-dasharray'])out.push('[2 2] 0 d')
   if(tag==='text'){
    const chars=Array.from(label.replace(/\s+/g,' ').replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&'))
+   if(!Number.isFinite(+a['font-size']))throw Error('Invalid PDF text size')
    const size=num(a['font-size']),offset=({middle:.5,end:1}[a['text-anchor']]||0)*size*.6*chars.length
    const hex=chars.map(c=>{const n=c.codePointAt(0);return (n>=32&&n<=255?n:63).toString(16)}).join('')
    out.push('BT /F',size,'Tf 1 0 0 -1',num(+a.x-offset),num(a.y),'Tm <'+hex+'> Tj ET Q')
@@ -62,7 +66,7 @@ function content(sheet){
  return out.join(' ')+' Q'
 }
 
-export function drawingPDF(sheets){
+export function drawingPDF(sheets,letter=false){
  const chunks=[],offsets=[0]
  let size=0
  function add(s){
@@ -81,8 +85,8 @@ export function drawingPDF(sheets){
  object('<< /Type /Pages /Count '+sheets.length+' /Kids ['+sheets.map((_,i)=>(4+i*2)+' 0 R').join(' ')+'] >>')
  object('<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>')
  sheets.forEach((sheet,i)=>{
-  const stream=zlibSync(strToU8(content(sheet)))
-  object('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 841.89 595.28] /Resources << /Font << /F 3 0 R >> >> /Contents '+(5+i*2)+' 0 R >>')
+  const stream=zlibSync(strToU8(content(sheet,letter)))
+  object('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+(letter?'612 792':'841.89 595.28')+'] /Resources << /Font << /F 3 0 R >> >> /Contents '+(5+i*2)+' 0 R >>')
   object('<< /Length '+stream.length+' /Filter /FlateDecode >>',stream)
  })
  const start=size

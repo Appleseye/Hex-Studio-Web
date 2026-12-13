@@ -1,5 +1,5 @@
 import {contours,polyline} from './cam.js'
-import {inches} from './units.js'
+import {stockSize,shopSize} from './units.js'
 import {vertical} from './wood.js'
 import {checkSupports,blockDepth,wallSet,capSize,lid,openBack,seatLocations,panelID,straight,uKey,fork} from './fabrication.js'
 
@@ -124,8 +124,8 @@ export function sheetFiles(plan,inch,includeTables=true,cam=null){
  const pages=[],files={},table=['sheet,strip,id,kind,rotation_ccw_deg,'+['stock','x','y','width','height','strip_size'].map(k=>k+'_'+unit).join(',')]
  for(const {number,items,stock,across} of bins){
   const name='sheet-'+String(number).padStart(3,'0')
-  const show=n=>inch?inches(n):dim(n)
-  const header=start+text(40,47,'SHEET '+number+' / '+bins.length+'     '+(cnc?'CNC':'SAW')+'   /   '+show(stock)+' '+unit+' stock',21)+text(960,46,dim(W)+' x '+dim(H)+' '+unit+'   /   '+(cnc?'BIT ':'KERF ')+show(gap),15,'end')
+
+  const header=start+text(40,47,'SHEET '+number+' / '+bins.length+'     '+(cnc?'CNC':'SAW')+'   /   '+stockSize(stock,inch)+' stock',21)+text(960,46,dim(W)+' x '+dim(H)+' '+unit+'   /   '+(cnc?'BIT ':'KERF ')+stockSize(gap,inch),15,'end')
   const scale=920/W,X=x=>40+x*scale,Y=y=>558-y*scale
   let map=header+text(40,79,'FACE UP    /    GRAIN  ---->    /    '+(wrap?'Ordered walls':'Strip order from lower left')+'    /    '+(plan.grain||'vertical')+' wall grain',14)+box(40,98,920,460,'#f0f2f3')
   const dx=[0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015',9,'$INSUNITS',70,4,0,'ENDSEC',0,'SECTION',2,'ENTITIES']
@@ -156,7 +156,7 @@ export function sheetFiles(plan,inch,includeTables=true,cam=null){
    }
    dx.push(0,'TEXT',100,'AcDbEntity',8,'REF_LABEL_DO_NOT_CUT',100,'AcDbText',10,x+w*.1,20,y+h*.4,40,Math.min(9,h/4,w/id.length),1,id,100,'AcDbText')
    const row=[strip,id+(p.turn?' L':''),dim(x),dim(y),dim(w),dim(h),dim(stripSize)]
-   rows.push(row);table.push([number,strip,id,kind,p.turn?90:0,dim(stock),...row.slice(2)].join(','))
+   rows.push(cnc?row:[...row.slice(0,2),...[x,y,w,h,stripSize].map(n=>shopSize(n,inch))]);table.push([number,strip,id,kind,p.turn?90:0,dim(stock),...row.slice(2)].join(','))
   }
   files[name+'.dxf']=[...dx,0,'ENDSEC',0,'EOF',''].join('\r\n')
   pages.push([name,map+text(40,586,'(0,0)    C = cap    B = base    T = tile / S = side    K = key   P = pad    |    '+(includeTables?'Coordinates follow.':'See layout CSV.'),14)+

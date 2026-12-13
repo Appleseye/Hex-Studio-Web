@@ -1,3 +1,4 @@
+import {stockSize} from './units.js'
 import {wallSet,seatLocations,openBack,capSize,lid,uKey,fork,straight,blockDepth,checkSupports} from './fabrication.js'
 
 const area=p=>Math.abs(p.reduce((sum,[x,y],i)=>{
@@ -38,12 +39,12 @@ export function estimate(d,{parts,edges},inch=false){
  volume+=blocks*120*blockDepth(w)
  const plan=sheetPlan(d,{parts,edges})
  const total=plan.bins.length,oversize=plan.oversize.length>0
- const dim=x=>inch?+(x/25.4).toFixed(4):+x.toFixed(3),unit=inch?' in':' mm'
- const stockLines=[(plan.cnc?'CNC bit ':'Saw kerf ')+dim(plan.gap)+unit+' · '+(d.grain||'vertical')+' grain']
+
+ const stockLines=[(plan.cnc?'CNC bit ':'Saw kerf ')+stockSize(plan.gap,inch)+' · '+(d.grain||'vertical')+' grain']
  if(d.wood)stockLines.push(d.wood+' · '+(d.stain||'Natural')+(d.stain&&d.stain!=='Natural'?' '+(d.strength??75)+'%':'')+' · '+(d.sheen||'Satin')+' preview')
  for(const [g,list] of stock){
   const n=plan.bins.filter(b=>b.stock===g).length
-  stockLines.push(dim(g)+unit+'   ·   '+list.length+' blanks   ·   '+(n?n+' sheet'+(n===1?'':'s'):'oversize'))
+  stockLines.push(stockSize(g,inch)+'   ·   '+list.length+' blanks   ·   '+(n?n+' sheet'+(n===1?'':'s'):'oversize'))
  }
  if(plan.wrap)stockLines.push(plan.splits.length?'Wrap splits on tiles '+plan.splits.join(', '):'Each wall run fits in one piece of stock.')
  const fixtures=['Side miter fence','Cap template','Assembly cradle']
@@ -59,7 +60,7 @@ export function estimate(d,{parts,edges},inch=false){
  if(blocks)tips.push('U-keys remove the backing blocks if there is room.')
  return [
   Math.floor(work*.8)+'–'+Math.ceil(work*1.25)+' h hands-on   ·   ~'+(mass*(inch?2.20462:1)).toFixed(1)+(inch?' lb':' kg'),
-  (oversize?'Oversize stock needed':total+' sheets')+'   ·   '+(blankArea/(inch?92903.04:1e6)).toFixed(1)+(inch?' ft²':' m²')+' of blanks',
+  (oversize?'Oversize stock needed':total+(total===1?' sheet':' sheets'))+'   ·   '+(blankArea/(inch?92903.04:1e6)).toFixed(1)+(inch?' ft²':' m²')+' of blanks',
   walls+' walls · '+parts.length+' caps'+(open?'':' · '+parts.length+' bases')+' · '+keys+' keys'+(blocks?' · '+blocks+' blocks':''),
   cuts.size+' unique wall cuts · '+caps.size+' cap patterns · '+keys*2+' seats',
   ...stockLines,

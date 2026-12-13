@@ -1,0 +1,124 @@
+import {drawingPDF} from './pdf.js'
+import {keyPart,partsForCAM} from './cam.js'
+import {samplePath,keyDepth} from './joints.js'
+import {openBack,lid,uKey,straight,blockDepth} from './fabrication.js'
+import {stockSize,shopSize} from './units.js'
+import {vertical} from './wood.js'
+
+const rect=(w,h)=>[[0,0],[w,0],[w,h],[0,h]]
+const angle=v=>+v.toFixed(2)
+const round=v=>+v.toFixed(6)
+const ink='#192f3d',teal='#007a77',rust='#a44822'
+const label=(x,y,s,h=3.2,color=ink)=>'<text x="'+x+'" y="'+y+'" font-size="'+Math.min(h, (203-x)/(.61*Math.max(1,String(s).length)))+'" fill="'+color+'">'+s+'</text>'
+const line=(x,y,a,b,c=ink)=>'<path d="M'+x+' '+y+'L'+a+' '+b+'" stroke="'+c+'" stroke-width=".18" fill="none"/>'
+const cross=(x,y)=>line(x-3,y,x+3,y,rust)+line(x,y-3,x,y+3,rust)
+const code=n=>'P'+String(n).padStart(3,'0')
+const shape=(p,c=ink)=>'<polygon points="'+p.map(([x,y])=>[round(x),round(y)].join(',')).join(' ')+'" stroke="'+c+'" stroke-width=".2" fill="none"/>'
+
+// Outside face up, cap edge up. A wall's flat template and saw setup
+// must both match before two instances can share a pattern.
+export function patternsFor(d,{parts,edges}){
+ const groups=new Map()
+ function add(id,kind,stock,outline,note,detail=[],setup=[]){
+  const signature=JSON.stringify([kind,stock,outline,detail,setup],(_,v)=>typeof v==='number'?round(v):v)
+  if(!groups.has(signature))groups.set(signature,{kind,stock,outline,note,detail,ids:[]})
+  groups.get(signature).ids.push(id)
+ }
+ const open=openBack(d),u=uKey(d)
+ let rim
+ for(const t of parts){
+  const id=t.i+1
+  for(const p of partsForCAM({...d,numbers:false},t)){
+   if(p.wall){
+    const {length:w,h,left,right}=p.wall
+    const face=rect(w,h)
+    if(p.slotFace){
+     const [a,b,c,e]=p.slotFace
+     face.splice(1,0,a,e,c,b)
+    }
+    const grain=vertical(d,t.i)?'up':'across'
+    const seat=p.pockets?.[0]
+    const note='Outside up / cap at top / grain '+grain+' / ends L '+angle(left)+' R '+angle(right)+' deg from square'+(p.drop?' / top 45 deg':'')
+    const detail=[]
+    if(seat){
+     const x=seat.seat.offset
+     detail.push([[x-.08,0],[x+.08,0],[x+.08,5],[x-.08,5]])
+     if(!rim){
+      // Map the half pocket to local transverse and inward coordinates.
+      const {angle,x:a,y:b}=seat.seat,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r)
+      rim=samplePath(seat.path).map(([x,y])=>[-s*(x-a)+c*(y-b),-c*(x-a)-s*(y-b)])
+     }
+    }
+    add(p.name,p.slotFace?'Slotted wall':seat?'Wall with seat':'Plain wall',d.thickness,face,note,detail,[left,right,grain,seat?.seat.offset,p.drop])
+   }else if(p.name==='cap'){
+    add('C'+id,'Cap',p.h,p.path,lid(d)==='miter'?'Outside up / 45 deg all around / keep outside long':p.face?'Outside up / green shows bevel limit':'Outside up / '+lid(d)+' / square edges',p.face?[p.face]:[])
+   }else if(p.name==='base'){
+    const flip=poly=>poly.map(([x,y])=>[x,-y])
+    add('B'+id,'Base',p.h,flip(p.path),'Underside up / green pockets '+keyDepth(d)+' mm deep',p.pockets.map(q=>flip(samplePath(q.path))))
+   }else{
+    add('P'+id+'-'+(p.pockets[0].seat.side+1),'Backing block',blockDepth(d.thickness),rect(12,10),'12 mm across rim / bond flush inside before cutting pocket')
+   }
+  }
+ }
+ if(rim&&open&&!u){
+  for(let i=1;i<=2*edges.length;i++)add('Seat '+i,'Rim pocket guide',null,rim,'Underside up / align flat mouth with outer rim at green mark / depth '+keyDepth(d)+' mm')
+ }
+ const key=keyPart(d)
+ for(let i=1;i<=edges.length;i++)add('K'+i,u?'U-key':straight(d)?'Straight key':'Butterfly key',key.h,samplePath(key.path),'Test one joint on scrap before cutting the batch.')
+ return [...groups.values()].sort((a,b)=>a.kind.localeCompare(b.kind))
+}
+
+const heading=(title,tag)=>label(14,17,tag,3.1,teal)+label(14,26,title,5)+line(14,30,202,30)
+const footer=label(14,253,'Print at 100% / Actual size. Turn off Fit. Check both axes before tracing.',3)+
+ label(14,261,'Black = finished outline. Keep kerf on waste side. Green = guide only.',3)+
+ line(171,264,196.4,264)+line(171,263,171,265)+line(196.4,263,196.4,265)+label(175,261,'1 inch',3)+
+ line(201,238.6,201,264)+line(200,238.6,202,238.6)+line(200,264,202,264)+label(176,237,'1 inch',3)
+const dx=170,dy=178
+function layout(g){
+ const xs=g.outline.map(p=>p[0]),ys=g.outline.map(p=>p[1])
+ const l=Math.min(...xs),b=Math.min(...ys),w=Math.max(...xs)-l,h=Math.max(...ys)-b
+ const nx=Math.max(1,Math.ceil((w-1e-6)/dx)),ny=Math.max(1,Math.ceil((h-1e-6)/dy))
+ return {l,b,w,h,nx,ny}
+}
+export function templates(d,data,inch,stem){
+ const groups=patternsFor(d,data)
+ const pages=[],rows=['pattern,kind,quantity,first_page,last_page,part_ids']
+ const per=23,count=Math.ceil(groups.length/per)
+ const name=(stem||'Hex Studio').replace(/[^a-zA-Z0-9 _-]/g,'-').slice(0,48)
+ for(const [i,g] of groups.entries()){
+  const {l,b,w,h,nx,ny}=layout(g),multi=nx*ny>1
+  const first=count+pages.length+1,last=first+nx*ny-1
+  g.range=first===last?String(first):first+'-'+last
+  rows.push([code(i+1),g.kind,g.ids.length,first,last,g.ids.join(' ')].join(','))
+  const stock=g.stock?'Stock '+stockSize(g.stock,inch):'Transfer only'
+  const imperial=inch&&!g.kind.includes('key')&&!g.kind.includes('guide')
+  const size=[w,h].map(n=>shopSize(n,imperial)).join(' x ')+(imperial?' in':' mm')
+  const art=shape(g.outline)+g.detail.map(p=>shape(p,teal)).join('')
+  for(let row=0;row<ny;row++)for(let col=0;col<nx;col++){
+   const x=23+(nx*dx-w)/2-l-col*dx,y=53+(ny*dy+h)/2+b-row*dy
+   pages.push(heading(code(i+1)+'   '+g.kind+'   /   '+(g.stock?'Make ':'Use ')+g.ids.length,
+    name+'   /   LETTER 1:1   /   Page '+(count+pages.length+1)+'   /   Row '+(row+1)+' of '+ny+'   Col '+(col+1)+' of '+nx)+
+    label(14,37,stock+'    /    '+size+'    /    '+(g.ids.length<=4?g.ids.join('  '):'See CSV for part IDs'),3.4)+
+    label(14,44,g.note,3.1)+
+    '<g data-clip="17 47 182 190"><g transform="translate('+x+' '+y+') scale(1 -1)">'+art+'</g></g>'+
+    (multi?[23,193].map(X=>[53,142,231].map(Y=>cross(X,Y)).join('')).join('')+cross(108,53)+cross(108,231):'')+
+    label(14,245,multi?'Trim one margin and overlap matching crosses. Rows run top to bottom.':'Trace once per copy. Mark the part ID on the hidden face.',3,rust)+footer)
+  }
+ }
+ const index=[]
+ for(let i=0;i<count;i++){
+  let page=heading('Pattern index   /   '+groups.length+' patterns',name+'   /   US LETTER   /   Index '+(i+1)+' of '+count)+
+   label(14,38,'Print only the page ranges you need. Reuse each pattern for the quantity shown.')+
+   label(14,45,'~ marks approximate inch sizes. Use the outlines for fit. Check angles in the drawing set.')+
+   ['ID','PATTERN','QTY','PAGES','PARTS / full list in CSV'].map((v,j)=>label([14,28,74,88,108][j],53,v,3.2,teal)).join('')
+  for(const [j,g] of groups.slice(i*per,(i+1)*per).entries()){
+   const y=63+j*8
+   let ids=g.ids.join(' ')
+   if(g.kind.includes('key')&&g.ids.length>1)ids='K1 through K'+g.ids.length
+   if(ids.length>48)ids='See CSV for '+g.ids.length+' placements'
+   page+=line(14,y-5,202,y-5,'#c8d6da')+label(14,y,code(i*per+j+1))+label(28,y,g.kind)+label(74,y,g.ids.length)+label(88,y,g.range)+label(108,y,ids)
+  }
+  index.push(page+footer)
+ }
+ return {pdf:drawingPDF(index.concat(pages),true),csv:rows.join('\n'),count:groups.length}
+}

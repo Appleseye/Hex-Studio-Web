@@ -1,3 +1,5 @@
+import {kitPath} from './folders.js'
+import {templates} from './templates.js'
 import {isCNC,partsForCAM,camDXF,keyPart,cutterNote} from './cam.js'
 import {keyDepth,keyNote} from './joints.js'
 import {sheetFiles,sheetPlan} from './sheets.js'
@@ -185,7 +187,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
      (!edges.length?'':u?' Hold tiles touching, align slots, insert one U-key from beneath with prongs toward caps. Seat bridge flush with rim. Glue for retention after dry fit.':straight(d)?' Glue 16 x 8 x 6 mm straight keys into square-ended seats. No mechanical retention.':' Use rounded butterfly keys.')+(edges.length?' Measure seat centers from the left looking at the outside wall, cap up. See seats.csv and cuts.csv.':' See cuts.csv.')+(edges.length&&u&&profiles?' Wall-faces DXFs are outside views, cap up. See panel drawings for end miters. U-key row gives overall width and clear opening.':'') +'':'Use solid blanks. Machine top bevel and underside in separate setups. Keys are for alignment only. Support each tile independently. No load rating.')+
     (files['bevels.csv']?' See bevels.csv for varying widths.':'')
    delete files['PRINT.txt']
-   files['BUILD.txt']=strToU8(guide+(panel?'\n'+(references?'Root tile STLs show the bonded result. Import the components of ONE tile together at their saved coordinates, face down, to see the separate pieces. Do not make both sets. ':'')+'T08-S03 means tile 8, side 3. Vertical corner seams are tight miters. A closed base sits below it. Seam lines are joints, never extra cuts. Mark the inside face and cap direction before bonding.':'')+(!cnc&&profiles&&panel&&d.layout==='voronoi'?'\nLABEL text below each DXF end profile is for reference only. Cut STOCK only.':''))
+   files['BUILD.txt']=strToU8(guide+(panel?'\n'+(references?'Reference tile STLs show the bonded result. Import the components of ONE tile together at their saved coordinates, face down, to see the separate pieces. Do not make both sets. ':'')+'T08-S03 means tile 8, side 3. Vertical corner seams are tight miters. '+(open?'The back stays open.':'The base sits under the walls.')+' Seam lines are joints, never extra cuts. Mark the inside face and cap direction before bonding.':'')+(!cnc&&profiles&&panel&&d.layout==='voronoi'?'\nLABEL text below each DXF end profile is for reference only. Cut STOCK only.':''))
   }
   if(panel){
    const seats=['tile,wall,center_from_left_mm,depth_from_rim_mm,key']
@@ -224,6 +226,9 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
   }
   files['parts.csv']=strToU8(index.join('\n'))
   if(panel){
+   const patterns=templates(d,{parts,edges},inch,stem)
+   files['Templates - Letter.pdf']=patterns.pdf
+   files['Pattern index.csv']=strToU8(patterns.csv)
    const plan=sheetPlan(d,{parts,edges})
    if(plan.oversize.length)throw Error('Oversize blanks '+plan.oversize.join(', '))
    const layout=sheetFiles(plan,inch,references,sheetParts)
@@ -239,10 +244,10 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    <style>body{background:#26323c;color:white;font:16px system-ui;margin:auto;max-width:1100px;padding:16px}
    img{display:block;width:100%;margin:18px auto} @page{size:A4 landscape;margin:6mm}
    @media print{body{padding:0;background:white}header{display:none}img{width:96%;height:185mm;object-fit:contain;margin:0 auto;break-inside:avoid}img+img{break-before:page}}</style>
-   <header><h1>Hex Studio / ${pages.length} sheets</h1>Print or save as PDF in landscape. Dimensions in ${inch?'decimal inches. DXF and STL geometry stays in millimeters':'mm, rounded to 0.01'}. Red lines mark dimensions and the section plane. Grey underside lines show interior levels.
+   <header><h1>Hex Studio / ${pages.length} sheets</h1>Print or save as PDF in landscape. Dimensions in ${inch?'inches unless marked. DXF and STL geometry stays in millimeters':'mm, rounded to 0.01'}. Red lines mark dimensions and the section plane. Grey underside lines show interior levels.
    ${panel?'<p>Vertical joints join mitered sides. Horizontal joints seat the cap and any base. Teal section lines show contact surfaces. Import each tile’s components together at their saved positions for a separate-piece model.</p>':''}
    <p>Matching bodies share a drawing. See parts.csv for the sheet for each tile. Use one of each tile. Hold the part as shown in view 02. Rotate only the ID. CW means clockwise and CCW means counterclockwise.</p>
-   ${cnc?'<p>STEP and DXF coordinates are in millimeters. Read BUILD.txt for setup directions. Ignore REF layers.</p>':'<p>DXF profiles are 1:1 in assembled XY, viewed from above. Isolate one layer at a time. STOCK is the nominal closed outline. FACE and BASE are separate surface boundaries and can overlap STOCK. Flip Y for the face-down tile STL. These are references, not toolpaths. Confirm depth, fit, cutter radii and access before machining.</p>'}</header>`+pages.join(''))
+   ${cnc?'<p>STEP and DXF coordinates are in millimeters. Read the Start here file for setup directions. Ignore REF layers.</p>':'<p>DXF profiles are 1:1 in assembled XY, viewed from above. Isolate one layer at a time. STOCK is the nominal closed outline. FACE and BASE are separate surface boundaries and can overlap STOCK. Flip Y for the face-down tile STL. These are references, not toolpaths. Confirm depth, fit, cutter radii and access before machining.</p>'}</header>`+pages.join(''))
   const named={}
 
   for(const [path,bytes] of Object.entries(files)){
@@ -251,8 +256,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
     if(!stock&&path==='bevels.csv')continue
     if(!edges.length&&(path==='seats.csv'||path==='blocks.csv'))continue
    }
-   const split=path.lastIndexOf('/')+1
-   const dest=path.slice(0,split)+prefix+path.slice(split)
+   const dest=kitPath(path,prefix,d.method,cnc)
    let data=bytes
    if(path==='Drawing set.html'||path==='parts.csv'||path==='BUILD.txt'||path==='PRINT.txt'){
     let s=new TextDecoder().decode(bytes)
@@ -260,10 +264,31 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
     if(path==='parts.csv')s=s.split('\n').map((row,i)=>{
      if(!i)return row
      const cols=row.split(',')
-     for(const k of [0,3])cols[k]=prefix+cols[k]
+     cols[0]=prefix+cols[0]
+     cols[3]=kitPath(cols[3],prefix,d.method,cnc)
      return cols.join(',')
     }).join('\n')
-    if(path.endsWith('.txt'))s=s.replace('See bevels.csv','See '+prefix+'bevels.csv').replace('cuts.csv',prefix+'cuts.csv').replace('seats.csv',prefix+'seats.csv').replace('blocks.csv',prefix+'blocks.csv')
+    if(path.endsWith('.txt')){
+     const intro=[
+      stem||'Hex Studio','',
+      '01  Plan and assemble / Open the drawing set first. Use the underside map to match tiles.',
+      ...(panel?[
+       '02  Cut lists / Match IDs to sheet layouts. CSV dimensions retain machining precision.',
+       '03  Paper templates / '+prefix+'Templates - Letter.pdf',
+       '    Print only the pages you need at Actual size on US Letter. Check both 1-inch bars.',
+       '    Match part IDs in '+prefix+'Pattern index.csv. Copy each pattern as many times as listed.',
+       '    ~ means nearest 1/32 inch. Do not add rounded dimensions. Use the full-size outline.',
+       '    Use measured stock. A 6 mm panel is thinner than 1/4 inch.',
+       ...(u&&edges.length?['    Mark both rims with a key offcut. Test on scrap. Ease the slots until the key slides',
+        '    in by hand and the bridge sits flush. Use this setup for the rest.']:[]),
+      ]:[]),
+      ...(cnc?[(panel?'04':'02')+'  CAM / Choose STEP solids or DXF profiles. Check units and setups.']:[]),
+      ...(!stock?['02  Print / Import the STLs as separate objects at 100%.']:[]),
+      '90  Edit in Studio / Reopen the design file to make changes.',
+      ...(references?['99  Reference / Optional files and offline drawing gallery.']:[]),'','BUILD NOTES',''
+     ]
+     s=intro.join('\n')+s.replace(/(bevels|cuts|seats|blocks)\.csv/g,k=>kitPath(k,prefix,d.method,cnc))
+    }
     data=strToU8(s)
    }
    named[dest]=data

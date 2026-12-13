@@ -57,7 +57,11 @@ Every kit includes a PDF drawing set, an underside map, assembly notes and an ed
 
 Open **Export** to review connectivity and individual part sizes. Set your build volume and keep editing while the checks update. Disconnected groups and oversized parts block the kit download. Voronoi skips seams without room for both key supports.
 
-Every exported filename starts with the sculpture name and revision, for example `Pearl-v003-tile-008.stl`. Enable **Include extra reference files** to also get alternate formats, individual SVGs and reference models. The table shows suffixes across the available downloads.
+Extract the ZIP and open **00 - Start here**. **01** holds the plans and assembly map. **02** contains print files, CAM geometry or panel cut lists. Both panel methods include **03 - Paper templates**, with CAM files in **04** for CNC panels. **90** holds the editable design and **99** holds optional references.
+
+Print the template PDF on US Letter at **Actual size (100%)**. Verify both one-inch bars. Use the index to print one copy per pattern and the CSV to label every piece. For large parts, overlap matching crosses. Mark the finished edge, allow for kerf on the waste side and use the drawing set for miters and depth. Transfer IDs separately. Test a joint on scrap before repeating the cuts.
+
+Exported parts carry the sculpture name and revision, for example `Pearl-v003-tile-008.stl`. Enable **Include extra reference files** to also get alternate formats, individual SVGs and reference models. The table shows suffixes across the available downloads.
 
 | Inside the ZIP | How to use it |
 | --- | --- |
@@ -85,7 +89,7 @@ Choose the method in **Build settings**. The number and bevel settings carry acr
 
 With extra reference files enabled, the root tile STL represents the bonded tile. For separate pieces, import the STLs in one tile's **components** folder together, keeping their shared origin. T01-S03 is tile 1, side 3. All pieces share the face-down orientation of the root STL. Seam lines represent contact surfaces and add no clearance.
 
-Choose mm or inches in **Build settings**. Enter inches as decimals or fractions such as `2 1/2`. Drawings use fractions for exact 1/64-inch increments and decimals otherwise. In **Build settings**, inch sliders snap to 1/16 inch by default. Select 1/8 inch or turn snapping off. Bevels use 1/64 inch when snapping is on. Typed measurements bypass the slider grid. A regular hex can be sized by one edge or across flats (edge × √3). Octagons and squares share one edge length. The remaining uniform tilings use the common edge directly. Voronoi shows the mean of all drawn tile sides, which varies with the selection of cells. The switch changes dimensional entries, drawing sets and dimensional CSV columns. DXFs, STLs, saved model coordinates and fabrication notes stay metric. Check actual stock thickness before cutting.
+Choose mm or inches in **Build settings**. Enter inches as decimals or fractions such as `2 1/2`. Saw drawings show exact fractions where available and mark approximate dimensions with ~ to the nearest 1/32 inch. Stock and joint callouts retain metric sizes where needed. Use the full-size template for fitting. Other drawings use fractions for exact 1/64-inch increments and decimals otherwise. In **Build settings**, inch sliders snap to 1/16 inch by default. Select 1/8 inch or turn snapping off. Bevels use 1/64 inch when snapping is on. Typed measurements bypass the slider grid. A regular hex can be sized by one edge or across flats (edge × √3). Octagons and squares share one edge length. The remaining uniform tilings use the common edge directly. Voronoi shows the mean of all drawn tile sides, which varies with the selection of cells. The switch changes dimensional entries, drawing sets and dimensional CSV columns. DXFs, STLs, saved model coordinates and fabrication notes stay metric. Check actual stock thickness before cutting.
 
 In **3D print → Export review**, choose **Download test fit** to print two connected tiles and one key. The ZIP includes their underside map. Keep the same revision and skip those parts when printing the rest.
 

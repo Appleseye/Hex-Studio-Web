@@ -841,7 +841,7 @@ function review(){
   $('testFit').textContent=pending?.fit?'Building test fit…':'Download test fit'
   $('fitNote').textContent=pair?'Tiles '+pair.map(t=>t.i+1).join(' + ')+' and one key. Reuse them in the full build.':data.edges.length?'No neighboring pair fits your printer.':'Draw two tiles sharing a keyed edge to test the fit.'
  }
- $('kitContents').textContent=(print?'Printable STLs':panel?'Cut lists and sheet layouts'+(d.sheetMode==='cnc'?' with STEP parts and CNC DXFs':''):'STEP solids and CNC DXFs')+', PDF drawings, underside map, instructions and editable design.'
+ $('kitContents').textContent=(print?'Printable STLs':panel?'Cut lists, sheet layouts and 1:1 Letter templates'+(d.sheetMode==='cnc'?' with STEP parts and CNC DXFs':''):'STEP solids and CNC DXFs')+', PDF drawings, underside map, instructions and editable design.'
  if(!pending)$('kit').textContent=print?'Download STL kit':panel?'Download panel kit':'Download CNC kit'
  $('methodHelp').textContent=print?'Print face down. Test two neighbors and a key first.':openBack(d)?'Bond blocks flush inside the open rim. Cut pockets after bonding. Recess IDs under the cap before assembly.':panel?'Bond mitered sides between a 9 mm pocketed base and a 6 mm cap.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
  const {parts,edges}=data

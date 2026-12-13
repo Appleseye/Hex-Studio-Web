@@ -9,6 +9,16 @@ export function inches(mm){
  while(n%2===0){n/=2;d/=2}
  return (ticks<0?'-':'')+(whole?whole+' ':'')+n+'/'+d
 }
+// Workshop marks are for layout only. Never feed rounded values back to CAD.
+export function shopSize(mm,inch){
+ if(!inch)return String(+mm.toFixed(2))
+ const exact=inches(mm)
+ if(!exact.includes('.'))return exact
+ const tick=Math.round(mm*32/25.4)
+ return tick?'~'+inches(tick*25.4/32):+mm.toFixed(3)+' mm'
+}
+export const stockSize=(mm,inch)=>inch&&!inches(mm).includes('.')?inches(mm)+' in':+mm.toFixed(5)+' mm'
+
 // Scale the underlying mm range from a zero-based inch grid. Native
 // ranges otherwise anchor their step at the metric lower bound.
 export function inchGrid(lo,hi,denominator){
