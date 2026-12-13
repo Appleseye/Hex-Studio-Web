@@ -10,7 +10,8 @@ for(const study of Object.values(studies)){
   }
  }
 }
-import {studies,validate,resolve,patterns} from './model.js'
+import {gallery,sample,studies} from './gallery.js'
+import {validate,resolve,patterns} from './model.js'
 import {kernel,binary} from './cad.js'
 import {views,drawing,assembly} from './drawings.js'
 
@@ -123,7 +124,6 @@ for(const width of [44,120]){
 }
 console.log('Geometry, design constraints and assembly counts passed')
 
-import {sample} from './model.js'
 for(const layout of ['mixed','square']){
  const doc=sample(layout)
  for(const width of layout==='mixed'?[110,120]:[44,120]){
@@ -147,7 +147,6 @@ assert.throws(()=>validate({...sample('mixed'),width:109}))
 console.log('Mixed and square mesh, seam and drawing checks passed')
 
 import {families,periodic} from './periodic.js'
-import {gallery} from './model.js'
 for(const layout of [undefined,'mixed','square','triangle','weave','strip',...Object.keys(families),'voronoi']){
  const doc=validate({...gallery(layout)[0],minimum:24,maximum:24,method:'print',printJoint:'standard'})
  assert.equal(doc.printJoint,'deep')
@@ -808,6 +807,9 @@ const vd={...gallery('voronoi')[0],method:'panel',plate:false,thickness:3,tiles:
 await globalThis.onmessage({data:{d:vd,mode:'kit',references:true}})
 assert(!result.error,result.error)
 const vf=readKit(result.file)
+assert(strFromU8(vf['drawings/000-assembly.svg']).includes('1 TILE / 1 OUTLINE / 0 KEYS'))
+assert(strFromU8(vf['drawings/tile-001-panels.svg']).includes('No key cuts'))
+assert(!strFromU8(vf['BUILD.txt']).includes('T08-S03'))
 assert(vf['components/tile-001/cap.stl'])
 assert(!vf['components/tile-001/base.stl'])
 assert(strFromU8(vf['drawings/000-assembly.svg']).includes('PANEL JOINTS'))
@@ -820,3 +822,70 @@ for(let i=1;i<=resolve(vd).parts[0].n;i++){
  assert(strFromU8(vf['cuts.csv']).includes(label))
  assert(strFromU8(vf['drawings/tile-001-panels.svg']).includes(label))
 }
+
+
+// Custom geometry must work without loading any example designs.
+import {drawingPDF} from './pdf.js'
+import {build as bundle} from 'esbuild'
+const graph=await bundle({entryPoints:['worker.js','step.js'],bundle:true,packages:'external',format:'esm',write:false,metafile:true,outdir:'dist'})
+for(const path of Object.keys(graph.metafile.inputs))assert(!/gallery\.js|\.hex\.json/.test(path),path)
+assert.throws(()=>validate({...studies.Vortex,extraStudyField:1}))
+const layouts=[undefined,'mixed','square','triangle','strip','weave',...Object.keys(families),'voronoi']
+let checked=0
+for(const layout of layouts)for(const doc of gallery(layout)){
+ for(const method of ['print','cnc','panel']){
+  const input=validate({...doc,method,thickness:3,plate:false,join:'u',keySize:'autoMM'})
+  const renamed={...input,name:'My own design'}
+  const data=resolve(input)
+  assert.deepEqual(resolve(renamed),data)
+  const {parts,edges}=data
+  const page=d=>assembly(d,parts,edges.length).replace('>'+d.name+'<','>TITLE<')
+  assert.equal(page(input),page(renamed))
+  checked++
+ }
+}
+console.log(checked+' study and method combinations invariant under renaming')
+
+// Deliberately use familiar names on an unrelated hand-drawn, asymmetric design.
+// Compare the generated files, not just the input parameters or cache keys.
+const custom={schema_version:2,layout:'square',width:93.5,minimum:30,maximum:114,
+ pattern:'Gradient',angle:23,wavelength:183,phase:0,crown_q:0,crown_r:0,step:0,
+ bevel_enabled:true,bevel_width:.75,bevel_height:1.05,palette:'Ember',fluted:false,
+ numbers:true,bed_x:256,bed_y:256,bed_z:256,
+ tiles:[{q:-4,r:3,height:25.4},{q:-3,r:3,height:99},{q:-3,r:4,height:56}]}
+async function exportCustom(settings,name){
+ const d={...custom,...settings,name}
+ await globalThis.onmessage({data:{d,mode:'kit',references:true}})
+ assert(!result.error,result.error)
+ const files=readKit(result.file)
+ assert(strFromU8(files['drawings/000-assembly.svg']).includes('>3 TILES / '+(d.method==='panel'?'1 OUTLINE':'3 BODY TYPES')+' / 2 KEYS<'))
+ const pages=[...strFromU8(files['Drawing set.html']).matchAll(/src="([^"]+\.svg)"/g)].map(m=>strFromU8(files[m[1]]))
+ assert.deepEqual(files['Drawing set.pdf'],drawingPDF(pages))
+ const out={}
+ for(const [path,bytes] of Object.entries(files)){
+  if(path==='Drawing set.pdf')continue // compressed title changes, compare every source page below
+  if(path.endsWith('.step')){
+   // Ignore OpenCascade timestamps and global product/occurrence counters only.
+   const data=strFromU8(bytes).split('DATA;')[1]
+   assert(data)
+   out[path]=data.replace(/Open CASCADE STEP translator [\d.]+ \d+/g,'translator').replace(/NEXT_ASSEMBLY_USAGE_OCCURRENCE\('\d+'/g,"NEXT_ASSEMBLY_USAGE_OCCURRENCE('occurrence'")
+  }else if(['drawings/000-assembly.svg','Workshop summary.txt','design.hex.json'].includes(path)){
+   out[path]=strFromU8(bytes).replace(name,'TITLE')
+  }else out[path]=bytes
+ }
+ return out
+}
+for(const mode of [
+ {method:'print'}, {method:'cnc',solidMode:'manual',keySize:'autoIn'},
+ {method:'cnc',solidMode:'cnc',keySize:'autoMM'},
+ ...[{plate:false,join:'u',lid:'miter',keyStock:'six',sheetMode:'saw'},
+     {plate:true,join:'straight',lid:'overlay',sheetMode:'cnc'},
+     {plate:false,join:'butterfly',lid:'inset',sheetMode:'saw'}]
+  .map(settings=>({method:'panel',thickness:6.35,...settings}))
+]){
+ const a=await exportCustom(mode,'Pearl')
+ const b=await exportCustom(mode,'Freehand')
+ assert.deepEqual(Object.keys(a),Object.keys(b))
+ for(const file of Object.keys(a))assert.deepEqual(a[file],b[file],mode.method+' '+file)
+}
+console.log('Custom export comparison passed across six manufacturing configurations')

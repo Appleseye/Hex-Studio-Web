@@ -69,7 +69,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
   if(mode==='preview')return postMessage({mode,id,meshes})
   const files={'design.hex.json':strToU8(JSON.stringify(design,null,2)),
   'front.svg':strToU8(map(d,parts,false)),'underside.svg':strToU8(map(d,parts,true)),
-  'PRINT.txt':strToU8(!edges.length?'Print the tile face down as supplied. Dimensions in mm.':'Snug butterfly key, '+(d.resolvedKey+.1)+' mm long, 11.6 mm deep. Use matching parts. Alignment only. Support the full sculpture independently. Do not lift or hang it by the keys. For older shallow pockets, reprint from the original kit. Plates contain '+edges.length+' keys total. Use the compact test plate first. Dimensions in mm.'),
+  'PRINT.txt':strToU8(!edges.length?'Print face down as supplied. Dimensions in mm.':'Snug butterfly key, '+(d.resolvedKey+.1)+' mm long, '+keyDepth(d)+' mm deep. Use matching parts. Alignment only. Support the full sculpture independently. Do not lift or hang it by the keys. For older shallow pockets, reprint from the original kit. Plates contain '+edges.length+' keys total. Use the compact test plate first. Dimensions in mm.'),
   'tiles.csv':strToU8('tile,q,r,height_mm,neighbors\n'+parts.map(t=>[t.i+1,t.q,t.r,t.h,edges.filter(([a,b])=>a===t.i||b===t.i).map(([a,b])=>1+(a===t.i?b:a)).join(' ')].join(',')).join('\n'))}
   const families=panel?panelFamilies(parts):[]
   const groups=panel?families.map(family=>({part:family[0].tile,family})):bodyGroups(parts)
@@ -218,7 +218,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
      (!edges.length?'':u?' Hold tiles touching, align slots, insert one U-key from beneath with prongs toward caps. Seat bridge flush with rim. Glue for retention after dry fit.':straight(d)?' Glue 16 x 8 x 6 mm straight keys into square-ended seats. No mechanical retention.':' Use rounded butterfly keys.')+(edges.length?' Measure seat centers from the left looking at the outside wall, cap up. See seats.csv and cuts.csv.':' See cuts.csv.')+(edges.length&&u&&profiles?' Wall-faces DXFs are outside views, cap up. See panel drawings for end miters. U-key row gives overall width and clear opening.':'') +'':'Use solid blanks. Machine top bevel and underside in separate setups. Keys are for alignment only. Support each tile independently. No load rating.')+
     (files['bevels.csv']?' See bevels.csv for varying widths.':'')
    delete files['PRINT.txt']
-   files['BUILD.txt']=strToU8(guide+(panel?'\n'+(references?'Reference tile STLs show the bonded result. Import the components of ONE tile together at their saved coordinates, face down, to see the separate pieces. Do not make both sets. ':'')+'Regular cap and base cuts are face up with S01 along the bottom. STEP and whole-tile views retain assembly orientation. Mark S01 with tape before moving the part. Match the highlighted edge on the tile schedule when placing it. Voronoi uses numbered vertices. T08-S03 means tile 8, side 3. Vertical corner seams are tight miters. '+(open?'The back stays open.':'The base sits under the walls.')+' Seam lines are joints, never extra cuts. Mark the inside face and cap direction before bonding.':'')+(!cnc&&profiles&&panel&&d.layout==='voronoi'?'\nLABEL text below each DXF end profile is for reference only. Cut STOCK only.':''))
+   files['BUILD.txt']=strToU8(guide+(panel?'\n'+(references?'Reference tile STLs show the bonded result. Import the components of ONE tile together at their saved coordinates, face down, to see the separate pieces. Do not make both sets. ':'')+(d.layout==='voronoi'?'Join the numbered cap vertices in order. ':'Regular cap and base cuts are face up with S01 along the bottom. Mark S01 with tape before moving the part. Match the highlighted edge on the tile schedule when placing it. ')+panelID(parts[0].i+1,1)+' means tile '+(parts[0].i+1)+', side 1. Vertical corner seams are tight miters. '+(open?'The back stays open.':'The base sits under the walls.')+' Seam lines are joints, never extra cuts. Mark the inside face and cap direction before bonding.':'')+(!cnc&&profiles&&panel&&d.layout==='voronoi'?'\nLABEL text below each DXF end profile is for reference only. Cut STOCK only.':''))
   }
   if(panel){
    const seats=['tile,wall,center_from_left_mm,depth_from_rim_mm,key'+(u?',slot_width_mm':'')]
@@ -227,7 +227,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    for(const t of parts){
     const sides=wallSet(t,d)
     for(const [label,h] of (open?[['cap',cap]]:[['cap',cap],['base',9]]))rows.push([t.i+1,label,'','','','','',h].join(','))
-    for(const b of seatLocations(t,d.thickness))seats.push([t.i+1,panelID(t.i+1,b.side+1),+b.offset.toFixed(5),u?f.depth:6.2,u?'u-key':straight(d)?'straight':'butterfly',...(u?[f.slot]:[])].join(','))
+    for(const b of seatLocations(t,d.thickness))seats.push([t.i+1,panelID(t.i+1,b.side+1),+b.offset.toFixed(5),u?f.depth:keyDepth(d),u?'u-key':straight(d)?'straight':'butterfly',...(u?[f.slot]:[])].join(','))
     if(blocksNeeded)for(const b of checkSupports(t,d.thickness,d)){
      blocks.push([t.i+1,panelID(t.i+1,b.side+1),+b.offset.toFixed(5),12,+(blockDepth(d.thickness)).toFixed(5),10].join(','))
      rows.push([t.i+1,'block-'+panelID(t.i+1,b.side+1),12,12,10,0,0,+(blockDepth(d.thickness)).toFixed(5)].join(','))

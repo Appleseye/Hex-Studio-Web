@@ -1,3 +1,4 @@
+import {gallery,sample} from './gallery.js'
 import {fitFork} from './fabrication.js'
 import {surfaces as finishes} from './surfaces.js'
 import {printers,platePlan,margin,gap} from './plates.js'
@@ -9,9 +10,9 @@ import {bodyGroups,panelFamilies} from './groups.js'
 import {uKey,fork,wallSet,lid,capSize,blockDepth,panels,stockVolume,openBack,checkSupports} from './fabrication.js'
 import {families,periodic} from './periodic.js'
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye} from 'lucide'
-import {edgeFactor,testPair,heightLevels,neighborOffsets,minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,ranges,limits} from './model.js'
+import {edgeFactor,testPair,heightLevels,neighborOffsets,minWidth,profile,xy,gradientPalette,resolve,validate,key,patterns,palettes,clamp,ranges,limits} from './model.js'
 import {createScene} from './scene.js'
-import {sizes,densities} from './joints.js'
+import {sizes,densities,keyDepth} from './joints.js'
 import {stockSize,levelInches,inches,parseInches,inchGrid} from './units.js'
 import {cutterNote,isCNC} from './cam.js'
 import {grid} from './grid.js'
@@ -533,7 +534,7 @@ $('layouts').onclick=e=>{
  library.close()
  if(next===(d.layout||'hex'))return
  drafts.set(d.layout||'hex',clone(d))
- const draft=drafts.get(next)??{...(next==='hex'?studies.Vortex:sample(next)),step:0}
+ const draft=drafts.get(next)??{...gallery(next==='hex'?undefined:next)[0],step:0}
  const oversized=!(d.method==='panel'||d.method==='cnc')&&(Object.entries(ranges({...draft,method:'print'})).some(([k,[,max]])=>draft[k]>max)||draft.tiles.some(t=>t.height>180))
  replace({...draft,method:oversized?draft.method:d.method,material:d.material,solidMode:d.solidMode,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,slotFit:d.slotFit,keyStock:d.keyStock,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
 }
@@ -646,7 +647,7 @@ for(const k of ['keySize','material','printSize','solidMode','slotFit','keyStock
 function solidControls(){
  $('printKeyRow').hidden=['cnc','panel'].includes(d.method)
  $('printSize').value=d.printSize||'auto'
- if(!$('printKeyRow').hidden)$('printKeyInfo').textContent=data.edges.length?labelMM((data.joint.id+.1)+' mm long, 11.6 mm deep')+' · One size for all tiles.':'Connect two tiles to size the key.'
+ if(!$('printKeyRow').hidden)$('printKeyInfo').textContent=data.edges.length?labelMM((data.joint.id+.1)+' mm long, '+keyDepth(d)+' mm deep')+' · One size for all tiles.':'Connect two tiles to size the key.'
  $('solid').hidden=d.method!=='cnc'
  if(d.method!=='cnc')return
  const select=$('keySize'),value=d.keySize||'legacy'
@@ -698,7 +699,7 @@ function controls(){
   $('slotFit').value=d.slotFit||'auto'
   const f=fork(fitFork(d,data.parts))
   const bit=stockSize(f.slot,true)
-  const tool=f.matched?bit+' bit · one cutter width':f.quarter?'1/4 in bit · widen slot to 6.55 mm':bit+' slot · widen with a smaller bit'
+  const tool=f.matched?bit+' bit · one cutter width':f.quarter?'1/4 in bit · widen slot to '+f.slot+' mm':bit+' slot · widen with a smaller bit'
   $('slotInfo').textContent=tool+' · '+f.clearance+' mm total clearance. Test on scrap.'+
    (data.edges.length?' All '+data.edges.length+' keys use one '+f.height+' mm tall pattern.':'')
  }
@@ -939,7 +940,7 @@ function review(){
   const pair=testPair(d,data)
   $('testFit').disabled=!!pending||!pair
   $('testFit').textContent=pending?.fit?'Building test fit…':'Download test fit'
-  $('fitNote').textContent=pair?'Two wall sections and one matching '+(data.joint.id+.1)+' × 11.6 mm key. Test before printing the kit.':'Draw two tiles sharing a keyed edge to test the fit.'
+  $('fitNote').textContent=pair?'Two wall sections and one matching '+(data.joint.id+.1)+' × '+keyDepth(d)+' mm key. Test before printing the kit.':'Draw two tiles sharing a keyed edge to test the fit.'
  }
  $('kitContents').textContent=(print?'Ready-to-slice plates and individual STLs':panel?'Cut lists, sheet layouts and 1:1 Letter templates'+(d.sheetMode==='cnc'?' with STEP parts and CNC DXFs':''):isCNC(d)?'STEP solids and CNC DXFs':'Solid stock dimensions')+', PDF drawings, underside map, instructions and editable design.'
  if(!pending)$('kit').textContent=print?'Download STL kit':panel?'Download panel kit':isCNC(d)?'Download CNC kit':'Download solid stock kit'
@@ -991,7 +992,7 @@ function review(){
   else if(edges.length)lines.push('No load rating. Do not lift or hang the assembly by its keys.')
  }
  if(print&&edges.length)lines.push('Alignment only. Support the entire sculpture independently. Do not lift or hang it by the keys.')
- if(print&&large.length)lines.push('Outside usable print area or build height: tile '+(large[0].i+1)+(large.length>1?' and '+(large.length-1)+' more':''))
+ if(print&&large.length)lines.push('Outside usable print area or build height: tile '+large[0].id+(large.length>1?' and '+(large.length-1)+' more':''))
  if(groups===1&&print&&!large.length)lines.push('Slice each plate as one object, by layer. Check brims and purge lines.')
  if(d.layout)lines.push('Experimental layout. Physical fit untested.')
  $('budget').hidden=!panel||invalid||!parts.length

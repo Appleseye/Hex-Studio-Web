@@ -6,18 +6,18 @@ const plus=([x,y],[u,v],k=1)=>[x+k*u,y+k*v]
 const mod=(x,n)=>((x%n)+n)%n
 const stamp=p=>p.map(x=>Math.round(x*1e6)).join(',')
 export const families={
- twelve:['Truncated hexagonal','3.12.12',12,2*a(12),['Cove','Orbit','Flare']],
- rhombi:['Rhombitrihexagonal','3.4.6.4',6,2*a(6)+1,['Facet','Pearl','Ribbon']],
- grand:['Truncated trihexagonal','4.6.12',12,2*a(12)+1,['Vault','Iris','Flume']],
- snubs:['Snub square','3.3.4.3.4',4,(1+root3)/Math.SQRT2,['Twist','Knot','Thread']],
- snubh:['Snub hexagonal','3.3.3.3.6',6,Math.sqrt(7),['Shell','Eddy','Shoal']]
+ twelve:['Truncated hexagonal','3.12.12',12,2*a(12)],
+ rhombi:['Rhombitrihexagonal','3.4.6.4',6,2*a(6)+1],
+ grand:['Truncated trihexagonal','4.6.12',12,2*a(12)+1],
+ snubs:['Snub square','3.3.4.3.4',4,(1+root3)/Math.SQRT2],
+ snubh:['Snub hexagonal','3.3.3.3.6',6,Math.sqrt(7)]
 }
 const cache=new Map()
 export function periodic(id,settings){
  if(id==='voronoi')return makeField(settings)
  if(!Object.hasOwn(families,id))return null
  if(cache.has(id))return cache.get(id)
- const [name,code,n0,d,names]=families[id]
+ const [name,code,n0,d]=families[id]
  const angle=id==='snubs'? -15:id==='snubh'?Math.atan2(root3/2,2.5)*180/Math.PI:0
  const U=vec(angle,d),V=vec(angle+(id==='snubs'?90:60),d)
  const det=U[0]*V[1]-U[1]*V[0]
@@ -113,7 +113,7 @@ export function periodic(id,settings){
   }
   return tiles
  }
- const result={name,code,names,faces,index,position,hit,nearby,patch}
+ const result={name,code,faces,index,position,hit,nearby,patch}
  cache.set(id,result)
  return result
 }

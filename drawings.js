@@ -195,6 +195,10 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
   if(!t)notes.splice(1,4,'Opening   '+length(d,f.gap)+' wide','Prongs   '+length(d,f.w)+' wide x '+length(d,f.prong)+' high','Bridge   '+length(d,f.web)+' high','Stock   '+length(d,f.keyStock)+' thick')
   else notes.splice(2,notes.length-2,'U-key slots   '+t.sides.length,'Through wall / '+stockSize(f.slot,d.inch)+' wide','Depth from rim   '+f.depth+' mm','ID recess   '+(d.numbers?'0.6 mm':'none'))
  }
+ if(t&&!t.sides.length){
+  notes.splice(2,notes.length-2,detail?'Bevel   see enlarged detail':d.method==='panel'?'Top joint   '+style:'Bevel   none',
+   'No connections on this tile','ID recess   '+(d.numbers?(d.method==='panel'?'0.6 mm':length(d,.6))+' deep':'none'))
+ }
  const batch=!!copies
  const target=batch&&d.numbers?`<circle r="9" fill="#fff" stroke="#ac482d" stroke-dasharray="2 2"/>${text(0,3,'ID',10,'middle')}`:''
  const lower=batch? -54:0
@@ -322,6 +326,8 @@ export function assembly(d,parts,keys,bodies){
   const right=Math.max(...relative.filter(p=>Math.abs(p[1]-side*y)<.01).map(p=>p[0]))
   extension.push([[side*x,bottom+3],[side*x,y+34]],[[right+3,side*y],[x+34,side*y]])
  }
+ const count=(n,one,many=one+'S')=>n+' '+(n===1?one:many)
+ const summary=[count(parts.length,'TILE'),d.method==='panel'?count(bodies??parts.length,'OUTLINE'):count(bodies??parts.length,'BODY TYPE'),count(keys,'KEY')].join(' / ')
  const name=Array.from(String(d.name||'Untitled').replace(/[\x00-\x1f]/g,' ')).slice(0,36).join('').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
  return `<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">
  <rect width="1000" height="707" fill="white"/><rect x="20" y="20" width="960" height="667" stroke="#233648" fill="none"/>
@@ -341,8 +347,8 @@ export function assembly(d,parts,keys,bodies){
  ${['WIDTH','DEPTH','HEIGHT'].map((label,i)=>text(555+i*118,539,label,13)).join('')}
  ${[width,depth,height].map((n,i)=>text(555+i*118,566,length(d,n),20)).join('')}
  ${d.method==='panel'&&d.inch&&d.sheetMode!=='cnc'?text(555,639,'~ nearest 1/32 in. Use templates for fit.',13):''}
- ${text(555,612,parts.length+' TILES / '+(bodies??parts.length)+(d.method==='panel'?' OUTLINES / ':' BODY TYPES / ')+keys+' KEYS',14)}
- ${text(42,669,d.method==='panel'?'Side miters / '+stockSize(cap,d.inch)+' '+style+' cap / '+(openBack(d)?'open rim':stockSize(9,d.inch)+' base')+' / '+(uKey(d)?'U-keys from below':straight(d)?'glued straight keys':'butterfly keys')+' / See panel sheets.':'Matching bodies share a sheet. Use one of each tile. Use the underside map when fitting keys.',13)}
+ ${text(555,612,summary,14)}
+ ${text(42,669,d.method==='panel'?'Side miters / '+stockSize(cap,d.inch)+' '+style+' cap / '+(openBack(d)?'open rim':stockSize(9,d.inch)+' base')+' / '+(!keys?'No connections':uKey(d)?'U-keys from below':straight(d)?'glued straight keys':'butterfly keys')+' / See panel sheets.':!keys?'No connections. Use the underside map for orientation.':'Matching bodies share a sheet. Use one of each tile. Use the underside map when fitting keys.',13)}
  </svg>`
 }
 
@@ -397,7 +403,7 @@ export function forkSheet(d,count){
  ${wall(655,157,283-f.depth*s)+wall(735,157,283-f.depth*s)+outline(735,440)}
  ${path('M535 440H935','#ac482d',1)+text(735,466,'RIM   /   BRIDGE FLUSH',14,'middle')}
  ${text(52,565,'1   Make all '+count+' keys alike from '+(f.keyStock===f.w?'wall offcuts':'separate 6 mm stock')+'. Test a pair on scrap first.',15)}
- ${text(52,598,f.quarter?'2   Use a 1/4 in bit. Widen the slot equally on both sides to 6.55 mm.':f.matched?'2   Use a '+stockSize(f.slot,true)+' bit. Check the key slides in by hand and sits flush.':'2   Widen the slot to fit. Check the key slides in by hand and sits flush.',15)}
+ ${text(52,598,f.quarter?'2   Use a 1/4 in bit. Widen the slot equally on both sides to '+f.slot+' mm.':f.matched?'2   Use a '+stockSize(f.slot,true)+' bit. Check the key slides in by hand and sits flush.':'2   Widen the slot to fit. Check the key slides in by hand and sits flush.',15)}
  ${text(52,631,'3   Hold walls together. Fit one prong inside each tile. Dry fit before gluing.',15)}
  ${text(52,651,cutterNote(d)||('Finished height '+f.height+' mm. Keep the key stock at full thickness.'),12)}
  ${text(52,680,'Slot target '+f.slot+' mm wide x '+f.depth+' mm up from rim. '+f.clearance+' mm total side clearance. Allow 0.1 mm above bridge.',13)}
@@ -447,7 +453,7 @@ export function capSheet(family,d){
  text(250,468,back!==outer?'Teal = smaller underside':bevel?'Teal = bevel shoulder':'Cut on the outline',13,'middle')+
  rows.map((v,i)=>text(490,110+i*25,v,15)).join('')+vertices+
  (regular?text(490,337,'EDGE SECTION   /   OUTSIDE FACE UP',13)+path(edge,'#007e86',2)+text(610,461,style==='miter'?'45 deg   /   inset '+stockSize(stock,d.inch)+' per edge':bevel?'Bevel on top only':'Square edge',13):'')+
- note(528,'1   Make '+family.length+' cap'+(family.length===1?'':'s')+' from '+stockSize(stock,d.inch)+' stock. '+(regular?'Follow the C labels in the matching '+n+'-side schedule for tile '+(t.i+1)+'.':'Join numbered vertices in order, then close to point 1.'))+
+ note(528,'1   Make '+family.length+' cap'+(family.length===1?'':'s')+' from '+stockSize(stock,d.inch)+' stock. '+(regular?'Match the cap IDs to the tile IDs in the following '+n+'-side cut list.':'Join numbered vertices in order, then close to point 1.'))+
  note(563,'2   '+cut)+note(598,'3   '+(openBack(d)&&d.numbers?'Recess each tile ID 0.6 mm deep on the underside before bonding. Align with the underside map.':'Mark each cap inside with its matching tile ID before assembly.'))+
  note(633,'4   Dry fit on the matching walls. Confirm grain direction and ID before bonding.')+
  note(670,'Dimensions are finished sizes. Blank X and Y follow the sheet layout. Allow for kerf outside the part.')+'</svg>'
@@ -689,8 +695,8 @@ export function panelSheet(t,d,sides){
  ${text(40,516,vor?'Red ticks locate underside seats. Corner lines show miters. Mark each '+'panel ID'+' inside, arrow up.':'Mark S01 on the bottom edge of the flat cap cut. Place it on the orange edge above. Red ticks show seats.',13)}
  ${text(40,566,'Cap '+stockSize(capSize(d),d.inch)+' '+lid(d)+'   /   Side stock '+stockSize(d.thickness,d.inch)+'   /   '+(open?'Open back':'Base '+stockSize(9,d.inch))+'   /   Total '+length(d,t.h)+ ' '+unit(d),d.inch?14:16)}
  ${text(40,595,'View each side from outside, cap up. Both end cuts slope inward. Angles are measured from square.',14)}
- ${text(40,619,open&&!blocks.length?'Open rim. Cut seats directly into walls where shown. No backing blocks.':open?'Blocks in teal: '+blocks.length+' pcs, 12 wide x '+blockDepth(d.thickness).toFixed(2)+' deep x 10 high (mm). See blocks.csv.':'Cut both end miters to the listed angles. Bond side ring to base.',14)}
- ${text(40,643,uKey(d)?'Fit to key stock. Slots '+stockSize(fork(d).slot,d.inch)+' x '+fork(d).depth+' mm from rim. Use marked centers. Insert U-keys from below.':(open?(blocks.length?'Bond blocks flush to rim. Cut seats through both. ':''):'Cut seats under base. ')+(straight(d)?'Glue straight keys.':'Fit butterfly keys.')+' Seats '+keyDepth(d)+' mm deep.',14)}
+ ${text(40,619,!t.sides.length?'No key cuts on this tile. Leave the rim plain.':open&&!blocks.length?'Open rim. Cut seats directly into walls where shown. No backing blocks.':open?'Blocks in teal: '+blocks.length+' pcs, 12 wide x '+blockDepth(d.thickness).toFixed(2)+' deep x 10 high (mm). See blocks.csv.':'Cut both end miters to the listed angles. Bond side ring to base.',14)}
+ ${text(40,643,!t.sides.length?(open?'Leave the back open.':'Bond the wall ring to the base.'):uKey(d)?'Fit to key stock. Slots '+stockSize(fork(d).slot,d.inch)+' x '+fork(d).depth+' mm from rim. Use marked centers. Insert U-keys from below.':(open?(blocks.length?'Bond blocks flush to rim. Cut seats through both. ':''):'Cut seats under base. ')+(straight(d)?'Glue straight keys.':'Fit butterfly keys.')+' Seats '+keyDepth(d)+' mm deep.',14)}
  ${text(40,667,lid(d)==='miter'?'Wall tops and cap edges: 45 degrees. Outside long. Heights are outside dimensions.':lid(d)==='inset'?'Fit cap inside ring, flush with rim. Support during glue-up.':'Seat full cap on ring. Verify stock. Allow for kerf and glue.',14)}
  </svg>`
 }
