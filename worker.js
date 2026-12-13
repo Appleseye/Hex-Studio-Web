@@ -11,7 +11,7 @@ function map(d,parts,under){
  const sign=under?1:-1
  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[Math.min(...xs)-r-4,Math.min(...ys.map(y=>y*sign))-r-4,Math.max(...xs)-Math.min(...xs)+2*r+8,Math.max(...ys)-Math.min(...ys)+2*r+8].join(' ')+'">'+parts.map(t=>'<g transform="translate('+t.x+' '+sign*t.y+')"><polygon stroke="#342533" fill="#fff5eb" points="'+t.points.map(([x,y])=>[x,sign*y].join(',')).join(' ')+'"/><text text-anchor="middle" y="5" font-size="14">'+(t.i+1)+'</text></g>').join('')+'</svg>'
 }
-onmessage=async({data:{d,id,mode,known}})=>{
+onmessage=async({data:{d,id,mode,known,stem}})=>{
  try{
   const {parts,edges}=resolve(validate(d))
   const build=await ready
@@ -81,6 +81,27 @@ onmessage=async({data:{d,id,mode,known}})=>{
    <header><h1>Hex Studio / ${pages.length} sheets</h1>Print or save as PDF in landscape. Dimensions in mm, rounded to 0.01. Red lines mark dimensions and the section plane. Grey underside lines show interior levels.
    <p>Matching bodies share a drawing. See parts.csv for the sheet for each tile. Print each tile STL once. Hold the part as shown in view 02. Rotate only the ID. CW means clockwise and CCW means counterclockwise.</p>
    <p>DXF profiles are 1:1 in assembled XY, viewed from above. Isolate one layer at a time. STOCK is the nominal closed outline. FACE and BASE are separate surface boundaries and can overlap STOCK. Flip Y for the face-down tile STL. These are references, not toolpaths. Confirm depth, fit, cutter radii and access before machining.</p></header>`+pages.join(''))
-  const file=zipSync(files,{level:4});postMessage({id,mode,file},[file.buffer])
+  const named={}
+  const prefix=stem?stem+'-':''
+  if(stem&&!/^[\p{L}\p{N}_-]+-v\d+$/u.test(stem))throw Error('Invalid kit name')
+  for(const [path,bytes] of Object.entries(files)){
+   const split=path.lastIndexOf('/')+1
+   const dest=path.slice(0,split)+prefix+path.slice(split)
+   let data=bytes
+   if(path==='Drawing set.html'||path==='parts.csv'||path==='PRINT.txt'){
+    let s=new TextDecoder().decode(bytes)
+    if(path==='Drawing set.html')s=s.replaceAll('src="drawings/','src="drawings/'+prefix).replace('See parts.csv','See '+prefix+'parts.csv')
+    if(path==='parts.csv')s=s.split('\n').map((row,i)=>{
+     if(!i)return row
+     const cols=row.split(',')
+     for(const k of [0,3])cols[k]=prefix+cols[k]
+     return cols.join(',')
+    }).join('\n')
+    if(path==='PRINT.txt')s=s.replace('See bevels.csv','See '+prefix+'bevels.csv')
+    data=strToU8(s)
+   }
+   named[dest]=data
+  }
+  const file=zipSync(named,{level:4});postMessage({id,mode,file},[file.buffer])
  }catch(e){postMessage({id,mode,error:String(e)})}
 }

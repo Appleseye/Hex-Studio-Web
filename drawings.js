@@ -81,7 +81,7 @@ function copyStrip(copies,numbers){
    ${numbers?text(x+10,654,turn,10)+'<g transform="translate('+(x+94)+' 642) rotate('+angle+')">'+text(0,4,id,13,'middle')+path('M-4 8H4','#15565a',1.5)+'</g>':''}</g>`
  }).join('')
  return text(52,615,numbers?'ONE ID PER COPY   /   HOLD AS IN VIEW 02   /   ROTATE ONLY THE MARK':'PLACEMENT IDS   /   NO ENGRAVING',13)+tiles+
-  text(52,678,numbers?'Center the ID on the target. The short bar marks its bottom. STLs already include the marks.':'Match each copy to underside.svg. The IDs identify placement only.',13)
+  text(52,678,numbers?'Center the ID on the target. The short bar marks its bottom. STLs already include the marks.':'Match each copy to the underside map. The IDs identify placement only.',13)
 }
 
 // Put a longest edge at the bottom of the underside view. Use a rigid
@@ -268,6 +268,6 @@ export function assembly(d,parts,keys,bodies){
  ${['WIDTH','DEPTH','HEIGHT'].map((label,i)=>text(555+i*118,539,label,13)).join('')}
  ${[width,depth,height].map((n,i)=>text(555+i*118,566,fmt(n),20)).join('')}
  ${text(555,612,parts.length+' TILES / '+(bodies??parts.length)+' BODY TYPES / '+keys+' KEYS',14)}
- ${text(42,669,'Matching bodies share a sheet. Print each tile STL once. Use underside.svg when fitting keys.',13)}
+ ${text(42,669,'Matching bodies share a sheet. Print each tile STL once. Use the underside map when fitting keys.',13)}
  </svg>`
 }

@@ -38,6 +38,8 @@ The numbers under a tiling describe the polygons meeting at one corner. For exam
 
 Open **Export** to review connectivity and individual part sizes. Set your build volume and keep editing while the checks update. Disconnected groups and oversized parts block the kit download. Voronoi skips seams without room for both key supports.
 
+Every exported filename starts with the sculpture name and revision, for example `Pearl-v003-tile-008.stl`. The table shows the suffixes.
+
 | Inside the ZIP | How to use it |
 | --- | --- |
 | `Drawing set.pdf` | Open the complete A4 landscape set in a PDF reader. The assembly comes first. |

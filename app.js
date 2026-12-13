@@ -641,7 +641,7 @@ $('export').onclick=()=>{
 $('dismiss').onclick=()=>{$('review').hidden=true}
 $('kit').onclick=()=>{
  pending=exportSnapshot();controls();$('saved').textContent='Building export...'
- worker.postMessage({id:rev,d,mode:'kit'})
+ worker.postMessage({id:rev,d,mode:'kit',stem:pending.file.slice(0,-4)})
 }
 function failed(){
  pending=null;$('saved').textContent='Geometry unavailable · Save your design';message('Could not build the mesh. Save your design and reload.');controls()
