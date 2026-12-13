@@ -344,7 +344,7 @@ button.primary{background:linear-gradient(115deg,#ffb687,#ff866c);box-shadow:ins
 #distribution{margin:0 0 18px}
 #levelCount .field{margin-bottom:8px}
 #levelInfo{line-height:1.45;color:#dbc9c6}
-#levelList{font:12px Space;line-height:1.65;color:var(--peach);margin-top:4px;font-variant-numeric:tabular-nums}
+#levelList{white-space:pre-line;font:12px Space;line-height:1.65;color:var(--peach);margin-top:4px;font-variant-numeric:tabular-nums}
 #timber{margin-bottom:20px;border-bottom:1px solid var(--line);padding-bottom:14px;font-size:14px}
 #species,#stains{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
 #stains{grid-template-columns:repeat(6,1fr)}

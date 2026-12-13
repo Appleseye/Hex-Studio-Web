@@ -5,7 +5,8 @@ export const sizes={
  i12:[12.7,4.7625],i19:[19.05,6.35],i25:[25.4,7.9375],i38:[38.1,9.525],i51:[50.8,12.7],i76:[76.2,19.05],i101:[101.6,25.4]
 }
 export const keySize=d=>sizes[d?.method==='cnc'?d.resolvedKey||d.keySize:'legacy']||sizes.legacy
-export const keyDepth=d=>keySize(d)[1]
+export const deepPrint=d=>d?.printJoint==='deep'&&d.method!=='panel'&&d.method!=='cnc'
+export const keyDepth=d=>deepPrint(d)?11.6:keySize(d)[1]
 export const keyScale=d=>keySize(d)[0]/16
 export const keyNote=d=>d?.method==='cnc'?keySize(d).join(' x ')+' mm (length x stock)':''
 // Conservative bounding boxes around each half of a key, in assembled XY.

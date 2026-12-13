@@ -1,6 +1,6 @@
 import {cutterNote} from './cam.js'
-import {inches,shopSize,stockSize} from './units.js'
-import {keyDepth,keyScale} from './joints.js'
+import {levelInches,shopSize,stockSize} from './units.js'
+import {deepPrint,keyDepth,keyScale} from './joints.js'
 import {fork,uKey,seatLocations,capSize,straight,blockDepth,lid,wallSet,openBack,supports,methods,panelID,panels,base as bottom,cap} from './fabrication.js'
 const fmt=n=>Number(n.toFixed(2))
 const text=(x,y,s,size=12,anchor='start')=>`<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}">${s}</text>`
@@ -43,7 +43,7 @@ export function views({vertProperties:p,triVerts:idx,numProp}){
  return {marks,visible,bounds,section,sectionBounds,top,base,inside,cut}
 }
 
-const length=(d,v)=>d.method==='panel'&&d.sheetMode!=='cnc'?shopSize(v,d.inch):d.inch?inches(v):fmt(v)
+const length=(d,v)=>d.method==='panel'&&d.sheetMode!=='cnc'?shopSize(v,d.inch):d.inch?levelInches(v):fmt(v)
 const unit=d=>d.inch?'in':'mm'
 function dimension(d,a,b,y,label){
  const m=(a+b)/2
@@ -165,10 +165,11 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
   'Envelope   '+size+ ' '+unit(d),
   'Face   '+length(d,2.4)+' before marking',
   'Bevel   '+(d.bevel_enabled&&d.bevel_width?length(d,d.bevel_width)+' nominal x '+length(d,d.bevel_height)+' high':'none'),
-  'Key seats   '+(t.joints||t.sides).length+' / '+(d.method==='panel'?keyDepth(d)+' mm':length(d,keyDepth(d)))+' deep / '+(d.method==='panel'?'0.1 mm':length(d,.1))+' offset',
+  'Key seats   '+(t.joints||t.sides).length+' / '+(d.method==='panel'?keyDepth(d)+' mm':length(d,keyDepth(d)))+' deep / '+(d.method==='panel'?'0.1 mm':length(d,deepPrint(d)?.05:.1))+' offset',
   'Number recess   '+(d.numbers?(d.method==='panel'?'0.6 mm':length(d,.6))+' deep':'none')
  ]:['Envelope   '+size+ ' '+unit(d),'Straight extrusion   '+length(d,bounds[2][1])+' thick','Waist   '+length(d,2*Math.abs(outer.find(([x],i)=>x<0&&outer[(i+1)%outer.length][0]>0)[1]))+' wide','Plan fillets   R'+length(d,1.8*keyScale(d))+' nominal','Check fit before making the batch']
  let detail=''
+ if(!t&&deepPrint(d))notes.splice(2,2,'Snug profile / +0.05 mm per side','Socket clearance / 0.05 mm per side')
  if(!t&&straight(d))notes.splice(1,4,'Strip   '+[16,8,6].map(v=>length(d,v)).join(' x '),'Seat   '+length(d,8.1)+' x '+length(d,8.2),'Depth   '+length(d,keyDepth(d))+' / square ends','Glue required / test fit')
  if(t&&d.bevel_enabled&&d.bevel_width){
   const [min,max]=span(bevelWidths(d,t))
@@ -181,7 +182,7 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
    path('M'+x+' 542V514M867 '+(y-3)+'V514M870 545H911M870 '+y+'H911',red,.7)+
    dimension(d,x,867,520,min)+
    '<g transform="translate(908 0) rotate(-90)">'+dimension(d,-y,-545,0,d.bevel_height)+'</g>'
-  notes.splice(1,4,'Face   '+length(d,2.4)+' before recess','Recess   '+(d.numbers?length(d,.6)+' deep':'none'),'Key seats   '+(t.joints||t.sides).length,'Pocket depth   '+length(d,keyDepth(d)),'Fit offset   '+length(d,.1))
+  notes.splice(1,4,'Face   '+length(d,2.4)+' before recess','Recess   '+(d.numbers?length(d,.6)+' deep':'none'),'Key seats   '+(t.joints||t.sides).length,'Pocket depth   '+length(d,keyDepth(d)),'Fit offset   '+length(d,deepPrint(d)?.05:.1))
  }
  if(t&&d.method==='panel'&&!detail)notes[2]='Top joint   '+style+(style==='miter'?' / 45 deg':'')
  if(t&&(d.method==='cnc'||d.method==='panel')){
@@ -448,6 +449,47 @@ export function capSheet(family,d){
  note(563,'2   '+cut)+note(598,'3   '+(openBack(d)&&d.numbers?'Recess each tile ID 0.6 mm deep on the underside before bonding. Align with the underside map.':'Mark each cap inside with its matching tile ID before assembly.'))+
  note(633,'4   Dry fit on the matching walls. Confirm grain direction and ID before bonding.')+
  note(670,'Dimensions are finished sizes. Blank X and Y follow the sheet layout. Allow for kerf outside the part.')+'</svg>'
+}
+
+// Reuse the flat pattern geometry and IDs so saw, CNC and paper views
+// refer to exactly the same blanks and side operations.
+export function wallSheets(walls,d){
+ const pages=[]
+ const card=(g,i)=>{
+  const [left,right,grain,seat,drop]=g.setup,p=g.outline
+  const w=p.at(-2)[0],h=p.at(-1)[1],scale=Math.min(182/w,149/h)
+  const x=119-w*scale/2,y=135+h*scale/2
+  const outline=path('M'+[...p,p[0]].map(([a,b])=>[x+a*scale,y-b*scale]).join('L'),'#233648',1.7)
+  const slot=p.length===8?fork(d):null
+  const center=slot?(p[1][0]+p[4][0])/2:seat
+  const marker=center==null?'':path('M'+(x+center*scale)+' '+(y+8)+'v-'+(16+(slot?.depth||0)*scale),'#007e86',1.4)
+  const setup=[
+   'Stock '+stockSize(g.stock,d.inch)+' / grain '+grain,
+   'Ends from square',
+   'L '+fmt(left)+' deg   R '+fmt(right)+' deg',
+   drop?'Top 45 deg / outside long':'Top edge square',
+   ...(center==null?['Leave rim plain.']:[
+    Math.abs(center-w/2)<1e-6?'Center on bottom edge.':'Center '+length(d,center)+' from left.',
+    ...(slot?['Through slot / '+slot.slot+' mm wide',slot.depth+' mm up from rim']:
+     [(straight(d)?'Straight':'Butterfly')+' pocket / '+keyDepth(d)+' mm deep',blockDepth(d.thickness)?'Bond block first.':'Cut from rim.'])
+   ])
+  ]
+  return '<g transform="translate('+(35+i%2*475)+' '+(86+Math.floor(i/2)*280)+')">'+
+   text(0,17,g.code+'   /   '+g.kind.toUpperCase()+'   /   MAKE '+g.ids.length,15)+
+   text(0,37,'Template p. '+g.range+'   /   '+g.ids[0]+(g.ids.length>1?' + '+(g.ids.length-1)+' more in index':''),12)+
+   outline+marker+dimension(d,x,x+w*scale,236,w)+
+   '<g transform="rotate(-90)">'+dimension(d,-y,-y+h*scale,14,h)+'</g>'+
+   setup.map((s,j)=>text(232,69+24*j,s,Math.min(13,350/s.length))).join('')+'</g>'
+ }
+ for(let i=0;i<walls.length;i+=4){
+  pages.push('<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">'+
+   '<rect width="1000" height="707" fill="white"/>'+text(35,42,'WALL CUTS   /   OUTSIDE FACE   /   CAP UP',20)+
+   text(962,42,unit(d).toUpperCase()+'   /   DO NOT SCALE   /   '+(1+i/4)+' OF '+Math.ceil(walls.length/4),14,'end')+
+   path('M35 70H965M495 80V643M35 354H965M35 654H965','#a9bac1',1)+
+   walls.slice(i,i+4).map(card).join('')+
+   text(35,678,'Keep outside edges long. Teal marks the cut center. Use the pattern index for wall IDs and the Letter PDF for tracing.',12)+'</svg>')
+ }
+ return pages
 }
 
 export function panelSchedule(family,rows,d){

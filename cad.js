@@ -1,13 +1,16 @@
 import init from 'manifold-3d'
 import {fork,uKey,lid,capSize,straight,wallSet,blockDepth,openBack,panels,base as bottom,cap,supports,panelID} from './fabrication.js'
-import {keyDepth,keyScale,samplePath,butterfly} from './joints.js'
+import {deepPrint,keyDepth,keyScale,samplePath,butterfly} from './joints.js'
 export const radius=1.8
 export const outline=samplePath(butterfly())
 export const keyShape=d=>uKey(d)?fork(d).outline:straight(d)?[[-8,-4],[8,-4],[8,4],[-8,4]]:d?.method==='cnc'?samplePath(butterfly(keyScale(d)),Math.PI/80):outline
 export async function kernel(){
  const m=await init(globalThis.embeddedWasm?{wasmBinary:globalThis.embeddedWasm,locateFile:name=>name}:{});m.setup()
  const {Manifold:M,CrossSection:C}=m
- return function build(d,t,pieces){
+ const baseWing=new C([outline]),snug=baseWing.offset(.05,'Miter')
+ const snugPath=snug.toPolygons()[0]
+ baseWing.delete();snug.delete()
+ function build(d,t,pieces,clip=false){
   if(t?.resolvedKey)d={...d,resolvedKey:t.resolvedKey}
   const owned=[],keep=o=>(owned.push(o),o)
   const section=p=>keep(new C([p]))
@@ -16,7 +19,7 @@ export async function kernel(){
   const rot=(solid,angle)=>keep(solid.rotate([0,0,angle]))
   const add=a=>keep(M.union(a))
   const hull=a=>keep(M.hull(a))
-  const wing=section(keyShape(d))
+  const wing=section(!t&&deepPrint(d)?snugPath:keyShape(d))
   try{
    if(!t)return keep(wing.extrude(uKey(d)?d.thickness:straight(d)?6:keyDepth(d))).getMesh()
    const cap=capSize(d),style=lid(d)
@@ -93,9 +96,31 @@ export async function kernel(){
     if(open&&!u)for(const b of supports(t,d.thickness))save('block-'+panelID(t.i+1,b.side+1),prism(b.corners,0,10))
    }
    if(!result.volume())throw Error('Empty mesh')
+   if(clip){
+    const strip=cube([60,12.5,h+2],[-30,t.start===90?11.5:-24,-1])
+    return keep(result.intersect(strip)).getMesh()
+   }
    return result.getMesh()
   }finally{for(const o of owned.reverse())o.delete()}
  }
+ build.keyPath=d=>deepPrint(d)?snugPath:keyShape(d)
+ // A 48 mm hex gives the test wall short stiffening returns. Keep the
+ // production flange, shoulder, pocket and print orientation unchanged.
+ build.fitPlate=(d,pair)=>{
+  const owned=[],keep=s=>(owned.push(s),s)
+  try{
+   const pieces=pair.map((tile,i)=>{
+    const h=Math.min(tile.h,i?32:26)
+    const points=Array.from({length:6},(_,j)=>[24/Math.cos(Math.PI/6)*Math.cos(j*Math.PI/3),24/Math.cos(Math.PI/6)*Math.sin(j*Math.PI/3)])
+    const mesh=build({...d,numbers:false},{points,n:6,flat:48,h,sides:[0],start:i?90:270},null,true)
+    const part=keep(new M(new m.Mesh(mesh)))
+    return keep(keep(part.rotate([180,0,0])).translate([0,i?27:-27,h]))
+   })
+   pieces.push(keep(keep(new M(new m.Mesh(build(d)))).translate([0,25,0])))
+   return keep(M.union(pieces)).getMesh()
+  }finally{for(const s of owned.reverse())s.delete()}
+ }
+ return build
 }
 export function binary(mesh,h){
  const {triVerts:idx,vertProperties:p,numProp}=mesh

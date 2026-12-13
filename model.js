@@ -88,13 +88,8 @@ export function edgeFactor(d,parts){
 
 export function testPair(d,{parts,edges}){
  if(['cnc','panel'].includes(d.method))return null
- const fits=parts.map(t=>t.h<=d.bed_z&&[d.bed_x,d.bed_y].every((size,i)=>{
-  const coords=t.points.map(p=>p[i])
-  return Math.max(...coords)-Math.min(...coords)<=size+1e-5
- }))
  let pair=null,score=Infinity
  for(const [i,j] of edges){
-  if(!fits[i]||!fits[j])continue
   const a=parts[i],b=parts[j]
   const cost=(a.n===b.n?1000:0)+a.h+b.h
   if(cost<score){score=cost;pair=[a,b]}
@@ -171,12 +166,13 @@ export function gallery(layout){
 }
 export function validate(d){
  const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Open a v5 .hex.json file.')}
- check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>['keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'].includes(k)||Object.hasOwn(Vortex,k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
+ check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>['printJoint','keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'].includes(k)||Object.hasOwn(Vortex,k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
  check(d.method===undefined||['print','cnc','panel'].includes(d.method))
  check(d.keySize===undefined||typeof d.keySize==='string'&&(Object.hasOwn(sizes,d.keySize)||['autoIn','autoMM'].includes(d.keySize)))
  check(d.material===undefined||typeof d.material==='string'&&Object.hasOwn(densities,d.material))
  check(d.lid===undefined||['overlay','inset','miter'].includes(d.lid))
  check(woodValid(d))
+ check(d.printJoint===undefined||['standard','deep'].includes(d.printJoint))
  check(d.levels===undefined||Number.isInteger(d.levels)&&d.levels>=2&&d.levels<=24&&d.step===0)
  check(d.sheetMode===undefined||['saw','cnc'].includes(d.sheetMode))
  check(d.wrap===undefined||typeof d.wrap==='boolean')
@@ -266,5 +262,5 @@ export function resolve(d){
 }
 
 export function meshKey(d,t){
- return [t.resolvedKey,d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
+ return [d.printJoint,t.resolvedKey,d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
 }

@@ -9,7 +9,7 @@ import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,
 import {edgeFactor,testPair,heightLevels,neighborOffsets,minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,ranges,limits} from './model.js'
 import {createScene} from './scene.js'
 import {sizes,densities} from './joints.js'
-import {inches,parseInches,inchGrid} from './units.js'
+import {levelInches,inches,parseInches,inchGrid} from './units.js'
 import {cutterNote} from './cam.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
@@ -350,7 +350,7 @@ function renderStudies(){
   const b=document.createElement('button'),img=new Image()
   img.alt='';img.src=thumbnail(doc)
   b.append(img,doc.name);b.dataset.study=doc.name
-  b.onclick=()=>replace({...doc,method:d.method,material:d.material,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap});$('studies').append(b)
+  b.onclick=()=>replace({...doc,method:d.method,material:d.material,printJoint:d.printJoint,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap});$('studies').append(b)
  }
 }
 $('new').onclick=()=>{
@@ -521,7 +521,7 @@ $('layouts').onclick=e=>{
  drafts.set(d.layout||'hex',clone(d))
  const draft=drafts.get(next)??{...(next==='hex'?studies.Vortex:sample(next)),step:0}
  const oversized=!(d.method==='panel'||d.method==='cnc')&&(Object.entries(ranges({...draft,method:'print'})).some(([k,[,max]])=>draft[k]>max)||draft.tiles.some(t=>t.height>180))
- replace({...draft,method:oversized?draft.method:d.method,material:d.material,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
+ replace({...draft,method:oversized?draft.method:d.method,material:d.material,printJoint:d.printJoint,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
 }
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
@@ -595,7 +595,7 @@ for(const id of ['sheen','lightRig'])$(id).onclick=e=>{
 }
 $('clearWood').onclick=()=>changeDesign('wood','')
 $('grain').onchange=$('panelGrain').onchange=e=>changeDesign('grain',e.target.value)
-for(const k of ['keySize','material'])$(k).onchange=e=>changeDesign(k,e.target.value)
+for(const k of ['printJoint','keySize','material'])$(k).onchange=e=>changeDesign(k,e.target.value)
 function solidControls(){
  $('solid').hidden=d.method!=='cnc'
  if(d.method!=='cnc')return
@@ -672,6 +672,8 @@ function controls(){
  $('plateOption').hidden=d.method!=='panel'
  $('plate').checked=d.plate!==false
  $('method').value=d.method||'print'
+ $('printJointBox').hidden=$('method').value!=='print'
+ $('printJoint').value=d.printJoint||'standard'
  Object.assign($('thickness'),{min:display(1),max:display(24),step:'any',value:inch?inches(d.thickness??3):display(d.thickness??3)})
  $('sideStock').hidden=d.method!=='panel'
  $('stockInfo').textContent=d.method==='panel'?(uKey(d)?'Open · U-key · minimum height '+(fork(d).height+capSize(d)+1).toFixed(1)+' mm':openBack(d)?blockDepth(d.thickness)?'Open · two blocks per key':'Open · slots in walls':'9 mm base')+' · '+capSize(d)+' mm cap · '+(lid(d)==='overlay'?'Use measured stock':'Square outer edge'):''
@@ -721,9 +723,12 @@ function controls(){
  }else if(d.levels){
   const values=[...new Set(heightLevels(d))]
   const fixed=d.tiles.filter(t=>t.height!=null).length
-  const used=new Set(data.parts.filter(t=>t.height==null).map(t=>t.h)).size
+  const active=new Set(data.parts.filter(t=>t.height==null).map(t=>t.h))
+  const used=active.size
   $('levelSummary').textContent=(values.length===1?'Equal bounds give one height.':used+' of '+d.levels+' levels used.')+(fixed?' Manual heights kept on '+fixed+(fixed===1?' tile.':' tiles.'):'')
-  $('levelList').textContent=values.map(display).join(' · ')+(inch?' in':' mm')
+  const list=group=>group.map(v=>inch?levelInches(v):display(v)).join(' · ')+(inch?' in':' mm')
+  const unused=values.filter(v=>!active.has(v))
+  $('levelList').textContent=[used?'Used  '+list(values.filter(v=>active.has(v))):'',unused.length?'Unused  '+list(unused):''].filter(Boolean).join('\n')
  }
  $('restore').hidden=!d.tiles.some(t=>t.height!=null)
  if($('swatches').dataset.palette!==(d.wood||d.palette)){
@@ -839,11 +844,11 @@ function review(){
   const pair=testPair(d,data)
   $('testFit').disabled=!!pending||!pair
   $('testFit').textContent=pending?.fit?'Building test fit…':'Download test fit'
-  $('fitNote').textContent=pair?'Tiles '+pair.map(t=>t.i+1).join(' + ')+' and one key. Reuse them in the full build.':data.edges.length?'No neighboring pair fits your printer.':'Draw two tiles sharing a keyed edge to test the fit.'
+  $('fitNote').textContent=pair?'Two short wall sections and one '+(d.printJoint==='deep'?'11.6 mm snug':'6.2 mm')+' key on one plate. Test pieces only.':'Draw two tiles sharing a keyed edge to test the fit.'
  }
  $('kitContents').textContent=(print?'Printable STLs':panel?'Cut lists, sheet layouts and 1:1 Letter templates'+(d.sheetMode==='cnc'?' with STEP parts and CNC DXFs':''):'STEP solids and CNC DXFs')+', PDF drawings, underside map, instructions and editable design.'
  if(!pending)$('kit').textContent=print?'Download STL kit':panel?'Download panel kit':'Download CNC kit'
- $('methodHelp').textContent=print?'Print face down. Test two neighbors and a key first.':openBack(d)?'Bond blocks flush inside the open rim. Cut pockets after bonding. Recess IDs under the cap before assembly.':panel?'Bond mitered sides between a 9 mm pocketed base and a 6 mm cap.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
+ $('methodHelp').textContent=print?'Print face down. Check the joint on scrap sections first.':openBack(d)?'Bond blocks flush inside the open rim. Cut pockets after bonding. Recess IDs under the cap before assembly.':panel?'Bond mitered sides between a 9 mm pocketed base and a 6 mm cap.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
  const {parts,edges}=data
  const adj=parts.map(()=>[])
  for(const [a,b] of edges){adj[a].push(b);adj[b].push(a)}

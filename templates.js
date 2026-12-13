@@ -21,7 +21,7 @@ export function patternsFor(d,{parts,edges}){
  const groups=new Map()
  function add(id,kind,stock,outline,note,detail=[],setup=[]){
   const signature=JSON.stringify([kind,stock,outline,detail,setup],(_,v)=>typeof v==='number'?round(v):v)
-  if(!groups.has(signature))groups.set(signature,{kind,stock,outline,note,detail,ids:[]})
+  if(!groups.has(signature))groups.set(signature,{setup,kind,stock,outline,note,detail,ids:[]})
   groups.get(signature).ids.push(id)
  }
  const open=openBack(d),u=uKey(d)
@@ -120,5 +120,5 @@ export function templates(d,data,inch,stem){
   }
   index.push(page+footer)
  }
- return {pdf:drawingPDF(index.concat(pages),true),csv:rows.join('\n'),count:groups.length}
+ return {walls:groups.map((g,i)=>({...g,code:code(i+1)})).filter(g=>g.setup.length),pdf:drawingPDF(index.concat(pages),true),csv:rows.join('\n'),count:groups.length}
 }

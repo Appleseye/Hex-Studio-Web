@@ -319,18 +319,33 @@ await import('./worker.js')
  const geometry=resolve(validate(d))
  const pair=testPair(d,geometry)
  assert.deepEqual(pair.map(t=>t.n).sort(),[4,8])
- assert.equal(testPair({...d,bed_x:100},geometry),null)
+ assert.deepEqual(testPair({...d,bed_x:100},geometry),pair)
  assert.equal(testPair(d,{...geometry,edges:[]}),null)
  await globalThis.onmessage({data:{d,mode:'fit',stem:'Trial-v001'}})
  assert(!result.error,result.error)
  const files=readKit(result.file)
- assert.equal(Object.keys(files).length,5)
+ assert.equal(Object.keys(files).length,2)
  for(const t of pair){
   const [[a,b],[c,e]]=t.points
   assert(Math.abs(Math.hypot(a-c,b-e)-50.8)<1e-6)
-  assert.deepEqual(files['Trial-v001-tile-'+String(t.i+1).padStart(3,'0')+'.stl'],binary(build(d,t),t.h))
+  closed(build(d,t))
  }
- assert.deepEqual(files['Trial-v001-butterfly-key.stl'],binary(build(d)))
+ const plate=build.fitPlate(d,pair)
+ closed(plate)
+ assert.deepEqual(files['Trial-v001-joint-test.stl'],binary(plate))
+ for(const printJoint of ['standard','deep']){
+  const design={...d,printJoint}
+  const key=build(design),bounds=views(key).bounds
+  const depth=printJoint==='deep'?11.6:6.2
+  assert(Math.abs(bounds[2][1]-depth)<.001)
+  assert(Math.abs(bounds[0][1]*2-(depth===11.6?16.1:16))<.001)
+  const test=build.fitPlate(design,pair)
+  closed(test)
+  for(const m of [build(design,pair[0]),test])assert(m.vertProperties.some((v,i)=>i%3===2&&Math.abs(v-depth)<.001))
+  await globalThis.onmessage({data:{d:design,mode:'kit'}})
+  assert(!result.error,result.error)
+  assert.deepEqual(readKit(result.file)['butterfly-key.stl'],binary(key))
+ }
 }
 for(const doc of [pearl,{...pearl,tiles:pearl.tiles.slice(0,1)},
  {...sample('square'),tiles:Array.from({length:17},(_,q)=>({q,r:0})),numbers:false,pattern:'Level'},
@@ -523,7 +538,7 @@ for(const [method,sheetMode] of [['print','saw'],['cnc','saw'],['panel','saw'],[
  assert.equal(has('BUILD.txt'),!print)
  if(panel&&sheetMode==='saw')assert(!/DXF|STL/i.test(strFromU8(files['Sample-v005-BUILD.txt'])))
 }
-import {inches,parseInches,inchGrid} from './units.js'
+import {shopSize,levelInches,inches,parseInches,inchGrid} from './units.js'
 import {writeSTEP} from './step.js'
 import {keyPart,partsForCAM,camDXF} from './cam.js'
 import {sizes} from './joints.js'
@@ -534,6 +549,8 @@ for(const n of [8,16,64])for(const [lo,hi] of [[44,600],[44/Math.sqrt(3),120/Mat
  for(const v of [grid.min,grid.max,grid.step])assert(Math.abs(v*n/25.4-Math.round(v*n/25.4))<1e-9)
 }
 assert.equal(inches(50.8),'2')
+assert.equal(levelInches(59.2667),'2 1/3')
+assert.equal(shopSize(93.1333,true),'3 2/3')
 assert.equal(inches(6),'0.2362')
 assert.equal(inches(25.4*1.875),'1 7/8')
 assert.equal(parseInches('2 1/2'),2.5)
@@ -591,8 +608,9 @@ await globalThis.onmessage({data:{d:triangles,mode:'kit'}})
 assert(!result.error,result.error)
 const concise=readKit(result.file)
 const countPDF=files=>strFromU8(files['Drawing set.pdf'],true).match(/\/Type \/Page\b/g).length
-assert.equal(countPDF(concise),6+sheetPlan(triangles,resolve(triangles)).bins.length)
+assert.equal(countPDF(concise),6+Math.ceil(templates(triangles,resolve(triangles),false).walls.length/4)+sheetPlan(triangles,resolve(triangles)).bins.length)
 console.log('Seven triangles:',countPDF(concise),'pages vs',countPDF(archive),'with tables')
+assert(strFromU8(archive['drawings/wall-details-001.svg']).includes('Template p.'))
 const schedule=strFromU8(archive['drawings/tile-001-panels.svg'])
 assert(schedule.includes('>TURN<')&&schedule.includes('>WALL HEIGHT<'))
 assert.equal(Object.keys(archive).filter(k=>k.startsWith('drawings/tile-')).length,3)

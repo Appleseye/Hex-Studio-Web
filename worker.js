@@ -5,8 +5,8 @@ import {keyDepth,keyNote} from './joints.js'
 import {sheetFiles,sheetPlan} from './sheets.js'
 import {estimate} from './estimate.js'
 import {fork,uKey,seatLocations,straight,capSize,lid,blockDepth,wallSet,panelID,openBack,checkSupports,panels,methods} from './fabrication.js'
-import {kernel,binary,keyShape} from './cad.js'
-import {capSheet,panelSchedule,forkSheet,panelSheet,drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
+import {kernel,binary} from './cad.js'
+import {wallSheets,capSheet,panelSchedule,forkSheet,panelSheet,drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
 import {panelFamilies,bodyGroups} from './groups.js'
 import {drawingPDF} from './pdf.js'
 import {testPair,validate,resolve,meshKey} from './model.js'
@@ -40,10 +40,8 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    const pair=testPair(d,{parts,edges})
    if(!pair)throw Error('Choose a print design with two connected tiles that fit the printer.')
    const files={}
-   for(const t of pair)files[prefix+tileName(t.i+1)+'.stl']=binary(build(d,t),t.h)
-   files[prefix+'butterfly-key.stl']=binary(build(d))
-   files[prefix+'underside.svg']=strToU8(map(d,pair,true))
-   files[prefix+'PRINT.txt']=strToU8('Print tiles '+pair.map(t=>t.i+1).join(' and ')+' and one key at 100% in mm. Import as separate objects, face down as supplied. Arrange on separate plates if needed.\nMatch the underside map. Bring the walls flush and press the key into the shared pocket by hand. Stop if the plastic whitens or cracks. Other pockets are for the remaining neighbors.\nSkip these two tiles and one key when printing the rest of this same revision.')
+   files[prefix+'joint-test.stl']=binary(build.fitPlate(d,pair))
+   files[prefix+'PRINT.txt']=strToU8('Print the complete plate at 100% in mm. Two cropped hex walls and one '+keyDepth(d)+' mm key. Use the same slicer settings as the full kit.\nBring the pocket openings together and press the key in flat by hand. Stop if it binds or the plastic whitens. Check for rocking and loose fit.\nThese standardized samples test the joint only. Print every tile in the full kit.')
    const file=zipSync(files,{level:4})
    return postMessage({id,mode,file},[file.buffer])
   }
@@ -65,7 +63,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
   if(mode==='preview')return postMessage({mode,id,meshes})
   const files={'design.hex.json':strToU8(JSON.stringify(design,null,2)),
   'front.svg':strToU8(map(d,parts,false)),'underside.svg':strToU8(map(d,parts,true)),
-  'PRINT.txt':strToU8(!edges.length?'Print the tile face down as supplied. Dimensions in mm.':'Rounded R1.8 keys and pockets belong together. Do not mix with earlier sharp keys. Print each numbered tile once, face down as supplied. Print '+edges.length+' copies of the butterfly key. Check fit with two adjacent tiles before printing the full set. Dimensions in mm.'),
+  'PRINT.txt':strToU8(!edges.length?'Print the tile face down as supplied. Dimensions in mm.':(d.printJoint==='deep'?'Deep snug key and pocket, 11.6 mm.':'Standard key and pocket, 6.2 mm.')+' Use matching parts. Do not mix with earlier sharp keys. Print each numbered tile once, face down as supplied. Print '+edges.length+' copies of the butterfly key. Check fit with two adjacent tiles before printing the full set. Dimensions in mm.'),
   'tiles.csv':strToU8('tile,q,r,height_mm,neighbors\n'+parts.map(t=>[t.i+1,t.q,t.r,t.h,edges.filter(([a,b])=>a===t.i||b===t.i).map(([a,b])=>1+(a===t.i?b:a)).join(' ')].join(',')).join('\n'))}
   const families=panel?panelFamilies(parts):[]
   const groups=panel?families.map(family=>({part:family[0].tile,family})):bodyGroups(parts)
@@ -91,7 +89,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
   const index=['sheet,quantity,tile_id,stl,mark_clockwise_degrees']
   function sheet(name,mesh,t,copies){
    const quantity=t?(copies?.length??1):edges.length
-   const {svg,dxf}=drawing(name,mesh,t?.points||keyShape(d),quantity,drawingOptions,t,copies)
+   const {svg,dxf}=drawing(name,mesh,t?.points||build.keyPath(d),quantity,drawingOptions,t,copies)
    files['drawings/'+name+'.svg']=strToU8(svg)
    sheets.push(svg)
    if(!t&&profiles)files['profiles/'+name+'.dxf']=strToU8(cnc?camDXF(keyPart(d)):dxf)
@@ -229,6 +227,12 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    const patterns=templates(d,{parts,edges},inch,stem)
    files['Templates - Letter.pdf']=patterns.pdf
    files['Pattern index.csv']=strToU8(patterns.csv)
+   for(const [i,svg] of wallSheets(patterns.walls,drawingOptions).entries()){
+    const name='wall-details-'+String(i+1).padStart(3,'0')
+    sheets.push(svg)
+    files['drawings/'+name+'.svg']=strToU8(svg)
+    pages.push('<img alt="Wall details" src="drawings/'+name+'.svg">')
+   }
    const plan=sheetPlan(d,{parts,edges})
    if(plan.oversize.length)throw Error('Oversize blanks '+plan.oversize.join(', '))
    const layout=sheetFiles(plan,inch,references,sheetParts)

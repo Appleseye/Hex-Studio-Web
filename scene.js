@@ -1,4 +1,4 @@
-import {sizes} from './joints.js'
+import {keyDepth} from './joints.js'
 import {timber,finishUniforms} from './timber.js'
 import {sheetPlan} from './sheets.js'
 import {panelID} from './fabrication.js'
@@ -318,6 +318,7 @@ export function createScene(host,select,hover,onOrbit){
     // Bake cavity shading into the actual triangles. This keeps IDs and
     // socket floors legible even when the camera looks straight inside.
     const pos=g.attributes.position,norm=g.attributes.normal
+    const depth=keyDepth({...d,resolvedKey:t.resolvedKey})
     const color=new Float32Array(pos.count*3)
     for(let j=0;j<pos.count;j+=3){
      const z=(pos.getZ(j)+pos.getZ(j+1)+pos.getZ(j+2))/3
@@ -325,7 +326,7 @@ export function createScene(host,select,hover,onOrbit){
      const interior=nx*pos.getX(j)+ny*pos.getY(j)<t.flat/2-.7
      let light=1
      if(nz<-.99){
-      light=z<.01?1.45:Math.abs(z-(sizes[t.resolvedKey]?.[1]??6.2))<.01?.075:Math.abs(z-(openBack(d)?t.h-capSize(d)+.6:d.method==='cnc'||d.method==='panel'?.6:t.h-1.8))<.01?.035:.72
+      light=z<.01?1.45:Math.abs(z-depth)<.01?.075:Math.abs(z-(openBack(d)?t.h-capSize(d)+.6:d.method==='cnc'||d.method==='panel'?.6:t.h-1.8))<.01?.035:.72
      }else if(nz<.1&&interior)light=.33
      else if(nz>0&&nz<1)light=1+.18*Math.sin(Math.PI*nz)
      for(let v=j;v<j+3;v++){

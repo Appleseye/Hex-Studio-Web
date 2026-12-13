@@ -9,10 +9,17 @@ export function inches(mm){
  while(n%2===0){n/=2;d/=2}
  return (ticks<0?'-':'')+(whole?whole+' ':'')+n+'/'+d
 }
+// Repeating thirds survive the model's 0.0001 mm height quantization.
+export function levelInches(mm){
+ const thirds=Math.round(mm*3/25.4)
+ if(thirds>0&&thirds%3&&Math.abs(mm-thirds*25.4/3)<.00006)
+  return (thirds>=3?Math.floor(thirds/3)+' ':'')+thirds%3+'/3'
+ return inches(mm)
+}
 // Workshop marks are for layout only. Never feed rounded values back to CAD.
 export function shopSize(mm,inch){
  if(!inch)return String(+mm.toFixed(2))
- const exact=inches(mm)
+ const exact=levelInches(mm)
  if(!exact.includes('.'))return exact
  const tick=Math.round(mm*32/25.4)
  return tick?'~'+inches(tick*25.4/32):+mm.toFixed(3)+' mm'
