@@ -25,14 +25,16 @@ export function views({vertProperties:p,triVerts:idx,numProp}){
     hits.push([a[0]+r*(b[0]-a[0]),a[2]+r*(b[2]-a[2])])
    }
   }
-  if(hits.length===2)section.push(hits)
+  if(hits.length===2&&hits.some(([x,z])=>x!==hits[0][0]||z!==hits[0][1]))section.push(hits)
  }
  const top=[],base=[],inside=[]
  for(const edge of planes.values()){
   const z=edge[0][2]
   ;(z===zMax?top:z===0?base:inside).push(edge.map(a=>a.slice(0,2)))
  }
- return {bounds,section,top,base,inside,cut}
+ const vertices=section.flat()
+ const sectionBounds=[0,1].map(k=>span(vertices.map(p=>p[k])))
+ return {bounds,section,sectionBounds,top,base,inside,cut}
 }
 
 function dimension(a,b,y,label){
@@ -41,11 +43,21 @@ function dimension(a,b,y,label){
 }
 function panel(title,x,y,bounds,layers,section=false){
  const [[l,r],[b,t]]=bounds,w=r-l,h=t-b
- const scale=Math.min(305/w,(section?132:222)/h),a=w*scale/2,c=h*scale/2
+ const scale=Math.min(294/w,(section?126:214)/h),a=w*scale/2,c=h*scale/2
  const project=([u,v])=>[fmt((u-(r+l)/2)*scale),fmt(((b+t)/2-v)*scale)]
+ const points=layers.flatMap(([edges])=>edges.flat().map(project))
+ const guides=[]
+ for(const x of [-a,a]){
+  const bottom=Math.max(...points.filter(p=>Math.abs(p[0]-x)<.02).map(p=>p[1]),-c)
+  guides.push([[x,bottom+3],[x,c+24]])
+ }
+ for(const y of [-c,c]){
+  const right=Math.max(...points.filter(p=>Math.abs(p[1]-y)<.02).map(p=>p[0]),-a)
+  guides.push([[right+3,y],[a+24,y]])
+ }
  return text(x-188,y-(section?110:157),title,13)+`<g transform="translate(${x} ${y})">`+
  layers.map(([edges,color,width])=>path(lines(edges.map(pair=>pair.map(project))),color,width)).join('')+
- dimension(-a,a,c+18,w)+`<g transform="rotate(-90)">`+dimension(-c,c,a+25,h)+'</g></g>'
+ path(lines(guides),'#ac482d',.65)+dimension(-a,a,c+25,w)+`<g transform="rotate(-90)">`+dimension(-c,c,a+25,h)+'</g></g>'
 }
 
 function profileDXF(outer,{top,base}){
@@ -72,17 +84,29 @@ export function drawing(name,mesh,outer,qty,d,t){
   'Key seats   '+(t.joints||t.sides).length+'   /   6.20 deep   /   0.10 offset',
   'Number recess   '+(d.numbers?'0.60 deep':'none')
  ]:['Envelope   '+size+' mm','Straight extrusion   '+fmt(bounds[2][1])+' thick','Waist   '+fmt(2*Math.abs(outer.find(([x],i)=>x<0&&outer[(i+1)%outer.length][0]>0)[1]))+' wide','Plan fillets   R1.80 nominal','Check fit before making the batch']
+ let detail=''
+ if(t&&d.bevel_enabled&&d.bevel_width){
+  const scale=Math.min(64/d.bevel_width,58/d.bevel_height)
+  const x=867-d.bevel_width*scale,y=545+d.bevel_height*scale
+  detail=text(782,482,'BEVEL / ENLARGED',13)+
+   path('M766 545H'+x+'L867 '+y+'V633',ink,1.6)+
+   path('M'+x+' 542V514M867 '+(y-3)+'V514M870 545H911M870 '+y+'H911',red,.7)+
+   dimension(x,867,520,d.bevel_width)+
+   '<g transform="translate(908 0) rotate(-90)">'+dimension(-y,-545,0,d.bevel_height)+'</g>'
+  notes.splice(1,4,'Face   2.40 before recess','Recess   '+(d.numbers?'0.60 deep':'none'),'Key seats   '+(t.joints||t.sides).length,'Pocket depth   6.20','Fit offset   0.10')
+ }
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="${ink}">
  <rect width="1000" height="707" fill="white"/><rect x="20" y="20" width="960" height="667" stroke="${ink}" fill="none"/>
  <rect x="20" y="20" width="9" height="51" fill="${red}"/>
  ${text(43,53,'HEX STUDIO   /   '+name.toUpperCase(),21)}
  ${text(958,51,'QTY '+qty+'    /    MM    /    DO NOT SCALE',14,'end')}
  ${path('M20 71H980M20 423H980M20 652H980M500 71V652',grey,1)}
- ${panel('01   FACE   /   A-A AT MID-DEPTH',254,254,bounds,[[ring,grey,1],[top,ink,1.7],[[[[bounds[0][0],data.cut],[bounds[0][1],data.cut]]],red,.75]])}
+ ${panel('01   FACE   /   RED LINE MARKS CUT A-A',254,254,bounds,[[ring,ink,1],[top,detail?'#007e86':ink,detail?.65:1.5],[[data.sectionBounds[0].map(x=>[x,data.cut])],red,.95]])}
  ${panel('02   UNDERSIDE   /   FLIPPED ABOUT X',730,254,back,[[mirror(inside),grey,1],[mirror(base),ink,1.6]])}
- ${panel('03   SECTION A-A   /   XZ',254,553,[bounds[0],bounds[2]],[[section,ink,1.8]],true)}
+ ${panel('03   SECTION A-A   /   WIDTH AT CUT',254,553,data.sectionBounds,[[section,ink,1.6]],true)}
  ${text(539,447,'04   PART DATA',13)}
- ${notes.map((s,i)=>text(539,483+i*29,s,14)).join('')}
+ ${detail}
+ ${notes.map((s,i)=>text(532,483+i*29,s,14)).join('')}
  ${text(39,674,'REFERENCE ONLY    /    Verify tolerances, tool access and internal corner radii before machining.',13)}
  </svg>`
  return {svg,dxf:profileDXF(outer,data)}
