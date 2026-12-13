@@ -522,7 +522,7 @@ for(const [name,colors] of Object.entries(palettes)){
  strip.style.background=gradient?'linear-gradient(90deg,'+colors.join(',')+')':colors[0]
  b.append(strip,name)
  b.onclick=()=>{
-  if(name===d.palette)return
+  if(!d.wood&&name===d.palette)return
   begin();remember();d.wood='';d.palette=name;refresh()
  }
  $(gradient?'gradients':'solids').append(b)
