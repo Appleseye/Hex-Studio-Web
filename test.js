@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {screenCell} from './grid.js'
 import {gridBounds,previewGeometry} from './scene.js'
-import {xy,key as tileKey} from './model.js'
+import {edgeFactor,testPair,xy,key as tileKey} from './model.js'
 for(const study of Object.values(studies)){
  for(const tile of study.tiles){
   for(const unit of [18.5,48,112]){
@@ -138,6 +138,10 @@ for(const layout of [undefined,'mixed','square','triangle','weave','strip',...Ob
  for(const doc of presets){
   assert.equal(doc.layout,layout)
   const {parts,edges}=resolve(validate(doc)),seen=new Set([0])
+  for(const {points} of parts)for(const [i,[x,y]] of points.entries()){
+   const [u,v]=points[(i+1)%points.length]
+   assert(Math.abs(Math.hypot(x-u,y-v)-edgeFactor(doc,parts)*doc.width)<1e-6,layout)
+  }
   for(let pass=0;pass<parts.length;pass++)for(const [a,b] of edges)if(seen.has(a)||seen.has(b)){seen.add(a);seen.add(b)}
   assert.equal(seen.size,parts.length)
   if(['triangle','weave','strip',...Object.keys(families)].includes(layout))for(const t of parts){
@@ -295,6 +299,25 @@ globalThis.onmessage=null
 let result
 globalThis.postMessage=data=>result=data
 await import('./worker.js')
+{
+ const d=sample('mixed')
+ d.width=50.8/edgeFactor(d)
+ const geometry=resolve(validate(d))
+ const pair=testPair(d,geometry)
+ assert.deepEqual(pair.map(t=>t.n).sort(),[4,8])
+ assert.equal(testPair({...d,bed_x:100},geometry),null)
+ assert.equal(testPair(d,{...geometry,edges:[]}),null)
+ await globalThis.onmessage({data:{d,mode:'fit',stem:'Trial-v001'}})
+ assert(!result.error,result.error)
+ const files=unzipSync(result.file)
+ assert.equal(Object.keys(files).length,5)
+ for(const t of pair){
+  const [[a,b],[c,e]]=t.points
+  assert(Math.abs(Math.hypot(a-c,b-e)-50.8)<1e-6)
+  assert.deepEqual(files['Trial-v001-tile-'+String(t.i+1).padStart(3,'0')+'.stl'],binary(build(d,t),t.h))
+ }
+ assert.deepEqual(files['Trial-v001-butterfly-key.stl'],binary(build(d)))
+}
 for(const doc of [pearl,{...pearl,tiles:pearl.tiles.slice(0,1)},
  {...sample('square'),tiles:Array.from({length:17},(_,q)=>({q,r:0})),numbers:false,pattern:'Level'},
  gallery('voronoi')[0]]){

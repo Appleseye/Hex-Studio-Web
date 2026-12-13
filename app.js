@@ -6,7 +6,7 @@ import {bodyGroups,panelFamilies} from './groups.js'
 import {uKey,fork,wallSet,lid,capSize,blockDepth,panels,stockVolume,openBack,checkSupports} from './fabrication.js'
 import {families,periodic} from './periodic.js'
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye} from 'lucide'
-import {heightLevels,neighborOffsets,minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,ranges,limits} from './model.js'
+import {edgeFactor,testPair,heightLevels,neighborOffsets,minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,ranges,limits} from './model.js'
 import {createScene} from './scene.js'
 import {sizes,densities} from './joints.js'
 import {inches,parseInches,inchGrid} from './units.js'
@@ -392,7 +392,7 @@ function field(parent,k,label,step=1,unit='mm'){
   if(!editStart)begin()
   v=clamp(k==='levels'?Math.round(v):v,lo,hi)
   if(k==='height')chosen().forEach(t=>t.height=v)
-  else if(k==='edge')d.width=clamp(v*Math.sqrt(3),44,ranges(d).width[1])
+  else if(k==='edge')d.width=clamp(v/edgeFactor(d,data.parts),minWidth(d.layout),ranges(d).width[1])
   else d[k]=k==='minimum'?Math.min(v,d.maximum):k==='maximum'?Math.max(v,d.minimum):v
   refresh()
  }
@@ -439,12 +439,17 @@ function field(parent,k,label,step=1,unit='mm'){
  fields[k]={div,set(v){
   hi=ranges(d)[k==='height'?'maximum':k]?.[1]??hi
   if(k==='edge'){
-   lo=44/Math.sqrt(3);hi=ranges(d).width[1]/Math.sqrt(3)
-   div.hidden=!!d.layout
+   const factor=edgeFactor(d,data.parts)
+   div.hidden=!factor||factor===1&&d.layout!=='voronoi'
+   if(div.hidden)return
+   lo=minWidth(d.layout)*factor;hi=ranges(d).width[1]*factor
+   const title=d.layout==='mixed'?'Shared edge length':d.layout==='voronoi'?'Mean edge length':'Hex side length'
+   div.title=d.layout==='mixed'?'Every octagon and square uses this side length.':d.layout==='voronoi'?'Average of all tile sides. Individual lengths vary as you draw.':''
+   div.querySelector('label').textContent=title;number.setAttribute('aria-label',title+' value')
   }
   if(k==='width'){
    lo=minWidth(d.layout)
-   const label=d.layout==='voronoi'?'Seed spacing':periodic(d.layout)||['triangle','weave','strip'].includes(d.layout)?'Edge length':d.layout==='mixed'?'Octagon width':d.layout?'Square width':'Hex width · across flats'
+   const label=d.layout==='voronoi'?'Seed spacing':periodic(d.layout)||['triangle','weave','strip'].includes(d.layout)?'Edge length':d.layout==='mixed'?'Octagon · across flats':d.layout?'Square edge length':'Hex width · across flats'
    div.querySelector('label').textContent=label;number.setAttribute('aria-label',label+' value')
   }
   const converted=inch&&unit==='mm'
@@ -515,7 +520,7 @@ $('layouts').onclick=e=>{
  if(next===(d.layout||'hex'))return
  drafts.set(d.layout||'hex',clone(d))
  const draft=drafts.get(next)??{...(next==='hex'?studies.Vortex:sample(next)),step:0}
- const oversized=!(d.method==='panel'||d.method==='cnc')&&(Object.entries(limits).some(([k,[,max]])=>draft[k]>max)||draft.tiles.some(t=>t.height>180))
+ const oversized=!(d.method==='panel'||d.method==='cnc')&&(Object.entries(ranges({...draft,method:'print'})).some(([k,[,max]])=>draft[k]>max)||draft.tiles.some(t=>t.height>180))
  replace({...draft,method:oversized?draft.method:d.method,material:d.material,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
 }
 field('height','height','Tile height',.1)
@@ -700,7 +705,7 @@ function controls(){
  }
  $('variation').hidden=d.layout!=='voronoi'
  fields.bevel_width.div.querySelector('label').textContent=d.layout==='voronoi'?'Min. bevel width':'Bevel width'
- for(const [k,f] of Object.entries(fields))if(k!=='height')f.set(k==='edge'?d.width/Math.sqrt(3):d[k]??(k==='levels'?7:75))
+ for(const [k,f] of Object.entries(fields))if(k!=='height')f.set(k==='edge'?d.width*edgeFactor(d,data.parts):d[k]??(k==='levels'?7:75))
  $('pattern').value=d.pattern
  for(const id of ['bevel_enabled','numbers'])$(id).checked=d[id]
  $('bevel').hidden=!d.bevel_enabled
@@ -807,8 +812,8 @@ $('showKeys').onchange=()=>scene?.showKeys($('showKeys').checked)
 $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('method').onchange=$('thickness').onchange=e=>{
  begin();remember()
  const next=$('method').value
- if(next==='print'&&(Object.entries(limits).some(([k,[,max]])=>d[k]>max)||d.tiles.some(t=>t.height>180))){
-  controls();dialog('<h2>Keep your dimensions</h2><p>Reduce width to 120 mm, heights to 180 mm, wavelength to 1200 mm and switch any legacy spacing over 20 mm to Continuous or Stepped before switching to print.</p>');return
+ if(next==='print'&&(Object.entries(ranges({...d,method:'print'})).some(([k,[,max]])=>d[k]>max)||d.tiles.some(t=>t.height>180))){
+  controls();dialog('<h2>Keep your dimensions</h2><p>Reduce width to '+ranges({...d,method:'print'}).width[1]+' mm, heights to 180 mm, wavelength to 1200 mm and switch any legacy spacing over 20 mm to Continuous or Stepped before switching to print.</p>');return
  }
  if(next==='panel'&&!d.join&&d.thickness==null){
   d.thickness=12;$('join').value='straight'
@@ -829,6 +834,13 @@ function review(){
  const method=$('method').value,print=method==='print',panel=method==='panel'
  $('sideStock').hidden=!panel
  $('bedCheck').hidden=!print
+ $('fitBox').hidden=!print
+ if(print){
+  const pair=testPair(d,data)
+  $('testFit').disabled=!!pending||!pair
+  $('testFit').textContent=pending?.fit?'Building test fit…':'Download test fit'
+  $('fitNote').textContent=pair?'Tiles '+pair.map(t=>t.i+1).join(' + ')+' and one key. Reuse them in the full build.':data.edges.length?'No neighboring pair fits your printer.':'Draw two tiles sharing a keyed edge to test the fit.'
+ }
  $('kitContents').textContent=(print?'Printable STLs':panel?'Cut lists and sheet layouts'+(d.sheetMode==='cnc'?' with STEP parts and CNC DXFs':''):'STEP solids and CNC DXFs')+', PDF drawings, underside map, instructions and editable design.'
  if(!pending)$('kit').textContent=print?'Download STL kit':panel?'Download panel kit':'Download CNC kit'
  $('methodHelp').textContent=print?'Print face down. Test two neighbors and a key first.':openBack(d)?'Bond blocks flush inside the open rim. Cut pockets after bonding. Recess IDs under the cap before assembly.':panel?'Bond mitered sides between a 9 mm pocketed base and a 6 mm cap.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
@@ -896,6 +908,13 @@ $('exportBottom').onclick=$('export').onclick=()=>{
  if(!matchMedia('(prefers-reduced-motion:reduce)').matches)box.animate([{boxShadow:'0 0 0 3px #ffa879',background:'#56362e'},{boxShadow:'0 0 0 0 transparent',background:'#2b2024'}],{duration:950})
 }
 $('dismiss').onclick=()=>{$('review').hidden=true;$('buildBox').scrollIntoView({block:'nearest'})}
+$('testFit').onclick=()=>{
+ pending=exportSnapshot()
+ const stem=pending.file.slice(0,-4)
+ pending={...pending,fit:true,file:stem+'-test-fit.zip'}
+ controls();$('saved').textContent='Building test fit…'
+ worker.postMessage({id:rev,d,mode:'fit',stem})
+}
 $('kit').onclick=()=>{
  pending=exportSnapshot();controls();$('kit').textContent=(d.method==='cnc'||d.method==='panel'&&d.sheetMode==='cnc')?'Loading CAD engine…':'Building kit…';$('saved').textContent='Building export...'
  worker.postMessage({id:rev,d,mode:'kit',inch,references:$('references').checked,stem:pending.file.slice(0,-4)})
@@ -913,7 +932,7 @@ worker.onmessage=({data:result})=>{
  }
  if(result.error){
   console.warn(result.error)
-  if(result.mode==='kit'){
+  if(result.mode==='kit'||result.mode==='fit'){
    pending=null;controls();$('saved').textContent='Export stopped'
    $('checks').textContent=String(result.error).slice(0,220)
   }else if(!pending)failed()

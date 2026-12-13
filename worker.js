@@ -7,7 +7,7 @@ import {kernel,binary,keyShape} from './cad.js'
 import {capSheet,panelSchedule,forkSheet,panelSheet,drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
 import {panelFamilies,bodyGroups} from './groups.js'
 import {drawingPDF} from './pdf.js'
-import {validate,resolve,meshKey} from './model.js'
+import {testPair,validate,resolve,meshKey} from './model.js'
 import {zipSync,strToU8} from 'fflate'
 const ready=kernel()
 const cache=new Map()
@@ -31,6 +31,20 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
   if(style!=='overlay')d={...d,bevel_enabled:false}
   if(open)for(const t of parts){panels(t,d.thickness,false);checkSupports(t,d.thickness,d)}
   const build=await ready
+  const prefix=stem?stem+'-':''
+  if(stem&&!/^[\p{L}\p{N}_-]+-v\d+$/u.test(stem))throw Error('Invalid kit name')
+  const tileName=id=>'tile-'+String(id).padStart(3,'0')
+  if(mode==='fit'){
+   const pair=testPair(d,{parts,edges})
+   if(!pair)throw Error('Choose a print design with two connected tiles that fit the printer.')
+   const files={}
+   for(const t of pair)files[prefix+tileName(t.i+1)+'.stl']=binary(build(d,t),t.h)
+   files[prefix+'butterfly-key.stl']=binary(build(d))
+   files[prefix+'underside.svg']=strToU8(map(d,pair,true))
+   files[prefix+'PRINT.txt']=strToU8('Print tiles '+pair.map(t=>t.i+1).join(' and ')+' and one key at 100% in mm. Import as separate objects, face down as supplied. Arrange on separate plates if needed.\nMatch the underside map. Bring the walls flush and press the key into the shared pocket by hand. Stop if the plastic whitens or cracks. Other pockets are for the remaining neighbors.\nSkip these two tiles and one key when printing the rest of this same revision.')
+   const file=zipSync(files,{level:4})
+   return postMessage({id,mode,file},[file.buffer])
+  }
   const pieces=[]
   const meshes=parts.map(t=>{
    if(panel&&references&&mode!=='preview'){
@@ -81,7 +95,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    if(!t&&profiles)files['profiles/'+name+'.dxf']=strToU8(cnc?camDXF(keyPart(d)):dxf)
    pages.push('<img alt="'+name+'" src="drawings/'+name+'.svg">')
   }
-  const tileName=id=>'tile-'+String(id).padStart(3,'0')
+
   const sheetParts=cnc&&panel?new Map([['key',keyPart(d)]]):null
   let step
   if(cnc)try{
@@ -230,8 +244,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    <p>Matching bodies share a drawing. See parts.csv for the sheet for each tile. Use one of each tile. Hold the part as shown in view 02. Rotate only the ID. CW means clockwise and CCW means counterclockwise.</p>
    ${cnc?'<p>STEP and DXF coordinates are in millimeters. Read BUILD.txt for setup directions. Ignore REF layers.</p>':'<p>DXF profiles are 1:1 in assembled XY, viewed from above. Isolate one layer at a time. STOCK is the nominal closed outline. FACE and BASE are separate surface boundaries and can overlap STOCK. Flip Y for the face-down tile STL. These are references, not toolpaths. Confirm depth, fit, cutter radii and access before machining.</p>'}</header>`+pages.join(''))
   const named={}
-  const prefix=stem?stem+'-':''
-  if(stem&&!/^[\p{L}\p{N}_-]+-v\d+$/u.test(stem))throw Error('Invalid kit name')
+
   for(const [path,bytes] of Object.entries(files)){
    if(!references){
     if(path==='front.svg'||path==='tiles.csv'||path==='parts.csv'||path==='Drawing set.html'||path.startsWith('drawings/'))continue

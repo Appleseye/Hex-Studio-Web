@@ -145,6 +145,8 @@ body.presenting #stage.immersive.studioOnly.showExit #fullHint{display:block;pos
 #checks{margin:8px 0;color:#ffc4a5;white-space:pre-line}
 #review summary{cursor:pointer}
 #review p{font-size:13px;color:#dfced0}
+#testFit{width:100%;justify-content:center;min-height:42px;border:1px solid #ac7969;color:#ffc3a5}
+#fitNote{display:block;margin:6px 0 14px;line-height:1.4}
 #kit{width:100%;justify-content:center;min-height:44px;margin-bottom:12px}
 
 .tray{display:grid;grid-template-columns:clamp(225px,20vw,285px) auto minmax(0,1fr) auto;gap:14px;padding:12px 18px}

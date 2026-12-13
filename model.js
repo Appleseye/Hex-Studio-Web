@@ -25,7 +25,7 @@ export const palettes={
  Jade:['#438876'],Cobalt:['#4566aa'],Ochre:['#d89c42'],Coral:['#e77d66']
 }
 export const patterns=['Spiral','Ripple','Dunes','Tide','Gradient','Crown','Staircase','Sculpted','Level']
-export const ranges=d=>['panel','cnc'].includes(d.method)?{...limits,width:[44,600],minimum:[24,600],maximum:[24,600],wavelength:[44,6000],step:[0,100]}:limits
+export const ranges=d=>['panel','cnc'].includes(d.method)?{...limits,width:[44,600],minimum:[24,600],maximum:[24,600],wavelength:[44,6000],step:[0,100]}:d.layout==='mixed'?{...limits,width:[110,180]}:limits
 export const limits={width:[44,120],minimum:[24,180],maximum:[24,180],angle:[-180,180],phase:[-180,180],step:[0,20],wavelength:[44,1200],bevel_width:[0,2],bevel_height:[.2,2],bed_x:[100,1000],bed_y:[100,1000],bed_z:[100,1000],crown_q:[-200,200],crown_r:[-200,200]}
 
 export const ratio=Math.SQRT2-1
@@ -72,6 +72,34 @@ function weave(name,centers,settings){
   for(const [x,y] of weaveOffsets)tiles.set([q+x,r+y].join(),{q:q+x,r:r+y})
  }
  return {...Vortex,schema_version:2,layout:'weave',tiles:[...tiles.values()],name,width:86,minimum:28,maximum:116,pattern:'Ripple',wavelength:310,fluted:false,...settings}
+}
+// All regular families except these two already store the common side.
+export function edgeFactor(d,parts){
+ if(!d.layout)return 1/Math.sqrt(3)
+ if(d.layout==='mixed')return ratio
+ if(d.layout!=='voronoi')return 1
+ let sum=0,count=0
+ for(const {points} of parts)for(const [i,[x,y]] of points.entries()){
+  const [a,b]=points[(i+1)%points.length]
+  sum+=Math.hypot(x-a,y-b);count++
+ }
+ return count?sum/count/d.width:0
+}
+
+export function testPair(d,{parts,edges}){
+ if(['cnc','panel'].includes(d.method))return null
+ const fits=parts.map(t=>t.h<=d.bed_z&&[d.bed_x,d.bed_y].every((size,i)=>{
+  const coords=t.points.map(p=>p[i])
+  return Math.max(...coords)-Math.min(...coords)<=size+1e-5
+ }))
+ let pair=null,score=Infinity
+ for(const [i,j] of edges){
+  if(!fits[i]||!fits[j])continue
+  const a=parts[i],b=parts[j]
+  const cost=(a.n===b.n?1000:0)+a.h+b.h
+  if(cost<score){score=cost;pair=[a,b]}
+ }
+ return pair
 }
 export function minWidth(layout){
  if(layout==='mixed')return 110
