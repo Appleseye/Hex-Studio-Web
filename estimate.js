@@ -54,7 +54,7 @@ export function estimate(d,{parts,edges},inch=false){
  const mass=volume/1e9*650
  const tips=[]
  if(lid(d)==='miter')tips.push('A full cap avoids the 45° top cuts.')
- if(cuts.size>parts.length)tips.push('Use fewer height steps to batch more walls.')
+ if(cuts.size>parts.length)tips.push('Try Stepped with fewer height levels to batch more walls.')
  if(stops.size===1)tips.push('One slot stop works for every seat.')
  if(blocks)tips.push('U-keys remove the backing blocks if there is room.')
  return [

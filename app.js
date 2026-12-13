@@ -6,7 +6,7 @@ import {bodyGroups} from './groups.js'
 import {uKey,fork,wallSet,lid,capSize,blockDepth,panels,stockVolume,openBack,checkSupports} from './fabrication.js'
 import {families,periodic} from './periodic.js'
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye} from 'lucide'
-import {neighborOffsets,minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,ranges,limits} from './model.js'
+import {heightLevels,neighborOffsets,minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,ranges,limits} from './model.js'
 import {createScene} from './scene.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
@@ -25,7 +25,7 @@ function layout(){
 layout()
 portrait.addEventListener('change',layout)
 const storage='hexstudio:design:v6'
-let d=sample('mixed'),selected=new Set(),mode='3D',data,scene,timer,toastTimer,rev=0,editStart,frame
+let d={...sample('mixed'),step:0},selected=new Set(),mode='3D',data,scene,timer,toastTimer,rev=0,editStart,frame
 try{
  const saved=localStorage.getItem(storage)??localStorage.getItem('hexstudio:design:v1')
  if(saved)d=validate(JSON.parse(saved))
@@ -330,7 +330,8 @@ function renderStudies(){
  if(layout===shownLayout)return
  shownLayout=layout
  $('studies').replaceChildren()
- for(const doc of gallery(d.layout)){
+ for(const preset of gallery(d.layout)){
+  const doc={...preset,step:0}
   const b=document.createElement('button'),img=new Image()
   img.alt='';img.src=thumbnail(doc)
   b.append(img,doc.name);b.dataset.study=doc.name
@@ -338,7 +339,7 @@ function renderStudies(){
  }
 }
 $('new').onclick=()=>{
- replace({...d,name:'Untitled',tiles:[]})
+ replace({...d,name:'Untitled',tiles:[],step:0,levels:undefined})
  $('tools').querySelector('[data-tool=Draw]').click()
  changeMode('Draw')
 }
@@ -362,7 +363,7 @@ $('deselect').onclick=()=>select(null)
 $('resetTile').onclick=()=>{begin();remember();chosen().forEach(t=>t.height=null);refresh()}
 $('restore').onclick=()=>{begin();remember();d.tiles.forEach(t=>t.height=null);refresh()}
 function field(parent,k,label,step=1,unit='mm'){
- let [lo,hi]=k==='irregularity'||k==='strength'?[0,100]:limits[k]??[24,180]
+ let [lo,hi]=k==='levels'?[2,24]:k==='irregularity'||k==='strength'?[0,100]:limits[k]??[24,180]
  const div=document.createElement('div')
  div.className='field'
  div.innerHTML='<div class="row"><label for="r-'+k+'">'+label+'</label><div class="num"><input aria-label="'+label+' value" type="number">'+unit+'</div></div><input type="range" id="r-'+k+'">'
@@ -374,7 +375,7 @@ function field(parent,k,label,step=1,unit='mm'){
  }
  function apply(v){
   if(!editStart)begin()
-  v=clamp(v,lo,hi)
+  v=clamp(k==='levels'?Math.round(v):v,lo,hi)
   if(k==='height')chosen().forEach(t=>t.height=v)
   else d[k]=k==='minimum'?Math.min(v,d.maximum):k==='maximum'?Math.max(v,d.minimum):v
   refresh()
@@ -425,7 +426,7 @@ function field(parent,k,label,step=1,unit='mm'){
   const converted=inch&&unit==='mm'
   number.step=converted?'any':step
   number.min=converted?display(lo):lo;number.max=converted?display(hi):hi
-  number.nextSibling.textContent=converted?'in':unit
+  if(unit)number.nextSibling.textContent=converted?'in':unit
   number.value=converted?display(v):v;slider.value=v;slider.style.setProperty('--fill',100*(v-lo)/(hi-lo)+'%')}}
  $(parent).append(div)
 }
@@ -481,7 +482,7 @@ $('layouts').onclick=e=>{
  library.close()
  if(next===(d.layout||'hex'))return
  drafts.set(d.layout||'hex',clone(d))
- const draft=drafts.get(next)??(next==='hex'?studies.Vortex:sample(next))
+ const draft=drafts.get(next)??{...(next==='hex'?studies.Vortex:sample(next)),step:0}
  const oversized=!(d.method==='panel'||d.method==='cnc')&&(Object.entries(limits).some(([k,[,max]])=>draft[k]>max)||draft.tiles.some(t=>t.height>180))
  replace({...draft,method:oversized?draft.method:d.method,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
 }
@@ -499,7 +500,17 @@ field('bounds','maximum','Maximum height')
 field('wave','phase','Wave position',1,'°')
 field('wave','wavelength','Wavelength')
 field('wave','angle','Direction',1,'°')
-field('wave','step','Height step',.5)
+field('levelCount','levels','Height levels',1,'')
+let lastLevels=7
+$('heightModes').onclick=e=>{
+ const mode=e.target.closest('button')?.dataset.choice
+ if(!mode||!d.step&&!!d.levels===(mode==='stepped'))return
+ begin();remember()
+ d.step=0
+ if(d.levels)lastLevels=d.levels
+ d.levels=mode==='stepped'?lastLevels:undefined
+ refresh()
+}
 field('bevel','bevel_width','Bevel width',.01)
 field('bevel','bevel_height','Bevel height',.01)
 for(const opt of patterns)$('pattern').add(new Option(opt,opt))
@@ -629,13 +640,26 @@ function controls(){
  }
  $('variation').hidden=d.layout!=='voronoi'
  fields.bevel_width.div.querySelector('label').textContent=d.layout==='voronoi'?'Min. bevel width':'Bevel width'
- for(const [k,f] of Object.entries(fields))if(k!=='height')f.set(d[k]??75)
+ for(const [k,f] of Object.entries(fields))if(k!=='height')f.set(d[k]??(k==='levels'?7:75))
  $('pattern').value=d.pattern
  for(const id of ['bevel_enabled','numbers'])$(id).checked=d[id]
  $('bevel').hidden=!d.bevel_enabled
  fields.phase.div.hidden=fields.wavelength.div.hidden=!['Spiral','Dunes','Ripple','Tide'].includes(d.pattern)
  fields.angle.div.hidden=!['Dunes','Gradient','Tide'].includes(d.pattern)
- fields.maximum.div.hidden=fields.step.div.hidden=d.pattern==='Level'
+ fields.maximum.div.hidden=$('distribution').hidden=d.pattern==='Level'
+ highlight('heightModes','choice',d.levels?'stepped':d.step?'legacy':'continuous')
+ $('levelCount').hidden=!d.levels
+ $('levelInfo').hidden=!d.levels&&!d.step
+ if(d.step){
+  $('levelSummary').textContent='Saved spacing of '+display(d.step)+(inch?' in':' mm')+' preserved. Choose a mode to replace it.'
+  $('levelList').textContent=''
+ }else if(d.levels){
+  const values=[...new Set(heightLevels(d))]
+  const fixed=d.tiles.filter(t=>t.height!=null).length
+  const used=new Set(data.parts.filter(t=>t.height==null).map(t=>t.h)).size
+  $('levelSummary').textContent=(values.length===1?'Equal bounds give one height.':used+' of '+d.levels+' levels used.')+(fixed?' Manual heights kept on '+fixed+(fixed===1?' tile.':' tiles.'):'')
+  $('levelList').textContent=values.map(display).join(' · ')+(inch?' in':' mm')
+ }
  $('restore').hidden=!d.tiles.some(t=>t.height!=null)
  if($('swatches').dataset.palette!==(d.wood||d.palette)){
   $('swatches').dataset.palette=d.wood||d.palette
@@ -723,7 +747,7 @@ $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('
  begin();remember()
  const next=$('method').value
  if(next==='print'&&(Object.entries(limits).some(([k,[,max]])=>d[k]>max)||d.tiles.some(t=>t.height>180))){
-  controls();dialog('<h2>Keep your dimensions</h2><p>Reduce width to 120 mm, heights to 180 mm, wavelength to 1200 mm and step to 20 mm before switching to print.</p>');return
+  controls();dialog('<h2>Keep your dimensions</h2><p>Reduce width to 120 mm, heights to 180 mm, wavelength to 1200 mm and switch any legacy spacing over 20 mm to Continuous or Stepped before switching to print.</p>');return
  }
  if(next==='panel'&&!d.join&&d.thickness==null){
   $('thickness').value=display(12);$('join').value='straight'

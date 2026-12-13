@@ -23,6 +23,21 @@ function checkDrawing(mesh,t,d){
  if(!t)assert.match(svg,/Waist +5 wide/)
  assert(dxf.includes('LWPOLYLINE')&&dxf.includes('$INSUNITS'))
 }
+import {heightLevels} from './model.js'
+const stepped={...studies.Vortex,minimum:30,maximum:150,step:0,levels:7,pattern:'Staircase',tiles:Array.from({length:25},(_,q)=>({q,r:0}))}
+assert.deepEqual(heightLevels(stepped),[30,50,70,90,110,130,150])
+for(let levels=2;levels<=24;levels++){
+ const doc=validate({...stepped,levels})
+ const hs=resolve(doc).parts.map(t=>t.h)
+ assert.equal(hs[0],150)
+ assert.equal(hs.at(-1),30)
+ assert.equal(new Set(hs).size,levels)
+ assert(hs.every(h=>heightLevels(doc).includes(h)))
+}
+assert.equal(resolve({...stepped,tiles:[{q:0,r:0,height:47}]}).parts[0].h,47)
+assert.equal(resolve({...stepped,levels:undefined,step:17}).parts[0].h,149)
+assert.throws(()=>validate({...stepped,levels:25}))
+assert.throws(()=>validate({...stepped,levels:2.5}))
 const build=await kernel()
 function closed(mesh){
  const {triVerts:idx,vertProperties:p}=mesh

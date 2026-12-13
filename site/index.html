@@ -96,7 +96,16 @@
     <div id="sizing"></div>
     <div id="variation" hidden><button id="shuffle" title="Change the cell shapes and keep your tile edits">Randomize cells</button></div>
     <label class="row" for="pattern">Height pattern</label><select id="pattern"></select>
-    <div id="bounds"></div><div id="wave"></div>
+    <div id="bounds"></div>
+    <section id="distribution">
+     <small>Height distribution</small>
+     <div class="finishChoices" id="heightModes" role="group" aria-label="Height distribution">
+      <button data-choice="continuous">Continuous</button><button data-choice="stepped">Stepped</button>
+     </div>
+     <div id="levelCount"></div>
+     <div id="levelInfo"><small id="levelSummary"></small><div id="levelList"></div></div>
+    </section>
+    <div id="wave"></div>
     <button id="restore">Reset all custom heights</button>
    </div>
    <div id="finishPanel" hidden>
