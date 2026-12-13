@@ -12,7 +12,7 @@ for(const study of Object.values(studies)){
 }
 import {studies,validate,resolve,patterns} from './model.js'
 import {kernel,binary} from './cad.js'
-import {views,drawing} from './drawings.js'
+import {views,drawing,assembly} from './drawings.js'
 import {outline} from './cad.js'
 function checkDrawing(mesh,t,d){
  const {top,base,section,bounds}=views(mesh)
@@ -49,6 +49,10 @@ for(const [k,n] of [16,8.126,6.2].entries()){
 }
 for(const study of Object.values(studies)){
  const {parts,edges}=resolve(validate(study))
+ const sheet=assembly({...study,name:'A & <B>'},parts,edges.length)
+ assert(sheet.includes('A &amp; &lt;B&gt;'))
+ assert(!/NaN|Infinity|undefined/.test(sheet))
+ assert(sheet.includes(parts.length+' TILES'))
  assert.equal(edges.length*2,parts.reduce((n,t)=>n+t.sides.length,0))
  for(const t of parts){
   const mesh=build(study,t)

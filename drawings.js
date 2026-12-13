@@ -111,3 +111,94 @@ export function drawing(name,mesh,outer,qty,d,t){
  </svg>`
  return {svg,dxf:profileDXF(outer,data)}
 }
+
+// For convex footprints, depth order is constant over their shared screen X range.
+// Compare at the midpoint of that range, then paint distant tiles first.
+function backToFront(tiles){
+ const depth=(p,x)=>{
+  for(let i=0;i<p.length;i++){
+   const [a,b]=p[i],[c,d]=p[(i+1)%p.length]
+   if(a!==c&&x>=Math.min(a,c)&&x<=Math.max(a,c))return b+(d-b)*(x-a)/(c-a)
+  }
+ }
+ const before=tiles.map(()=>[])
+ tiles.forEach(({range:[l,r],base},i)=>{
+  for(let j=0;j<i;j++){
+   const {range:[a,b],base:other}=tiles[j]
+   const left=Math.max(a,l),right=Math.min(b,r)
+   if(right-left<1e-6)continue
+   const x=(left+right)/2
+   if(depth(base,x)>depth(other,x))before[i].push(j)
+   else before[j].push(i)
+  }
+ })
+ const seen=new Set(),ordered=[]
+ function visit(i){
+  if(seen.has(i))return
+  seen.add(i);before[i].forEach(visit);ordered.push(tiles[i])
+ }
+ tiles.forEach((_,i)=>visit(i))
+ return ordered
+}
+
+export function assembly(d,parts,keys){
+ const tiles=parts.map(t=>{
+  const plan=t.points.map(([x,y])=>[t.x+x,-t.y-y])
+  const base=plan.map(([x,y])=>[(x-y)*Math.sqrt(3)/2,(x+y)/2])
+  const roof=base.map(([x,y])=>[x,y-t.h])
+  return {t,plan,base,roof,range:span(base.map(p=>p[0]))}
+ })
+ function fit(points,cx,cy,w,h){
+  const [l,r]=span(points.map(p=>p[0])),[b,u]=span(points.map(p=>p[1]))
+  const s=Math.min(w/(r-l),h/(u-b))
+  const project=([x,y])=>[fmt(cx+(x-(l+r)/2)*s),fmt(cy+(y-(b+u)/2)*s)]
+  return {project,s,width:r-l,depth:u-b}
+ }
+ const points=tiles.flatMap(t=>t.plan)
+ const {project,s,width,depth}=fit(points,266,348,408,427)
+ const iso=fit(tiles.flatMap(t=>[...t.base,...t.roof]),746,291,413,326).project
+ const height=Math.max(...parts.map(t=>t.h))
+ const polygon=(p,fn,fill,w)=>`<polygon points="${p.map(fn).join(' ')}" fill="${fill}" stroke="#233648" stroke-linejoin="round" stroke-width="${w}"/>`
+ const plan=tiles.map(({plan,t})=>{
+  const [x,y]=project([t.x,-t.y])
+  const size=Math.min(17,s*t.flat/(1.6+String(t.i+1).length*.72))
+  return polygon(plan,project,'#f5f8fa',1)+text(x,y+size*.33,t.i+1,size,'middle')
+ }).join('')
+ const image=backToFront(tiles).map(({base,roof})=>{
+  let walls=''
+  const winding=Math.sign(base.reduce((sum,[x,y],i)=>{
+   const [u,v]=base[(i+1)%base.length]
+   return sum+x*v-y*u
+  },0))
+  for(let i=0;i<base.length;i++){
+   const j=(i+1)%base.length
+   const dx=base[j][0]-base[i][0]
+   if(dx*winding>=-1e-7)continue
+   const fill=(base[j][1]-base[i][1])*dx>0?'#afc5cc':'#71909e'
+   walls+=polygon([base[i],base[j],roof[j],roof[i]],iso,fill,.75)
+  }
+  return walls+polygon(roof,iso,'#edf4f4',.9)
+ }).join('')
+ const x=width*s/2,y=depth*s/2
+ const name=String(d.name||'Untitled').slice(0,36).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+ return `<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">
+ <rect width="1000" height="707" fill="white"/><rect x="20" y="20" width="960" height="667" stroke="#233648" fill="none"/>
+ <rect x="20" y="20" width="9" height="51" fill="#ac482d"/>
+ ${text(43,53,'HEX STUDIO   /   ASSEMBLY',21)}
+ ${text(958,51,'GENERAL ARRANGEMENT    /    MM    /    DO NOT SCALE',13,'end')}
+ ${path('M20 71H980M20 641H980M532 71V641M532 475H980','#8a9ca8',1)}
+ ${text(45,102,'01   PLAN   /   FINISHED FACE UP',14)}
+ ${text(555,102,'02   ISOMETRIC   /   SIMPLIFIED',14)}
+ ${plan}
+ <g transform="translate(266 348)">
+ ${path(`M${-x} ${y+4}v30M${x} ${y+4}v30M${x+4} ${-y}h30M${x+4} ${y}h30`,'#ac482d',.75)}
+ ${dimension(-x,x,y+29,width)}
+ <g transform="rotate(-90)">${dimension(-y,y,x+29,depth)}</g></g>
+ ${image}
+ ${text(555,504,name,17)}
+ ${['WIDTH','DEPTH','HEIGHT'].map((label,i)=>text(555+i*118,539,label,13)).join('')}
+ ${[width,depth,height].map((n,i)=>text(555+i*118,566,fmt(n),20)).join('')}
+ ${text(555,612,parts.length+' TILES     /     '+keys+' BUTTERFLY KEYS',15)}
+ ${text(42,669,'Match tile numbers to the part sheets. Use underside.svg for the flipped layout when fitting keys.',13)}
+ </svg>`
+}

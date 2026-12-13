@@ -1,5 +1,5 @@
 import {kernel,binary,outline} from './cad.js'
-import {drawing} from './drawings.js'
+import {drawing,assembly} from './drawings.js'
 import {validate,resolve,meshKey} from './model.js'
 import {zipSync,strToU8} from 'fflate'
 const ready=kernel()
@@ -28,7 +28,8 @@ onmessage=async({data:{d,id,mode,known}})=>{
   'front.svg':strToU8(map(d,parts,false)),'underside.svg':strToU8(map(d,parts,true)),
   'PRINT.txt':strToU8('Rounded R1.8 keys and pockets belong together. Do not mix with earlier sharp keys. Print each numbered tile once, face down as supplied. Print '+edges.length+' copies of the butterfly key. Check fit with two adjacent tiles before printing the full set. Dimensions in mm.'),
   'tiles.csv':strToU8('tile,q,r,height_mm,neighbors\n'+parts.map(t=>[t.i+1,t.q,t.r,t.h,edges.filter(([a,b])=>a===t.i||b===t.i).map(([a,b])=>1+(a===t.i?b:a)).join(' ')].join(',')).join('\n'))}
-  const pages=[]
+  files['drawings/000-assembly.svg']=strToU8(assembly(d,parts,edges.length))
+  const pages=['<img alt="Assembly" src="drawings/000-assembly.svg">']
   function part(name,mesh,t){
    files[name+'.stl']=binary(mesh,t?.h)
    const {svg,dxf}=drawing(name,mesh,t?.points||outline,t?1:edges.length,d,t)
