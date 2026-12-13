@@ -1,6 +1,7 @@
 import init from 'manifold-3d'
-import {openBack,panels,base as bottom,cap,supports,panelID} from './fabrication.js'
+import {lid,capSize,straight,wallSet,blockDepth,openBack,panels,base as bottom,cap,supports,panelID} from './fabrication.js'
 const corners=[[-8,-5],[-2.2,-2.5],[2.2,-2.5],[8,-5],[8,5],[2.2,2.5],[-2.2,2.5],[-8,5]]
+export const keyShape=d=>straight(d)?[[-8,-4],[8,-4],[8,4],[-8,4]]:outline
 export const radius=1.8
 // Tangent arcs at both the lobes and the re-entrant waist corners.
 export const outline=corners.flatMap(([x,y],i)=>{
@@ -28,10 +29,11 @@ export async function kernel(){
   const rot=(solid,angle)=>keep(solid.rotate([0,0,angle]))
   const add=a=>keep(M.union(a))
   const hull=a=>keep(M.hull(a))
-  const wing=section(outline)
+  const wing=section(keyShape(d))
   try{
-   if(!t)return keep(wing.extrude(6.2)).getMesh()
-   const {h,sides}=t,a=t.flat/2,bw=d.bevel_enabled?d.bevel_width:0,bh=bw?d.bevel_height:0
+   if(!t)return keep(wing.extrude(straight(d)?6:6.2)).getMesh()
+   const cap=capSize(d),style=lid(d)
+   const {h,sides}=t,a=t.flat/2,bw=style==='overlay'&&d.bevel_enabled?d.bevel_width:0,bh=bw?d.bevel_height:0
    const hex=b=>section(t.points.map(([x,y])=>[x*(1-b/a),y*(1-b/a)]))
    const shell=hex(0),body=[keep(shell.extrude(h-bh))]
    if(bh)body.push(move(keep(shell.extrude(bh,0,0,(a-bw)/a)),h-bh))
@@ -40,7 +42,7 @@ export async function kernel(){
    if(stock){
     union.push(add(body))
     if(d.method==='panel'){
-     const inside=section(panels(t,d.thickness,d.plate).map(s=>s.inner))
+     const inside=section(wallSet(t,d).map(s=>s.inner))
      if(openBack(d)){
       const hollow=move(keep(inside.extrude(h-cap+.02)),-.02)
       union[0]=keep(union[0].subtract(hollow))
@@ -51,16 +53,16 @@ export async function kernel(){
     const inner=move(keep(cavity.extrude(h-2.38)),-.02)
     union.push(keep(add(body).subtract(inner)))
    }
-   const pad=openBack(d)?cube([11-d.thickness+.2,12,10],[a-11,-6,0]):hull([cube([11,16,14],[a-11,-8,0]),cube([2.4,16,22.6],[a-2.4,-8,0])])
+   const pad=openBack(d)?cube([blockDepth(d.thickness)+.2,12,10],[a-d.thickness-blockDepth(d.thickness),-6,0]):hull([cube([11,16,14],[a-11,-8,0]),cube([2.4,16,22.6],[a-2.4,-8,0])])
    const pocket=keep(keep(keep(wing.offset(.1,'Miter')).extrude(6.22)).translate([a,0,-.02]))
    if(t.joints){
     for(const joint of t.joints){
      const place=solid=>keep(rot(keep(solid.translate([-a,0,0])),joint.angle).translate([joint.x,joint.y,0]))
-     if(!stock||openBack(d))union.push(place(pad))
+     if(!stock||openBack(d)&&blockDepth(d.thickness))union.push(place(pad))
      cuts.push(place(pocket))
     }
    }else for(const s of sides){
-    if(!stock||openBack(d))union.push(rot(pad,t.start+360*s/t.n))
+    if(!stock||openBack(d)&&blockDepth(d.thickness))union.push(rot(pad,t.start+360*s/t.n))
     cuts.push(rot(pocket,t.start+360*s/t.n))
    }
    // Seven-segment recesses face the underside. The short bar defines orientation.
@@ -82,7 +84,7 @@ export async function kernel(){
    if(pieces&&d.method==='panel'){
     // Build each blank in assembled coordinates. Apply the same recesses as
     // the bonded model, including seats crossing a wall and backing block.
-    const open=openBack(d),walls=panels(t,d.thickness,d.plate)
+    const open=openBack(d),walls=wallSet(t,d)
     const prism=(points,z,height)=>move(keep(section(points).extrude(height)),z)
     const save=(name,blank)=>{
      const part=tools?keep(blank.subtract(tools)):blank
@@ -90,11 +92,15 @@ export async function kernel(){
      pieces.push({name,mesh:part.getMesh()})
     }
     const lid=move(keep(shell.extrude(cap-bh)),h-cap)
-    save('cap',bh?add([lid,body[1]]):lid)
+    const at=(p,z)=>[...p,z]
+    const inner=walls.map(s=>s.inner)
+    save('cap',style==='miter'?hull([...inner.map(p=>at(p,h-cap)),...t.points.map(p=>at(p,h))]):
+     style==='inset'?prism(inner,h-cap,cap):bh?add([lid,body[1]]):lid)
     if(!open)save('base',keep(shell.extrude(bottom)))
     walls.forEach((wall,i)=>{
      const j=(i+1)%t.n
-     save(panelID(t.i+1,i+1),prism([t.points[i],t.points[j],walls[j].inner,wall.inner],open?0:bottom,wall.h))
+     const quad=[t.points[i],t.points[j],walls[j].inner,wall.inner],z=open?0:bottom
+     save(panelID(t.i+1,i+1),style==='miter'?hull([...quad.map(p=>at(p,z)),...quad.map((p,k)=>at(p,k<2?h:h-cap))]):prism(quad,z,wall.h))
     })
     if(open)for(const b of supports(t,d.thickness))save('block-'+panelID(t.i+1,b.side+1),prism(b.corners,0,10))
    }

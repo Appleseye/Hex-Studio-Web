@@ -84,6 +84,10 @@ Choose the method above the Shape controls. The number and bevel settings carry 
 
 The root tile STL represents the bonded tile. For separate pieces, import the STLs in one tile's **components** folder together, keeping their shared origin. T01-S03 is tile 1, side 3. All pieces share the face-down orientation of the root STL. Seam lines represent contact surfaces and add no clearance.
 
+For wood, set the actual side thickness from 1 to 24 mm. New panel designs start at 12 mm. Panel and CNC width and height controls reach 600 mm. The full cap sits on the walls. The flush inset fits inside full-height walls. The 45° miter uses matching cap and wall stock with the outside edges long. Inset and miter use square exterior edges. Cap DXFs show the finished profiles.
+
+Straight keys are 16 × 8 × 6 mm glued strips with 0.1 mm clearance per side in square-ended seats. They align tiles during glue-up and rely on the bond for retention. Rounded butterflies remain available. Open walls 11 mm or thicker take pockets directly. Thinner walls get backing blocks at least 4 mm deep. Test the actual stock and adhesive on a joint first.
+
 The machining and panel exports are reference designs. They do not include machine code or certified tolerances.
 
-For open-back panels, turn off **Bottom plate**. The cap stays 6 mm thick and the sides extend to the rim. Each key needs two backing blocks. Use the panel sheets and blocks.csv to locate them. Bond the blocks flush with the rim before cutting pockets. Test a sample joint before building a complete set.
+For open-back panels, turn off **Bottom plate**. The cap stays 6 mm thick and the sides extend to the rim. Each key in thin walls needs two backing blocks. Use the panel sheets and blocks.csv to locate them. Bond the blocks flush with the rim before cutting pockets. Test a sample joint before building a complete set.

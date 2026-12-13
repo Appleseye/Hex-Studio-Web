@@ -1,9 +1,9 @@
 import {navigationPreference} from './navigation.js'
 import {bodyGroups} from './groups.js'
-import {panels,stockVolume,openBack,checkSupports} from './fabrication.js'
+import {wallSet,lid,capSize,blockDepth,panels,stockVolume,openBack,checkSupports} from './fabrication.js'
 import {families,periodic} from './periodic.js'
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye} from 'lucide'
-import {neighborOffsets,minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
+import {neighborOffsets,minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,ranges,limits} from './model.js'
 import {createScene} from './scene.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
@@ -325,7 +325,7 @@ function renderStudies(){
   const b=document.createElement('button'),img=new Image()
   img.alt='';img.src=thumbnail(doc)
   b.append(img,doc.name);b.dataset.study=doc.name
-  b.onclick=()=>replace({...doc,method:d.method,plate:d.plate,thickness:d.thickness});$('studies').append(b)
+  b.onclick=()=>replace({...doc,method:d.method,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join});$('studies').append(b)
  }
 }
 $('new').onclick=()=>{
@@ -367,7 +367,8 @@ function field(parent,k,label,step=1,unit='mm'){
   refresh()
  }
  slider.oninput=()=>apply(+slider.value)
- slider.onchange=()=>{if(editStart)remember();controls()}
+ const finishSize=()=>{if(k==='width'&&d.method!=='print'&&d.method)refresh(true)}
+ slider.onchange=()=>{if(editStart)remember();controls();finishSize()}
  // Intercept touch before the native range can jump to the finger position.
  // Keep vertical swipes available for scrolling, even over the thumb.
  const track=document.createElement('div')
@@ -398,8 +399,10 @@ function field(parent,k,label,step=1,unit='mm'){
   if(drag.active)slider.onchange()
   drag=null
  }
- number.onchange=()=>{if(number.value!==''&&Number.isFinite(+number.value)){apply(+number.value);remember()}controls()}
+ number.onchange=()=>{if(number.value!==''&&Number.isFinite(+number.value)){apply(+number.value);remember();finishSize()}controls()}
  fields[k]={div,set(v){
+  hi=ranges(d)[k==='height'?'maximum':k]?.[1]??hi
+  number.max=slider.max=hi
   if(k==='width'){
    lo=minWidth(d.layout)
    slider.min=number.min=lo
@@ -461,7 +464,9 @@ $('layouts').onclick=e=>{
  library.close()
  if(next===(d.layout||'hex'))return
  drafts.set(d.layout||'hex',clone(d))
- replace({...(drafts.get(next)??(next==='hex'?studies.Vortex:sample(next))),method:d.method,plate:d.plate,thickness:d.thickness})
+ const draft=drafts.get(next)??(next==='hex'?studies.Vortex:sample(next))
+ const oversized=!(d.method==='panel'||d.method==='cnc')&&(Object.entries(limits).some(([k,[,max]])=>draft[k]>max)||draft.tiles.some(t=>t.height>180))
+ replace({...draft,method:oversized?draft.method:d.method,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join})
 }
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
@@ -505,12 +510,19 @@ function dimensions(parts){
  return values.map(x=>+x.toFixed(1)).join(' × ')+' mm'
 }
 function controls(){
+ $('wood').hidden=d.method!=='panel'
+ $('stock').value=String(d.thickness??3)
+ if($('stock').selectedIndex<0)$('stock').value=''
+ $('join').value=d.join||'butterfly'
+ $('lid').value=lid(d)
+ $('bevel_enabled').disabled=lid(d)!=='overlay'
+ $('bevelHint').hidden=lid(d)==='overlay'
  $('plateOption').hidden=d.method!=='panel'
  $('plate').checked=d.plate!==false
  $('method').value=d.method||'print'
  $('thickness').value=d.thickness??3
  $('sideStock').hidden=d.method!=='panel'
- $('stockInfo').textContent=openBack(d)?'Open back · 6 mm cap · two blocks per key':d.method==='panel'?'9 mm base · 6 mm cap · seams shown in cut sheets':d.method==='cnc'?'Solid body · underside pockets · ~'+(data.parts.reduce((s,t)=>s+stockVolume(t),0)*2.7e-6).toFixed(2)+' kg in aluminum before cuts':''
+ $('stockInfo').textContent=d.method==='panel'?(openBack(d)?blockDepth(d.thickness)?'Open · two blocks per key':'Open · slots in walls':'9 mm base')+' · '+capSize(d)+' mm cap · '+(lid(d)==='overlay'?'Use measured stock':'Square outer edge'):d.method==='cnc'?'Solid body · underside pockets · ~'+(data.parts.reduce((s,t)=>s+stockVolume(t),0)*2.7e-6).toFixed(2)+' kg in aluminum before cuts':''
 
  highlight('layouts','layout',d.layout||'hex')
  if(shownLayout!==(d.layout||'hex')){
@@ -563,12 +575,13 @@ function requestDetails(){
  if(known.length===d.tiles.length&&known.every(Boolean))return
  // Keep the simple preview during edits that cannot yet be fabricated.
  if(d.method==='panel')try{
-  for(const t of data.parts){panels(t,d.thickness,d.plate);if(openBack(d))checkSupports(t,d.thickness)}
+  for(const t of data.parts){wallSet(t,d);if(openBack(d))checkSupports(t,d.thickness)}
  }catch{return}
  previewBusy=true
  worker.postMessage({d,id:rev,mode:'preview',known})
 }
 function refresh(reset=false){
+ if(lid(d)!=='overlay')d.bevel_enabled=false
  data=resolve(d);rev++;controls();hover()
  needFit=reset||needFit
  if(!frame)frame=requestAnimationFrame(()=>{
@@ -623,11 +636,22 @@ $('file').onchange=async()=>{
 function dialog(html){$('content').innerHTML=html;$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
 $('help').onclick=()=>{dialog('<h2>Make a tiled sculpture</h2><p>Choose Browse layouts to switch tile geometry. Switching layouts keeps your other drafts until you reload. Save a copy to keep each design. Erase removes one tile at a time. Wide erase also clears tiles sharing an edge. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p><label>Navigation <select id="navigation"><option value="auto">Auto</option><option value="pad">Touchpad</option><option value="mouse">Mouse</option></select></label></p><p>Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan.</p><p> Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Export checks connections and bed size. Download the ZIP for STL files, dimensioned part sheets, DXF profiles, numbered maps and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>');navigationPreference($('navigation'))}
-$('plate').onchange=$('method').onchange=$('thickness').onchange=()=>{
+$('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('method').onchange=$('thickness').onchange=e=>{
  begin();remember()
- d.plate=$('plate').checked
- d.method=$('method').value
- d.thickness=clamp(+$('thickness').value||3,1,9)
+ const next=$('method').value
+ if(next==='print'&&(Object.entries(limits).some(([k,[,max]])=>d[k]>max)||d.tiles.some(t=>t.height>180))){
+  controls();dialog('<h2>Keep your dimensions</h2><p>Reduce width to 120 mm, heights to 180 mm, wavelength to 1200 mm and step to 20 mm before switching to print.</p>');return
+ }
+ if(next==='panel'&&!d.join&&d.thickness==null){
+  $('thickness').value=12;$('join').value='straight'
+ }
+ d.method=next
+ if(next==='panel'){
+  d.plate=$('plate').checked
+  d.thickness=clamp(+(e.target.id==='stock'&&$('stock').value||$('thickness').value)||3,1,24)
+  d.join=$('join').value;d.lid=$('lid').value
+  if(lid(d)!=='overlay')d.bevel_enabled=false
+ }
  refresh()
 }
 function review(){
@@ -656,15 +680,17 @@ function review(){
  if(groups>1)lines.push(groups+' separate groups. Draw a bridge or erase loose tiles.')
  let invalid=false
  if(panel){
-  const short=[],blocked=[]
+  $('methodHelp').textContent=$('lid').selectedOptions[0].text+' / '+$('join').selectedOptions[0].text+'. Check measured stock and test a pair before cutting the batch.'
+  const short=[],blocked=[],marks=[]
   for(const t of parts){
-   try{panels(t,d.thickness,d.plate)}catch{short.push(t.i+1);continue}
+   try{wallSet(t,d)}catch(err){(err.message.includes('number')?marks:short).push(t.i+1);continue}
    if(openBack(d))try{checkSupports(t,d.thickness)}catch{blocked.push(t.i+1)}
   }
-  if(short.length)lines.push('Miters too short on tiles '+short.join(', ')+'. Reduce side thickness or adjust the layout.')
+  if(short.length)lines.push('Insufficient room for joints on tiles '+short.join(', ')+'. Reduce stock thickness or enlarge width or height.')
   if(blocked.length)lines.push('Blocks would collide on tiles '+blocked.join(', ')+'. Enable the bottom plate or resize.')
-  invalid=short.length>0||blocked.length>0
-  if(openBack(d))lines.push(2*edges.length+' backing blocks')
+  if(marks.length)lines.push('No room for IDs on tiles '+marks.join(', ')+'. Disable numbers or increase width.')
+  invalid=marks.length>0||short.length>0||blocked.length>0
+  if(openBack(d)&&blockDepth(d.thickness))lines.push(2*edges.length+' backing blocks')
  }
  if(method==='cnc'){
   const liters=parts.reduce((s,t)=>s+stockVolume(t),0)/1e6

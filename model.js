@@ -23,6 +23,7 @@ export const palettes={
  Jade:['#438876'],Cobalt:['#4566aa'],Ochre:['#d89c42'],Coral:['#e77d66']
 }
 export const patterns=['Spiral','Ripple','Dunes','Tide','Gradient','Crown','Staircase','Sculpted','Level']
+export const ranges=d=>['panel','cnc'].includes(d.method)?{...limits,width:[44,600],minimum:[24,600],maximum:[24,600],wavelength:[44,6000],step:[0,100]}:limits
 export const limits={width:[44,120],minimum:[24,180],maximum:[24,180],angle:[-180,180],phase:[-180,180],step:[0,20],wavelength:[44,1200],bevel_width:[0,2],bevel_height:[.2,2],bed_x:[100,1000],bed_y:[100,1000],bed_z:[100,1000],crown_q:[-200,200],crown_r:[-200,200]}
 
 export const ratio=Math.SQRT2-1
@@ -140,23 +141,25 @@ export function gallery(layout){
 }
 export function validate(d){
  const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Open a v5 .hex.json file.')}
- check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>['method','thickness','layout','plate'].includes(k)||Object.hasOwn(Vortex,k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
+ check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>['lid','join','method','thickness','layout','plate'].includes(k)||Object.hasOwn(Vortex,k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
  check(d.method===undefined||['print','cnc','panel'].includes(d.method))
+ check(d.lid===undefined||['overlay','inset','miter'].includes(d.lid))
+ check(d.join===undefined||['straight','butterfly'].includes(d.join))
  check(d.plate===undefined||typeof d.plate==="boolean")
- check(d.thickness===undefined||Number.isFinite(d.thickness)&&d.thickness>=1&&d.thickness<=9)
+ check(d.thickness===undefined||Number.isFinite(d.thickness)&&d.thickness>=1&&d.thickness<=24)
  if(d.layout==='voronoi'){
   if(d.seed!==undefined)check(Number.isInteger(d.seed)&&d.seed>=1&&d.seed<2147483647)
   if(d.irregularity!==undefined)check(Number.isFinite(d.irregularity)&&d.irregularity>=0&&d.irregularity<=100)
  }
  check(typeof d.name==='string'&&d.name.trim()&&d.name.length<=80&&patterns.includes(d.pattern)&&typeof d.palette==='string'&&Object.hasOwn(palettes,d.palette))
- for(const [k,[a,b]] of Object.entries(limits))check(Number.isFinite(d[k])&&d[k]>=a&&d[k]<=b)
+ for(const [k,[a,b]] of Object.entries(ranges(d)))check(Number.isFinite(d[k])&&d[k]>=a&&d[k]<=b)
  for(const k of ['numbers','bevel_enabled','fluted'])check(typeof d[k]==='boolean')
  check(d.width>=minWidth(d.layout))
  check(d.minimum<=d.maximum&&Array.isArray(d.tiles)&&d.tiles.length<=127)
  const used=new Set()
  for(const t of d.tiles){
   check(t&&Object.keys(t).every(k=>['q','r','height'].includes(k))&&[t.q,t.r].every(v=>Number.isInteger(v*(d.layout==='mixed'?2:1))&&Math.abs(v)<=200))
-  check(t.height==null||Number.isFinite(t.height)&&t.height>=24&&t.height<=180)
+  check(t.height==null||Number.isFinite(t.height)&&t.height>=24&&t.height<=ranges(d).maximum[1])
   check(Number.isInteger(t.q-t.r))
   if(d.layout==='strip')check(t.r%2!==0||stripDown(t))
   if(d.layout==='weave')check((t.q-t.r)%2===0)
@@ -216,5 +219,5 @@ export function resolve(d){
 }
 
 export function meshKey(d,t){
- return [d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
+ return [d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
 }

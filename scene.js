@@ -1,4 +1,4 @@
-import {openBack,base,cap,panels} from './fabrication.js'
+import {lid,capSize,supports,openBack,base,cap,panels} from './fabrication.js'
 import {navigation} from './navigation.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -10,7 +10,7 @@ export function previewGeometry(d,h,t=profile(d.layout,{q:0},d.width)){
  const shoulder=width?h-d.bevel_height:h
  const ring=(inset,z)=>t.points.map(([x,y])=>[x*(1-2*inset/t.flat),y*(1-2*inset/t.flat),z])
  const base=ring(0,0),rim=ring(0,shoulder),top=ring(width,h),points=[]
- const wall=openBack(d)?d.thickness:2.4,back=h-(openBack(d)?6:2.4)
+ const wall=openBack(d)?d.thickness:2.4,back=h-(openBack(d)?capSize(d):2.4)
  const lip=ring(wall,0),ceiling=ring(wall,back)
  function band(a,b,i,j){points.push(...a[i],...a[j],...b[j],...a[i],...b[j],...b[i])}
  for(let i=0;i<t.n;i++){
@@ -266,7 +266,7 @@ export function createScene(host,select,hover,onOrbit){
      const interior=nx*pos.getX(j)+ny*pos.getY(j)<t.flat/2-.7
      let light=1
      if(nz<-.99){
-      light=z<.01?1.45:Math.abs(z-6.2)<.01?.075:Math.abs(z-(openBack(d)?t.h-5.4:d.method==='cnc'||d.method==='panel'?.6:t.h-1.8))<.01?.035:.72
+      light=z<.01?1.45:Math.abs(z-6.2)<.01?.075:Math.abs(z-(openBack(d)?t.h-capSize(d)+.6:d.method==='cnc'||d.method==='panel'?.6:t.h-1.8))<.01?.035:.72
      }else if(nz<.1&&interior)light=.33
      else if(nz>0&&nz<1)light=1+.18*Math.sin(Math.PI*nz)
      for(let v=j;v<j+3;v++){
@@ -282,16 +282,26 @@ export function createScene(host,select,hover,onOrbit){
    const material=studioMaterial(t,d.width,neighbors[t.i],true)
    const m=new T.Mesh(g,material)
      if(d.method==='panel'){
-      const z0=openBack(d)?0:base,z1=t.h-cap
-      const segments=[]
+      const z0=openBack(d)?0:base,z1=t.h-capSize(d)
+      const segments=[],style=lid(d)
+      if(style==='inset')try{
+       const walls=panels(t,d.thickness,d.plate)
+       walls.forEach(({inner},i)=>segments.push(...inner,t.h,...walls[(i+1)%t.n].inner,t.h,...inner,t.h,...t.points[i],t.h))
+      }catch{}
       if(openBack(d)&&detail){
+       for(const b of supports(t,d.thickness)){
+        const [a,c,u,v]=b.corners
+        segments.push(...a,0,...a,10,...c,0,...c,10,...a,10,...c,10)
+        for(const [p,q] of [[a,c],[c,u],[u,v],[v,a]])segments.push(...p,0,...q,0,...p,0,...p,10)
+       }
        panels(t,d.thickness,false).forEach(({inner},i)=>{
         segments.push(...t.points[i],0,...inner,0,...inner,0,...inner,z1)
        })
       }
       t.points.forEach((p,i)=>{
        const q=t.points[(i+1)%t.n]
-       segments.push(...p,z0,...p,z1,...p,z1,...q,z1)
+       segments.push(...p,z0,...p,style==='overlay'?z1:t.h)
+       if(style==='overlay')segments.push(...p,z1,...q,z1)
        if(z0)segments.push(...p,z0,...q,z0)
       })
       const joints=new T.BufferGeometry()

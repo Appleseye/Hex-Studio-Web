@@ -1,4 +1,4 @@
-import {openBack,supports,methods,panelID,panels,base as bottom,cap} from './fabrication.js'
+import {seatLocations,capSize,straight,blockDepth,lid,wallSet,openBack,supports,methods,panelID,panels,base as bottom,cap} from './fabrication.js'
 const fmt=n=>Number(n.toFixed(2))
 const text=(x,y,s,size=12,anchor='start')=>`<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}">${s}</text>`
 const path=(d,color='#233648',w=1.4)=>`<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}"/>`
@@ -110,6 +110,7 @@ export function bevelWidths(d,t){
  })
 }
 export function drawing(name,mesh,outer,qty,d={},t,copies){
+ const cap=capSize(d),style=lid(d),faceJoints=[]
  const original=mesh,stock=outer
  if(t){
   const frame=sheetFrame(t)
@@ -130,13 +131,23 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
    return (y>data.cut)!==(v>data.cut)?[x+(u-x)*(data.cut-y)/(v-y)]:[]
   })
   const xs=[...crossings(outer),...crossings(inner)].sort((a,b)=>a-b)
-  for(const z of openBack(d)?[t.h-cap]:[bottom,t.h-cap]){
-   for(let i=1;i<xs.length;i+=2)seams.push([[xs[i-1],z],[xs[i],z]])
+  if(style==='inset')inner.forEach((p,i)=>faceJoints.push([p,inner[(i+1)%inner.length]],[p,outer[i]]))
+  for(let i=1;i<xs.length;i+=2){
+   const a=xs[i-1],b=xs[i],inside=i===1?b:a,outside=i===1?a:b
+   if(!openBack(d))seams.push([[a,bottom],[b,bottom]])
+   if(xs.length===4||style==='overlay')seams.push([[inside,t.h-cap],[style==='inset'?inside:outside,style==='overlay'?t.h-cap:t.h]])
   }
  }
  const inside=d.method==='panel'&&!openBack(d)?data.visible:data.inside
  if(t&&openBack(d)){
   const frame=sheetFrame(t)
+  // Show the exposed portions of each block-to-wall bond on the open rim.
+  for(const {corners:[a,b]} of supports(t,d.thickness)){
+   const gap=straight(d)?4.1:null
+   if(gap){
+    for(const [p,q] of [[a,b],[b,a]])inside.push([frame.rotate(p),frame.rotate(p.map((v,i)=>v+(q[i]-v)*(6-gap)/12))])
+   }
+  }
   panels(t,d.thickness,false).forEach((wall,i)=>inside.push([outer[i],frame.rotate(wall.inner)]))
  }
  const ring=outer.map((a,i)=>[a,outer[(i+1)%outer.length]])
@@ -152,6 +163,7 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
   'Number recess   '+(d.numbers?'0.60 deep':'none')
  ]:['Envelope   '+size+' mm','Straight extrusion   '+fmt(bounds[2][1])+' thick','Waist   '+fmt(2*Math.abs(outer.find(([x],i)=>x<0&&outer[(i+1)%outer.length][0]>0)[1]))+' wide','Plan fillets   R1.80 nominal','Check fit before making the batch']
  let detail=''
+ if(!t&&straight(d))notes.splice(1,4,'Strip   16 x 8 x 6 mm','Seat per tile   8.1 x 8.2','Depth   6.2 / square ends','Glue required / test fit')
  if(t&&d.bevel_enabled&&d.bevel_width){
   const [min,max]=span(bevelWidths(d,t))
   const scale=Math.min(64/min,58/d.bevel_height)
@@ -165,8 +177,9 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
    '<g transform="translate(908 0) rotate(-90)">'+dimension(-y,-545,0,d.bevel_height)+'</g>'
   notes.splice(1,4,'Face   2.40 before recess','Recess   '+(d.numbers?'0.60 deep':'none'),'Key seats   '+(t.joints||t.sides).length,'Pocket depth   6.20','Fit offset   0.10')
  }
+ if(t&&d.method==='panel'&&!detail)notes[2]='Top joint   '+style+(style==='miter'?' / 45 deg':'')
  if(t&&(d.method==='cnc'||d.method==='panel')){
-  notes[1]=openBack(d)?'Open back / cap 6 mm':d.method==='cnc'?'Solid stock':'Base 9 / cap 6 mm'
+  notes[1]=openBack(d)?'Open back / cap '+cap+' mm':d.method==='cnc'?'Solid stock':'Base 9 / cap '+cap+' mm'
 
  }
  const batch=!!copies
@@ -179,7 +192,7 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
  ${text(958,51,'QTY '+qty+'    /    MM    /    DO NOT SCALE',14,'end')}
  ${path('M20 71H980M20 '+(423+lower/2)+'H980M20 '+(652+lower)+'H980M500 71V'+(652+lower),grey,1)}
  <g transform="translate(0 ${lower/5})">
- ${panel('01   FACE   /   RED LINE MARKS CUT A-A',254,254,bounds,[[ring,ink,1],[top,detail?'#007e86':ink,detail?.65:1.5],[[data.sectionBounds[0].map(x=>[x,data.cut])],red,.95]])}
+ ${panel('01   FACE   /   RED LINE MARKS CUT A-A',254,254,bounds,[[ring,ink,1],[faceJoints,'#007e86',1.4],[top,detail?'#007e86':ink,detail?.65:1.5],[[data.sectionBounds[0].map(x=>[x,data.cut])],red,.95]])}
  ${panel('02   UNDERSIDE   /   FLIPPED ABOUT X',730,254,back,[[mirror(inside),grey,1],[mirror(base),ink,1.6]],false,target)}
  </g>
  <g transform="translate(250 ${423+lower/2}) scale(${batch?.87:1}) translate(-250 -423)">
@@ -231,6 +244,7 @@ function backToFront(tiles){
 }
 
 export function assembly(d,parts,keys,bodies){
+ const style=lid(d),cap=capSize(d)
  const tiles=parts.map(t=>{
   const plan=t.points.map(([x,y])=>[t.x+x,-t.y-y])
   const base=plan.map(([x,y])=>[(x-y)*Math.sqrt(3)/2,(x+y)/2])
@@ -274,13 +288,18 @@ export function assembly(d,parts,keys,bodies){
     continue
    }
    const edge=z=>[i,j].map(k=>[base[k][0],base[k][1]-z])
-   const levels=[0,...(openBack(d)?[]:[bottom]),t.h-cap,t.h-bevel]
+   const levels=[0,...(openBack(d)?[]:[bottom]),...(style==='overlay'?[t.h-cap]:[]),t.h-bevel]
    for(let k=1;k<levels.length;k++){
-    walls+=polygon([...edge(levels[k-1]),...edge(levels[k]).reverse()],iso,k===levels.length-1?'#d4e3e6':fill,.7)
+    walls+=polygon([...edge(levels[k-1]),...edge(levels[k]).reverse()],iso,style==='overlay'&&k===levels.length-1?'#d4e3e6':fill,.7)
    }
    if(bevel)walls+=polygon([...edge(t.h-bevel),face[j],face[i]],iso,'#e2eded',.55)
   }
-  return `<g data-tile="${t.i+1}">`+walls+polygon(face,iso,'#edf4f4',.9)+'</g>'
+  let rim=''
+  if(style==='inset'){
+   const ring=wallSet(t,d).map(({inner:[u,v]})=>iso([(t.x+u+t.y+v)*Math.sqrt(3)/2,(t.x+u-t.y-v)/2-t.h]))
+   rim=path(lines(ring.flatMap((p,i)=>[[p,ring[(i+1)%ring.length]],[p,iso(roof[i])]])),'#233648',.65)
+  }
+  return `<g data-tile="${t.i+1}">`+walls+polygon(face,iso,'#edf4f4',.9)+rim+'</g>'
  }).join('')
  const x=width*s/2,y=depth*s/2
  const relative=points.map(project).map(([u,v])=>[u-266,v-348])
@@ -309,7 +328,7 @@ export function assembly(d,parts,keys,bodies){
  ${['WIDTH','DEPTH','HEIGHT'].map((label,i)=>text(555+i*118,539,label,13)).join('')}
  ${[width,depth,height].map((n,i)=>text(555+i*118,566,fmt(n),20)).join('')}
  ${text(555,612,parts.length+' TILES / '+(bodies??parts.length)+' BODY TYPES / '+keys+' KEYS',14)}
- ${text(42,669,d.method==='panel'?'Vertical seams = mitered sides. Horizontal seams = 6 mm cap'+(openBack(d)?' only. Open rim below.':' and 9 mm base.')+' See panel sheets.':'Matching bodies share a sheet. Use one of each tile. Use the underside map when fitting keys.',13)}
+ ${text(42,669,d.method==='panel'?'Side miters / '+cap+' mm '+style+' cap / '+(openBack(d)?'open rim':'9 mm base')+' / '+(straight(d)?'glued straight keys':'butterfly keys')+' / See panel sheets.':'Matching bodies share a sheet. Use one of each tile. Use the underside map when fitting keys.',13)}
  </svg>`
 }
 
@@ -322,7 +341,7 @@ function elevation(t,d,sides){
  const x=t.points.map(([u,v])=>((u-a)*(c-a)+(v-b)*(e-b))/sides[i].length)
  const [l,r]=span(x),s=Math.min(225/(r-l),space/t.h)
  const X=u=>fmt(565+(u-(l+r)/2)*s),Y=z=>fmt(y+space/2+(t.h/2-z)*s)
- const open=openBack(d),z0=open?0:bottom,z1=t.h-cap
+ const open=openBack(d),z0=open?0:bottom,z1=lid(d)==='overlay'?t.h-cap:t.h
  const k=d.bevel_enabled?2*d.bevel_width/t.flat:0
  const shoulder=t.h-(k?d.bevel_height:0),origin=-(a*(c-a)+b*(e-b))/sides[i].length
  const L=X(l),R=X(r),P=Y(z1)
@@ -331,7 +350,7 @@ function elevation(t,d,sides){
   path('M'+L+' '+Y(shoulder)+'L'+X(l+k*(origin-l))+' '+Y(t.h)+'H'+X(r+k*(origin-r))+'L'+R+' '+Y(shoulder))+
   (k?path('M'+L+' '+Y(shoulder)+'H'+R):'')+
   path(lines(x.flatMap((u,j)=>x[(j+1)%x.length]>u+1e-6&&u>l+1e-6?[[[X(u),Y(z0)],[X(u),P]]]:[])),'#007e86',1.5)+
-  joint(z1,'Cap joint / 6 below top')+
+  (lid(d)==='overlay'?joint(z1,'Cap joint / 6 below top'):text(708,y+23,lid(d)==='miter'?'45 deg top miter':'Inset flush to rim',12))+
   text(708,y-10,'Elevation / side '+(i+1)+' facing you',12)+
   (open?'':joint(bottom,'Base joint / 9 above rim'))
 }
@@ -361,15 +380,19 @@ export function panelSheet(t,d,sides){
  ${path('M'+points.map(xy).join('L')+'L'+xy(points[0]))}
  ${path('M'+sides.map(s=>xy(s.inner)).join('L')+'L'+xy(sides[0].inner),'#ac482d')}
  ${blocks.map(b=>path('M'+b.corners.map(xy).join('L')+'L'+xy(b.corners[0]),'#007e86',2)).join('')}
+ ${seatLocations(t,d.thickness).map(({angle,x,y})=>{
+  const r=angle*Math.PI/180
+  return path(lines([[xy([x,y]),xy([x-8.1*Math.cos(r),y-8.1*Math.sin(r)])]]),'#ac482d',2.5)
+ }).join('')}
  ${labels}
  ${elevation(t,d,sides)}
  ${text(437,103,vor?'PANEL ID':'SIDE',13)+['OUTER','INNER','HEIGHT','LEFT','RIGHT'].map((v,i)=>text([578,666,752,829,915][i],103,v,13,'end')).join('')}
  ${sides.map((s,i)=>[i+1,s.length,s.short,s.h,s.left,s.right].map((v,j)=>text([506,578,666,752,829,915][j],135+i*rowPitch(sides),vor&&!j?panelID(id,v):fmt(v),14,'end')).join('')).join('')}
- ${text(40,516,'Corner lines show vertical miters. Mark each inside face with its '+(vor?'panel ID':'side number')+' and an arrow toward the cap.',13)}
- ${text(40,566,'Cap 6 mm   /   Side stock '+d.thickness+' mm   /   '+(open?'Open back':'Base 9 mm')+'   /   Total '+fmt(t.h)+' mm',16)}
+ ${text(40,516,'Red ticks locate underside seats. Corner lines show miters. Mark each '+(vor?'panel ID':'side number')+' inside, arrow up.',13)}
+ ${text(40,566,'Cap '+capSize(d)+' mm '+lid(d)+'   /   Side stock '+d.thickness+' mm   /   '+(open?'Open back':'Base 9 mm')+'   /   Total '+fmt(t.h)+' mm',16)}
  ${text(40,595,'View each side from outside, cap up. Both end cuts slope inward. Angles are measured from square.',14)}
- ${text(40,619,open?'Blocks in teal: '+blocks.length+' pcs, 12 wide x '+fmt(11-d.thickness)+' deep x 10 high. Centers from left in blocks.csv.':'Side DXFs show end profiles. Extrude to listed height. Bond sides between full cap and base.',14)}
- ${text(40,643,open?'Bond blocks flush inside the open rim. Cut seats 6.2 deep through wall and block together.':'Bevel the cap only. Machine key seats and any ID from the underside of the base before bonding.',14)}
- ${text(40,667,open?'Bevel cap and mark its underside before bonding. Finished sizes exclude kerf and glue.':'Finished sizes exclude kerf and adhesive. Dry fit the ring and check actual stock thickness first.',14)}
+ ${text(40,619,open&&!blocks.length?'Open rim. Cut seats directly into walls where shown. No backing blocks.':open?'Blocks in teal: '+blocks.length+' pcs, 12 wide x '+fmt(blockDepth(d.thickness))+' deep x 10 high. Centers from left in blocks.csv.':'Side DXFs show end profiles. Extrude to listed height. Bond side ring to base.',14)}
+ ${text(40,643,(open?(blocks.length?'Bond blocks flush to rim. Cut seats through both. ':''):'Cut seats under base. ')+(straight(d)?'Glue straight keys.':'Fit butterfly keys.')+' Seats 6.2 deep.',14)}
+ ${text(40,667,lid(d)==='miter'?'Wall tops and cap edges: 45 degrees. Outside long. Heights are outside dimensions.':lid(d)==='inset'?'Fit cap inside ring, flush with rim. Use cap DXF. Support during glue-up.':'Seat full cap on ring. Verify stock. Allow for kerf and glue.',14)}
  </svg>`
 }

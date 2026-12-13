@@ -393,6 +393,20 @@ for(const plate of [true,false])for(const study of [studies.Vortex,sample('mixed
  }
 }
 console.log('Panel component closure and volume checks passed')
+for(const lid of ['overlay','miter','inset'])for(const plate of [false,true])for(const thickness of [6,12,24])for(const join of ['straight','butterfly']){
+ const doc=validate({...studies.Vortex,width:240,method:'panel',thickness,lid,join,plate,bevel_enabled:lid==='overlay',tiles:[{q:0,r:0,height:144},{q:1,r:0,height:90}]})
+ const t=resolve(doc).parts[0],pieces=[],mesh=build(doc,t,pieces)
+ const total=pieces.reduce((s,p)=>{closed(p.mesh);return s+meshVolume(p.mesh)},0)
+ assert(Math.abs(total-meshVolume(mesh))<total*1e-5)
+ await globalThis.onmessage({data:{d:doc,mode:'kit'}})
+ assert(!result.error,result.error)
+ const files=unzipSync(result.file)
+ assert.equal(!!files['blocks.csv'],!plate&&thickness<11)
+ assert(files['profiles/tile-001-cap.dxf'])
+ assert(files[join+'-key.stl'])
+ assert(strFromU8(files['cuts.csv']).includes(lid))
+}
+console.log('Wood joinery combinations passed')
 
 const vd={...gallery('voronoi')[0],method:'panel',plate:false,thickness:3,tiles:[{q:0,r:0}]}
 await globalThis.onmessage({data:{d:vd,mode:'kit'}})

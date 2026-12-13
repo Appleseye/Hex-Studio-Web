@@ -1,5 +1,5 @@
-import {panelID,openBack,checkSupports,panels,methods} from './fabrication.js'
-import {kernel,binary,outline} from './cad.js'
+import {seatLocations,straight,capSize,lid,blockDepth,wallSet,panelID,openBack,checkSupports,panels,methods} from './fabrication.js'
+import {kernel,binary,keyShape} from './cad.js'
 import {panelSheet,drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
 import {bodyGroups} from './groups.js'
 import {drawingPDF} from './pdf.js'
@@ -17,7 +17,8 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
   const {parts,edges}=resolve(validate(d))
   const panel=d.method==='panel',stock=panel||d.method==='cnc'
   if(panel&&d.thickness===undefined)d={...d,thickness:3}
-  const open=openBack(d)
+  const open=openBack(d),style=lid(d),cap=capSize(d),blocksNeeded=open&&blockDepth(d.thickness)>0
+  if(style!=='overlay')d={...d,bevel_enabled:false}
   if(open)for(const t of parts){panels(t,d.thickness,false);checkSupports(t,d.thickness)}
   const build=await ready
   const pieces=[]
@@ -55,7 +56,7 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
   const index=['sheet,quantity,tile_id,stl,mark_clockwise_degrees']
   function sheet(name,mesh,t,copies){
    const quantity=t?(copies?.length??1):edges.length
-   const {svg,dxf}=drawing(name,mesh,t?.points||outline,quantity,d,t,copies)
+   const {svg,dxf}=drawing(name,mesh,t?.points||keyShape(d),quantity,d,t,copies)
    files['drawings/'+name+'.svg']=strToU8(svg)
    sheets.push(svg)
    if(!t)files['profiles/'+name+'.dxf']=strToU8(dxf)
@@ -69,7 +70,12 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
    if(panel){
     for(const {name:piece,mesh} of pieces[i]){
      files['components/'+name+'/'+piece+'.stl']=binary(mesh,t.h)
-     if(open&&piece==='cap')layers.marks=views(mesh).inside
+     if(piece==='cap'){
+      const plan=views(mesh)
+      if(open)layers.marks=plan.inside
+      const blank=style==='inset'?wallSet(t,d).map(s=>s.inner):t.points
+      files['profiles/'+name+'-cap.dxf']=strToU8(profileDXF(blank,{top:plan.top,base:plan.base,marks:open?plan.inside:[]}))
+     }
     }
    }
    files['profiles/'+name+'.dxf']=strToU8(profileDXF(t.points,layers))
@@ -85,29 +91,34 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
   }
   if(edges.length){
    const mesh=build(d)
-   files['butterfly-key.stl']=binary(mesh)
-   sheet('butterfly-key',mesh)
-   index.push('butterfly-key,'+edges.length+',,butterfly-key.stl,')
+   const keyName=straight(d)?'straight-key':'butterfly-key'
+   files[keyName+'.stl']=binary(mesh)
+   sheet(keyName,mesh)
+   index.push(keyName+','+edges.length+',,'+keyName+'.stl,')
   }
   if(stock){
    const guide=methods[d.method]+' / millimeters. Reference geometry only. Confirm material, tooling, workholding and fit on a sample. No toolpaths.\n'+
     'Tile STLs are face down. DXFs use assembled XY looking down from above. Flip Y for underside setups. STOCK is the envelope, FACE the finished top, BASE the underside boundary. Use one layer at a time.\n'+
     'Cut key pockets 6.2 mm deep from below with nominal 0.10 mm contour clearance. MARK is an optional 0.6 mm recess. Verify cutter compensation and corner radii. Make '+edges.length+' keys.\n'+
-    (open?'Open back. Use STOCK for the cap. Mark the underside of the cap before assembly. Bond a 12 mm wide, 10 mm high backing block to the inner wall at each indicated seam, flush with the open rim. Block depth is 11 mm minus actual wall thickness. Cut the key recess through both wall and block after bonding. See cuts.csv and blocks.csv.':panel?'The tile STL represents the bonded assembly. Use STOCK for both cap and base blanks, FACE for the cap bevel and BASE for pocket locations. Side profiles show both end miters. See panel sheets and cuts.csv.':'Use solid blanks. Machine top bevel and underside in separate setups.')+
+    (panel?'Use the cap DXF for the lid. '+(style==='miter'?'Cut cap edges and wall tops at 45 degrees, outer faces long.':style==='inset'?'Fit the cap inside the side ring with its face flush.':'Seat the full cap on the ring.')+
+     (open?' Mark the cap underside before bonding. '+(blocksNeeded?'Bond blocks flush inside rim before cutting seats. See blocks.csv.':'Cut seats directly into walls.'):' Cut seats under the 9 mm base.')+
+     (straight(d)?' Glue 16 x 8 x 6 mm straight keys into square-ended seats. No mechanical retention.':' Use rounded butterfly keys.')+' Measure seat centers from the left looking at the outside wall, cap up. See seats.csv and cuts.csv.':'Use solid blanks. Machine top bevel and underside in separate setups.')+
     (files['bevels.csv']?' See bevels.csv for varying widths.':'')
    delete files['PRINT.txt']
-   files['BUILD.txt']=strToU8(guide+(panel?'\nRoot tile STLs show the bonded result. Import the components of ONE tile together at their saved coordinates, face down, to see the separate pieces. Do not make both sets. T08-S03 means tile 8, side 3. Vertical corner seams are tight miters. The full cap sits on the ring. A closed base sits below it. Seam lines are joints, never extra cuts. Mark the inside face and cap direction before bonding.':'')+(panel&&d.layout==='voronoi'?'\nLABEL text below each DXF end profile is for reference only. Cut STOCK only.':''))
+   files['BUILD.txt']=strToU8(guide+(panel?'\nRoot tile STLs show the bonded result. Import the components of ONE tile together at their saved coordinates, face down, to see the separate pieces. Do not make both sets. T08-S03 means tile 8, side 3. Vertical corner seams are tight miters. A closed base sits below it. Seam lines are joints, never extra cuts. Mark the inside face and cap direction before bonding.':'')+(panel&&d.layout==='voronoi'?'\nLABEL text below each DXF end profile is for reference only. Cut STOCK only.':''))
   }
   if(panel){
    const vor=d.layout==='voronoi'
+   const seats=['tile,wall,center_from_left_mm,depth_from_rim_mm,key']
    const blocks=['tile,side,center_from_left_mm,width_mm,depth_mm,height_mm']
    const rows=['tile,piece,outer_mm,inner_mm,height_mm,left_from_square_deg,right_from_square_deg,thickness_mm']
    for(const t of parts){
-    const sides=panels(t,d.thickness,d.plate),name=tileName(t.i+1)+'-panels'
-    for(const [label,h] of (open?[['cap',6]]:[['cap',6],['base',9]]))rows.push([t.i+1,label,'','','','','',h].join(','))
+    const sides=wallSet(t,d),name=tileName(t.i+1)+'-panels'
+    for(const [label,h] of (open?[['cap',cap]]:[['cap',cap],['base',9]]))rows.push([t.i+1,label,'','','','','',h].join(','))
+    for(const b of seatLocations(t,d.thickness))seats.push([t.i+1,panelID(t.i+1,b.side+1),+b.offset.toFixed(5),6.2,straight(d)?'straight':'butterfly'].join(','))
     if(open)for(const b of checkSupports(t,d.thickness)){
-     blocks.push([t.i+1,vor?panelID(t.i+1,b.side+1):b.side+1,+b.offset.toFixed(5),12,+(11-d.thickness).toFixed(5),10].join(','))
-     rows.push([t.i+1,vor?'block-'+panelID(t.i+1,b.side+1):'block-side-'+(b.side+1),12,12,10,0,0,+(11-d.thickness).toFixed(5)].join(','))
+     blocks.push([t.i+1,vor?panelID(t.i+1,b.side+1):b.side+1,+b.offset.toFixed(5),12,+(blockDepth(d.thickness)).toFixed(5),10].join(','))
+     rows.push([t.i+1,vor?'block-'+panelID(t.i+1,b.side+1):'block-side-'+(b.side+1),12,12,10,0,0,+(blockDepth(d.thickness)).toFixed(5)].join(','))
     }
     sides.forEach((s,i)=>{
      const label=vor?panelID(t.i+1,i+1):undefined
@@ -119,8 +130,9 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
     files['drawings/'+name+'.svg']=strToU8(svg)
     pages.push('<img alt="'+name+'" src="drawings/'+name+'.svg">')
    }
-   if(open)files['blocks.csv']=strToU8(blocks.join('\n'))
-   files['cuts.csv']=strToU8(rows.join('\n'))
+   files['seats.csv']=strToU8(seats.join('\n'))
+   if(blocksNeeded)files['blocks.csv']=strToU8(blocks.join('\n'))
+   files['cuts.csv']=strToU8(rows.map((r,i)=>r+','+(i?style:'top_joint')+','+(i?(style==='miter'&&!/,(base|block-)/.test(r)?45:0):'lid_or_wall_top_cut_deg')).join('\n'))
   }
   files['parts.csv']=strToU8(index.join('\n'))
   files['Drawing set.pdf']=drawingPDF(sheets)
@@ -148,7 +160,7 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
      for(const k of [0,3])cols[k]=prefix+cols[k]
      return cols.join(',')
     }).join('\n')
-    if(path.endsWith('.txt'))s=s.replace('See bevels.csv','See '+prefix+'bevels.csv').replace('cuts.csv',prefix+'cuts.csv').replace('blocks.csv',prefix+'blocks.csv')
+    if(path.endsWith('.txt'))s=s.replace('See bevels.csv','See '+prefix+'bevels.csv').replace('cuts.csv',prefix+'cuts.csv').replace('seats.csv',prefix+'seats.csv').replace('blocks.csv',prefix+'blocks.csv')
     data=strToU8(s)
    }
    named[dest]=data

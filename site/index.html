@@ -66,7 +66,12 @@
     <label class="row" for="method">Manufacturing method</label>
     <select id="method"><option value="print">3D print</option><option value="cnc">CNC / Solid stock</option><option value="panel">Panel construction</option></select>
     <label class="toggle" id="plateOption" hidden>Bottom plate<input id="plate" type="checkbox" checked></label>
-    <label id="sideStock" hidden>Side thickness (mm) <input id="thickness" type="number" value="3" min="1" max="9" step="0.1"></label>
+    <div id="wood" hidden>
+    <label>Wall stock<select id="stock"><option value="">Measured thickness</option><option value="3">3 mm · miniature</option><option value="6">6 mm · thin ply</option><option value="9">9 mm · light ply</option><option value="12">12 mm · plywood</option><option value="18">18 mm · heavy ply</option><option value="24">24 mm · thick stock</option></select></label>
+    <label>Top joint<select id="lid"><option value="overlay">Full cap · 6 mm</option><option value="inset">Flush inset · 6 mm</option><option value="miter">45° miter · match wall</option></select></label>
+    <label>Tile connection<select id="join"><option value="straight">Straight key · glue required</option><option value="butterfly">Rounded butterfly</option></select></label>
+    </div>
+    <label id="sideStock" hidden>Side thickness (mm) <input id="thickness" type="number" value="3" min="1" max="24" step="0.1"></label>
     <small id="stockInfo"></small>
    <section id="review" hidden>
     <div class="row"><b>Export review</b><button id="dismiss">Close</button></div>
@@ -93,7 +98,7 @@
      <div id="solids" role="group" aria-label="Solid colors"></div>
     </div>
     <label class="toggle">Beveled edges<input type="checkbox" id="bevel_enabled"></label>
-    <div id="bevel"></div>
+    <small id="bevelHint" hidden>Choose Full cap under Shape to bevel the outer edge.</small><div id="bevel"></div>
     <label class="toggle">Underside numbers<input type="checkbox" id="numbers"></label>
     <p>Recess tile IDs to match the assembly map.</p>
     <button id="inspect">Inspect underside</button>
