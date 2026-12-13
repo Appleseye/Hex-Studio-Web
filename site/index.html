@@ -66,7 +66,6 @@
   <div class="tabs"><button class="active" id="shape" aria-controls="shapePanel" aria-pressed="true">Shape</button><button id="finish" aria-controls="finishPanel" aria-pressed="false">Finish</button><button id="build" aria-controls="buildBox" aria-pressed="false">Build</button></div>
   <div id="panel">
    <div id="buildBox" hidden>
-    <label id="snapRow" class="row" hidden>Inch slider snap<select id="inchSnap"><option value="16">1/16 in</option><option value="8">1/8 in</option><option value="0">Off</option></select></label>
     <label class="row" for="method">Manufacturing method</label>
     <select id="method"><option value="print">3D print</option><option value="cnc">Solid stock</option><option value="panel">Panel construction</option></select>
     <label id="printKeyRow">Butterfly key<select id="printSize"><option value="auto">Auto · fit to tiles</option><option value="original">Original deep · 16.1 mm</option></select><small id="printKeyInfo"></small></label>
@@ -84,6 +83,10 @@
     <small id="stockHelp">Enter the actual thickness of your board.</small>
     <label>Top joint<select id="lid"><option value="overlay">Full cap · 6 mm</option><option value="inset">Flush inset · 6 mm</option><option value="miter">45° miter · match wall</option></select></label>
     <label>Tile connection<select id="join"><option value="u">U-key · open back</option><option value="straight">Straight key · glue required</option><option value="butterfly">Rounded butterfly</option></select></label>
+    <div id="slotSettings" hidden>
+     <label>U-key slot width<select id="slotFit"><option value="auto">Auto · match a bit</option><option value="stock">Stock + 0.2 mm</option></select></label>
+     <small id="slotInfo"></small>
+    </div>
     <label class="row"><span id="gapLabel">Saw kerf</span><input type="number" id="cutGap" step="any"></label>
     <label class="toggle" id="wrapLabel">Keep walls in order<input id="wrap" type="checkbox" checked></label>
     <label>Wall grain<select id="panelGrain"></select></label>
@@ -112,6 +115,7 @@
    </div>
    <div id="individual" hidden><div class="row"><b id="tileName"></b><button id="resetTile">Use pattern</button><button id="deselect" title="Deselect"><i data-lucide="x"></i></button></div><div id="height"></div></div>
    <div id="shapePanel">
+    <label id="snapRow" class="row" hidden>Inch slider snap<select id="inchSnap"><option value="16">1/16 in</option><option value="8">1/8 in</option><option value="0">Off</option></select></label>
     <div id="sizing"></div>
     <div id="variation" hidden><button id="shuffle" title="Change the cell shapes and keep your tile edits">Randomize cells</button></div>
     <label class="row" for="pattern">Height pattern</label><select id="pattern"></select>

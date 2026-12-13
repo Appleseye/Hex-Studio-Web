@@ -482,7 +482,7 @@ for(const layout of [undefined,'square','triangle','mixed','strip','weave',...Ob
 }
 console.log('Fabrication modes, panel miters, pocket and ID levels passed')
 
-import {fork,seatLocations,checkSupports} from './fabrication.js'
+import {fitFork,fork,seatLocations,checkSupports} from './fabrication.js'
 for(const doc of [pearl,sample('mixed'),studies.Vortex]){
  const open=validate({...doc,method:'panel',plate:false,thickness:3})
  const {parts,edges}=resolve(open)
@@ -548,7 +548,7 @@ for(const w of [1,3,6,11.7,12,18,24]){
  const f=fork(d),keyMesh=build(d),{parts}=resolve(d)
  closed(keyMesh)
  const near=(a,b)=>assert(Math.abs(a-b)<.00001*Math.max(1,b),a+' vs '+b)
- near(f.gap-2*w,.2);near(f.slot-w,.2);near(f.depth-f.web,.1)
+ near(f.gap-2*w,.2);near(f.slot-w,w===6?.35:w===3?.175:w===11.7?.3:.2);near(f.depth-f.web,.1)
  near(meshVolume(keyMesh),w*(f.width*f.height-f.gap*f.web))
  const centers=parts.map(t=>{
   checkSupports(t,w,d)
@@ -572,6 +572,25 @@ for(const w of [1,3,6,11.7,12,18,24]){
   assert(strFromU8(files['seats.csv']).includes('18.1,u-key'))
   assert.equal(Object.keys(files).filter(n=>n.startsWith('wall-faces/')).length,12)
  }
+}
+for(const [thickness,slot] of [[6,6.35],[6.35,6.55],[5.75,6],[12.7,12.9],[18.8,19.05]]){
+ const d={thickness}
+ assert.equal(fork(d).slot,slot)
+ assert.equal(fork({...d,slotFit:'stock'}).slot,+(thickness+.2).toFixed(5))
+ assert.equal(fork({...d,sheetMode:'cnc',bit:4}).slot,+(thickness+.2).toFixed(5))
+}
+{
+ const d={...studies.Vortex,method:'panel',thickness:6.35,plate:false,join:'u',lid:'miter',width:150,tiles:[{q:0,r:0,height:25.4},{q:1,r:0,height:100}]}
+ const {parts}=resolve(d),fitted=fitFork(d,parts),f=fork(fitted)
+ assert.equal(f.height,18.05);assert.equal(f.prong,8.525);assert.equal(f.web,9.525)
+ assert.equal(f.slot,6.55)
+ for(const t of parts)checkSupports(t,d.thickness,fitted)
+ assert(Math.abs(meshVolume(build(fitted))-f.w*(f.width*f.height-f.gap*f.prong))<.01)
+ await globalThis.onmessage({data:{d,mode:'kit',references:true}})
+ assert(!result.error,result.error)
+ const kit=readKit(result.file)
+ assert(strFromU8(kit['cuts.csv']).includes('u-key,25.6,12.9,18.05'))
+ assert(strFromU8(kit['seats.csv']).includes('u-key,6.55'))
 }
 console.log('U-key alignment, clearance, slot volume and exports passed')
 const workshop={...studies.Vortex,method:'panel',plate:false,join:'u',lid:'miter',thickness:12.7,width:254,tiles:[{q:0,r:0,height:127},{q:1,r:0,height:152.4}]}

@@ -1,3 +1,4 @@
+import {fitFork} from './fabrication.js'
 import {cutFrame} from './groups.js'
 import {drawingPDF} from './pdf.js'
 import {keyPart,partsForCAM} from './cam.js'
@@ -19,6 +20,7 @@ const shape=(p,c=ink)=>'<polygon points="'+p.map(([x,y])=>[round(x),round(y)].jo
 // Outside face up, cap edge up. A wall's flat template and saw setup
 // must both match before two instances can share a pattern.
 export function patternsFor(d,{parts,edges}){
+ d=fitFork(d,parts)
  const groups=new Map()
  function add(id,kind,stock,outline,note,detail=[],setup=[]){
   const signature=JSON.stringify([kind,stock,outline,detail,setup],(_,v)=>typeof v==='number'?round(v):v)

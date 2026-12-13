@@ -1,3 +1,4 @@
+import {fitFork} from './fabrication.js'
 import {stockSize} from './units.js'
 import {wallSet,seatLocations,openBack,capSize,lid,uKey,fork,straight,blockDepth,checkSupports} from './fabrication.js'
 
@@ -8,6 +9,7 @@ const area=p=>Math.abs(p.reduce((sum,[x,y],i)=>{
 const span=(p,k)=>Math.max(...p.map(v=>v[k]))-Math.min(...p.map(v=>v[k]))
 import {sheetPlan} from './sheets.js'
 export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edges})){
+ d=fitFork(d,parts)
  const w=d.thickness??3,open=openBack(d),u=uKey(d),keys=edges.length
  const stock=new Map(),cuts=new Set(),stops=new Set(),caps=new Set()
  let volume=0,walls=0,blocks=0,blankArea=0
@@ -34,7 +36,7 @@ export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edge
  }
  const f=fork(d)
  for(let i=0;i<keys;i++)blank(u?w:straight(d)?6:6.2,u?f.width:16,u?f.height:straight(d)?8:8.13)
- if(u)volume+=keys*((f.width*f.height-f.gap*f.web)*w-2*f.slot*f.depth*w)
+ if(u)volume+=keys*((f.width*f.height-f.gap*f.prong)*w-2*f.slot*f.depth*w)
  for(let i=0;i<blocks;i++)blank(blockDepth(w),12,10)
  volume+=blocks*120*blockDepth(w)
 

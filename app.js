@@ -1,3 +1,4 @@
+import {fitFork} from './fabrication.js'
 import {surfaces as finishes} from './surfaces.js'
 import {printers,platePlan,margin,gap} from './plates.js'
 import {woods,stains,tone} from './wood.js'
@@ -11,7 +12,7 @@ import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,
 import {edgeFactor,testPair,heightLevels,neighborOffsets,minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,ranges,limits} from './model.js'
 import {createScene} from './scene.js'
 import {sizes,densities} from './joints.js'
-import {levelInches,inches,parseInches,inchGrid} from './units.js'
+import {stockSize,levelInches,inches,parseInches,inchGrid} from './units.js'
 import {cutterNote,isCNC} from './cam.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
@@ -352,7 +353,7 @@ function renderStudies(){
   const b=document.createElement('button'),img=new Image()
   img.alt='';img.src=thumbnail(doc)
   b.append(img,doc.name);b.dataset.study=doc.name
-  b.onclick=()=>replace({...doc,method:d.method,material:d.material,solidMode:d.solidMode,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap});$('studies').append(b)
+  b.onclick=()=>replace({...doc,method:d.method,material:d.material,solidMode:d.solidMode,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,slotFit:d.slotFit,kerf:d.kerf,bit:d.bit,wrap:d.wrap});$('studies').append(b)
  }
 }
 $('new').onclick=()=>{
@@ -361,6 +362,7 @@ $('new').onclick=()=>{
  changeMode('Draw')
 }
 function tab(id){
+ scene?.inspectFit(id==='build')
  if(id!=='build')$('review').hidden=true
  for(const button of document.querySelectorAll('.tabs button')){
   const active=button.id===id
@@ -458,7 +460,7 @@ function field(parent,k,label,step=1,unit='mm'){
   const denom=converted&&snap?(k.startsWith('bevel_')?64:snap):0
   const range=denom?inchGrid(lo,hi,denom):{min:lo,max:hi,step}
   slider.min=range.min;slider.max=range.max;slider.step=range.step
-  slider.title=denom?'Snaps to 1/'+denom+' in · Change in Build':''
+  slider.title=denom?'Snaps to 1/'+denom+' in · Change in Shape':''
   if(converted)slider.setAttribute('aria-valuetext',inches(v)+' inches')
   else slider.removeAttribute('aria-valuetext')
   number.type=converted?'text':'number'
@@ -534,7 +536,7 @@ $('layouts').onclick=e=>{
  drafts.set(d.layout||'hex',clone(d))
  const draft=drafts.get(next)??{...(next==='hex'?studies.Vortex:sample(next)),step:0}
  const oversized=!(d.method==='panel'||d.method==='cnc')&&(Object.entries(ranges({...draft,method:'print'})).some(([k,[,max]])=>draft[k]>max)||draft.tiles.some(t=>t.height>180))
- replace({...draft,method:oversized?draft.method:d.method,material:d.material,solidMode:d.solidMode,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
+ replace({...draft,method:oversized?draft.method:d.method,material:d.material,solidMode:d.solidMode,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,slotFit:d.slotFit,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
 }
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
@@ -641,7 +643,7 @@ for(const id of ['sheen','lightRig'])$(id).onclick=e=>{
 }
 $('clearWood').onclick=()=>changeDesign('wood','')
 $('grain').onchange=$('panelGrain').onchange=e=>changeDesign('grain',e.target.value)
-for(const k of ['keySize','material','printSize','solidMode'])$(k).onchange=e=>changeDesign(k,e.target.value)
+for(const k of ['keySize','material','printSize','solidMode','slotFit'])$(k).onchange=e=>changeDesign(k,e.target.value)
 function solidControls(){
  $('printKeyRow').hidden=['cnc','panel'].includes(d.method)
  $('printSize').value=d.printSize||'auto'
@@ -690,6 +692,14 @@ function controls(){
  $('solidMode').value=d.solidMode||'cnc'
  $('clearWood').hidden=!d.wood
  $('grain').value=$('panelGrain').value=d.grain||'vertical'
+ $('slotSettings').hidden=!uKey(d)
+ if(uKey(d)){
+  $('slotFit').value=d.slotFit||'auto'
+  const f=fork(fitFork(d,data.parts))
+  const bit=stockSize(f.slot,true)
+  const tool=f.matched?bit+' bit':bit+' slot · widen with a smaller bit'
+  $('slotInfo').textContent=tool+' · '+stockSize(f.w,true)+' wall offcuts for keys · '+f.clearance+' mm total clearance. Test on scrap.'+(f.height<3*f.w-1e-5?' Prongs shortened to '+f.prong+' mm for low tiles.':'')
+ }
  $('sheetMode').value=d.sheetMode||'saw'
  $('wrapLabel').hidden=!cnc
  $('wrap').checked=d.wrap!==false
@@ -729,7 +739,7 @@ function controls(){
  $('method').value=d.method||'print'
  Object.assign($('thickness'),{min:display(1),max:display(24),step:'any',value:inch?inches(d.thickness??3):display(d.thickness??3)})
  $('sideStock').hidden=d.method!=='panel'
- $('stockInfo').textContent=d.method==='panel'?(uKey(d)?'Open · U-key · minimum height '+(fork(d).height+capSize(d)+1).toFixed(1)+' mm':openBack(d)?blockDepth(d.thickness)?'Open · two blocks per key':'Open · slots in walls':'9 mm base')+' · '+capSize(d)+' mm cap · '+(lid(d)==='overlay'?'Use measured stock':'Square outer edge'):''
+ $('stockInfo').textContent=d.method==='panel'?(uKey(d)?'Open · U-key · minimum height '+ +(2.5*d.thickness+capSize(d)+1).toFixed(5)+' mm':openBack(d)?blockDepth(d.thickness)?'Open · two blocks per key':'Open · slots in walls':'9 mm base')+' · '+capSize(d)+' mm cap · '+(lid(d)==='overlay'?'Use measured stock':'Square outer edge'):''
 
  solidControls()
  if(d.method!=='cnc')$('stockInfo').textContent=labelMM($('stockInfo').textContent)
@@ -821,7 +831,8 @@ function requestDetails(){
  // Keep the simple preview during edits that cannot yet be fabricated.
  if(data.joint?.error)return
  if(d.method==='panel')try{
-  for(const t of data.parts){wallSet(t,d);if(openBack(d))checkSupports(t,d.thickness,d)}
+  const fit=fitFork(d,data.parts)
+  for(const t of data.parts){wallSet(t,d);if(openBack(d))checkSupports(t,d.thickness,fit)}
  }catch(err){
   $('stockInfo').textContent=err.message+' See export checks.'
   return
@@ -868,7 +879,7 @@ function exportSnapshot(){
  }
  const method=$('method').value
  const name=filename()+(method==='print'?'':method==='cnc'&&!isCNC(d)?'-solid':'-'+method),key='hexstudio:export:'+name.toLowerCase()
- const snapshot=(method==='print'?'print-keys2/':method==='panel'?'panel-height/':'cam1/')+JSON.stringify(d)+(inch?'in':'mm')
+ const snapshot=(method==='print'?'print-keys2/':method==='panel'?'panel-slots/':'cam1/')+JSON.stringify(d)+(inch?'in':'mm')
  let last=revisions.get(key)
  try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
  const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1
@@ -960,13 +971,13 @@ function review(){
  let invalid=false
  if(panel){
   $('methodHelp').textContent=$('lid').selectedOptions[0].text+' / '+$('join').selectedOptions[0].text+'. Check measured stock and test a pair before cutting the batch.'
-  const short=[],blocked=[],marks=[]
+  const short=[],blocked=[],marks=[],fit=fitFork(d,parts)
   for(const t of parts){
    try{wallSet(t,d)}catch(err){(err.message.includes('number')?marks:short).push(t.i+1);continue}
-   if(openBack(d))try{checkSupports(t,d.thickness,d)}catch{blocked.push(t.i+1)}
+   if(openBack(d))try{checkSupports(t,d.thickness,fit)}catch{blocked.push(t.i+1)}
   }
   if(short.length)lines.push('Insufficient room for joints on tiles '+short.join(', ')+'. Reduce stock thickness or enlarge width or height.')
-  if(blocked.length&&uKey(d))lines.push('U-key clearance fails on tiles '+blocked.join(', ')+'. Allow at least '+(fork(d).height+capSize(d)+1).toFixed(1)+' mm height. Increase width for tight corners, reduce thickness or choose another joint.')
+  if(blocked.length&&uKey(d))lines.push('U-key clearance fails on tiles '+blocked.join(', ')+'. Allow at least '+ +(2.5*d.thickness+capSize(d)+1).toFixed(5)+' mm height. Increase width for tight corners, reduce thickness or choose another joint.')
   else if(blocked.length)lines.push('Blocks would collide on tiles '+blocked.join(', ')+'. Enable the bottom plate or resize.')
   if(marks.length)lines.push('No room for IDs on tiles '+marks.join(', ')+'. Disable numbers or increase width.')
   invalid=marks.length>0||short.length>0||blocked.length>0

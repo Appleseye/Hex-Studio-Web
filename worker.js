@@ -1,3 +1,5 @@
+import {fitFork} from './fabrication.js'
+import {stockSize} from './units.js'
 import {cutFrame} from './groups.js'
 import {platePlan,plateSTL,margin,gap} from './plates.js'
 import {kitPath} from './folders.js'
@@ -31,6 +33,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
   const cnc=isCNC(d)
   const profiles=references||cnc
   if(panel&&d.thickness===undefined)d={...d,thickness:3}
+  d=fitFork(d,parts)
   const u=uKey(d),f=u?fork(d):null
   const open=openBack(d),style=lid(d),cap=capSize(d),blocksNeeded=open&&!u&&blockDepth(d.thickness)>0
   if(style!=='overlay')d={...d,bevel_enabled:false}
@@ -209,7 +212,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    const guide=methods[d.method]+' / millimeters. Reference geometry only. Confirm material, tooling, workholding and fit on a sample. No toolpaths.\n'+
     (references?'Tile STLs are face down. ':'')+
     (cnc?'STEP solids are in tile-local coordinates, top up. Panel STEP files contain separate solids in assembled position. DXFs are 1:1 mm, viewed from above. Flip Y for underside setups. Use CUT_OUTSIDE for finished outlines. POCKET_BOTTOM and ENGRAVE_BOTTOM give depths in mm. Preserve engraving islands. REF layers are never operations. Confirm cutter radii and test on scrap.\n'+(panel?'Wall faces are outside views, cap up. Cut end miters separately. Sheet DXFs repeat individual operations at the nested positions. Use one source only. CUT_OUTSIDE_BLANK is for walls and pads. Finish miters separately. Verify shared cuts, slot corners and bit access in CAM. '+cutterNote(d)+'\n':''):profiles?'Whole-tile DXFs use assembled XY looking down from above. Flip Y for underside setups. STOCK is the envelope, FACE the finished top, BASE the underside boundary. Use one layer at a time.\n':!panel?'Manual solid stock. Use the dimensioned part drawings and underside map. Confirm pocket profiles on scrap.\n':'Use the saw layouts in the drawing set and the sheet placement schedule.\n')+
-    (!edges.length?'No connections.':u?'Cut through the entire wall from the rim, '+f.slot+' wide x '+f.depth+' deep. Use '+f.w+' mm stock for walls and keys.':keyNote(d)+' Cut key pockets '+keyDepth(d)+' mm deep from below with nominal 0.10 mm contour clearance.')+(d.numbers?' Recess IDs 0.6 mm.':'')+' Verify cutter compensation and corner radii.'+(edges.length?' Make '+edges.length+' keys.':'')+'\n'+
+    (!edges.length?'No connections.':u?'Cut through the entire wall from the rim, '+f.slot+' wide x '+f.depth+' deep. Use '+f.w+' mm wall offcuts for keys. '+(f.matched?'Use a '+stockSize(f.slot,true)+' bit. ':'Use a smaller cutter and widen to fit. ')+f.clearance+' mm total side clearance.':keyNote(d)+' Cut key pockets '+keyDepth(d)+' mm deep from below with nominal 0.10 mm contour clearance.')+(d.numbers?' Recess IDs 0.6 mm.':'')+' Verify cutter compensation and corner radii.'+(edges.length?' Make '+edges.length+' keys.':'')+'\n'+
     (panel?(profiles?'Use the cap DXF for the lid. ':'')+(style==='miter'?'Cut cap edges and wall tops at 45 degrees, outer faces long.':style==='inset'?'Fit the cap inside the side ring with its face flush.':'Seat the full cap on the ring.')+
      (!edges.length?'':open?' Mark the cap underside before bonding. '+(blocksNeeded&&edges.length?'Bond blocks flush inside rim before cutting seats. See blocks.csv.':'Cut seats directly into walls.'):' Cut seats under the 9 mm base.')+
      (!edges.length?'':u?' Hold tiles touching, align slots, insert one U-key from beneath with prongs toward caps. Seat bridge flush with rim. Glue for retention after dry fit.':straight(d)?' Glue 16 x 8 x 6 mm straight keys into square-ended seats. No mechanical retention.':' Use rounded butterfly keys.')+(edges.length?' Measure seat centers from the left looking at the outside wall, cap up. See seats.csv and cuts.csv.':' See cuts.csv.')+(edges.length&&u&&profiles?' Wall-faces DXFs are outside views, cap up. See panel drawings for end miters. U-key row gives overall width and clear opening.':'') +'':'Use solid blanks. Machine top bevel and underside in separate setups. Keys are for alignment only. Support each tile independently. No load rating.')+
@@ -218,13 +221,13 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    files['BUILD.txt']=strToU8(guide+(panel?'\n'+(references?'Reference tile STLs show the bonded result. Import the components of ONE tile together at their saved coordinates, face down, to see the separate pieces. Do not make both sets. ':'')+'Regular cap and base cuts are face up with S01 along the bottom. STEP and whole-tile views retain assembly orientation. Mark S01 with tape before moving the part. Match the highlighted edge on the tile schedule when placing it. Voronoi uses numbered vertices. T08-S03 means tile 8, side 3. Vertical corner seams are tight miters. '+(open?'The back stays open.':'The base sits under the walls.')+' Seam lines are joints, never extra cuts. Mark the inside face and cap direction before bonding.':'')+(!cnc&&profiles&&panel&&d.layout==='voronoi'?'\nLABEL text below each DXF end profile is for reference only. Cut STOCK only.':''))
   }
   if(panel){
-   const seats=['tile,wall,center_from_left_mm,depth_from_rim_mm,key']
+   const seats=['tile,wall,center_from_left_mm,depth_from_rim_mm,key'+(u?',slot_width_mm':'')]
    const blocks=['tile,side,center_from_left_mm,width_mm,depth_mm,height_mm']
    const rows=['tile,piece,outer_mm,inner_mm,height_mm,left_from_square_deg,right_from_square_deg,thickness_mm']
    for(const t of parts){
     const sides=wallSet(t,d)
     for(const [label,h] of (open?[['cap',cap]]:[['cap',cap],['base',9]]))rows.push([t.i+1,label,'','','','','',h].join(','))
-    for(const b of seatLocations(t,d.thickness))seats.push([t.i+1,panelID(t.i+1,b.side+1),+b.offset.toFixed(5),u?f.depth:6.2,u?'u-key':straight(d)?'straight':'butterfly'].join(','))
+    for(const b of seatLocations(t,d.thickness))seats.push([t.i+1,panelID(t.i+1,b.side+1),+b.offset.toFixed(5),u?f.depth:6.2,u?'u-key':straight(d)?'straight':'butterfly',...(u?[f.slot]:[])].join(','))
     if(blocksNeeded)for(const b of checkSupports(t,d.thickness,d)){
      blocks.push([t.i+1,panelID(t.i+1,b.side+1),+b.offset.toFixed(5),12,+(blockDepth(d.thickness)).toFixed(5),10].join(','))
      rows.push([t.i+1,'block-'+panelID(t.i+1,b.side+1),12,12,10,0,0,+(blockDepth(d.thickness)).toFixed(5)].join(','))

@@ -1,3 +1,4 @@
+import {fitFork,checkSupports,wallSet} from './fabrication.js'
 import {surfaceShader} from './surfaces.js'
 import {cutFrame} from './groups.js'
 import {keyDepth} from './joints.js'
@@ -219,6 +220,46 @@ export function createScene(host,select,hover,onOrbit){
   Object.assign(cam,{left:offset.x-s*width,right:offset.x+s*width,top:offset.y+s*height,bottom:offset.y-s*height})
   cam.updateProjectionMatrix()
  }
+ // Keep these markers in screen pixels and out of the exported geometry.
+ const notice=document.createElement('div'),pins=document.createElement('div')
+ notice.className='fitNotice';pins.className='fitPins'
+ notice.setAttribute('role','status')
+ host.append(pins,notice)
+ let inspectFit=false,issues=[],blocked=false
+ function fitIssues(d){
+  issues=[];blocked=false;pins.replaceChildren();notice.textContent=''
+  if(!uKey(d))return
+  const f=fork(d),trim=+(3*f.w-f.height).toFixed(5)
+  for(const t of parts){
+   let error=false
+   try{wallSet(t,d);checkSupports(t,f.w,d)}catch{error=true}
+   const short=t.sides.length&&t.h-capSize(d)<3*f.w+1-1e-5
+   if(error||short)issues.push({t,error})
+   blocked||=error
+  }
+  if(blocked)issues=issues.filter(p=>p.error)
+  if(!issues.length)return
+  notice.classList.toggle('blocked',blocked)
+  notice.textContent=blocked?'U-keys hidden · Check '+issues.length+' marked tile'+(issues.length===1?'':'s'):
+   'U-key prongs shortened '+trim+' mm · '+issues.length+' low tile'+(issues.length===1?'':'s')
+  for(const issue of issues){
+   const pin=document.createElement('span')
+   pin.textContent=(blocked?'! ':'')+'T'+String(issue.t.i+1).padStart(2,'0')
+   pin.classList.toggle('blocked',blocked)
+   pins.append(pin);issue.pin=pin
+  }
+ }
+ const point=new T.Vector3()
+ function placePins(){
+  const show=issues.length>0&&(blocked||inspectFit&&connectors.visible)
+  notice.hidden=pins.hidden=!show
+  if(!show)return
+  const base=cam.position.z<orbit.target.z
+  for(const {t,pin} of issues){
+   point.set(t.x,t.y,base?0:t.h).project(cam)
+   pin.style.transform='translate('+Math.round((point.x+1)*width/2)+'px,'+Math.round((1-point.y)*height/2)+'px) translate(-50%,-50%)'
+  }
+ }
  const draw=()=>{
   request=0
   if(!host.clientWidth)return
@@ -227,6 +268,7 @@ export function createScene(host,select,hover,onOrbit){
   contact.visible=floor.visible
   if(focus)focus.visible=orbit.getPolarAngle()<Math.PI/2
   renderer.render(scene,cam)
+  placePins()
  }
  const queue=()=>{if(!request)request=requestAnimationFrame(draw)}
  orbit.addEventListener('change',queue)
@@ -271,6 +313,8 @@ export function createScene(host,select,hover,onOrbit){
   const rig=d.wood?lighting[d.lightRig||'Studio']:null
   light.color.set(rig?.[0]??0xffeee0);light.intensity=rig?.[1]??3.05
   parts=data.parts
+  d=fitFork(d,parts)
+  fitIssues(d)
   const previous=new Map(tiles.children.map(m=>[m.userData.signature,m]))
   tiles.clear()
 
@@ -438,5 +482,5 @@ export function createScene(host,select,hover,onOrbit){
  canvas.addEventListener('pointerup',e=>{if(start&&e.button===0&&Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)<4)select(hit(e));start=null})
  canvas.addEventListener('pointermove',e=>{if(!e.buttons)hover(hit(e),e)})
  canvas.addEventListener('pointerleave',()=>hover())
- return {surface:value=>{surface.value=value;queue()},showKeys:on=>{connectors.visible=on;queue()},known:()=>tiles.children.map(m=>m.userData.detail?m.userData.signature:null),plane,gridTint,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
+ return {inspectFit:value=>{inspectFit=value;queue()},surface:value=>{surface.value=value;queue()},showKeys:on=>{connectors.visible=on;queue()},known:()=>tiles.children.map(m=>m.userData.detail?m.userData.signature:null),plane,gridTint,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
 }

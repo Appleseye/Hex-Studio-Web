@@ -1,3 +1,4 @@
+import {fitFork} from './fabrication.js'
 import {cutFrame} from './groups.js'
 import {contours,polyline} from './cam.js'
 import {stockSize,shopSize} from './units.js'
@@ -13,6 +14,7 @@ function blank(id,stock,kind,points,group){
  return {id,stock,kind,shape,group,w:Math.max(...shape.map(p=>p[0])),h:Math.max(...shape.map(p=>p[1]))}
 }
 function blanks(d,{parts,edges}){
+ d=fitFork(d,parts)
  const list=[],w=d.thickness??3,u=uKey(d)
  for(const t of parts){
   const id=t.i+1,sides=wallSet(t,d)

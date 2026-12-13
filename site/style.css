@@ -381,3 +381,12 @@ button.primary{background:linear-gradient(115deg,#ffb687,#ff866c);box-shadow:ins
 #surfaceChoices [data-fx="4"] i{background:repeating-linear-gradient(0deg,#fff3 0 1px,transparent 1px 2px),linear-gradient(120deg,#4c3734,#ffedda,#af7156,#eac2a1)}
 #surfaceChoices [data-fx="5"] i{background:linear-gradient(160deg,#553f42,#ffe7ce 36%,#fff 42%,#39252a 47%,#925135 65%,#ffcca3)}
 #surfaceNote{display:block;min-height:3em;line-height:1.45;margin-bottom:8px}
+
+.fitPins,.fitNotice{position:absolute;pointer-events:none;color:#ffdfa1;font:600 12px/1.3 Space;z-index:1}
+.fitPins{inset:0;overflow:hidden}
+.fitNotice,.fitPins span{background:#211914f2;border:1px solid #e6af56;box-shadow:0 2px 6px #0005}
+.fitPins span{position:absolute;top:0;left:0;border-radius:6px;padding:2px 5px;white-space:nowrap}
+.fitNotice{bottom:14px;left:50%;transform:translateX(-50%);width:max-content;max-width:74%;border-radius:9px;text-align:center;padding:7px 11px}
+.fitNotice.blocked,.fitPins span.blocked{color:#ffe6df;background:#5e201cf5;border-color:#ff8575}
+.fitNotice:empty,.immersive .fitNotice,.immersive .fitPins{display:none}
+@media(max-width:850px){.fitNotice{left:auto;right:9px;bottom:12px;transform:none;max-width:65%;font-size:11px}.fitPins span{font-size:10px;padding:1px 3px}}
