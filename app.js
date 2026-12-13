@@ -343,8 +343,12 @@ $('new').onclick=()=>{
  changeMode('Draw')
 }
 function tab(id){
- for(const name of ['shape','finish']){
-  $(name).classList.toggle('active',id===name);$(name+'Panel').hidden=id!==name
+ if(id!=='build')$('review').hidden=true
+ for(const button of document.querySelectorAll('.tabs button')){
+  const active=button.id===id
+  button.classList.toggle('active',active)
+  button.setAttribute('aria-pressed',String(active))
+  $(button.getAttribute('aria-controls')).hidden=!active
  }
  $('individual').hidden=!selected.size||id!=='shape';$('panel').scrollTop=0
  const tabs=document.querySelector('.tabs')
@@ -353,7 +357,7 @@ function tab(id){
   if(delta<0)settings.scrollTop+=delta
  }
 }
-$('finish').onclick=()=>tab('finish');$('shape').onclick=()=>tab('shape')
+for(const button of document.querySelectorAll('.tabs button'))button.onclick=()=>tab(button.id)
 $('deselect').onclick=()=>select(null)
 $('resetTile').onclick=()=>{begin();remember();chosen().forEach(t=>t.height=null);refresh()}
 $('restore').onclick=()=>{begin();remember();d.tiles.forEach(t=>t.height=null);refresh()}
@@ -713,7 +717,7 @@ $('file').onchange=async()=>{
 }
 function dialog(html){$('content').innerHTML=html;$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
-$('help').onclick=()=>{dialog('<h2>Make a tiled sculpture</h2><p>Choose Browse layouts to switch tile geometry. Switching layouts keeps your other drafts until you reload. Save a copy to keep each design. Erase removes one tile at a time. Wide erase also clears tiles sharing an edge. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p><label>Navigation <select id="navigation"><option value="auto">Auto</option><option value="pad">Touchpad</option><option value="mouse">Mouse</option></select></label></p><p>Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan.</p><p> Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Export checks connections and bed size. Download the ZIP for STL files, dimensioned part sheets, DXF profiles, numbered maps and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>');navigationPreference($('navigation'))}
+$('help').onclick=()=>{dialog('<h2>Make a tiled sculpture</h2><p>Choose Browse layouts to switch tile geometry. Switching layouts keeps your other drafts until you reload. Save a copy to keep each design. Erase removes one tile at a time. Wide erase also clears tiles sharing an edge. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p><label>Navigation <select id="navigation"><option value="auto">Auto</option><option value="pad">Touchpad</option><option value="mouse">Mouse</option></select></label></p><p>Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan.</p><p> Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Build settings contains units, manufacturing method and joinery. Export checks connections and bed size. Download the ZIP for STL files, dimensioned part sheets, DXF profiles, numbered maps and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>');navigationPreference($('navigation'))}
 $('showKeys').onchange=()=>scene?.showKeys($('showKeys').checked)
 $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('method').onchange=$('thickness').onchange=e=>{
  begin();remember()
@@ -794,6 +798,7 @@ function review(){
  $('kit').disabled=!!pending||groups!==1||invalid||(print&&!!large.length)
 }
 $('exportBottom').onclick=$('export').onclick=()=>{
+ tab('build')
  const box=$('review')
  box.hidden=false;review()
  box.focus({preventScroll:true})

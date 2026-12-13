@@ -61,10 +61,10 @@
    <div class="name"><input id="name" maxlength="80" aria-label="Design name"><label for="name"><i data-lucide="pencil"></i></label></div>
    <div id="stats" title="Assembled width × depth × height"></div>
   </div>
-  <div class="tabs"><button class="active" id="shape">Shape</button><button id="finish">Edge &amp; finish</button></div>
+  <div class="tabs"><button class="active" id="shape" aria-controls="shapePanel" aria-pressed="true">Shape</button><button id="finish" aria-controls="finishPanel" aria-pressed="false">Edge &amp; finish</button><button id="build" aria-controls="buildBox" aria-pressed="false">Build settings</button></div>
   <div id="panel">
-   <div id="buildBox">
-    <div class="row buildHead"><strong>Build settings</strong><div id="units" role="group" aria-label="Measurement units"><button id="metric">mm</button><button id="imperial">in</button></div></div>
+   <div id="buildBox" hidden>
+    <div class="row buildHead"><strong>Units</strong><div id="units" role="group" aria-label="Measurement units"><button id="metric">mm</button><button id="imperial">in</button></div></div>
     <label class="row" for="method">Manufacturing method</label>
     <select id="method"><option value="print">3D print</option><option value="cnc">CNC / Solid stock</option><option value="panel">Panel construction</option></select>
     <label class="toggle" id="plateOption" hidden>Bottom plate<input id="plate" type="checkbox" checked></label>
@@ -125,7 +125,7 @@
      <div id="solids" role="group" aria-label="Solid colors"></div>
     </div>
     <label class="toggle">Beveled edges<input type="checkbox" id="bevel_enabled"></label>
-    <small id="bevelHint" hidden>Choose Full cap under Shape to bevel the outer edge.</small><div id="bevel"></div>
+    <small id="bevelHint" hidden>Choose Full cap under Build settings to bevel the outer edge.</small><div id="bevel"></div>
     <label class="toggle">Underside numbers<input type="checkbox" id="numbers"></label>
     <p>Recess tile IDs to match the assembly map.</p>
     <button id="inspect">Inspect underside</button>
