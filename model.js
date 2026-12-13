@@ -121,7 +121,7 @@ const designFields=new Set([
  'increment','keyStock','slotFit','solidMode','printSize','printJoint','keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'
 ])
 export function validate(d){
- const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Check the V5 or V6 .hex.json file.')}
+ const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Check the .hex.json file.')}
  check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>designFields.has(k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
  check(d.method===undefined||['print','cnc','panel'].includes(d.method))
  check(d.keySize===undefined||typeof d.keySize==='string'&&(Object.hasOwn(sizes,d.keySize)||['autoIn','autoMM'].includes(d.keySize)))

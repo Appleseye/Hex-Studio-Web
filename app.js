@@ -918,7 +918,7 @@ $('open').onclick=()=>$('file').click()
 $('file').onchange=async()=>{
  const f=$('file').files[0];if(!f)return
  try{if(f.size>1048576)throw Error();replace(validate(JSON.parse(await f.text())))}
- catch{message('Choose a valid V5 or V6 .hex.json design under 1 MB.')}
+ catch{message('Choose a Hex Studio design file (.hex.json) no larger than 1 MB.')}
  $('file').value=''
 }
 function dialog(html){$('content').innerHTML=html;$('modal').showModal()}
