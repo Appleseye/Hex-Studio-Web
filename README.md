@@ -13,7 +13,7 @@ Design a tiled relief in your browser. Draw the outline, sculpt the heights and 
 1. **Pick a starting point.** Open **Browse layouts**, choose **Voronoi**, then select **Atoll** to try the ring below. Each of the 12 layouts has three editable studies and a blank canvas.
 2. **Draw the footprint.** On desktop, use **Split** to edit the grid and see the sculpture side by side. On a phone, switch between **Draw** and **3D view**. Draw adds tiles and Erase removes them.
 3. **Shape the surface.** Try Ripple or Dunes, adjust the height bounds, then drag **Select** across a few tiles to give them a shared height. **Use pattern** returns those tiles to the generated surface.
-4. **Finish the piece.** Set bevels in **Shape** and underside numbers in **Build**. In **Finish**, try a gradient to see how the heights flow, or a solid color to study shadows. Colors are for preview only.
+4. **Finish the piece.** Set bevels in **Shape** and underside numbers in **Build**. In **Finish**, try a gradient to see how the heights flow, or a solid color to study shadows. In Finish, choose Matte, Smooth PEI, Textured PEI, Polished stone, Brushed metal or Chrome for gradients and solids. These surface effects stay in the browser session. Print lines approximate 0.2 mm layers on walls and bed contact on the finished face. They do not affect manufacturing files.
 5. **Save a copy.** Download the editable `.hex.json` file before starting another study. Your browser remembers the last workspace. Other layout drafts last until you reload.
 
 ![Atoll in Split view with an editable numbered Voronoi grid on the left and its turquoise relief on the right](docs/atoll.jpg)
@@ -37,7 +37,8 @@ Open **Build** and select a manufacturing method. You can change the constructio
 | Build | Files for the workshop |
 | --- | --- |
 | 3D print | Arranged plates, individual face-down tile and key STLs, and a plate manifest |
-| CNC / Solid stock | STEP solids, layered DXF profiles and setup notes |
+| Solid stock · Manual | Dimensioned drawings and underside map |
+| Solid stock · CNC | STEP solids, layered DXF profiles and setup notes |
 | Panel construction · Saw | Cut lists, numbered cap and wall drawings, sheet maps with kerf allowance and a workshop summary |
 | Panel construction · CNC | Panel schedules plus multi-body STEP tiles, individual DXFs and nested sheet DXFs |
 
@@ -84,7 +85,7 @@ On shared sheets the ID target marks where to engrave one number per blank. Hold
 Choose the method in **Build**. The number and bevel settings carry across methods. The assembly map is common to all three.
 
 - **3D print** uses an open shell and reinforced key seats. The printer bed limits apply here.
-- **CNC / Solid stock** keeps the body solid. The pockets and optional marks are cut from the underside. The mass estimate uses uncut polygon prisms, excluding keys. The optional STL is a face-down reference mesh. DXFs use the assembled top view. Use BUILD.txt for setup notes. Verify workholding, cutter access, clearances and stock before cutting.
+- **Solid stock** offers Manual and CNC cutting. Both keep the body solid. The pockets and optional marks are cut from the underside. The mass estimate uses uncut polygon prisms, excluding keys. The optional STL is a face-down reference mesh. DXFs use the assembled top view. Use BUILD.txt for setup notes. Verify workholding, cutter access, clearances and stock before cutting.
 - **Panel construction** uses a 6 mm cap or a mitered cap matching the wall thickness, with an optional 9 mm base. Set actual side thickness before exporting. Studio and the assembly drawing show vertical miter joints and horizontal plate seams. The panel sheet shows the side ring with the cap removed and a side elevation. The cuts CSV gives finished sizes without kerf or glue allowance. Short edges may require thinner stock or a revised layout.
 
 With extra reference files enabled, the root tile STL represents the bonded tile. For separate pieces, import the STLs in one tile's **components** folder together, keeping their shared origin. T01-S03 is tile 1, side 3. All pieces share the face-down orientation of the root STL. Seam lines represent contact surfaces and add no clearance.

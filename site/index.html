@@ -68,13 +68,15 @@
    <div id="buildBox" hidden>
     <label id="snapRow" class="row" hidden>Inch slider snap<select id="inchSnap"><option value="16">1/16 in</option><option value="8">1/8 in</option><option value="0">Off</option></select></label>
     <label class="row" for="method">Manufacturing method</label>
-    <select id="method"><option value="print">3D print</option><option value="cnc">CNC / Solid stock</option><option value="panel">Panel construction</option></select>
+    <select id="method"><option value="print">3D print</option><option value="cnc">Solid stock</option><option value="panel">Panel construction</option></select>
     <label id="printKeyRow">Butterfly key<select id="printSize"><option value="auto">Auto · fit to tiles</option><option value="original">Original deep · 16.1 mm</option></select><small id="printKeyInfo"></small></label>
     <div id="solid" hidden>
+     <label>Cutting method<select id="solidMode"><option value="manual">Manual</option><option value="cnc">CNC</option></select></label>
      <label>Tile material · weight estimate<select id="material"><option>Wood</option><option>Aluminum</option><option>Steel</option></select></label>
      <label>Butterfly key · length × thickness<select id="keySize"></select></label>
      <small id="keyInfo"></small>
     </div>
+    <label id="panelMode" hidden>Cutting method<select id="sheetMode"><option value="saw">Saw · strip cuts</option><option value="cnc">CNC · shared cuts</option></select></label>
     <label class="toggle" id="plateOption" hidden>Bottom plate<input id="plate" type="checkbox" checked></label>
     <div id="wood" hidden>
     <label>Wall stock<select id="stock"><option value="">Custom thickness…</option><optgroup label="Inches"><option value="3.175">1/8 in</option><option value="6.35">1/4 in</option><option value="9.525">3/8 in</option><option value="12.7">1/2 in</option><option value="15.875">5/8 in</option><option value="19.05">3/4 in</option></optgroup><optgroup label="Millimeters"><option value="3">3 mm</option><option value="6">6 mm</option><option value="9">9 mm</option><option value="12">12 mm</option><option value="18">18 mm</option><option value="24">24 mm</option></optgroup></select></label>
@@ -82,7 +84,6 @@
     <small id="stockHelp">Enter the actual thickness of your board.</small>
     <label>Top joint<select id="lid"><option value="overlay">Full cap · 6 mm</option><option value="inset">Flush inset · 6 mm</option><option value="miter">45° miter · match wall</option></select></label>
     <label>Tile connection<select id="join"><option value="u">U-key · open back</option><option value="straight">Straight key · glue required</option><option value="butterfly">Rounded butterfly</option></select></label>
-    <label>Sheet layout<select id="sheetMode"><option value="saw">Saw · strip cuts</option><option value="cnc">CNC · shared cuts</option></select></label>
     <label class="row"><span id="gapLabel">Saw kerf</span><input type="number" id="cutGap" step="any"></label>
     <label class="toggle" id="wrapLabel">Keep walls in order<input id="wrap" type="checkbox" checked></label>
     <label>Wall grain<select id="panelGrain"></select></label>
@@ -151,6 +152,10 @@
      </div>
     </section>
     <div class="paletteHead"><b>Preview color</b><span id="paletteName"></span></div>
+    <section id="colorFinish">
+     <div id="surfaceChoices" role="group" aria-label="Preview surface"></div>
+     <small id="surfaceNote"></small>
+    </section>
     <div id="swatches">
      <div class="paletteHead"><small>Gradients</small><small>Low → High</small></div>
      <div id="gradients" role="group" aria-label="Height gradients"></div>

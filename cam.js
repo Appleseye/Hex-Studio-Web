@@ -1,6 +1,6 @@
 import {fork,uKey,lid,straight,wallSet,openBack,seatLocations,capSize,checkSupports,panelID} from './fabrication.js'
 import {butterfly,keyScale,keyDepth} from './joints.js'
-export const isCNC=d=>d.method==='cnc'||(d.method==='panel'&&d.sheetMode==='cnc')
+export const isCNC=d=>d.method==='cnc'&&d.solidMode!=='manual'||(d.method==='panel'&&d.sheetMode==='cnc')
 const rect=(x,y)=>[[-x,-y],[x,-y],[x,y],[-x,y]]
 export function keyPart(d){
  const path=uKey(d)?fork(d).outline:straight(d)?rect(8,4):butterfly(keyScale(d))

@@ -575,9 +575,9 @@ for(const w of [1,3,6,11.7,12,18,24]){
 }
 console.log('U-key alignment, clearance, slot volume and exports passed')
 const workshop={...studies.Vortex,method:'panel',plate:false,join:'u',lid:'miter',thickness:12.7,width:254,tiles:[{q:0,r:0,height:127},{q:1,r:0,height:152.4}]}
-for(const [method,sheetMode] of [['print','saw'],['cnc','saw'],['panel','saw'],['panel','cnc']]){
+for(const [method,sheetMode,solidMode] of [['print','saw'],['cnc','saw'],['cnc','saw','manual'],['panel','saw'],['panel','cnc']]){
  const panel=method==='panel',print=method==='print'
- const doc=panel?{...workshop,sheetMode}:{...sample('square'),method}
+ const doc=panel?{...workshop,sheetMode}:{...sample('square'),method,solidMode}
  await globalThis.onmessage({data:{d:doc,mode:'kit',stem:'Sample-v005'}})
  assert(!result.error,result.error)
  const files=readKit(result.file),paths=Object.keys(files)
@@ -585,8 +585,8 @@ for(const [method,sheetMode] of [['print','saw'],['cnc','saw'],['panel','saw'],[
  assert(has('Drawing set.pdf')&&has('design.hex.json')&&has('underside.svg'))
  assert(!has('.html')&&!has('parts.csv')&&!has('tiles.csv')&&!paths.some(n=>n.startsWith('drawings/')))
  assert.equal(has('.stl'),print)
- assert.equal(has('.step'),method==='cnc'||sheetMode==='cnc')
- assert.equal(has('.dxf'),method==='cnc'||sheetMode==='cnc')
+ assert.equal(has('.step'),method==='cnc'&&solidMode!=='manual'||sheetMode==='cnc')
+ assert.equal(has('.dxf'),method==='cnc'&&solidMode!=='manual'||sheetMode==='cnc')
  if(sheetMode==='cnc'){
   const sheet=strFromU8(files['sheet-layout/Sample-v005-sheet-001.dxf'])
   assert.equal(sheet.split('SLOT_THROUGH').length-1,2)

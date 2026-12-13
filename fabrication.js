@@ -1,4 +1,4 @@
-export const methods={print:'3D PRINT',cnc:'CNC SOLID STOCK',panel:'PANEL CONSTRUCTION'}
+export const methods={print:'3D PRINT',cnc:'SOLID STOCK',panel:'PANEL CONSTRUCTION'}
 export const base=9,cap=6
 export const openBack=d=>d.method==="panel"&&d.plate===false
 export const lid=d=>d.method==='panel'?d.lid||'overlay':'overlay'

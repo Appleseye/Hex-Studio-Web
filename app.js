@@ -1,3 +1,4 @@
+import {surfaces as finishes} from './surfaces.js'
 import {printers,platePlan,margin,gap} from './plates.js'
 import {woods,stains,tone} from './wood.js'
 import {sheetPlan} from './sheets.js'
@@ -11,7 +12,7 @@ import {edgeFactor,testPair,heightLevels,neighborOffsets,minWidth,profile,xy,gra
 import {createScene} from './scene.js'
 import {sizes,densities} from './joints.js'
 import {levelInches,inches,parseInches,inchGrid} from './units.js'
-import {cutterNote} from './cam.js'
+import {cutterNote,isCNC} from './cam.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
 let inch=false,snap=16
@@ -351,7 +352,7 @@ function renderStudies(){
   const b=document.createElement('button'),img=new Image()
   img.alt='';img.src=thumbnail(doc)
   b.append(img,doc.name);b.dataset.study=doc.name
-  b.onclick=()=>replace({...doc,method:d.method,material:d.material,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap});$('studies').append(b)
+  b.onclick=()=>replace({...doc,method:d.method,material:d.material,solidMode:d.solidMode,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap});$('studies').append(b)
  }
 }
 $('new').onclick=()=>{
@@ -533,7 +534,7 @@ $('layouts').onclick=e=>{
  drafts.set(d.layout||'hex',clone(d))
  const draft=drafts.get(next)??{...(next==='hex'?studies.Vortex:sample(next)),step:0}
  const oversized=!(d.method==='panel'||d.method==='cnc')&&(Object.entries(ranges({...draft,method:'print'})).some(([k,[,max]])=>draft[k]>max)||draft.tiles.some(t=>t.height>180))
- replace({...draft,method:oversized?draft.method:d.method,material:d.material,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
+ replace({...draft,method:oversized?draft.method:d.method,material:d.material,solidMode:d.solidMode,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
 }
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
@@ -586,6 +587,19 @@ field('bevel','bevel_width','Bevel width',.01)
 field('bevel','bevel_height','Bevel height',.01)
 for(const opt of patterns)$('pattern').add(new Option(opt,opt))
 $('pattern').onchange=()=>{begin();remember();d.pattern=$('pattern').value;refresh()}
+// Session-only, deliberately outside the design, history and kit revision.
+for(const [i,[name,description]] of finishes.entries()){
+ const b=document.createElement('button')
+ b.dataset.fx=String(i);b.title=description
+ b.append(document.createElement('i'),name)
+ b.onclick=()=>{
+  scene?.surface(i)
+  highlight('surfaceChoices','fx',String(i))
+  $('surfaceNote').textContent='Preview only · '+description
+ }
+ $('surfaceChoices').append(b)
+}
+$('surfaceChoices').firstChild.click()
 for(const [name,colors] of Object.entries(palettes)){
  const gradient=gradientPalette(name)
  const b=document.createElement('button'),strip=document.createElement('span')
@@ -627,7 +641,7 @@ for(const id of ['sheen','lightRig'])$(id).onclick=e=>{
 }
 $('clearWood').onclick=()=>changeDesign('wood','')
 $('grain').onchange=$('panelGrain').onchange=e=>changeDesign('grain',e.target.value)
-for(const k of ['keySize','material','printSize'])$(k).onchange=e=>changeDesign(k,e.target.value)
+for(const k of ['keySize','material','printSize','solidMode'])$(k).onchange=e=>changeDesign(k,e.target.value)
 function solidControls(){
  $('printKeyRow').hidden=['cnc','panel'].includes(d.method)
  $('printSize').value=d.printSize||'auto'
@@ -671,6 +685,9 @@ function controls(){
  highlight('lightRig','choice',d.lightRig||'Studio')
  $('stainAmount').hidden=!d.stain||d.stain==='Natural'
  $('woodFinish').hidden=!d.wood
+ $('colorFinish').hidden=!!d.wood
+ $('panelMode').hidden=d.method!=='panel'
+ $('solidMode').value=d.solidMode||'cnc'
  $('clearWood').hidden=!d.wood
  $('grain').value=$('panelGrain').value=d.grain||'vertical'
  $('sheetMode').value=d.sheetMode||'saw'
@@ -850,7 +867,7 @@ function exportSnapshot(){
   persist()
  }
  const method=$('method').value
- const name=filename()+(method==='print'?'':'-'+method),key='hexstudio:export:'+name.toLowerCase()
+ const name=filename()+(method==='print'?'':method==='cnc'&&!isCNC(d)?'-solid':'-'+method),key='hexstudio:export:'+name.toLowerCase()
  const snapshot=(method==='print'?'print-keys2/':method==='panel'?'panel-flat/':'cam1/')+JSON.stringify(d)+(inch?'in':'mm')
  let last=revisions.get(key)
  try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
@@ -886,6 +903,7 @@ $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('
  if(next==='panel'&&!d.join&&d.thickness==null){
   d.thickness=12;$('join').value='straight'
  }
+ if(next==='cnc'&&d.method!=='cnc'&&!d.solidMode)d.solidMode='manual'
  if(next==='cnc'&&d.method!=='cnc'&&!d.keySize)d.keySize=inch?'autoIn':'autoMM'
  d.method=next
  if(next==='print')d.printJoint='deep'
@@ -910,8 +928,8 @@ function review(){
   $('testFit').textContent=pending?.fit?'Building test fit…':'Download test fit'
   $('fitNote').textContent=pair?'Two wall sections and one matching '+(data.joint.id+.1)+' × 11.6 mm key. Test before printing the kit.':'Draw two tiles sharing a keyed edge to test the fit.'
  }
- $('kitContents').textContent=(print?'Ready-to-slice plates and individual STLs':panel?'Cut lists, sheet layouts and 1:1 Letter templates'+(d.sheetMode==='cnc'?' with STEP parts and CNC DXFs':''):'STEP solids and CNC DXFs')+', PDF drawings, underside map, instructions and editable design.'
- if(!pending)$('kit').textContent=print?'Download STL kit':panel?'Download panel kit':'Download CNC kit'
+ $('kitContents').textContent=(print?'Ready-to-slice plates and individual STLs':panel?'Cut lists, sheet layouts and 1:1 Letter templates'+(d.sheetMode==='cnc'?' with STEP parts and CNC DXFs':''):isCNC(d)?'STEP solids and CNC DXFs':'Solid stock dimensions')+', PDF drawings, underside map, instructions and editable design.'
+ if(!pending)$('kit').textContent=print?'Download STL kit':panel?'Download panel kit':isCNC(d)?'Download CNC kit':'Download solid stock kit'
  $('methodHelp').textContent=print?'Print face down. For older 6.2 mm pockets, reprint from the original ZIP.':openBack(d)?'Bond blocks flush inside the open rim. Cut pockets after bonding. Recess IDs under the cap before assembly.':panel?'Bond mitered sides between a 9 mm pocketed base and a 6 mm cap.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
  const {parts,edges}=data
  const adj=parts.map(()=>[])
@@ -994,7 +1012,7 @@ $('testFit').onclick=()=>{
  worker.postMessage({id:rev,d,mode:'fit',stem})
 }
 $('kit').onclick=()=>{
- pending=exportSnapshot();controls();$('kit').textContent=(d.method==='cnc'||d.method==='panel'&&d.sheetMode==='cnc')?'Loading CAD engine…':'Building kit…';$('saved').textContent='Building export...'
+ pending=exportSnapshot();controls();$('kit').textContent=isCNC(d)?'Loading CAD engine…':'Building kit…';$('saved').textContent='Building export...'
  worker.postMessage({id:rev,d,mode:'kit',inch,references:$('references').checked,stem:pending.file.slice(0,-4)})
 }
 function failed(){

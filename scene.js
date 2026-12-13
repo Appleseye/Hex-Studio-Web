@@ -1,3 +1,4 @@
+import {surfaceShader} from './surfaces.js'
 import {cutFrame} from './groups.js'
 import {keyDepth} from './joints.js'
 import {timber,finishUniforms} from './timber.js'
@@ -74,12 +75,13 @@ function woodCoordinates(g,t,d,placements){
  }
  g.setAttribute('fiber',new T.BufferAttribute(uv,2))
 }
-function studioMaterial(t,width,neighbors,detailed,d){
+function studioMaterial(t,width,neighbors,detailed,d,surface){
  const material=new T.MeshStandardMaterial({color:d.wood?woods[d.wood][0]:t.color,roughness:.68,flatShading:true,vertexColors:detailed})
  if(d.wood)material.userData.finish=finishUniforms(d)
  material.customProgramCacheKey=()=>d.wood?'timber':'plain'
  material.onBeforeCompile=shader=>{
   if(d.wood)timber(shader,d,material.userData.finish)
+  else surfaceShader(shader,surface,t.h)
   shader.uniforms.tileWidth={value:width}
   shader.uniforms.neighbors={value:neighbors}
   shader.vertexShader='varying vec3 localPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocalPoint=position;')
@@ -142,7 +144,7 @@ export function createScene(host,select,hover,onOrbit){
   delta.sub(anchor.unproject(cam))
   cam.position.add(delta);orbit.target.add(delta);orbit.update();queue()
  })
- const tiles=new T.Group()
+ const tiles=new T.Group(),surface={value:0}
  // Fixed studio key. A soft bounce under the bench keeps connectors visible.
  const light=new T.DirectionalLight(0xffeee0,3.05)
  light.castShadow=true
@@ -329,7 +331,7 @@ export function createScene(host,select,hover,onOrbit){
     g.setAttribute('color',new T.BufferAttribute(color,3))
    }
    if(d.wood)woodCoordinates(g,t,d,placements)
-   const material=studioMaterial(t,d.width,neighbors[t.i],true,{...d})
+   const material=studioMaterial(t,d.width,neighbors[t.i],true,{...d},surface)
    const m=new T.Mesh(g,material)
      if(d.method==='panel'){
       const z0=openBack(d)?0:base,z1=t.h-capSize(d)
@@ -436,5 +438,5 @@ export function createScene(host,select,hover,onOrbit){
  canvas.addEventListener('pointerup',e=>{if(start&&e.button===0&&Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)<4)select(hit(e));start=null})
  canvas.addEventListener('pointermove',e=>{if(!e.buttons)hover(hit(e),e)})
  canvas.addEventListener('pointerleave',()=>hover())
- return {showKeys:on=>{connectors.visible=on;queue()},known:()=>tiles.children.map(m=>m.userData.detail?m.userData.signature:null),plane,gridTint,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
+ return {surface:value=>{surface.value=value;queue()},showKeys:on=>{connectors.visible=on;queue()},known:()=>tiles.children.map(m=>m.userData.detail?m.userData.signature:null),plane,gridTint,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
 }

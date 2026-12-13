@@ -370,3 +370,14 @@ button.primary{background:linear-gradient(115deg,#ffb687,#ff866c);box-shadow:ins
 #sideStock:focus-within{color:var(--peach)}
 #thickness:focus{outline:2px solid var(--peach)}
 #review:has(#kit:disabled) #printerBox{order:-1}
+
+#surfaceChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:10px 0 6px}
+#surfaceChoices button{display:grid;justify-items:center;gap:5px;padding:6px 2px;border:1px solid var(--line);border-radius:9px;font-size:12px;line-height:15px}
+#surfaceChoices .active{color:var(--peach);border-color:var(--peach);background:#402b2c}
+#surfaceChoices i{width:26px;height:26px;border-radius:50%;box-shadow:inset -3px -3px 6px #190e2266,inset 1px 1px 2px #ffffff66;background:radial-gradient(circle at 32% 22%,#f8c59d,#af674d 68%,#4b272a)}
+#surfaceChoices [data-fx="1"] i{background:repeating-linear-gradient(0deg,#24133044 0 1px,transparent 1px 2px),linear-gradient(110deg,#8a4937,#ffe3b9,#bc6751,#662c32)}
+#surfaceChoices [data-fx="2"] i{background:radial-gradient(#fff6 .6px,transparent 1px) 0 0/3px 3px,radial-gradient(circle at 30% 20%,#edb187,#834738)}
+#surfaceChoices [data-fx="3"] i{background:repeating-radial-gradient(ellipse 23px 11px at -10% 78%,transparent 10%,#f9e2c5 15%,#45243066 18%,transparent 28%),linear-gradient(140deg,#e8ae94,#754141)}
+#surfaceChoices [data-fx="4"] i{background:repeating-linear-gradient(0deg,#fff3 0 1px,transparent 1px 2px),linear-gradient(120deg,#4c3734,#ffedda,#af7156,#eac2a1)}
+#surfaceChoices [data-fx="5"] i{background:linear-gradient(160deg,#553f42,#ffe7ce 36%,#fff 42%,#39252a 47%,#925135 65%,#ffcca3)}
+#surfaceNote{display:block;min-height:3em;line-height:1.45;margin-bottom:8px}
