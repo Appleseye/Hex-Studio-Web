@@ -90,8 +90,8 @@ export function timber(shader,d,uniforms){
  Object.assign(shader.uniforms,uniforms)
  shader.uniforms.growth={value:new T.Vector2(...woods[d.wood].slice(1))}
  shader.uniforms.species={value:new T.Vector4(...character[d.wood])}
- shader.vertexShader='attribute vec2 fiber; varying vec2 grainUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngrainUV=fiber;')
- shader.fragmentShader=functions+shader.fragmentShader.replace('#include <color_fragment>',shading)
+ shader.vertexShader='attribute vec2 fiber; varying vec2 grainUV; varying vec3 woodWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngrainUV=fiber; woodWorld=(modelMatrix*vec4(position,1.)).xyz;')
+ shader.fragmentShader='varying vec3 woodWorld;\n'+functions+shader.fragmentShader.replace('#include <color_fragment>',shading)
   .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
    roughnessFactor=clamp(finishParams.z+(species.w-.49)*.45+.13*vessel-.046*grainLight,.21,.86);`)
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
@@ -103,8 +103,9 @@ export function timber(shader,d,uniforms){
   .replace('#include <opaque_fragment>',`
    // Broad studio reflection. Use a swept light rather than a point
    // highlight so the finish stays legible on flat walls during orbit.
-   vec3 reflectedWood=reflect(-normalize(vViewPosition),normal);
-   float facingWood=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+   // Orthographic rays are parallel. Evaluate reflections in the fixed Z-up studio.
+   vec3 reflectedWood=inverseTransformDirection(reflect(vec3(0.,0.,-1.),normal),viewMatrix).xzy;
+   float facingWood=clamp(normal.z,0.,1.);
    float grazingWood=pow(1.-facingWood,4.);
    float polish=1.-roughnessFactor;
    float softbox=dot(reflectedWood,normalize(vec3(-.55,.86,-.23)));
@@ -113,7 +114,7 @@ export function timber(shader,d,uniforms){
              +.46*pow(max(0.,edgebox),mix(5.,36.,polish));
    // A soft rectangular light reflected in the coating. The position
    // term gives parallax across otherwise parallel orthographic faces.
-   vec2 pane=reflectedWood.xy-vec2(-.08,.92)+vViewPosition.xy/tileWidth*.28;
+   vec2 pane=reflectedWood.xy-vec2(-.08,.92)-woodWorld.xz/tileWidth*.28;
    pane.x+=pane.y*.55;
    float blur=.065+roughnessFactor*.38;
    vec2 falloff=1.-smoothstep(vec2(.0),vec2(blur),abs(pane)-vec2(.055,.43));

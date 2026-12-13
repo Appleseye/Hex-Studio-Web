@@ -143,26 +143,16 @@ export function createScene(host,select,hover,onOrbit){
   cam.position.add(delta);orbit.target.add(delta);orbit.update();queue()
  })
  const tiles=new T.Group()
- // One camera-relative soft key. A small diffuse floor keeps unlit faces readable.
+ // Fixed studio key. A soft bounce under the bench keeps connectors visible.
  const light=new T.DirectionalLight(0xffeee0,3.05)
  light.castShadow=true
  const resolution=matchMedia('(pointer:coarse)').matches?1024:2048
  light.shadow.mapSize.set(resolution,resolution)
  light.shadow.normalBias=.22;light.shadow.bias=-.00012;light.shadow.radius=resolution/170;light.shadow.intensity=.53
  const connectors=new T.Group()
- scene.add(connectors,tiles,light,light.target)
- let rig
- const direction=new T.Vector3(),lastDirection=new T.Vector3()
- function aimLight(){
-  const below=Math.max(0,-(cam.position.z-orbit.target.z)/cam.position.distanceTo(orbit.target))
-  // Bring the key toward the lens underneath so it reaches inside the shells.
-  const spread=1-.94*below**3
-  direction.set((rig?.[2]??-.78)*spread,(rig?.[3]??.52)*spread,1).normalize().applyQuaternion(cam.quaternion)
-  if(direction.distanceToSquared(lastDirection)<1e-12)return
-  lastDirection.copy(direction)
-  light.position.copy(light.target.position).addScaledVector(direction,light.shadow.camera.right*3)
-  renderer.shadowMap.needsUpdate=true
- }
+ const bounce=new T.HemisphereLight(0x000000,0xffead8,.62)
+ bounce.position.set(0,0,1)
+ scene.add(connectors,tiles,light,light.target,bounce)
  const contactCanvas=document.createElement('canvas')
  contactCanvas.width=contactCanvas.height=512
  const contactTexture=new T.CanvasTexture(contactCanvas)
@@ -234,7 +224,6 @@ export function createScene(host,select,hover,onOrbit){
   floor.visible=cam.position.z>orbit.target.z
   contact.visible=floor.visible
   if(focus)focus.visible=orbit.getPolarAngle()<Math.PI/2
-  aimLight()
   renderer.render(scene,cam)
  }
  const queue=()=>{if(!request)request=requestAnimationFrame(draw)}
@@ -277,7 +266,7 @@ export function createScene(host,select,hover,onOrbit){
   queue()
  }
  function update(d,data,reset,meshes){
-  rig=d.wood?lighting[d.lightRig||'Studio']:null
+  const rig=d.wood?lighting[d.lightRig||'Studio']:null
   light.color.set(rig?.[0]??0xffeee0);light.intensity=rig?.[1]??3.05
   parts=data.parts
   const previous=new Map(tiles.children.map(m=>[m.userData.signature,m]))
@@ -331,7 +320,7 @@ export function createScene(host,select,hover,onOrbit){
      else if(nz>0&&nz<1)light=1+.18*Math.sin(Math.PI*nz)
      for(let v=j;v<j+3;v++){
       const shade=light*(Math.abs(nz)<.1?.64+.36*pos.getZ(v)/t.h:1)
-      if(nz<-.99&&Math.abs(z-t.h+1.8)<.01&&parseInt(t.color.slice(3,5),16)<105){
+      if(!d.wood&&(d.method??'print')==='print'&&nz<-.99&&Math.abs(z-t.h+1.8)<.01&&parseInt(t.color.slice(3,5),16)<105){
        const c=new T.Color(t.color)
        color.set([.9/c.r,.74/c.g,.55/c.b],v*3)
       }else color.fill(shade,v*3,v*3+3)
@@ -406,7 +395,8 @@ export function createScene(host,select,hover,onOrbit){
   guides.yz.scale.set(h,z,1)
   guides.yz.position.set(origin.x,my,z/2)
   light.target.position.copy(center)
-  lastDirection.set(0,0,0)
+  // Z is up. Camera changes never invalidate the shadow map.
+  light.position.set(rig?.[2]??-.78,rig?.[3]??.52,1).setLength(r*3).add(center)
   Object.assign(light.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:.1,far:r*7})
   light.shadow.camera.updateProjectionMatrix()
   floor.position.x=center.x;floor.position.y=center.y
