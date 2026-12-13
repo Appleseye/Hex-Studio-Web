@@ -38,7 +38,7 @@ export function screenCell(dx,dy,unit,layout,settings){
  return {q,r}
 }
 const minGridUnit=12
-export function grid(canvas,stroke,apply,hover){
+export function grid(canvas,stroke,apply,hover,eraseBrush){
  const ctx=canvas.getContext('2d')
  let unit=50,x=0,y=0,drag,tool='Draw',parts=[],selected,layout,settings
  const w=()=>canvas.clientWidth,h=()=>canvas.clientHeight
@@ -54,8 +54,17 @@ export function grid(canvas,stroke,apply,hover){
   x=-(Math.max(...xs)+Math.min(...xs))*unit/2;y=(Math.max(...ys)+Math.min(...ys))*unit/2
   paint()
  }
+ let cursor,previewKey
+ function preview(p){
+  const id=p?key(cell(p.u,p.v)):undefined
+  cursor=p
+  if(id!==previewKey)paint()
+ }
  function paint(){
   if(!w())return
+  const target=cursor&&cell(cursor.u,cursor.v)
+  previewKey=target?key(target):undefined
+  const brush=target&&Math.max(Math.abs(target.q),Math.abs(target.r))<=200?eraseBrush(tool,target):null
   const ratio=Math.min(2,devicePixelRatio)
   canvas.width=w()*ratio;canvas.height=h()*ratio
   ctx.scale(canvas.width/w(),canvas.height/h())
@@ -116,19 +125,23 @@ export function grid(canvas,stroke,apply,hover){
    }
   }
   ctx.font='bold '+clamp(unit*.24,10,19)+'px Space';ctx.textAlign='center';ctx.textBaseline='middle'
-  const outlines=new Path2D()
+  const outlines=new Path2D(),erasing=new Path2D()
   for(const t of parts){
    const [u,v]=xy(t,unit,layout,settings),hex=motif?paths[motif.index(t)]:strip?stripPath(t):weave?weave[1+weaveKind(t.r)]:(tri?(t.q+t.r)%2:!Number.isInteger(t.q))?small:primary
    ctx.save();ctx.translate(u,-v);ctx.fillStyle=t.color;ctx.fill(hex)
    ctx.strokeStyle='#181319';ctx.stroke(hex)
-   if(selected?.has(key(t)))outlines.addPath(hex,{e:u,f:-v})
-   ctx.fillStyle=parseInt(t.color.slice(3,5),16)>144?'#241319':'white'
+   if(brush?.has(key(t))){
+    ctx.fillStyle='#b51f3aeb';ctx.fill(hex)
+    erasing.addPath(hex,{e:u,f:-v})
+   }else if(selected?.has(key(t)))outlines.addPath(hex,{e:u,f:-v})
+   ctx.fillStyle=!brush?.has(key(t))&&parseInt(t.color.slice(3,5),16)>144?'#241319':'white'
    if(unit>=21)ctx.fillText(t.i+1,0,0,unit*(hex===small?.35:.8))
    if(t.height!=null&&unit>=16)ctx.fillRect(-2,unit*(t.n===3?.15:hex===small?.2:.3),4,4)
    ctx.restore()
   }
   // Stroke once above all fills so neighboring tiles cannot cover half an edge.
   ctx.lineWidth=3;ctx.lineJoin='round';ctx.strokeStyle='#fff';ctx.stroke(outlines)
+  ctx.strokeStyle='#ffad98';ctx.stroke(erasing)
  }
  function cell(u,v){
   return screenCell(u-w()/2-x,v-h()/2-y,unit,layout,settings)
@@ -169,19 +182,26 @@ export function grid(canvas,stroke,apply,hover){
   if(e.pointerType==='touch'){
    touches.set(e.pointerId,p)
    canvas.setPointerCapture(e.pointerId)
-   if(touches.size>1){drag=null;return}
+   if(touches.size>1){drag=null;preview();return}
   }
   if(drag)return
   hover();canvas.setPointerCapture(e.pointerId)
   drag={id:e.pointerId,x:p.u,y:p.v,seen:new Set(),tool:e.button===2?'Erase':e.button===1||e.shiftKey?'Pan':tool}
   stroke(e.ctrlKey||e.metaKey)
-  if(e.pointerType!=='touch')move(p)
+  if(e.pointerType==='touch'&&(tool==='Erase'||tool==='Wide erase'))preview(p)
+  else{
+   preview()
+   if(e.pointerType!=='touch')move(p)
+  }
  }
  canvas.onpointermove=e=>{
   const p=point(e)
   if(!touches.has(e.pointerId)){
    if(drag?.id===e.pointerId)move(p)
-   else if(!drag&&!touches.size&&e.pointerType!=='touch')hover(key(cell(p.u,p.v)),e)
+   else if(!drag&&!touches.size&&e.pointerType!=='touch'){
+    preview(!e.shiftKey&&(tool==='Erase'||tool==='Wide erase')?p:null)
+    hover(key(cell(p.u,p.v)),e)
+   }
    return
   }
   if(touches.size>=2){
@@ -192,7 +212,7 @@ export function grid(canvas,stroke,apply,hover){
    zoom(b.distance/a.distance,b.u,b.v)
   }else{
    touches.set(e.pointerId,p)
-   if(drag?.id===e.pointerId&&Math.hypot(p.u-drag.x,p.v-drag.y)>4)move(p)
+   if(drag?.id===e.pointerId&&Math.hypot(p.u-drag.x,p.v-drag.y)>4){preview();move(p)}
   }
  }
  canvas.onpointerup=e=>{
@@ -205,13 +225,15 @@ export function grid(canvas,stroke,apply,hover){
    }
    drag=null
   }
+  preview()
   touches.delete(e.pointerId)
  }
  canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+  preview()
   touches.delete(e.pointerId)
   if(drag?.id===e.pointerId)drag=null
  }
- canvas.onpointerleave=()=>hover()
+ canvas.onpointerleave=()=>{preview();hover()}
  canvas.oncontextmenu=e=>e.preventDefault()
  function zoom(f,u=w()/2,v=h()/2){
   const next=clamp(unit*f,minGridUnit,190)
@@ -224,5 +246,5 @@ export function grid(canvas,stroke,apply,hover){
  })
  canvas.onwheel=e=>{e.preventDefault();const {u,v}=point(e);if(e.deltaY>0&&unit<=minGridUnit)return;zoom(Math.exp(-e.deltaY*.0015),u,v)}
  new ResizeObserver(paint).observe(canvas)
- return {fit,zoom,setTool:v=>tool=v,update:(data,k)=>{settings=data;layout=data.layout;parts=data.parts;selected=k;paint()}}
+ return {fit,zoom,setTool:v=>{tool=v;preview()},update:(data,k)=>{settings=data;layout=data.layout;parts=data.parts;selected=k;paint()}}
 }

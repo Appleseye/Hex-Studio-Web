@@ -84,6 +84,11 @@ function back(from,to){
 $('undo').onclick=()=>back(undo,redo)
 $('redo').onclick=()=>back(redo,undo)
 let first=true,extend=false
+function eraseBrush(tool,t){
+ const brush=new Set([key(t)])
+ if(tool==='Wide erase')for(const [q,r] of neighborOffsets(d,t))brush.add(key({q:t.q+q,r:t.r+r}))
+ return brush
+}
 const drawing=grid($('grid'),add=>{begin();first=true;extend=add},(tool,t)=>{
  const i=d.tiles.findIndex(v=>key(v)===key(t))
  if(tool==='Select'){
@@ -96,9 +101,8 @@ const drawing=grid($('grid'),add=>{begin();first=true;extend=add},(tool,t)=>{
   showSelection()
   return
  }
- if(tool==='Wide erase'){
-  const brush=new Set([key(t)])
-  for(const [q,r] of neighborOffsets(d,t))brush.add(key({q:t.q+q,r:t.r+r}))
+ if(tool==='Wide erase'||tool==='Erase'){
+  const brush=eraseBrush(tool,t)
   const remaining=d.tiles.filter(v=>!brush.has(key(v)))
   if(remaining.length===d.tiles.length)return
   if(first){remember();first=false}
@@ -111,10 +115,9 @@ const drawing=grid($('grid'),add=>{begin();first=true;extend=add},(tool,t)=>{
  if(tool==='Draw'&&d.tiles.length>=127)return message('This design has reached 127 tiles.')
  if(first){remember();first=false}
  if(tool==='Draw')d.tiles.push({...t,height:null})
- else if(tool==='Erase'){d.tiles.splice(i,1);selected.delete(key(t))}
 
  refresh()
-},hover)
+},hover,eraseBrush)
 try{scene=createScene($('three'),select,hover,()=>highlight('views','view',''))}
 catch(e){console.warn(e);$('fallback').hidden=false}
 const compact=matchMedia('(max-width:850px), (pointer:coarse) and (max-width:1100px)')
