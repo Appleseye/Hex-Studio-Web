@@ -200,6 +200,8 @@ export function validate(d){
   if(d.layout==='weave')check((t.q-t.r)%2===0)
   check(!used.has(key(t)));used.add(key(t))
  }
+ // Accept older files but upgrade shallow sockets on the next print export.
+ if(d.method!=='panel'&&d.method!=='cnc'&&d.printJoint!=='deep')d={...d,printJoint:'deep'}
  return d.fluted?{...d,fluted:false}:d
 }
 export const dirs=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]]

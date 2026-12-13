@@ -615,7 +615,7 @@ for(const id of ['sheen','lightRig'])$(id).onclick=e=>{
 }
 $('clearWood').onclick=()=>changeDesign('wood','')
 $('grain').onchange=$('panelGrain').onchange=e=>changeDesign('grain',e.target.value)
-for(const k of ['printJoint','keySize','material'])$(k).onchange=e=>changeDesign(k,e.target.value)
+for(const k of ['keySize','material'])$(k).onchange=e=>changeDesign(k,e.target.value)
 function solidControls(){
  $('solid').hidden=d.method!=='cnc'
  if(d.method!=='cnc')return
@@ -692,8 +692,6 @@ function controls(){
  $('plateOption').hidden=d.method!=='panel'
  $('plate').checked=d.plate!==false
  $('method').value=d.method||'print'
- $('printJointBox').hidden=$('method').value!=='print'
- $('printJoint').value=d.printJoint||'standard'
  Object.assign($('thickness'),{min:display(1),max:display(24),step:'any',value:inch?inches(d.thickness??3):display(d.thickness??3)})
  $('sideStock').hidden=d.method!=='panel'
  $('stockInfo').textContent=d.method==='panel'?(uKey(d)?'Open · U-key · minimum height '+(fork(d).height+capSize(d)+1).toFixed(1)+' mm':openBack(d)?blockDepth(d.thickness)?'Open · two blocks per key':'Open · slots in walls':'9 mm base')+' · '+capSize(d)+' mm cap · '+(lid(d)==='overlay'?'Use measured stock':'Square outer edge'):''
@@ -835,7 +833,7 @@ function exportSnapshot(){
  }
  const method=$('method').value
  const name=filename()+(method==='print'?'':'-'+method),key='hexstudio:export:'+name.toLowerCase()
- const snapshot='cam1/'+JSON.stringify(d)+(inch?'in':'mm')
+ const snapshot=(method==='print'?'print-deep/':'cam1/')+JSON.stringify(d)+(inch?'in':'mm')
  let last=revisions.get(key)
  try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
  const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1
@@ -865,6 +863,7 @@ $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('
  if(next==='cnc'&&d.method!=='cnc'&&!d.keySize)d.keySize=inch?'autoIn':'autoMM'
  if(e.target.id==='thickness'&&inch&&!Number.isFinite(parseInches($('thickness').value))){message('Enter stock as inches, e.g. 1/2.');controls();return}
  d.method=next
+ if(next==='print')d.printJoint='deep'
  if(next==='panel'){
   d.plate=$('plate').checked
   if(e.target.id==='stock'&&$('stock').value)d.thickness=+$('stock').value
@@ -883,11 +882,11 @@ function review(){
   const pair=testPair(d,data)
   $('testFit').disabled=!!pending||!pair
   $('testFit').textContent=pending?.fit?'Building test fit…':'Download test fit'
-  $('fitNote').textContent=pair?'Two short wall sections and one '+(d.printJoint==='deep'?'11.6 mm snug':'6.2 mm')+' key on one plate. Test pieces only.':'Draw two tiles sharing a keyed edge to test the fit.'
+  $('fitNote').textContent=pair?'Two wall sections and one 11.6 mm snug key on a single test plate.':'Draw two tiles sharing a keyed edge to test the fit.'
  }
  $('kitContents').textContent=(print?'Printable STLs':panel?'Cut lists, sheet layouts and 1:1 Letter templates'+(d.sheetMode==='cnc'?' with STEP parts and CNC DXFs':''):'STEP solids and CNC DXFs')+', PDF drawings, underside map, instructions and editable design.'
  if(!pending)$('kit').textContent=print?'Download STL kit':panel?'Download panel kit':'Download CNC kit'
- $('methodHelp').textContent=print?'Print face down. Check the joint on scrap sections first.':openBack(d)?'Bond blocks flush inside the open rim. Cut pockets after bonding. Recess IDs under the cap before assembly.':panel?'Bond mitered sides between a 9 mm pocketed base and a 6 mm cap.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
+ $('methodHelp').textContent=print?'Print face down. For older 6.2 mm pockets, reprint from the original ZIP.':openBack(d)?'Bond blocks flush inside the open rim. Cut pockets after bonding. Recess IDs under the cap before assembly.':panel?'Bond mitered sides between a 9 mm pocketed base and a 6 mm cap.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
  const {parts,edges}=data
  const adj=parts.map(()=>[])
  for(const [a,b] of edges){adj[a].push(b);adj[b].push(a)}

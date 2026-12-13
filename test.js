@@ -13,14 +13,14 @@ for(const study of Object.values(studies)){
 import {studies,validate,resolve,patterns} from './model.js'
 import {kernel,binary} from './cad.js'
 import {views,drawing,assembly} from './drawings.js'
-import {outline} from './cad.js'
+
 function checkDrawing(mesh,t,d){
  const {top,base,section,bounds}=views(mesh)
  assert(top.length&&base.length&&section.length)
- assert(Math.abs(bounds[2][1]-(t?.h??6.2))<.001)
- const {svg,dxf}=drawing('test',mesh,t?.points||outline,1,d,t)
+ assert(Math.abs(bounds[2][1]-(t?.h??11.6))<.001)
+ const {svg,dxf}=drawing('test',mesh,t?.points||build.keyPath(d),1,d,t)
  assert(!/NaN|undefined|Infinity/.test(svg+dxf))
- if(!t)assert.match(svg,/Waist +5 wide/)
+ if(!t)assert(svg.includes('Socket clearance / 0.05 mm per side'))
  assert(dxf.includes('LWPOLYLINE')&&dxf.includes('$INSUNITS'))
 }
 import {heightLevels} from './model.js'
@@ -74,7 +74,7 @@ function closed(mesh){
 const key=build(null)
 closed(key)
 checkDrawing(key)
-for(const [k,n] of [16,8.126,6.2].entries()){
+for(const [k,n] of [16.1,8.226,11.6].entries()){
  const vals=key.vertProperties.filter((v,i)=>i%3===k)
  assert(Math.abs(Math.max(...vals)-Math.min(...vals)-n)<.001)
 }
@@ -148,6 +148,15 @@ console.log('Mixed and square mesh, seam and drawing checks passed')
 
 import {families,periodic} from './periodic.js'
 import {gallery} from './model.js'
+for(const layout of [undefined,'mixed','square','triangle','weave','strip',...Object.keys(families),'voronoi']){
+ const doc=validate({...gallery(layout)[0],minimum:24,maximum:24,method:'print',printJoint:'standard'})
+ assert.equal(doc.printJoint,'deep')
+ const t=resolve(doc).parts.find(t=>t.sides.length&&t.height==null)
+ assert.equal(t.h,24)
+ const mesh=build(doc,t)
+ closed(mesh)
+ assert(mesh.vertProperties.some((v,i)=>i%3===2&&Math.abs(v-11.6)<.001))
+}
 for(const layout of [undefined,'mixed','square','triangle','weave','strip',...Object.keys(families)]){
  const presets=gallery(layout)
  assert.equal(presets.length,3)
@@ -349,18 +358,21 @@ await import('./worker.js')
  const plate=build.fitPlate(d,pair)
  closed(plate)
  assert.deepEqual(files['Trial-v001-joint-test.stl'],binary(plate))
- for(const printJoint of ['standard','deep']){
+ for(const printJoint of [undefined,'standard','deep']){
   const design={...d,printJoint}
   const key=build(design),bounds=views(key).bounds
-  const depth=printJoint==='deep'?11.6:6.2
+  const depth=11.6
   assert(Math.abs(bounds[2][1]-depth)<.001)
-  assert(Math.abs(bounds[0][1]*2-(depth===11.6?16.1:16))<.001)
+  assert(Math.abs(bounds[0][1]*2-16.1)<.001)
   const test=build.fitPlate(design,pair)
   closed(test)
   for(const m of [build(design,pair[0]),test])assert(m.vertProperties.some((v,i)=>i%3===2&&Math.abs(v-depth)<.001))
   await globalThis.onmessage({data:{d:design,mode:'kit'}})
   assert(!result.error,result.error)
-  assert.deepEqual(readKit(result.file)['butterfly-key.stl'],binary(key))
+  const output=readKit(result.file)
+  assert.deepEqual(output['butterfly-key.stl'],binary(key))
+  assert.equal(JSON.parse(strFromU8(output['design.hex.json'])).printJoint,'deep')
+  assert(strFromU8(output['PRINT.txt']).includes('11.6 mm'))
  }
 }
 for(const doc of [pearl,{...pearl,tiles:pearl.tiles.slice(0,1)},
@@ -403,7 +415,7 @@ for(const method of ['cnc','panel','print']){
  closed(mesh)
  const z=Array.from(mesh.vertProperties).filter((_,i)=>i%3===2)
  const level=h=>z.some(v=>Math.abs(v-h)<.0001)
- assert(level(6.2))
+ assert(level(method==='print'?11.6:6.2))
  assert.equal(level(.6),method!=='print')
  assert.equal(level(9),method==='panel')
  assert.equal(level(t.h-2.4),method==='print')

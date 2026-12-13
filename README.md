@@ -77,7 +77,7 @@ Exported parts carry the sculpture name and revision, for example `Pearl-v003-ti
 
 On shared sheets the ID target marks where to engrave one number per blank. Hold the part as shown in view 02 and rotate only the ID. Positive angles in the CSV are clockwise. If printing, use each tile STL once as supplied. The sheet quantity counts all copies together.
 
-> **Test the fit first.** Slice two connected tiles and one key before committing to a full set. Bring the walls flush together and press the key into the underside pockets. Check for cracks, sideways play and retention when turned over. The original hex joint was tested in PLA. The newer layouts have digital checks only. Export review does not certify strength or wall mounting.
+> **Test the fit first.** Slice the compact test plate before committing to a full set. Bring the walls flush together and press the key into the underside pockets. Check for cracks, sideways play and retention when turned over. The original hex joint was tested in PLA. The newer layouts have digital checks only. Export review does not certify strength or wall mounting.
 
 ## Build details
 
@@ -91,7 +91,7 @@ With extra reference files enabled, the root tile STL represents the bonded tile
 
 Choose mm or inches in **Build settings**. Enter inches as decimals or fractions such as `2 1/2`. Saw drawings show exact fractions where available and mark approximate dimensions with ~ to the nearest 1/32 inch. Stock and joint callouts retain metric sizes where needed. Use the full-size template for fitting. Other drawings use fractions for exact 1/64-inch increments and decimals otherwise. In **Build settings**, inch sliders snap to 1/16 inch by default. Select 1/8 inch or turn snapping off. Bevels use 1/64 inch when snapping is on. Typed measurements bypass the slider grid. A regular hex can be sized by one edge or across flats (edge × √3). Octagons and squares share one edge length. The remaining uniform tilings use the common edge directly. Voronoi shows the mean of all drawn tile sides, which varies with the selection of cells. The switch changes dimensional entries, drawing sets and dimensional CSV columns. DXFs, STLs, saved model coordinates and fabrication notes stay metric. Check actual stock thickness before cutting.
 
-In **3D print → Export review**, choose **Download test fit** to print two cropped hex walls and a key on a single plate. The standardized test checks the selected joint only. Print all tiles in the full build. Standard uses a 6.2 mm pocket. Deep snug is experimental and uses 11.6 mm engagement with 0.05 mm nominal side clearance. Keep the same setting for the test and full kit.
+In **3D print → Export review**, choose **Download test fit** to print two cropped hex walls and a key on a single plate. All new 3D print exports use the same 11.6 mm deep snug joint with 0.05 mm nominal side clearance, including exports from older designs. The test pieces are separate from the full build. For replacement parts that match older 6.2 mm pockets, use the original ZIP.
 
 For panels, choose **Shape → Height distribution → Increment** to lock the spacing between heights. A 2–4 inch range at 1/4 inch yields nine available heights. The last full step stays within the maximum. Individual height overrides remain fixed. Choose **Stepped** to set a level count instead and distribute levels evenly across the whole range.
 

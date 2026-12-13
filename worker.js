@@ -20,7 +20,8 @@ function map(d,parts,under){
 }
 onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
  try{
-  const {parts,edges,joint}=resolve(validate(d))
+  d=validate(d)
+  const {parts,edges,joint}=resolve(d)
   if(joint?.error)throw Error(joint.error)
   const design=d
   if(joint)d={...d,resolvedKey:joint.id}
@@ -63,7 +64,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
   if(mode==='preview')return postMessage({mode,id,meshes})
   const files={'design.hex.json':strToU8(JSON.stringify(design,null,2)),
   'front.svg':strToU8(map(d,parts,false)),'underside.svg':strToU8(map(d,parts,true)),
-  'PRINT.txt':strToU8(!edges.length?'Print the tile face down as supplied. Dimensions in mm.':(d.printJoint==='deep'?'Deep snug key and pocket, 11.6 mm.':'Standard key and pocket, 6.2 mm.')+' Use matching parts. Do not mix with earlier sharp keys. Print each numbered tile once, face down as supplied. Print '+edges.length+' copies of the butterfly key. Check fit with two adjacent tiles before printing the full set. Dimensions in mm.'),
+  'PRINT.txt':strToU8(!edges.length?'Print the tile face down as supplied. Dimensions in mm.':'Snug butterfly key and pocket, 11.6 mm deep. Use matching parts. For older shallow pockets, reprint from the original kit. Print each numbered tile once, face down as supplied. Print '+edges.length+' copies of the butterfly key. Check fit with two adjacent tiles before printing the full set. Dimensions in mm.'),
   'tiles.csv':strToU8('tile,q,r,height_mm,neighbors\n'+parts.map(t=>[t.i+1,t.q,t.r,t.h,edges.filter(([a,b])=>a===t.i||b===t.i).map(([a,b])=>1+(a===t.i?b:a)).join(' ')].join(',')).join('\n'))}
   const families=panel?panelFamilies(parts):[]
   const groups=panel?families.map(family=>({part:family[0].tile,family})):bodyGroups(parts)
