@@ -64,7 +64,9 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
   if(!w())return
   const target=cursor&&cell(cursor.u,cursor.v)
   previewKey=target?key(target):undefined
-  const brush=target&&Math.max(Math.abs(target.q),Math.abs(target.r))<=200?eraseBrush(tool,target):null
+  const valid=target&&Math.max(Math.abs(target.q),Math.abs(target.r))<=200
+  const ghost=valid&&tool==='Draw'&&parts.length<127&&!parts.some(t=>key(t)===previewKey)
+  const brush=valid&&tool!=='Draw'?eraseBrush(tool,target):null
   const ratio=Math.min(2,devicePixelRatio)
   canvas.width=w()*ratio;canvas.height=h()*ratio
   ctx.scale(canvas.width/w(),canvas.height/h())
@@ -123,6 +125,15 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
      }
     }
    }
+  }
+  if(ghost){
+   const [u,v]=xy(target,unit,layout,settings)
+   const shape=path(target.q,target.r)
+   ctx.save();ctx.translate(u,-v)
+   ctx.fillStyle='rgba(255,173,130,.32)';ctx.fill(shape)
+   ctx.lineWidth=clamp(unit*.035,1,2);ctx.lineJoin='round'
+   ctx.strokeStyle='#ffbd98';ctx.stroke(shape)
+   ctx.restore()
   }
   ctx.font='bold '+clamp(unit*.24,10,19)+'px Space';ctx.textAlign='center';ctx.textBaseline='middle'
   const outlines=new Path2D(),erasing=new Path2D()
@@ -188,7 +199,7 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
   hover();canvas.setPointerCapture(e.pointerId)
   drag={id:e.pointerId,x:p.u,y:p.v,seen:new Set(),tool:e.button===2?'Erase':e.button===1||e.shiftKey?'Pan':tool}
   stroke(e.ctrlKey||e.metaKey)
-  if(e.pointerType==='touch'&&(tool==='Erase'||tool==='Wide erase'))preview(p)
+  if(e.pointerType==='touch'&&(tool==='Draw'||tool==='Erase'||tool==='Wide erase'))preview(p)
   else{
    preview()
    if(e.pointerType!=='touch')move(p)
@@ -199,7 +210,7 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
   if(!touches.has(e.pointerId)){
    if(drag?.id===e.pointerId)move(p)
    else if(!drag&&!touches.size&&e.pointerType!=='touch'){
-    preview(!e.shiftKey&&(tool==='Erase'||tool==='Wide erase')?p:null)
+    preview(!e.shiftKey&&(tool==='Draw'||tool==='Erase'||tool==='Wide erase')?p:null)
     hover(key(cell(p.u,p.v)),e)
    }
    return
