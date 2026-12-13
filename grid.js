@@ -115,15 +115,19 @@ export function grid(canvas,stroke,apply,hover){
    }
   }
   ctx.font='bold '+clamp(unit*.24,10,19)+'px Space';ctx.textAlign='center';ctx.textBaseline='middle'
+  const outlines=new Path2D()
   for(const t of parts){
    const [u,v]=xy(t,unit,layout,settings),hex=motif?paths[motif.index(t)]:strip?stripPath(t):weave?weave[1+weaveKind(t.r)]:(tri?(t.q+t.r)%2:!Number.isInteger(t.q))?small:primary
    ctx.save();ctx.translate(u,-v);ctx.fillStyle=t.color;ctx.fill(hex)
-   ctx.lineWidth=selected?.has(key(t))?3:1;ctx.strokeStyle=selected?.has(key(t))?'#fff':'#181319';ctx.stroke(hex)
+   ctx.strokeStyle='#181319';ctx.stroke(hex)
+   if(selected?.has(key(t)))outlines.addPath(hex,{e:u,f:-v})
    ctx.fillStyle=parseInt(t.color.slice(3,5),16)>144?'#241319':'white'
    if(unit>=21)ctx.fillText(t.i+1,0,0,unit*(hex===small?.35:.8))
    if(t.height!=null&&unit>=16)ctx.fillRect(-2,unit*(t.n===3?.15:hex===small?.2:.3),4,4)
    ctx.restore()
   }
+  // Stroke once above all fills so neighboring tiles cannot cover half an edge.
+  ctx.lineWidth=3;ctx.lineJoin='round';ctx.strokeStyle='#fff';ctx.stroke(outlines)
  }
  function cell(u,v){
   return screenCell(u-w()/2-x,v-h()/2-y,unit,layout,settings)
