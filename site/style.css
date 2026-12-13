@@ -302,6 +302,8 @@ button.primary{background:linear-gradient(115deg,#ffb687,#ff866c);box-shadow:ins
 #buildBox{padding:14px;margin:0 -7px 18px;border:1px solid #574349;border-radius:15px;background:linear-gradient(150deg,#38272c66,#1c1a2055)}
 #buildBox:has(#review:not([hidden])){border-color:#c68769}
 .buildHead{margin-bottom:14px;color:#ffc3a0;font-size:14px}
+#snapRow{margin:0 0 14px;font-size:14px}
+#snapRow select{width:116px}
 #units{display:flex;background:#151419;border-radius:9px;padding:3px}
 #units button{transition:none;padding:6px 13px;font-size:13px}
 #units button[aria-pressed="true"]{background:#ffad82;color:#261519}

@@ -65,10 +65,11 @@
   <div id="panel">
    <div id="buildBox" hidden>
     <div class="row buildHead"><strong>Units</strong><div id="units" role="group" aria-label="Measurement units"><button id="metric">mm</button><button id="imperial">in</button></div></div>
+    <label id="snapRow" class="row" hidden>Inch slider snap<select id="inchSnap"><option value="16">1/16 in</option><option value="8">1/8 in</option><option value="0">Off</option></select></label>
     <label class="row" for="method">Manufacturing method</label>
     <select id="method"><option value="print">3D print</option><option value="cnc">CNC / Solid stock</option><option value="panel">Panel construction</option></select>
     <div id="solid" hidden>
-     <label>Stock material<select id="material"><option>Wood</option><option>Aluminum</option><option>Steel</option></select></label>
+     <label>Tile material · weight estimate<select id="material"><option>Wood</option><option>Aluminum</option><option>Steel</option></select></label>
      <label>Butterfly key · length × thickness<select id="keySize"></select></label>
      <small id="keyInfo"></small>
     </div>

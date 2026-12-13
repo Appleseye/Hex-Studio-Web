@@ -9,11 +9,20 @@ import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,
 import {heightLevels,neighborOffsets,minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,ranges,limits} from './model.js'
 import {createScene} from './scene.js'
 import {sizes,densities} from './joints.js'
-import {inches,parseInches} from './units.js'
+import {inches,parseInches,inchGrid} from './units.js'
 import {cutterNote} from './cam.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
-let inch=false
+let inch=false,snap=16
+try{
+ const saved=localStorage.getItem('hexstudio:inchSnap')
+ if(['0','8','16'].includes(saved))snap=+saved
+}catch{}
+$('inchSnap').onchange=e=>{
+ snap=+e.target.value
+ try{localStorage.setItem('hexstudio:inchSnap',String(snap))}catch{}
+ controls()
+}
 try{inch=localStorage.getItem('hexstudio:units')==='in'}catch{}
 const display=v=>inch?+(v/25.4).toFixed(4):v
 const mm=v=>inch?+(v*25.4).toFixed(8):v
@@ -380,11 +389,12 @@ function field(parent,k,label,step=1,unit='mm'){
   if(!editStart)begin()
   v=clamp(k==='levels'?Math.round(v):v,lo,hi)
   if(k==='height')chosen().forEach(t=>t.height=v)
+  else if(k==='edge')d.width=clamp(v*Math.sqrt(3),44,ranges(d).width[1])
   else d[k]=k==='minimum'?Math.min(v,d.maximum):k==='maximum'?Math.max(v,d.minimum):v
   refresh()
  }
  slider.oninput=()=>apply(+slider.value)
- const finishSize=()=>{if(k==='width'&&d.method!=='print'&&d.method)refresh(true)}
+ const finishSize=()=>{if((k==='width'||k==='edge')&&d.method!=='print'&&d.method)refresh(true)}
  slider.onchange=()=>{if(editStart)remember();controls();finishSize()}
  // Intercept touch before the native range can jump to the finger position.
  // Keep vertical swipes available for scrolling, even over the thumb.
@@ -407,7 +417,7 @@ function field(parent,k,label,step=1,unit='mm'){
    if(Math.abs(dx)<10||Math.abs(dx)<1.5*Math.abs(dy))return
    drag.active=true;begin()
   }
-  const delta=dx*(hi-lo)/Math.max(1,slider.clientWidth-19)
+  const delta=dx*(slider.max-slider.min)/Math.max(1,slider.clientWidth-19)
   slider.value=drag.value+delta
   apply(+slider.value)
  }
@@ -417,25 +427,36 @@ function field(parent,k,label,step=1,unit='mm'){
   drag=null
  }
  number.onchange=()=>{const value=inch&&unit==='mm'?parseInches(number.value):+number.value
-  if(number.value!==''&&Number.isFinite(value)){apply(unit==='mm'?mm(value):value);remember();finishSize()}
+  if(k==='edge'&&(!Number.isFinite(value)||mm(value)<lo||mm(value)>hi)){
+   const bound=(v,fn)=>fn(v/(inch?25.4:1)*10000)/10000
+   message('Use a side length from '+bound(lo,Math.ceil)+' to '+bound(hi,Math.floor)+(inch?' in':' mm'))
+  }else if(number.value!==''&&Number.isFinite(value)){apply(unit==='mm'?mm(value):value);remember();finishSize()}
   else if(number.value)message('Enter a decimal or a fraction like 2 1/2.')
   controls()}
  fields[k]={div,set(v){
   hi=ranges(d)[k==='height'?'maximum':k]?.[1]??hi
-  number.max=slider.max=hi
+  if(k==='edge'){
+   lo=44/Math.sqrt(3);hi=ranges(d).width[1]/Math.sqrt(3)
+   div.hidden=!!d.layout
+  }
   if(k==='width'){
    lo=minWidth(d.layout)
-   slider.min=number.min=lo
    const label=d.layout==='voronoi'?'Seed spacing':periodic(d.layout)||['triangle','weave','strip'].includes(d.layout)?'Edge length':d.layout==='mixed'?'Octagon width':d.layout?'Square width':'Hex width · across flats'
    div.querySelector('label').textContent=label;number.setAttribute('aria-label',label+' value')
   }
   const converted=inch&&unit==='mm'
+  const denom=converted&&snap?(k.startsWith('bevel_')?64:snap):0
+  const range=denom?inchGrid(lo,hi,denom):{min:lo,max:hi,step}
+  slider.min=range.min;slider.max=range.max;slider.step=range.step
+  slider.title=denom?'Snaps to 1/'+denom+' in · Change in Build settings':''
+  if(converted)slider.setAttribute('aria-valuetext',inches(v)+' inches')
+  else slider.removeAttribute('aria-valuetext')
   number.type=converted?'text':'number'
   number.title=converted?'Inches, e.g. 2 1/2 or 2.5':''
   number.step=converted?'any':step
   number.min=converted?display(lo):lo;number.max=converted?display(hi):hi
   if(unit)number.nextSibling.textContent=converted?'in':unit
-  number.value=converted?inches(v):k==='width'?+v.toFixed(5):v;slider.value=v;slider.style.setProperty('--fill',100*(v-lo)/(hi-lo)+'%')}}
+  number.value=converted?inches(v):k==='width'||k==='edge'?+v.toFixed(5):v;slider.value=v;slider.style.setProperty('--fill',100*(slider.value-range.min)/(range.max-range.min)+'%')}}
  $(parent).append(div)
 }
 for(const [i,label] of ['Bed width','Bed depth','Build height'].entries())field('printer','bed_'+'xyz'[i],label)
@@ -496,22 +517,8 @@ $('layouts').onclick=e=>{
 }
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
-const edgeRow=document.createElement('div')
-edgeRow.className='field row'
-edgeRow.innerHTML='<label for="hexEdge">Hex side length</label><div class="num"><input type="number" step="any" id="hexEdge"><span>mm</span></div>'
-$('sizing').append(edgeRow)
-const edge=$('hexEdge')
-edge.onkeydown=e=>{if(e.key==='Enter')edge.blur()}
-edge.onchange=()=>{
- const side=inch?parseInches(edge.value)*25.4:+edge.value
- const width=side*Math.sqrt(3),[lo,hi]=ranges(d).width
- if(!Number.isFinite(width)||width<lo||width>hi){
-  const limit=(n,fn)=>fn(n/Math.sqrt(3)/(inch?25.4:1)*10000)/10000
-  message('Use a side length from '+limit(lo,Math.ceil)+' to '+limit(hi,Math.floor)+(inch?' in':' mm'))
-  controls();return
- }
- begin();remember();d.width=width;refresh(true)
-}
+field('sizing','edge','Hex side length',.1)
+fields.edge.div.querySelector('.num input').id='hexEdge'
 field('variation','irregularity','Irregularity',1,'%')
 $('shuffle').onclick=()=>{
  begin();remember()
@@ -598,8 +605,8 @@ function solidControls(){
  $('material').value=material
  const mass=data.parts.reduce((s,t)=>s+stockVolume(t),0)*density/1e9
  const dims=sizes[data.joint.id].map(x=>inch?inches(x):x).join(' × ')+(inch?' in':' mm')
- $('keyInfo').textContent=data.joint.error||(!data.edges.length?'No shared edges.':dims+' · '+data.edges.length+' keys · '+(value.startsWith('auto')?'Sized to fit the tightest joint. ':'')+'For alignment only.')
- $('stockInfo').textContent='Before cuts, excluding keys · ~'+(inch?(mass*2.20462262).toFixed(2)+' lb':mass.toFixed(2)+' kg')+' at '+density+' kg/m³'
+ $('keyInfo').textContent=data.joint.error||(!data.edges.length?'No shared edges.':dims+' · '+data.edges.length+' keys · '+(value.startsWith('auto')?'Auto checks fit only. ':'')+'Alignment only. Support each tile independently.')
+ $('stockInfo').textContent=material+' before cuts, excluding keys · ~'+(inch?(mass*2.20462262).toFixed(2)+' lb':mass.toFixed(2)+' kg')+' at '+density+' kg/m³'
 }
 $('sheetMode').onchange=e=>changeDesign('sheetMode',e.target.value)
 $('wrap').onchange=e=>changeDesign('wrap',e.target.checked)
@@ -634,6 +641,8 @@ function controls(){
  highlight('stains','stain',d.stain||'Natural')
  $('stainName').textContent=d.stain||'Natural'
  if(d.wood)for(const b of $('stains').children)b.firstChild.style.backgroundColor=tone(d.wood,b.dataset.stain)
+ $('snapRow').hidden=!inch
+ $('inchSnap').value=String(snap)
  $('metric').setAttribute('aria-pressed',String(!inch))
  $('imperial').setAttribute('aria-pressed',String(inch))
  $('stockLabel').textContent='Side thickness ('+(inch?'in':'mm')+')'
@@ -685,14 +694,9 @@ function controls(){
   number.placeholder=mixed?'Mixed':''
   $('height').querySelector('label').textContent=tiles.length>1?'Set all heights':'Tile height'
  }
- edgeRow.hidden=!!d.layout
- edge.type=inch?'text':'number'
- edge.nextSibling.textContent=inch?'in':'mm'
- edge.value=inch?inches(d.width/Math.sqrt(3)):+(d.width/Math.sqrt(3)).toFixed(5)
- edge.title=inch?'Length of one hex edge, e.g. 2 or 1 3/4':'Length of one hex edge in millimeters'
  $('variation').hidden=d.layout!=='voronoi'
  fields.bevel_width.div.querySelector('label').textContent=d.layout==='voronoi'?'Min. bevel width':'Bevel width'
- for(const [k,f] of Object.entries(fields))if(k!=='height')f.set(d[k]??(k==='levels'?7:75))
+ for(const [k,f] of Object.entries(fields))if(k!=='height')f.set(k==='edge'?d.width/Math.sqrt(3):d[k]??(k==='levels'?7:75))
  $('pattern').value=d.pattern
  for(const id of ['bevel_enabled','numbers'])$(id).checked=d[id]
  $('bevel').hidden=!d.bevel_enabled
@@ -859,7 +863,8 @@ function review(){
  }
  if(method==='cnc'){
   if(data.joint.error)invalid=true
-  lines.push($('keyInfo').textContent,$('stockInfo').textContent)
+  if(data.joint.error)lines.push(data.joint.error)
+  else if(edges.length)lines.push('No load rating. Do not lift or hang the assembly by its keys.')
  }
  if(print&&large.length)lines.push('Too large as oriented: tile '+(large[0].i+1)+(large.length>1?' and '+(large.length-1)+' more':''))
  if(groups===1&&print&&!large.length)lines.push('Connected. Individual parts fit the selected build volume.')

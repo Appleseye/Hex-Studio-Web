@@ -9,6 +9,13 @@ export function inches(mm){
  while(n%2===0){n/=2;d/=2}
  return (ticks<0?'-':'')+(whole?whole+' ':'')+n+'/'+d
 }
+// Scale the underlying mm range from a zero-based inch grid. Native
+// ranges otherwise anchor their step at the metric lower bound.
+export function inchGrid(lo,hi,denominator){
+ const step=25.4/denominator
+ const at=i=>+(i*step).toFixed(8)
+ return {min:at(Math.ceil(lo/step-1e-9)),max:at(Math.floor(hi/step+1e-9)),step:at(1)}
+}
 export function parseInches(s){
  const value=s.trim().replace(/["″]$/,'').trim()
  if(/^(?:\d+\.?\d*|\.\d+)$/.test(value))return +value

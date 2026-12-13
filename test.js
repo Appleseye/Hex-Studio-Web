@@ -478,10 +478,16 @@ for(const [method,sheetMode] of [['print','saw'],['cnc','saw'],['panel','saw'],[
  assert.equal(has('BUILD.txt'),!print)
  if(panel&&sheetMode==='saw')assert(!/DXF|STL/i.test(strFromU8(files['Sample-v005-BUILD.txt'])))
 }
-import {inches,parseInches} from './units.js'
+import {inches,parseInches,inchGrid} from './units.js'
 import {writeSTEP} from './step.js'
 import {keyPart,partsForCAM,camDXF} from './cam.js'
 import {sizes} from './joints.js'
+for(const n of [8,16,64])for(const [lo,hi] of [[44,600],[44/Math.sqrt(3),120/Math.sqrt(3)],[24,180],[110,120],[.2,2]]){
+ const grid=inchGrid(lo,hi,n)
+ assert(grid.min>=lo&&grid.max<=hi)
+ assert(grid.min-lo<grid.step&&hi-grid.max<grid.step)
+ for(const v of [grid.min,grid.max,grid.step])assert(Math.abs(v*n/25.4-Math.round(v*n/25.4))<1e-9)
+}
 assert.equal(inches(50.8),'2')
 assert.equal(inches(6),'0.2362')
 assert.equal(inches(25.4*1.875),'1 7/8')
