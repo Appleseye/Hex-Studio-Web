@@ -1,5 +1,5 @@
 import {families,periodic} from './periodic.js'
-import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser} from 'lucide'
+import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye} from 'lucide'
 import {minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
 import {createScene} from './scene.js'
 import {grid} from './grid.js'
@@ -253,10 +253,23 @@ $('views').onclick=e=>{
 }
 $('inspect').onclick=()=>view('Base')
 $('fit').onclick=()=>{drawing.fit();scene?.fit()}
+let previousTool='Draw'
+$('quickErase').onclick=()=>{
+ const tool=$('quickErase').getAttribute('aria-pressed')==='true'?previousTool:'Erase'
+ $('tools').querySelector('[data-tool="'+tool+'"]').click()
+}
 for(const [tool,icon] of Object.entries({Draw:'pencil',Erase:'eraser',Select:'mouse-pointer-2',Pan:'hand'})){
  const b=document.createElement('button')
  b.title=tool;b.setAttribute('aria-label',tool);b.dataset.tool=tool;b.innerHTML='<i data-lucide="'+icon+'"></i>'
- b.onclick=()=>{collapse();$('toolMenu').querySelector('span').textContent=tool;drawing.setTool(tool);highlight('tools','tool',tool);$('hint').textContent=tool==='Select'?'Drag across tiles to select  ·  Ctrl or Cmd to toggle':b.title+'  ·  Drag on the grid'}
+ b.onclick=()=>{
+  collapse()
+  if(tool!=='Erase')previousTool=tool
+  $('quickErase').setAttribute('aria-pressed',String(tool==='Erase'))
+  $('toolMenu').querySelector('span').textContent=tool
+  drawing.setTool(tool)
+  highlight('tools','tool',tool)
+  $('hint').textContent=tool==='Select'?'Drag across tiles to select  ·  Ctrl or Cmd to toggle':b.title+'  ·  Drag on the grid'
+ }
  $('tools').append(b)
 }
 highlight('tools','tool','Draw')
@@ -638,5 +651,5 @@ window.addEventListener('keydown',e=>{
  else if(e.key==='Escape')select(null)
  else if(e.key.toLowerCase()==='f')$('fit').click()
 })
-createIcons({icons:{Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser}})
+createIcons({icons:{Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye}})
 refresh('Angle');changeMode(scene&&d.tiles.length?'3D':'Draw')

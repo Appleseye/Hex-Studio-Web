@@ -87,7 +87,7 @@ dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;fo
  #status{padding-bottom:max(16px,env(safe-area-inset-bottom))}
 }
 
-.compact,#resetView,.drawOnly #views{display:none}
+#quickErase,.compact,#resetView,.drawOnly #views{display:none}
 @media(max-width:850px), (pointer:coarse) and (max-width:1100px){
  #stage #hint,#stage .views,#stage .tools{display:none}
  #stage .modes{top:9px;left:9px;transform:none;padding:3px;gap:2px}
@@ -96,8 +96,14 @@ dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;fo
  #stage .modes svg,#stage .modes [data-mode="Split"]{display:none}
  #stage .compact{display:flex;position:absolute;left:9px;padding:0 11px;height:42px;gap:7px;font-size:13px;background:#171419de}
  .compact:after{content:'';width:6px;height:6px;border:solid var(--peach);border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg)}
- #stage #toolMenu{top:61px;left:105px;height:44px}
- #viewMenu{top:61px}
+ #stage #viewMenu,#stage #toolMenu{top:9px;left:auto;right:9px;height:44px}
+ #stage #viewMenu{width:44px;padding:0}
+ #stage #viewMenu:after,#stage.drawOnly #viewMenu{display:none}
+ #viewMenu svg{width:22px;height:22px}
+ #stage #toolMenu{width:86px}
+ #stage.drawOnly #quickErase{display:flex;position:absolute;right:101px;top:9px;width:48px;height:46px;color:#ffb49d;background:#241a20ee;border-color:#93584e}
+ #quickErase svg{width:24px;height:24px}
+ #stage.drawOnly #quickErase[aria-pressed=true]{background:var(--peach);color:#23151b;border-color:#ffe1ce}
 
  #stage .compact[aria-expanded=true]{color:var(--peach);border-color:#aa7565}
  #stage .bottom{position:static;transform:none}
@@ -106,8 +112,7 @@ dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;fo
   transform:none;z-index:6;max-height:calc(100% - 60px);overflow:auto;overscroll-behavior:contain;
   background:#1c181efc;min-width:145px;pointer-events:auto
  }
- #stage #views.expanded{top:107px;bottom:auto;max-height:calc(100% - 112px)}
- #stage #tools.expanded{top:107px;left:105px;max-height:calc(100% - 112px)}
+ #stage #views.expanded,#stage #tools.expanded{top:59px;left:auto;right:9px;bottom:auto;max-height:calc(100% - 65px)}
  #stage .expanded button{justify-content:flex-start;min-height:42px;padding:9px 12px}
  #stage .tools button:after{content:attr(title);display:block;position:static;background:none;padding:0}
  #resetView{display:flex;color:var(--peach)}
@@ -276,3 +281,8 @@ button.primary{background:linear-gradient(115deg,#ffb687,#ff866c);box-shadow:ins
 #variation .field{margin-bottom:12px}
 #shuffle{border:1px solid #71483e;background:#362729;color:var(--peach)}
 #shuffle:hover{background:#52312d}
+@media(max-width:345px){
+ #stage .modes button{padding:0 5px;min-width:39px}
+ #stage #toolMenu{width:75px;padding:0 5px}
+ #stage.drawOnly #quickErase{right:89px}
+}
