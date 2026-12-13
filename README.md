@@ -50,7 +50,7 @@ Open **Export** to review connectivity and individual part sizes. Set your build
 | `profiles/` | Use the 1:1 DXF layers as references in millimeters. Verify tooling and tolerances before machining. |
 | `design.hex.json` | Reopen the design in Hex Studio. |
 
-On shared sheets the ID target marks where to engrave one number per blank. View the underside and rotate the blank first. Positive angles in the CSV are clockwise. If printing, use each tile STL once as supplied. The sheet quantity counts all copies together.
+On shared sheets the ID target marks where to engrave one number per blank. Hold the part as shown in view 02 and rotate only the ID. Positive angles in the CSV are clockwise. If printing, use each tile STL once as supplied. The sheet quantity counts all copies together.
 
 > **Test the fit first.** Slice two connected tiles and one key before committing to a full set. Bring the walls flush together and press the key into the underside pockets. Check for cracks, sideways play and retention when turned over. The original hex joint was tested in PLA. The newer layouts have digital checks only. Export review does not certify strength or wall mounting.
 

@@ -234,6 +234,7 @@ for(const layout of [undefined,'square','mixed','triangle','strip','weave',...Ob
 console.log('All study footprints touch both zero lines')
 
 import {bodyGroups} from './groups.js'
+import {sheetFrame} from './drawings.js'
 import {checkProjection} from './projection.test.js'
 let comparisons=0
 for(const layout of [undefined,'square','mixed','triangle','strip','weave',...Object.keys(families),'voronoi']){
@@ -241,6 +242,10 @@ for(const layout of [undefined,'square','mixed','triangle','strip','weave',...Ob
   const {parts}=resolve(doc)
   comparisons+=checkProjection(doc)
   const groups=bodyGroups(parts)
+  for(const t of parts){
+   const y=t.points.map(sheetFrame(t).rotate).map(p=>p[1])
+   assert(y.filter(v=>Math.max(...y)-v<1e-6).length>=2)
+  }
   assert.deepEqual(groups.flatMap(g=>g.copies.map(c=>c.id)).sort((a,b)=>a-b),parts.map(t=>t.i+1))
   for(const {part,copies} of groups)for(const {id,angle} of copies){
    const t=parts[id-1]

@@ -1,5 +1,5 @@
 import {kernel,binary,outline} from './cad.js'
-import {drawing,assembly,views,profileDXF,bevelWidths} from './drawings.js'
+import {drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
 import {bodyGroups} from './groups.js'
 import {drawingPDF} from './pdf.js'
 import {validate,resolve,meshKey} from './model.js'
@@ -42,7 +42,7 @@ onmessage=async({data:{d,id,mode,known}})=>{
   const sheets=[assembly(d,parts,edges.length,groups.length)]
   files['drawings/000-assembly.svg']=strToU8(sheets[0])
   const pages=['<img alt="Assembly" src="drawings/000-assembly.svg">']
-  const index=['sheet,quantity,tile_id,stl,underside_clockwise_degrees']
+  const index=['sheet,quantity,tile_id,stl,mark_clockwise_degrees']
   function sheet(name,mesh,t,copies){
    const quantity=t?(copies?.length??1):edges.length
    const {svg,dxf}=drawing(name,mesh,t?.points||outline,quantity,d,t,copies)
@@ -63,7 +63,7 @@ onmessage=async({data:{d,id,mode,known}})=>{
     const batch=copies.slice(j,j+7)
     const name=copies.length===1?tileName(t.i+1):'body-'+String(t.i+1).padStart(3,'0')+(copies.length>7?'-'+(1+j/7):'')
     sheet(name,mesh,t,copies.length>1?batch:undefined)
-    for(const {id,angle} of batch)index.push([name,batch.length,id,tileName(id)+'.stl',angle].join(','))
+    for(const {id,angle} of batch)index.push([name,batch.length,id,tileName(id)+'.stl',d.numbers?markAngle(sheetFrame(t),angle):''].join(','))
    }
   }
   if(edges.length){
@@ -79,7 +79,7 @@ onmessage=async({data:{d,id,mode,known}})=>{
    img{display:block;width:100%;margin:18px auto} @page{size:A4 landscape;margin:6mm}
    @media print{body{padding:0;background:white}header{display:none}img{width:96%;height:185mm;object-fit:contain;margin:0 auto;break-inside:avoid}img+img{break-before:page}}</style>
    <header><h1>Hex Studio / ${pages.length} sheets</h1>Print or save as PDF in landscape. Dimensions in mm, rounded to 0.01. Red lines mark dimensions and the section plane. Grey underside lines show interior levels.
-   <p>Matching bodies share a drawing. See parts.csv for the sheet for each tile. Print each tile STL once. Rotations apply only to blank bodies viewed from underneath, before marking. CW means clockwise and CCW means counterclockwise.</p>
+   <p>Matching bodies share a drawing. See parts.csv for the sheet for each tile. Print each tile STL once. Hold the part as shown in view 02. Rotate only the ID. CW means clockwise and CCW means counterclockwise.</p>
    <p>DXF profiles are 1:1 in assembled XY, viewed from above. Isolate one layer at a time. STOCK is the nominal closed outline. FACE and BASE are separate surface boundaries and can overlap STOCK. Flip Y for the face-down tile STL. These are references, not toolpaths. Confirm depth, fit, cutter radii and access before machining.</p></header>`+pages.join(''))
   const file=zipSync(files,{level:4});postMessage({id,mode,file},[file.buffer])
  }catch(e){postMessage({id,mode,error:String(e)})}

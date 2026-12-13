@@ -32,7 +32,10 @@ function content(sheet){
    const [x,y]=args.split(/[ ,]+/).map(num)
    if(op==='translate')out.push('1 0 0 1',x,y,'cm')
    else if(op==='scale')out.push(x,'0 0',y??x,'0 0 cm')
-   else if(op==='rotate'&&x===-90)out.push('0 -1 1 0 0 0 cm')
+   else if(op==='rotate'){
+    const c=num(Math.cos(x*Math.PI/180)),s=num(Math.sin(x*Math.PI/180))
+    out.push(c,s,-s,c,'0 0 cm')
+   }
    else throw Error('Unsupported drawing transform')
   }
   if(a.fill&&a.fill!=='none')out.push(rgb(a.fill),'rg')

@@ -75,13 +75,28 @@ function copyStrip(copies,numbers){
  const width=Math.min(124,895/copies.length)
  const tiles=copies.map(({id,angle},i)=>{
   const x=52+i*width
-  const turn=angle===0?'AS SHOWN':Math.abs(angle)+'°'+(Math.abs(angle)===180?'':angle>0?' CW':' CCW')
-  return `<rect x="${x}" y="627" width="${width-6}" height="31" rx="4" fill="#e2f0ef"/>
-   <g fill="#15565a">${text(x+width/2-3,647,'#'+id+' / '+turn,12,'middle')}</g>`
+  const turn=angle===0?'UP':Math.abs(angle)+'°'+(Math.abs(angle)===180?'':angle>0?' CW':' CCW')
+  return `<rect x="${x}" y="623" width="${width-6}" height="38" rx="4" fill="#e2f0ef"/>
+   <g fill="#15565a">${text(x+10,640,'#'+id+' / '+(numbers?'ID':'POS'),12)}
+   ${numbers?text(x+10,654,turn,10)+'<g transform="translate('+(x+94)+' 642) rotate('+angle+')">'+text(0,4,id,13,'middle')+path('M-4 8H4','#15565a',1.5)+'</g>':''}</g>`
  }).join('')
- return text(52,618,numbers?'ONE ID PER COPY   /   UNDERSIDE UP   /   ROTATE BLANK BEFORE MARKING':'PLACEMENT IDS   /   UNDERSIDE UP   /   NO ENGRAVING',13)+tiles+
-  text(52,677,numbers?'Center each ID at the target, upright after rotation. Each numbered STL already includes its own mark.':'Rotate each copy to match underside.svg. The IDs identify placement only.',13)
+ return text(52,615,numbers?'ONE ID PER COPY   /   HOLD AS IN VIEW 02   /   ROTATE ONLY THE MARK':'PLACEMENT IDS   /   NO ENGRAVING',13)+tiles+
+  text(52,678,numbers?'Center the ID on the target. The short bar marks its bottom. STLs already include the marks.':'Match each copy to underside.svg. The IDs identify placement only.',13)
 }
+
+// Put a longest edge at the bottom of the underside view. Use a rigid
+// rotation of the mesh, never rebuild the part or rotate the STL or DXF.
+export function sheetFrame(t){
+ const edges=t.points.map(([x,y],i)=>{
+  const [u,v]=t.points[(i+1)%t.n]
+  return {length:Math.hypot(u-x,v-y),angle:Math.atan2(v-y,x-u)}
+ })
+ const longest=Math.max(...edges.map(e=>e.length))
+ const {angle}=edges.filter(e=>longest-e.length<1e-6).sort((a,b)=>Math.abs(a.angle)-Math.abs(b.angle))[0]
+ const c=Math.cos(angle),s=Math.sin(angle)
+ return {degrees:angle*180/Math.PI,rotate:([x,y])=>[c*x-s*y,s*x+c*y]}
+}
+export const markAngle=(frame,angle)=>Math.round((((frame.degrees-angle+540)%360)-180)*100)/100
 
 // The bevel is a scaled copy about the seed. Measure normal to each edge.
 export function bevelWidths(d,t){
@@ -91,6 +106,15 @@ export function bevelWidths(d,t){
  })
 }
 export function drawing(name,mesh,outer,qty,d,t,copies){
+ const original=mesh,stock=outer
+ if(t){
+  const frame=sheetFrame(t)
+  outer=outer.map(frame.rotate)
+  const p=new Float64Array(mesh.vertProperties)
+  for(let i=0;i<p.length;i+=mesh.numProp)p.set(frame.rotate([p[i],p[i+1]]),i)
+  mesh={vertProperties:p,numProp:mesh.numProp,triVerts:mesh.triVerts}
+  copies=copies?.map(copy=>({...copy,angle:markAngle(frame,copy.angle)}))
+ }
  const data=views(mesh),{bounds,top,base,inside,section}=data
  const ring=outer.map((a,i)=>[a,outer[(i+1)%outer.length]])
  const ink='#233648',red='#ac482d',grey='#8a9ca8'
@@ -141,7 +165,7 @@ export function drawing(name,mesh,outer,qty,d,t,copies){
  </g>
  ${batch?copyStrip(copies,d.numbers):text(39,674,'REFERENCE ONLY    /    Verify tolerances, tool access and internal corner radii before machining.',13)}
  </svg>`
- return {svg,dxf:profileDXF(outer,data)}
+ return {svg,dxf:profileDXF(stock,t?views(original):data)}
 }
 
 // For convex footprints, depth order is constant over their shared screen X range.
