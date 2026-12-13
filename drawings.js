@@ -41,7 +41,7 @@ function dimension(a,b,y,label){
  const m=(a+b)/2
  return path(`M${a} ${y-6}v12m0 -6H${b}m0 -6v12M${a-3} ${y+3}l6 -6M${b-3} ${y+3}l6 -6`,'#a54328',1)+text(m,y-6,fmt(label),13,'middle')
 }
-function panel(title,x,y,bounds,layers,section=false){
+function panel(title,x,y,bounds,layers,section=false,target=''){
  const [[l,r],[b,t]]=bounds,w=r-l,h=t-b
  const scale=Math.min(294/w,(section?126:214)/h),a=w*scale/2,c=h*scale/2
  const project=([u,v])=>[fmt((u-(r+l)/2)*scale),fmt(((b+t)/2-v)*scale)]
@@ -57,10 +57,11 @@ function panel(title,x,y,bounds,layers,section=false){
  }
  return text(x-188,y-(section?110:157),title,13)+`<g transform="translate(${x} ${y})">`+
  layers.map(([edges,color,width])=>path(lines(edges.map(pair=>pair.map(project))),color,width)).join('')+
+ `<g transform="translate(${project([0,0]).join(' ')})">${target}</g>`+
  path(lines(guides),'#ac482d',.65)+dimension(-a,a,c+25,w)+`<g transform="rotate(-90)">`+dimension(-c,c,a+25,h)+'</g></g>'
 }
 
-function profileDXF(outer,{top,base}){
+export function profileDXF(outer,{top,base}){
  const data=[0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015',9,'$INSUNITS',70,4,0,'ENDSEC',0,'SECTION',2,'ENTITIES']
  data.push(0,'LWPOLYLINE',100,'AcDbEntity',8,'STOCK',100,'AcDbPolyline',90,outer.length,70,1)
  for(const [x,y] of outer)data.push(10,x,20,y)
@@ -70,7 +71,19 @@ function profileDXF(outer,{top,base}){
  return [...data,0,'ENDSEC',0,'EOF',''].join('\r\n')
 }
 
-export function drawing(name,mesh,outer,qty,d,t){
+function copyStrip(copies,numbers){
+ const width=Math.min(124,895/copies.length)
+ const tiles=copies.map(({id,angle},i)=>{
+  const x=52+i*width
+  const turn=angle===0?'AS SHOWN':Math.abs(angle)+'°'+(Math.abs(angle)===180?'':angle>0?' CW':' CCW')
+  return `<rect x="${x}" y="627" width="${width-6}" height="31" rx="4" fill="#e2f0ef"/>
+   <g fill="#15565a">${text(x+width/2-3,647,'#'+id+' / '+turn,12,'middle')}</g>`
+ }).join('')
+ return text(52,618,numbers?'ONE ID PER COPY   /   UNDERSIDE UP   /   ROTATE BLANK BEFORE MARKING':'PLACEMENT IDS   /   UNDERSIDE UP   /   NO ENGRAVING',13)+tiles+
+  text(52,677,numbers?'Center each ID at the target, upright after rotation. Each numbered STL already includes its own mark.':'Rotate each copy to match underside.svg. The IDs identify placement only.',13)
+}
+
+export function drawing(name,mesh,outer,qty,d,t,copies){
  const data=views(mesh),{bounds,top,base,inside,section}=data
  const ring=outer.map((a,i)=>[a,outer[(i+1)%outer.length]])
  const ink='#233648',red='#ac482d',grey='#8a9ca8'
@@ -95,19 +108,28 @@ export function drawing(name,mesh,outer,qty,d,t){
    '<g transform="translate(908 0) rotate(-90)">'+dimension(-y,-545,0,d.bevel_height)+'</g>'
   notes.splice(1,4,'Face   2.40 before recess','Recess   '+(d.numbers?'0.60 deep':'none'),'Key seats   '+(t.joints||t.sides).length,'Pocket depth   6.20','Fit offset   0.10')
  }
+ const batch=!!copies
+ const target=batch&&d.numbers?`<circle r="9" fill="#fff" stroke="#ac482d" stroke-dasharray="2 2"/>${text(0,3,'ID',10,'middle')}`:''
+ const lower=batch? -54:0
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="${ink}">
  <rect width="1000" height="707" fill="white"/><rect x="20" y="20" width="960" height="667" stroke="${ink}" fill="none"/>
  <rect x="20" y="20" width="9" height="51" fill="${red}"/>
  ${text(43,53,'HEX STUDIO   /   '+name.toUpperCase(),21)}
  ${text(958,51,'QTY '+qty+'    /    MM    /    DO NOT SCALE',14,'end')}
- ${path('M20 71H980M20 423H980M20 652H980M500 71V652',grey,1)}
+ ${path('M20 71H980M20 '+(423+lower/2)+'H980M20 '+(652+lower)+'H980M500 71V'+(652+lower),grey,1)}
+ <g transform="translate(0 ${lower/5})">
  ${panel('01   FACE   /   RED LINE MARKS CUT A-A',254,254,bounds,[[ring,ink,1],[top,detail?'#007e86':ink,detail?.65:1.5],[[data.sectionBounds[0].map(x=>[x,data.cut])],red,.95]])}
- ${panel('02   UNDERSIDE   /   FLIPPED ABOUT X',730,254,back,[[mirror(inside),grey,1],[mirror(base),ink,1.6]])}
+ ${panel('02   UNDERSIDE   /   FLIPPED ABOUT X',730,254,back,[[mirror(inside),grey,1],[mirror(base),ink,1.6]],false,target)}
+ </g>
+ <g transform="translate(250 ${423+lower/2}) scale(${batch?.87:1}) translate(-250 -423)">
  ${panel('03   SECTION A-A   /   WIDTH AT CUT',254,553,data.sectionBounds,[[section,ink,1.6]],true)}
+ </g>
+ <g transform="translate(743 ${423+lower/2}) scale(${batch?.87:1}) translate(-743 -423)">
  ${text(539,447,'04   PART DATA',13)}
  ${detail}
  ${notes.map((s,i)=>text(532,483+i*29,s,14)).join('')}
- ${text(39,674,'REFERENCE ONLY    /    Verify tolerances, tool access and internal corner radii before machining.',13)}
+ </g>
+ ${batch?copyStrip(copies,d.numbers):text(39,674,'REFERENCE ONLY    /    Verify tolerances, tool access and internal corner radii before machining.',13)}
  </svg>`
  return {svg,dxf:profileDXF(outer,data)}
 }
@@ -115,11 +137,17 @@ export function drawing(name,mesh,outer,qty,d,t){
 // For convex footprints, depth order is constant over their shared screen X range.
 // Compare at the midpoint of that range, then paint distant tiles first.
 function backToFront(tiles){
+ // The first hit can be the shared seam on both tiles. Compare points
+ // strictly inside each footprint, independent of its first vertex.
  const depth=(p,x)=>{
+  let near=-Infinity,far=Infinity
   for(let i=0;i<p.length;i++){
    const [a,b]=p[i],[c,d]=p[(i+1)%p.length]
-   if(a!==c&&x>=Math.min(a,c)&&x<=Math.max(a,c))return b+(d-b)*(x-a)/(c-a)
+   if(a===c||x<Math.min(a,c)||x>Math.max(a,c))continue
+   const y=b+(d-b)*(x-a)/(c-a)
+   near=Math.max(near,y);far=Math.min(far,y)
   }
+  return (near+far)/2
  }
  const before=tiles.map(()=>[])
  tiles.forEach(({range:[l,r],base},i)=>{
@@ -141,7 +169,7 @@ function backToFront(tiles){
  return ordered
 }
 
-export function assembly(d,parts,keys){
+export function assembly(d,parts,keys,bodies){
  const tiles=parts.map(t=>{
   const plan=t.points.map(([x,y])=>[t.x+x,-t.y-y])
   const base=plan.map(([x,y])=>[(x-y)*Math.sqrt(3)/2,(x+y)/2])
@@ -164,7 +192,7 @@ export function assembly(d,parts,keys){
   const size=Math.min(17,s*t.flat/(1.6+String(t.i+1).length*.72))
   return polygon(plan,project,'#f5f8fa',1)+text(x,y+size*.33,t.i+1,size,'middle')
  }).join('')
- const image=backToFront(tiles).map(({base,roof})=>{
+ const image=backToFront(tiles).map(({base,roof,t})=>{
   let walls=''
   const winding=Math.sign(base.reduce((sum,[x,y],i)=>{
    const [u,v]=base[(i+1)%base.length]
@@ -177,10 +205,17 @@ export function assembly(d,parts,keys){
    const fill=(base[j][1]-base[i][1])*dx>0?'#afc5cc':'#71909e'
    walls+=polygon([base[i],base[j],roof[j],roof[i]],iso,fill,.75)
   }
-  return walls+polygon(roof,iso,'#edf4f4',.9)
+  return `<g data-tile="${t.i+1}">`+walls+polygon(roof,iso,'#edf4f4',.9)+'</g>'
  }).join('')
  const x=width*s/2,y=depth*s/2
- const name=String(d.name||'Untitled').slice(0,36).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+ const relative=points.map(project).map(([u,v])=>[u-266,v-348])
+ const extension=[]
+ for(const side of [-1,1]){
+  const bottom=Math.max(...relative.filter(p=>Math.abs(p[0]-side*x)<.01).map(p=>p[1]))
+  const right=Math.max(...relative.filter(p=>Math.abs(p[1]-side*y)<.01).map(p=>p[0]))
+  extension.push([[side*x,bottom+3],[side*x,y+34]],[[right+3,side*y],[x+34,side*y]])
+ }
+ const name=Array.from(String(d.name||'Untitled').replace(/[\x00-\x1f]/g,' ')).slice(0,36).join('').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
  return `<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">
  <rect width="1000" height="707" fill="white"/><rect x="20" y="20" width="960" height="667" stroke="#233648" fill="none"/>
  <rect x="20" y="20" width="9" height="51" fill="#ac482d"/>
@@ -191,14 +226,14 @@ export function assembly(d,parts,keys){
  ${text(555,102,'02   ISOMETRIC   /   SIMPLIFIED',14)}
  ${plan}
  <g transform="translate(266 348)">
- ${path(`M${-x} ${y+4}v30M${x} ${y+4}v30M${x+4} ${-y}h30M${x+4} ${y}h30`,'#ac482d',.75)}
+ ${path(lines(extension),'#ac482d',.65)}
  ${dimension(-x,x,y+29,width)}
  <g transform="rotate(-90)">${dimension(-y,y,x+29,depth)}</g></g>
  ${image}
  ${text(555,504,name,17)}
  ${['WIDTH','DEPTH','HEIGHT'].map((label,i)=>text(555+i*118,539,label,13)).join('')}
  ${[width,depth,height].map((n,i)=>text(555+i*118,566,fmt(n),20)).join('')}
- ${text(555,612,parts.length+' TILES     /     '+keys+' BUTTERFLY KEYS',15)}
- ${text(42,669,'Match tile numbers to the part sheets. Use underside.svg for the flipped layout when fitting keys.',13)}
+ ${text(555,612,parts.length+' TILES / '+(bodies??parts.length)+' BODY TYPES / '+keys+' KEYS',14)}
+ ${text(42,669,'Matching bodies share a sheet. Print each tile STL once. Use underside.svg when fitting keys.',13)}
  </svg>`
 }

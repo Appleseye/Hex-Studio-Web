@@ -1,5 +1,6 @@
 import {kernel,binary,outline} from './cad.js'
-import {drawing,assembly} from './drawings.js'
+import {drawing,assembly,views,profileDXF} from './drawings.js'
+import {bodyGroups} from './groups.js'
 import {validate,resolve,meshKey} from './model.js'
 import {zipSync,strToU8} from 'fflate'
 const ready=kernel()
@@ -28,22 +29,45 @@ onmessage=async({data:{d,id,mode,known}})=>{
   'front.svg':strToU8(map(d,parts,false)),'underside.svg':strToU8(map(d,parts,true)),
   'PRINT.txt':strToU8('Rounded R1.8 keys and pockets belong together. Do not mix with earlier sharp keys. Print each numbered tile once, face down as supplied. Print '+edges.length+' copies of the butterfly key. Check fit with two adjacent tiles before printing the full set. Dimensions in mm.'),
   'tiles.csv':strToU8('tile,q,r,height_mm,neighbors\n'+parts.map(t=>[t.i+1,t.q,t.r,t.h,edges.filter(([a,b])=>a===t.i||b===t.i).map(([a,b])=>1+(a===t.i?b:a)).join(' ')].join(',')).join('\n'))}
-  files['drawings/000-assembly.svg']=strToU8(assembly(d,parts,edges.length))
+  const groups=bodyGroups(parts)
+  files['drawings/000-assembly.svg']=strToU8(assembly(d,parts,edges.length,groups.length))
   const pages=['<img alt="Assembly" src="drawings/000-assembly.svg">']
-  function part(name,mesh,t){
-   files[name+'.stl']=binary(mesh,t?.h)
-   const {svg,dxf}=drawing(name,mesh,t?.points||outline,t?1:edges.length,d,t)
+  const index=['sheet,quantity,tile_id,stl,underside_clockwise_degrees']
+  function sheet(name,mesh,t,copies){
+   const quantity=t?(copies?.length??1):edges.length
+   const {svg,dxf}=drawing(name,mesh,t?.points||outline,quantity,d,t,copies)
    files['drawings/'+name+'.svg']=strToU8(svg)
-   files['profiles/'+name+'.dxf']=strToU8(dxf)
+   if(!t)files['profiles/'+name+'.dxf']=strToU8(dxf)
    pages.push('<img alt="'+name+'" src="drawings/'+name+'.svg">')
   }
-  parts.forEach((t,i)=>part('tile-'+String(i+1).padStart(3,'0'),meshes[i],t))
-  if(edges.length)part('butterfly-key',build(d))
+  const tileName=id=>'tile-'+String(id).padStart(3,'0')
+  parts.forEach((t,i)=>{
+   const name=tileName(i+1)
+   files[name+'.stl']=binary(meshes[i],t.h)
+   files['profiles/'+name+'.dxf']=strToU8(profileDXF(t.points,views(meshes[i])))
+  })
+  for(const {part:t,copies} of groups){
+   const mesh=copies.length>1&&d.numbers?build({...d,numbers:false},t):meshes[t.i]
+   for(let j=0;j<copies.length;j+=7){
+    const batch=copies.slice(j,j+7)
+    const name=copies.length===1?tileName(t.i+1):'body-'+String(t.i+1).padStart(3,'0')+(copies.length>7?'-'+(1+j/7):'')
+    sheet(name,mesh,t,copies.length>1?batch:undefined)
+    for(const {id,angle} of batch)index.push([name,batch.length,id,tileName(id)+'.stl',angle].join(','))
+   }
+  }
+  if(edges.length){
+   const mesh=build(d)
+   files['butterfly-key.stl']=binary(mesh)
+   sheet('butterfly-key',mesh)
+   index.push('butterfly-key,'+edges.length+',,butterfly-key.stl,')
+  }
+  files['parts.csv']=strToU8(index.join('\n'))
   files['Drawing set.html']=strToU8(`<!doctype html><meta charset="utf-8"><title>Hex Studio drawings</title>
    <style>body{background:#26323c;color:white;font:16px system-ui;margin:auto;max-width:1100px;padding:16px}
    img{display:block;width:100%;margin:18px auto} @page{size:A4 landscape;margin:6mm}
    @media print{body{padding:0;background:white}header{display:none}img{width:96%;height:185mm;object-fit:contain;margin:0 auto;break-inside:avoid}img+img{break-before:page}}</style>
    <header><h1>Hex Studio / ${pages.length} sheets</h1>Print or save as PDF in landscape. Dimensions in mm, rounded to 0.01. Red lines mark dimensions and the section plane. Grey underside lines show interior levels.
+   <p>Matching bodies share a drawing. See parts.csv for the sheet for each tile. Print each tile STL once. Rotations apply only to blank bodies viewed from underneath, before marking. CW means clockwise and CCW means counterclockwise.</p>
    <p>DXF profiles are 1:1 in assembled XY, viewed from above. Isolate one layer at a time. STOCK is the nominal closed outline. FACE and BASE are separate surface boundaries and can overlap STOCK. Flip Y for the face-down tile STL. These are references, not toolpaths. Confirm depth, fit, cutter radii and access before machining.</p></header>`+pages.join(''))
   const file=zipSync(files,{level:4});postMessage({id,mode,file},[file.buffer])
  }catch(e){postMessage({id,mode,error:String(e)})}

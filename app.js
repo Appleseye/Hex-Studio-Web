@@ -1,4 +1,5 @@
 import {navigationPreference} from './navigation.js'
+import {bodyGroups} from './groups.js'
 import {families,periodic} from './periodic.js'
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye} from 'lucide'
 import {neighborOffsets,minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
@@ -604,6 +605,8 @@ function review(){
  const sizes=parts.map(t=>[0,1].map(i=>Math.max(...t.points.map(p=>p[i]))-Math.min(...t.points.map(p=>p[i]))))
  const large=parts.filter(t=>sizes[t.i][0]>d.bed_x+.00001||sizes[t.i][1]>d.bed_y+.00001||t.h>d.bed_z)
  const lines=[parts.length+' tiles / '+edges.length+' keys']
+ const bodies=bodyGroups(parts).length
+ if(bodies<parts.length)lines.push(bodies+' distinct bodies before numbering. Matching tiles share a drawing.')
  if(parts.length)lines.push([0,1].map(i=>{
   const pos=parts.flatMap(t=>t.points.map(p=>(i?t.y:t.x)+p[i]))
   return Math.round(Math.max(...pos)-Math.min(...pos))

@@ -44,7 +44,12 @@ Open **Export** to review connectivity and individual part sizes. Set your build
 | `butterfly-key.stl` | Print the quantity in `PRINT.txt`. Included when the design has connections. |
 | `front.svg` and `underside.svg` | Match tile numbers to the assembly from either side. |
 | `tiles.csv` | Check heights, grid coordinates and connected neighbors. |
+| `Drawing set.html` | Extract the ZIP first. Open the assembly and part sheets in a browser and print in landscape or save as PDF. |
+| `parts.csv` | Find the sheet for each numbered STL. Repeated bodies share a sheet when the height, outline and pocket positions match after rotation. |
+| `profiles/` | Use the 1:1 DXF layers as references in millimeters. Verify tooling and tolerances before machining. |
 | `design.hex.json` | Reopen the design in Hex Studio. |
+
+On shared sheets the ID target marks where to engrave one number per blank. View the underside and rotate the blank first. Positive angles in the CSV are clockwise. If printing, use each tile STL once as supplied. The sheet quantity counts all copies together.
 
 > **Test the fit first.** Slice two connected tiles and one key before committing to a full set. Bring the walls flush together and press the key into the underside pockets. Check for cracks, sideways play and retention when turned over. The original hex joint was tested in PLA. The newer layouts have digital checks only. Export review does not certify strength or wall mounting.
 

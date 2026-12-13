@@ -102,7 +102,7 @@ for(const layout of ['mixed','square']){
   for(const t of parts){
    const cell=screenCell(t.x,-t.y,width,layout)
    assert.equal(tileKey(cell),tileKey(t))
-   if(!periodic(layout)||doc===presets[0])closed(build(doc,t))
+   closed(build(doc,t))
    closed(build(doc,{...t,h:24,i:126}))
   }
   for(const [i,j,s] of edges){
@@ -232,3 +232,73 @@ for(const layout of [undefined,'square','mixed','triangle','strip','weave',...Ob
  }
 }
 console.log('All study footprints touch both zero lines')
+
+import {bodyGroups} from './groups.js'
+import {checkProjection} from './projection.test.js'
+let comparisons=0
+for(const layout of [undefined,'square','mixed','triangle','strip','weave',...Object.keys(families),'voronoi']){
+ for(const doc of gallery(layout)){
+  const {parts}=resolve(doc)
+  comparisons+=checkProjection(doc)
+  const groups=bodyGroups(parts)
+  assert.deepEqual(groups.flatMap(g=>g.copies.map(c=>c.id)).sort((a,b)=>a-b),parts.map(t=>t.i+1))
+  for(const {part,copies} of groups)for(const {id,angle} of copies){
+   const t=parts[id-1]
+   assert.equal(t.h,part.h)
+   const rotate=([x,y])=>{
+    const r=angle*Math.PI/180
+    return [x*Math.cos(r)-y*Math.sin(r),x*Math.sin(r)+y*Math.cos(r)]
+   }
+   const seats=p=>p.joints?.map(j=>[j.x,j.y])||p.sides.map(i=>{
+    const r=(p.start+360*i/p.n)*Math.PI/180
+    return [p.flat/2*Math.cos(r),p.flat/2*Math.sin(r)]
+   })
+   for(const list of [p=>p.points,seats]){
+    assert.equal(list(t).length,list(part).length)
+    for(const [x,y] of list(part).map(rotate))assert(list(t).some(([u,v])=>Math.hypot(u-x,v-y)<1e-5))
+   }
+  }
+ }
+}
+const pearl=gallery('rhombi')[1],pearlParts=resolve(pearl).parts
+assert.equal(bodyGroups(pearlParts).length,16)
+assert.equal(bodyGroups(pearlParts).filter(g=>g.copies.length===2).length,15)
+assert.equal(bodyGroups(pearlParts.map(t=>({...t,h:60}))).length,5)
+assert.equal(bodyGroups([0,1].map(i=>({...pearlParts[0],i,sides:i?[0,1,4]:[0,1,3]}))).length,2)
+comparisons+=checkProjection(pearl,3,build)
+console.log(comparisons+' isometric samples checked against Studio. Rotated part groups passed.')
+
+// Exercise the actual ZIP writer. Count each placement exactly once, even
+// when a body needs multiple rows of IDs or no connectors are present.
+import {unzipSync,strFromU8} from 'fflate'
+globalThis.onmessage=null
+let result
+globalThis.postMessage=data=>result=data
+await import('./worker.js')
+for(const doc of [pearl,{...pearl,tiles:pearl.tiles.slice(0,1)},
+ {...sample('square'),tiles:Array.from({length:17},(_,q)=>({q,r:0})),numbers:false,pattern:'Level'},
+ gallery('voronoi')[0]]){
+ await globalThis.onmessage({data:{d:doc,mode:'kit'}})
+ assert(!result.error,result.error)
+ const files=unzipSync(result.file)
+ const read=k=>strFromU8(files[k])
+ const {parts,edges}=resolve(doc)
+ const index=read('parts.csv').trim().split('\n').slice(1).map(line=>line.split(','))
+ const pageNames=[...read('Drawing set.html').matchAll(/src="drawings\/([^"]+).svg"/g)].map(m=>m[1])
+ assert.equal(pageNames.shift(),'000-assembly')
+ if(doc===pearl)assert.equal(pageNames.length,17)
+ assert.deepEqual(index.filter(r=>r[2]).map(r=>+r[2]).sort((a,b)=>a-b),parts.map(t=>t.i+1))
+ for(const name of pageNames){
+  const svg=read('drawings/'+name+'.svg')
+  assert(!/NaN|Infinity|undefined/.test(svg))
+  const rows=index.filter(r=>r[0]===name)
+  const qty=name==='butterfly-key'?edges.length:rows.length
+  assert(qty>0&&svg.includes('QTY '+qty+'  '),name)
+  for(const [,n,id,stl] of rows){
+   assert.equal(+n,qty)
+   assert(files[stl])
+   if(name.startsWith('body-'))assert(svg.includes('#'+id+' / '))
+  }
+ }
+}
+console.log('ZIP sheet and quantity checks passed')
