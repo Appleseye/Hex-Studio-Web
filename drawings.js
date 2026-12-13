@@ -87,7 +87,7 @@ function copyStrip(copies,numbers){
    ${numbers?text(x+10,654,turn,10)+'<g transform="translate('+(x+94)+' 642) rotate('+angle+')">'+text(0,4,id,13,'middle')+path('M-4 8H4','#15565a',1.5)+'</g>':''}</g>`
  }).join('')
  return text(52,615,numbers?'ONE ID PER COPY   /   HOLD AS IN VIEW 02   /   ROTATE ONLY THE MARK':'PLACEMENT IDS   /   NO ENGRAVING',13)+tiles+
-  text(52,678,numbers?'Center the ID on the target. The short bar marks its bottom. STLs already include the marks.':'Match each copy to the underside map. The IDs identify placement only.',13)
+  text(52,678,numbers?'Center the ID on the target. The short bar marks its bottom.':'Match each copy to the underside map. The IDs identify placement only.',13)
 }
 
 // Put a longest edge at the bottom of the underside view. Use a rigid
@@ -334,7 +334,7 @@ export function assembly(d,parts,keys,bodies){
  ${text(555,504,name,17)}
  ${['WIDTH','DEPTH','HEIGHT'].map((label,i)=>text(555+i*118,539,label,13)).join('')}
  ${[width,depth,height].map((n,i)=>text(555+i*118,566,length(d,n),20)).join('')}
- ${text(555,612,parts.length+' TILES / '+(bodies??parts.length)+' BODY TYPES / '+keys+' KEYS',14)}
+ ${text(555,612,parts.length+' TILES / '+(bodies??parts.length)+(d.method==='panel'?' OUTLINES / ':' BODY TYPES / ')+keys+' KEYS',14)}
  ${text(42,669,d.method==='panel'?'Side miters / '+length(d,cap)+' '+unit(d)+' '+style+' cap / '+(openBack(d)?'open rim':length(d,9)+' '+unit(d)+' base')+' / '+(uKey(d)?'U-keys from below':straight(d)?'glued straight keys':'butterfly keys')+' / See panel sheets.':'Matching bodies share a sheet. Use one of each tile. Use the underside map when fitting keys.',13)}
  </svg>`
 }
@@ -394,6 +394,45 @@ export function forkSheet(d,count){
  </svg>`
 }
 
+// A shared shop sheet is a cutting schedule, not a claim that the joined
+// boxes are interchangeable. Seat numbers follow the indexed outside edges.
+export function panelSchedule(family,rows,d){
+ const t=family[0].tile,w=wallSet(t,d),open=openBack(d),f=uKey(d)?fork(d):null
+ const xs=t.points.map(p=>p[0]),ys=t.points.map(p=>p[1])
+ const [l,r]=span(xs),[b,u]=span(ys),scale=Math.min(225/(r-l),190/(u-b))
+ const xy=([x,y])=>[172+(x-(l+r)/2)*scale,224-(y-(b+u)/2)*scale]
+ const ring=p=>path('M'+p.map(xy).join('L')+'L'+xy(p[0]))
+ const labels=t.points.map(([x,y],i)=>{
+  const [a,c]=t.points[(i+1)%t.n],len=Math.hypot(a-x,c-y)
+  const [X,Y]=xy([(x+a)/2,(y+c)/2])
+  return text(X+18*(c-y)/len,Y+18*(a-x)/len+4,'S'+String(i+1).padStart(2,'0'),12,'middle')
+ }).join('')
+ const columns=[338,430,504,580,639,703,728]
+ const row=(y,data,size)=>data.map((v,i)=>text(columns[i],y,v,size,i===6?'start':i?'end':'start')).join('')
+ const walls=rows.map(({tile,turn},i)=>{
+  const seats=seatLocations(tile,d.thickness).map(p=>p.side+1).sort((a,b)=>a-b)
+  const y=138+i*23
+  return path('M336 '+(y+7)+'H960','#ced7db',.7)+row(y,['T'+String(tile.i+1).padStart(2,'0'),turn===0?'0':Math.abs(turn)+(turn>0?'L':'R'),length(d,tile.h),length(d,wallSet(tile,d)[0].h),'C'+(tile.i+1),open?'-':'B'+(tile.i+1),seats.join(' ')||'-'],12)
+ }).join('')
+ const stock=length(d,d.thickness),s=w[0],id=t.i+1
+ const note=(y,v)=>text(40,y,v,Math.min(13,1460/v.length))
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">'+
+  '<rect width="1000" height="707" fill="white"/>'+
+  text(40,52,'PANEL SCHEDULE   /   '+t.n+' SIDES   /   '+family.length+' SETS TOTAL',20)+text(960,52,unit(d).toUpperCase()+'   /   '+rows.length+' ON THIS PAGE',14,'end')+
+  path('M40 72H960M320 88V492M40 508H960')+
+  text(40,103,'TOP VIEW   /   TILE '+id,14)+ring(t.points)+ring(w.map(s=>s.inner))+
+  path(lines(w.map((s,i)=>[xy(t.points[i]),xy(s.inner)])),'#007e86',1.5)+labels+
+  row(104,['TILE','TURN','TOTAL','WALL','CAP','BASE','SEAT SIDES'],12)+walls+
+  ['PER TILE   /   '+t.n+' WALLS','Side stock '+stock+' '+unit(d),'Outer '+length(d,s.length)+' / inner '+length(d,s.short),
+   'Ends '+fmt(s.left)+' deg from square','Cap '+length(d,capSize(d))+' '+lid(d)+(open?' / open':' / base '+length(d,9))].map((v,i)=>text(40,378+i*25,v,13)).join('')+
+  note(535,'TOTAL = finished height. WALL = outside cut height. Mark tile and side inside, arrow toward cap. Example '+panelID(id,1)+'.')+
+  note(560,'TURN = degrees left or right from top view to assembly. Keep side labels attached. '+(d.numbers?'Center each ID upright in underside map view.':'IDs are placement labels only.'))+
+  note(585,(lid(d)==='miter'?'Cut cap edges and wall tops at 45 degrees, outside long.':lid(d)==='inset'?'Fit cap flush inside walls.':'Seat cap on top of walls.')+' See tile '+id+' for a section example only.')+
+  note(610,(f?'Slot through wall '+length(d,f.slot)+' wide x '+length(d,f.depth)+' up from rim.':('Cut '+(straight(d)?'straight':'butterfly')+' pockets '+length(d,6.2)+' deep under '+(open?'rim.':'base.')))+' Only on listed sides. Centers at outer midpoints.')+
+  note(635,open&&!f&&blockDepth(d.thickness)?'Bond one backing block per seat flush inside rim before cutting. See blocks.csv.':'Keep unlisted sides plain. Measure centers from left looking at outside face, cap up.')+
+  note(660,'Each row makes one tile. Match C and B labels to sheet layouts. Follow the row for height and connections.')+'</svg>'
+}
+
 export function panelSheet(t,d,sides){
  const vor=d.layout==='voronoi',open=openBack(d)
  const blocks=open&&!uKey(d)?supports(t,d.thickness):[]
@@ -425,13 +464,13 @@ export function panelSheet(t,d,sides){
  }).join('')}
  ${labels}
  ${elevation(t,d,sides)}
- ${text(437,103,vor||uKey(d)?'PANEL ID':'SIDE',13)+['OUTER','INNER','HEIGHT','LEFT','RIGHT'].map((v,i)=>text([578,666,752,829,915][i],103,v,13,'end')).join('')}
- ${sides.map((s,i)=>[i+1,s.length,s.short,s.h,s.left,s.right].map((v,j)=>text([506,578,666,752,829,915][j],135+i*rowPitch(sides),(vor||uKey(d))&&!j?panelID(id,v):j>0&&j<4?length(d,v):fmt(v),d.inch?12:14,'end')).join('')).join('')}
- ${text(40,516,'Red ticks locate underside seats. Corner lines show miters. Mark each '+(vor?'panel ID':'side number')+' inside, arrow up.',13)}
+ ${text(437,103,'PANEL ID',13)+['OUTER','INNER','HEIGHT','LEFT','RIGHT'].map((v,i)=>text([578,666,752,829,915][i],103,v,13,'end')).join('')}
+ ${sides.map((s,i)=>[i+1,s.length,s.short,s.h,s.left,s.right].map((v,j)=>text([506,578,666,752,829,915][j],135+i*rowPitch(sides),!j?panelID(id,v):j>0&&j<4?length(d,v):fmt(v),d.inch?12:14,'end')).join('')).join('')}
+ ${text(40,516,'Red ticks locate underside seats. Corner lines show miters. Mark each '+'panel ID'+' inside, arrow up.',13)}
  ${text(40,566,'Cap '+length(d,capSize(d))+' '+unit(d)+' '+lid(d)+'   /   Side stock '+length(d,d.thickness)+' '+unit(d)+'   /   '+(open?'Open back':'Base '+length(d,9)+' '+unit(d))+'   /   Total '+length(d,t.h)+ ' '+unit(d),d.inch?14:16)}
  ${text(40,595,'View each side from outside, cap up. Both end cuts slope inward. Angles are measured from square.',14)}
- ${text(40,619,open&&!blocks.length?'Open rim. Cut seats directly into walls where shown. No backing blocks.':open?'Blocks in teal: '+blocks.length+' pcs, '+length(d,12)+' wide x '+length(d,blockDepth(d.thickness))+' deep x '+length(d,10)+' high. See blocks.csv.':'Side DXFs show end profiles. Extrude to listed height. Bond side ring to base.',14)}
- ${text(40,643,uKey(d)?'Through slots '+length(d,fork(d).slot)+' wide x '+length(d,fork(d).depth)+' up from rim. Centers in seats.csv. Insert U-keys from below.':(open?(blocks.length?'Bond blocks flush to rim. Cut seats through both. ':''):'Cut seats under base. ')+(straight(d)?'Glue straight keys.':'Fit butterfly keys.')+' Seats '+length(d,6.2)+' deep.',14)}
- ${text(40,667,lid(d)==='miter'?'Wall tops and cap edges: 45 degrees. Outside long. Heights are outside dimensions.':lid(d)==='inset'?'Fit cap inside ring, flush with rim. Use cap DXF. Support during glue-up.':'Seat full cap on ring. Verify stock. Allow for kerf and glue.',14)}
+ ${text(40,619,open&&!blocks.length?'Open rim. Cut seats directly into walls where shown. No backing blocks.':open?'Blocks in teal: '+blocks.length+' pcs, '+length(d,12)+' wide x '+length(d,blockDepth(d.thickness))+' deep x '+length(d,10)+' high. See blocks.csv.':'Cut both end miters to the listed angles. Bond side ring to base.',14)}
+ ${text(40,643,uKey(d)?'Through slots '+length(d,fork(d).slot)+' wide x '+length(d,fork(d).depth)+' up from rim. Use marked centers. Insert U-keys from below.':(open?(blocks.length?'Bond blocks flush to rim. Cut seats through both. ':''):'Cut seats under base. ')+(straight(d)?'Glue straight keys.':'Fit butterfly keys.')+' Seats '+length(d,6.2)+' deep.',14)}
+ ${text(40,667,lid(d)==='miter'?'Wall tops and cap edges: 45 degrees. Outside long. Heights are outside dimensions.':lid(d)==='inset'?'Fit cap inside ring, flush with rim. Support during glue-up.':'Seat full cap on ring. Verify stock. Allow for kerf and glue.',14)}
  </svg>`
 }

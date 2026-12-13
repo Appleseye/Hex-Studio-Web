@@ -1,3 +1,25 @@
+// Match indexed corners by rotation about the tile origin. Keeping corner
+// order makes S01 on the diagram correspond to S01 on every sheet blank.
+export function panelFamilies(parts){
+ const families=[]
+ for(const t of parts){
+  let match
+  if(!t.joints)for(const family of families){
+   const a=family[0].tile
+   if(a.joints||a.n!==t.n||Math.abs(a.flat-t.flat)>1e-6)continue
+   const [x0,y0]=a.points[0],[x1,y1]=t.points[0]
+   const angle=Math.atan2(y1,x1)-Math.atan2(y0,x0)
+   const c=Math.cos(angle),s=Math.sin(angle)
+   if(!a.points.every(([x,y],i)=>Math.hypot(c*x-s*y-t.points[i][0],s*x+c*y-t.points[i][1])<1e-6))continue
+   match=family
+   family.push({tile:t,turn:Math.round(Math.atan2(s,c)*180/Math.PI*1e6)/1e6})
+   break
+  }
+  if(!match)families.push([{tile:t,turn:0}])
+ }
+ return families
+}
+
 // All members share one design's bevel and shell settings. Compare in-plane
 // rotations only. Reflections would move the finished face to the wrong side.
 export function bodyGroups(parts){

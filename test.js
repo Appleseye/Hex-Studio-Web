@@ -248,7 +248,7 @@ for(const layout of [undefined,'square','mixed','triangle','strip','weave',...Ob
 }
 console.log('All study footprints touch both zero lines')
 
-import {bodyGroups} from './groups.js'
+import {panelFamilies,bodyGroups} from './groups.js'
 import {sheetFrame} from './drawings.js'
 import {checkProjection} from './projection.test.js'
 let comparisons=0
@@ -298,7 +298,7 @@ await import('./worker.js')
 for(const doc of [pearl,{...pearl,tiles:pearl.tiles.slice(0,1)},
  {...sample('square'),tiles:Array.from({length:17},(_,q)=>({q,r:0})),numbers:false,pattern:'Level'},
  gallery('voronoi')[0]]){
- await globalThis.onmessage({data:{d:doc,mode:'kit'}})
+ await globalThis.onmessage({data:{d:doc,mode:'kit',references:true}})
  assert(!result.error,result.error)
  const files=unzipSync(result.file)
  const read=k=>strFromU8(files[k])
@@ -340,7 +340,7 @@ for(const method of ['cnc','panel','print']){
  assert.equal(level(9),method==='panel')
  assert.equal(level(t.h-2.4),method==='print')
  assert(stockVolume(t)>0)
- await globalThis.onmessage({data:{d:doc,mode:'kit',stem:'Sample-v001'}})
+ await globalThis.onmessage({data:{d:doc,mode:'kit',references:true,stem:'Sample-v001'}})
  assert(!result.error,result.error)
  const files=unzipSync(result.file)
  assert.equal(!!files['Sample-v001-cuts.csv'],method==='panel')
@@ -375,7 +375,7 @@ for(const doc of [pearl,sample('mixed'),studies.Vortex]){
   if(t.sides.length)assert(z.some(v=>Math.abs(v-6.2)<.001)&&z.includes(10))
  }
  for(const plate of [false,true]){
-  await globalThis.onmessage({data:{d:{...open,plate},mode:'kit'}})
+  await globalThis.onmessage({data:{d:{...open,plate},mode:'kit',references:true}})
   assert(!result.error,result.error)
   const files=unzipSync(result.file)
   assert.equal(!!files['blocks.csv'],!plate)
@@ -413,7 +413,7 @@ for(const lid of ['overlay','miter','inset'])for(const plate of [false,true])for
  const t=resolve(doc).parts[0],pieces=[],mesh=build(doc,t,pieces)
  const total=pieces.reduce((s,p)=>{closed(p.mesh);return s+meshVolume(p.mesh)},0)
  assert(Math.abs(total-meshVolume(mesh))<total*1e-5)
- await globalThis.onmessage({data:{d:doc,mode:'kit'}})
+ await globalThis.onmessage({data:{d:doc,mode:'kit',references:true}})
  assert(!result.error,result.error)
  const files=unzipSync(result.file)
  assert.equal(!!files['blocks.csv'],!plate&&thickness<11)
@@ -442,7 +442,7 @@ for(const w of [1,3,6,11.7,12,18,24]){
  if(w===12){
   d.lid='miter'
   assert.throws(()=>checkSupports({...parts[0],h:42},w,d))
-  await globalThis.onmessage({data:{d,mode:'kit'}})
+  await globalThis.onmessage({data:{d,mode:'kit',references:true}})
   assert(!result.error,result.error)
   const files=unzipSync(result.file)
   assert(strFromU8(files['cuts.csv']).split('\n').at(-1).endsWith(',,0'))
@@ -454,9 +454,45 @@ for(const w of [1,3,6,11.7,12,18,24]){
 }
 console.log('U-key alignment, clearance, slot volume and exports passed')
 const workshop={...studies.Vortex,method:'panel',plate:false,join:'u',lid:'miter',thickness:12.7,width:254,tiles:[{q:0,r:0,height:127},{q:1,r:0,height:152.4}]}
+for(const [method,sheetMode] of [['print','saw'],['cnc','saw'],['panel','saw'],['panel','cnc']]){
+ const panel=method==='panel',print=method==='print'
+ const doc=panel?{...workshop,sheetMode}:{...sample('square'),method}
+ await globalThis.onmessage({data:{d:doc,mode:'kit',stem:'Sample-v005'}})
+ assert(!result.error,result.error)
+ const files=unzipSync(result.file),paths=Object.keys(files)
+ const has=s=>paths.some(n=>n.endsWith(s))
+ assert(has('Drawing set.pdf')&&has('design.hex.json')&&has('underside.svg'))
+ assert(!has('.html')&&!has('parts.csv')&&!has('tiles.csv')&&!paths.some(n=>n.startsWith('drawings/')))
+ assert.equal(has('.stl'),print)
+ assert.equal(has('.dxf'),method==='cnc'||sheetMode==='cnc')
+ assert.equal(has('sheet-layout.csv'),panel)
+ assert.equal(has('cuts.csv'),panel)
+ assert.equal(has('PRINT.txt'),print)
+ assert.equal(has('BUILD.txt'),!print)
+ if(panel&&sheetMode==='saw')assert(!/DXF|STL/i.test(strFromU8(files['Sample-v005-BUILD.txt'])))
+}
+const triangles={...sample('triangle'),method:'panel',plate:false,join:'u',width:200,thickness:6,tiles:Array.from({length:7},(_,q)=>({q,r:0,height:70+q}))}
+const tf=panelFamilies(resolve(triangles).parts)
+assert.equal(tf.length,1)
+await globalThis.onmessage({data:{d:triangles,mode:'kit',references:true}})
+assert(!result.error,result.error)
+const archive=unzipSync(result.file)
+await globalThis.onmessage({data:{d:triangles,mode:'kit'}})
+assert(!result.error,result.error)
+const concise=unzipSync(result.file)
+const countPDF=files=>strFromU8(files['Drawing set.pdf'],true).match(/\/Type \/Page\b/g).length
+assert.equal(countPDF(concise),5+sheetPlan(triangles,resolve(triangles)).bins.length)
+console.log('Seven triangles:',countPDF(concise),'pages vs',countPDF(archive),'with tables')
+const schedule=strFromU8(archive['drawings/tile-001-panels.svg'])
+assert.equal(Object.keys(archive).filter(k=>k.startsWith('drawings/tile-')).length,2)
+for(let i=0;i<7;i++){
+ assert(schedule.includes('>T0'+(i+1)+'<'))
+ assert(schedule.includes('>'+(64+i)+'<'))
+}
+console.log('Four method kits and seven triangular panel sets passed')
 const kits=[]
 for(const inch of [false,true]){
- await globalThis.onmessage({data:{d:workshop,mode:'kit',inch}})
+ await globalThis.onmessage({data:{d:workshop,mode:'kit',references:true,inch}})
  assert(!result.error,result.error)
  kits.push(unzipSync(result.file))
 }
@@ -499,7 +535,7 @@ for(const sheen of ['Matte','Satin','Gloss'])for(const lightRig of ['Studio','Wa
 for(const invalid of [{strength:101},{sheen:'bad'},{lightRig:'bad'}])assert.throws(()=>validate({...workshop,...invalid}))
 
 const vd={...gallery('voronoi')[0],method:'panel',plate:false,thickness:3,tiles:[{q:0,r:0}]}
-await globalThis.onmessage({data:{d:vd,mode:'kit'}})
+await globalThis.onmessage({data:{d:vd,mode:'kit',references:true}})
 assert(!result.error,result.error)
 const vf=unzipSync(result.file)
 assert(vf['components/tile-001/cap.stl'])

@@ -2,7 +2,7 @@ import {woods,stains,tone} from './wood.js'
 import {sheetPlan} from './sheets.js'
 import {estimate} from './estimate.js'
 import {navigationPreference} from './navigation.js'
-import {bodyGroups} from './groups.js'
+import {bodyGroups,panelFamilies} from './groups.js'
 import {uKey,fork,wallSet,lid,capSize,blockDepth,panels,stockVolume,openBack,checkSupports} from './fabrication.js'
 import {families,periodic} from './periodic.js'
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye} from 'lucide'
@@ -741,7 +741,7 @@ $('file').onchange=async()=>{
 }
 function dialog(html){$('content').innerHTML=html;$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
-$('help').onclick=()=>{dialog('<h2>Make a tiled sculpture</h2><p>Choose Browse layouts to switch tile geometry. Switching layouts keeps your other drafts until you reload. Save a copy to keep each design. Erase removes one tile at a time. Wide erase also clears tiles sharing an edge. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p><label>Navigation <select id="navigation"><option value="auto">Auto</option><option value="pad">Touchpad</option><option value="mouse">Mouse</option></select></label></p><p>Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan.</p><p> Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Build settings contains units, manufacturing method and joinery. Export checks connections and bed size. Download the ZIP for STL files, dimensioned part sheets, DXF profiles, numbered maps and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>');navigationPreference($('navigation'))}
+$('help').onclick=()=>{dialog('<h2>Make a tiled sculpture</h2><p>Choose Browse layouts to switch tile geometry. Switching layouts keeps your other drafts until you reload. Save a copy to keep each design. Erase removes one tile at a time. Wide erase also clears tiles sharing an edge. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p><label>Navigation <select id="navigation"><option value="auto">Auto</option><option value="pad">Touchpad</option><option value="mouse">Mouse</option></select></label></p><p>Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan.</p><p> Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Build settings contains units, manufacturing method and joinery. Export checks connections and bed size. The ZIP includes files for your manufacturing method, PDF drawings and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>');navigationPreference($('navigation'))}
 $('showKeys').onchange=()=>scene?.showKeys($('showKeys').checked)
 $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('method').onchange=$('thickness').onchange=e=>{
  begin();remember()
@@ -766,8 +766,9 @@ function review(){
  const method=$('method').value,print=method==='print',panel=method==='panel'
  $('sideStock').hidden=!panel
  $('bedCheck').hidden=!print
+ $('kitContents').textContent=(print?'Printable STLs':panel?'Cut lists and sheet layouts'+(d.sheetMode==='cnc'?' with CNC DXFs':''):'Solid stock DXF profiles')+', PDF drawings, underside map, instructions and editable design.'
  $('kit').textContent=print?'Download STL kit':panel?'Download panel kit':'Download CNC kit'
- $('methodHelp').textContent=print?'Print face down. Test two neighbors and a key first.':openBack(d)?'Bond blocks flush inside the open rim. Cut pockets after bonding. Recess IDs under the cap before assembly.':panel?'Bond mitered sides between a 9 mm pocketed base and a 6 mm cap. Includes cut list and DXFs.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
+ $('methodHelp').textContent=print?'Print face down. Test two neighbors and a key first.':openBack(d)?'Bond blocks flush inside the open rim. Cut pockets after bonding. Recess IDs under the cap before assembly.':panel?'Bond mitered sides between a 9 mm pocketed base and a 6 mm cap.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
  const {parts,edges}=data
  const adj=parts.map(()=>[])
  for(const [a,b] of edges){adj[a].push(b);adj[b].push(a)}
@@ -778,8 +779,8 @@ function review(){
  const sizes=parts.map(t=>[0,1].map(i=>Math.max(...t.points.map(p=>p[i]))-Math.min(...t.points.map(p=>p[i]))))
  const large=parts.filter(t=>sizes[t.i][0]>d.bed_x+.00001||sizes[t.i][1]>d.bed_y+.00001||t.h>d.bed_z)
  const lines=[parts.length+' tiles / '+edges.length+' keys']
- const bodies=bodyGroups(parts).length
- if(bodies<parts.length)lines.push(bodies+' distinct bodies before numbering. Matching tiles share a drawing.')
+ const bodies=panel?panelFamilies(parts).length:bodyGroups(parts).length
+ if(bodies<parts.length)lines.push(panel?bodies+' panel outline'+(bodies===1?'':'s')+'. Each tile has its own cut heights and seat locations.':bodies+' distinct bodies before numbering. Matching tiles share a drawing.')
  if(parts.length)lines.push([0,1].map(i=>{
   const pos=parts.flatMap(t=>t.points.map(p=>(i?t.y:t.x)+p[i]))
   return display(+(Math.max(...pos)-Math.min(...pos)).toFixed(3))
@@ -832,7 +833,7 @@ $('exportBottom').onclick=$('export').onclick=()=>{
 $('dismiss').onclick=()=>{$('review').hidden=true;$('buildBox').scrollIntoView({block:'nearest'})}
 $('kit').onclick=()=>{
  pending=exportSnapshot();controls();$('saved').textContent='Building export...'
- worker.postMessage({id:rev,d,mode:'kit',inch,stem:pending.file.slice(0,-4)})
+ worker.postMessage({id:rev,d,mode:'kit',inch,references:$('references').checked,stem:pending.file.slice(0,-4)})
 }
 function failed(){
  pending=null;$('saved').textContent='Geometry unavailable · Save your design';message('Could not build the mesh. Save your design and reload.');controls()

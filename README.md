@@ -38,7 +38,16 @@ The numbers under a tiling describe the polygons meeting at one corner. For exam
 
 Open **Export** to review connectivity and individual part sizes. Set your build volume and keep editing while the checks update. Disconnected groups and oversized parts block the kit download. Voronoi skips seams without room for both key supports.
 
-Every exported filename starts with the sculpture name and revision, for example `Pearl-v003-tile-008.stl`. The table shows the suffixes.
+Every exported filename starts with the sculpture name and revision, for example `Pearl-v003-tile-008.stl`. The default ZIP contains the PDF, underside map, editable design and instructions, plus files for the selected method.
+
+- **Print** includes numbered tile STLs and a key STL when needed.
+- **Solid stock** includes DXF profiles for machining.
+- **Saw panels** include cut and sheet schedules, a workshop estimate and any required seat and block lists.
+- **CNC panels** add DXFs for profiles, sheet layouts and applicable slotted walls.
+
+Panel drawings group matching outlines. Read the example section once, then use each schedule row for the actual tile height, outside wall height, orientation and connected sides. Match T01-S03 to tile 1, side 3. C1 and B1 mark its cap and optional base. Irregular Voronoi tiles retain individual drawings.
+
+Enable **Include extra reference files** to also get alternate formats, individual SVGs and reference models. The table shows suffixes across the available downloads.
 
 | Inside the ZIP | How to use it |
 | --- | --- |
@@ -79,16 +88,16 @@ The [Pages workflow](.github/workflows/pages.yml) tests and publishes the build 
 Choose the method above the Shape controls. The number and bevel settings carry across methods. The assembly map is common to all three.
 
 - **3D print** uses an open shell and reinforced key seats. The printer bed limits apply here.
-- **CNC / Solid stock** keeps the body solid. The pockets and optional marks are cut from the underside. The mass estimate uses uncut polygon prisms, excluding keys. The STL is a face-down reference mesh. DXFs use the assembled top view. Use BUILD.txt for setup notes. Verify workholding, cutter access, clearances and stock before cutting.
+- **CNC / Solid stock** keeps the body solid. The pockets and optional marks are cut from the underside. The mass estimate uses uncut polygon prisms, excluding keys. The optional STL is a face-down reference mesh. DXFs use the assembled top view. Use BUILD.txt for setup notes. Verify workholding, cutter access, clearances and stock before cutting.
 - **Panel construction** uses a 6 mm cap and an optional 9 mm base. Set actual side thickness before exporting. Studio and the assembly drawing show vertical miter joints and horizontal plate seams. The panel sheet shows the side ring with the cap removed and a side elevation. The cuts CSV gives finished sizes without kerf or glue allowance. Short edges may require thinner stock or a revised layout.
 
-The root tile STL represents the bonded tile. For separate pieces, import the STLs in one tile's **components** folder together, keeping their shared origin. T01-S03 is tile 1, side 3. All pieces share the face-down orientation of the root STL. Seam lines represent contact surfaces and add no clearance.
+With extra reference files enabled, the root tile STL represents the bonded tile. For separate pieces, import the STLs in one tile's **components** folder together, keeping their shared origin. T01-S03 is tile 1, side 3. All pieces share the face-down orientation of the root STL. Seam lines represent contact surfaces and add no clearance.
 
 Choose mm or decimal inches in **Build settings**. The switch changes dimensional entries, drawing sets and dimensional CSV columns. DXFs, STLs, saved model coordinates and fabrication notes stay metric. Check actual stock thickness before cutting.
 
 Panel export review and the workshop estimate in the ZIP give a first-pass labor range, mass, stock requirements and suggested setups. Labor is a planning heuristic for a single experienced maker including first-time jig work. It is not a shop quote. Sheet counts use rectangular blanks grouped by thickness on 4 × 8 ft sheets with a user-set kerf or bit diameter. Saw layouts use strip cuts. CNC layouts reserve a bit diameter plus 5 mm at each edge and one diameter between blanks for shared straight passes. Keep walls in order to preserve face grain across consecutive sides. Vertical walls have their cap edge on the left. Mixed alternates direction by tile. Split runs are listed in the estimate. Under Edge & finish, choose a wood, adjust stain strength and compare matte, satin or gloss under Studio, Warm or Raking light. Preview species and stains are illustrative and do not change the reference density.
 
-Each sheet has a map and coordinate schedule in the drawings, plus a DXF and combined placement CSV under sheet-layout. Use the lower left as origin. Isolate the BLANK layer before CAM. DETAIL shows selected final outlines and may overlap BLANK. Plan tabs, clamping, tool compensation, slots and miters separately. Check supplier sizes, trim and defects separately.
+Each sheet has a map in the drawings. The combined placement CSV under sheet-layout lists all coordinates. Enable extra reference files to include the coordinate tables in the PDF too. CNC layouts also include a sheet DXF. Use the lower left as origin. Isolate the BLANK layer before CAM. DETAIL shows selected final outlines and may overlap BLANK. Plan tabs, clamping, tool compensation, slots and miters separately. Check supplier sizes, trim and defects separately.
 
 For wood, set the actual side thickness from 1 to 24 mm. New panel designs start at 12 mm. Panel and CNC width and height controls reach 600 mm. The full cap sits on the walls. The flush inset fits inside full-height walls. The 45° miter uses matching cap and wall stock with the outside edges long. Inset and miter use square exterior edges. Cap DXFs show the finished profiles.
 
@@ -98,4 +107,4 @@ Straight keys are 16 × 8 × 6 mm glued strips with 0.1 mm clearance per side in
 
 The machining and panel exports are reference designs. They do not include machine code or certified tolerances.
 
-For open-back panels, turn off **Bottom plate**. The cap stays 6 mm thick and the sides extend to the rim. Each key in thin walls needs two backing blocks. Use the panel sheets and blocks.csv to locate them. Bond the blocks flush with the rim before cutting pockets. Test a sample joint before building a complete set.
+For open-back panels, turn off **Bottom plate**. The cap is 6 mm thick except for a mitered cap, which matches side stock. Pocketed keys in thin walls require two backing blocks. U-keys do not. Use the panel sheets and blocks.csv to locate them. Bond the blocks flush with the rim before cutting pockets. Test a sample joint before building a complete set.

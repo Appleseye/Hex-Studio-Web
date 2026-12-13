@@ -117,7 +117,7 @@ const colors={cap:'#ecd2b1',base:'#d7d4e8',pad:'#b6c999',key:'#e7a995',wall:'#c7
 const text=(x,y,s,size=13,anchor='start')=>`<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}">${s}</text>`
 const start='<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648"><rect width="1000" height="707" fill="white"/>'
 const box=(x,y,w,h,fill)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="#324955" stroke-width=".55"/>`
-export function sheetFiles(plan,inch){
+export function sheetFiles(plan,inch,includeTables=true){
  const {bins,cnc,wrap,gap,margin}=plan,unit=inch?'in':'mm',dim=n=>inch?+(n/25.4).toFixed(4):+n.toFixed(3)
  const pages=[],files={},table=['sheet,strip,id,kind,rotation_ccw_deg,'+['stock','x','y','width','height','strip_size'].map(k=>k+'_'+unit).join(',')]
  for(const {number,items,stock,across} of bins){
@@ -145,10 +145,11 @@ export function sheetFiles(plan,inch){
    rows.push(row);table.push([number,strip,id,kind,p.turn?90:0,dim(stock),...row.slice(2)].join(','))
   }
   files[name+'.dxf']=[...dx,0,'ENDSEC',0,'EOF',''].join('\r\n')
-  pages.push([name,map+text(40,586,'(0,0)    C = cap    B = base    T = tile / S = side    K = key   P = pad    |    Coordinates follow.',14)+
+  pages.push([name,map+text(40,586,'(0,0)    C = cap    B = base    T = tile / S = side    K = key   P = pad    |    '+(includeTables?'Coordinates follow.':'See layout CSV.'),14)+
    text(40,614,cnc?'Edge reserve '+dim(margin)+' '+unit+'. One bit gap for shared straight passes. Verify workholding and compensation.':'Rip '+(across?'vertical strips from left, then crosscut from bottom.':'horizontal strips from bottom, then crosscut from left.')+' Trim shorter blanks last. Kerf is between blanks.',13)+
    text(40,641,'Keep parts face up. Cut outside rectangles first. Shape caps, slots, keys and miters separately.',13)+
-   text(40,668,'DXF in mm. BLANK and DETAIL overlap. Reference geometry only. Do not cut both layers.',13)+'</svg>'])
+   text(40,668,cnc?'DXF in mm. BLANK and DETAIL overlap. Reference geometry only. Do not cut both layers.':'Check the strip widths and kerf on your stock before cutting.',13)+'</svg>'])
+  if(!includeTables)continue
   for(let offset=0;offset<rows.length;offset+=32){
    let svg=header+text(40,84,'BLANK SCHEDULE   /   '+unit.toUpperCase()+'   /   X right, Y up from sheet lower left   /   '+(across?'Vertical strips':'Horizontal strips'),14)
    const cols=[40,133,357,497,647,797,949]
