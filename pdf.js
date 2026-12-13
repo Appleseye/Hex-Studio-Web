@@ -1,0 +1,93 @@
+// Vector output for the closed set of primitives generated in drawings.js.
+// Only trusted sheet templates are accepted. Text is encoded as hex strings.
+import {strToU8,zlibSync} from 'fflate'
+const num=x=>+Number(x).toFixed(5)
+const rgb=c=>c==='white'||c==='#fff'?'1 1 1':c.slice(1).match(/../g).map(v=>num(parseInt(v,16)/255)).join(' ')
+function linework(d){
+ if(!d)return ''
+ const tokens=d.match(/[a-z]|-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi)
+ let x=0,y=0,i=0,out=''
+ const next=()=>Number(tokens[i++])
+ while(i<tokens.length){
+  const cmd=tokens[i++]
+  switch(cmd){
+   case 'M':case 'L':x=next();y=next();break
+   case 'm':case 'l':x+=next();y+=next();break
+   case 'H':x=next();break
+   case 'V':y=next();break
+   case 'v':y+=next();break
+   default:throw Error('Unsupported drawing command '+cmd)
+  }
+  out+=num(x)+' '+num(y)+(cmd.toLowerCase()==='m'?' m ':' l ')
+ }
+ return out
+}
+function content(sheet){
+ const out=['q 0.84189 0 0 -0.84189 0 595.25 cm 1 j']
+ for(const [,tag,attrs,label] of sheet.matchAll(/<(\/g|g|path|polygon|rect|circle|text)\b([^>]*)>([^<]*)/g)){
+  const a=Object.fromEntries(Array.from(attrs.matchAll(/([\w-]+)="([^"]*)"/g),m=>[m[1],m[2]]))
+  if(tag==='/g'){out.push('Q');continue}
+  out.push('q')
+  for(const [,op,args] of (a.transform||'').matchAll(/(\w+)\(([^)]*)\)/g)){
+   const [x,y]=args.split(/[ ,]+/).map(num)
+   if(op==='translate')out.push('1 0 0 1',x,y,'cm')
+   else if(op==='scale')out.push(x,'0 0',y??x,'0 0 cm')
+   else if(op==='rotate'&&x===-90)out.push('0 -1 1 0 0 0 cm')
+   else throw Error('Unsupported drawing transform')
+  }
+  if(a.fill&&a.fill!=='none')out.push(rgb(a.fill),'rg')
+  if(tag==='g')continue
+  if(a.stroke)out.push(rgb(a.stroke),'RG',num(a['stroke-width']||1),'w')
+  if(a['stroke-dasharray'])out.push('[2 2] 0 d')
+  if(tag==='text'){
+   const chars=Array.from(label.replace(/\s+/g,' ').replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&'))
+   const size=num(a['font-size']),offset=({middle:.5,end:1}[a['text-anchor']]||0)*size*.6*chars.length
+   const hex=chars.map(c=>{const n=c.codePointAt(0);return (n>=32&&n<=255?n:63).toString(16)}).join('')
+   out.push('BT /F',size,'Tf 1 0 0 -1',num(+a.x-offset),num(a.y),'Tm <'+hex+'> Tj ET Q')
+   continue
+  }
+  if(tag==='path')out.push(linework(a.d))
+  if(tag==='polygon')out.push(a.points.split(' ').map((p,i)=>p.replace(',',' ')+(i?' l':' m')).join(' '),'h')
+  if(tag==='rect')out.push(a.x||0,a.y||0,num(a.width),num(a.height),'re')
+  if(tag==='circle'){
+   const r=+a.r
+   for(let i=0;i<48;i++)out.push(num(r*Math.cos(i*Math.PI/24)),num(r*Math.sin(i*Math.PI/24)),i?'l':'m')
+   out.push('h')
+  }
+  out.push(a.stroke?(a.fill==='none'?'S':'B'):'f','Q')
+ }
+ return out.join(' ')+' Q'
+}
+
+export function drawingPDF(sheets){
+ const chunks=[],offsets=[0]
+ let size=0
+ function add(s){
+  const bytes=typeof s==='string'?strToU8(s):s
+  chunks.push(bytes);size+=bytes.length
+ }
+ function object(body,stream){
+  const i=offsets.length
+  offsets.push(size)
+  add(i+' 0 obj\n'+body)
+  if(stream){add('\nstream\n');add(stream);add('\nendstream')}
+  add('\nendobj\n')
+ }
+ add('%PDF-1.4\n')
+ object('<< /Type /Catalog /Pages 2 0 R >>')
+ object('<< /Type /Pages /Count '+sheets.length+' /Kids ['+sheets.map((_,i)=>(4+i*2)+' 0 R').join(' ')+'] >>')
+ object('<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>')
+ sheets.forEach((sheet,i)=>{
+  const stream=zlibSync(strToU8(content(sheet)))
+  object('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 841.89 595.28] /Resources << /Font << /F 3 0 R >> >> /Contents '+(5+i*2)+' 0 R >>')
+  object('<< /Length '+stream.length+' /Filter /FlateDecode >>',stream)
+ })
+ const start=size
+ add('xref\n0 '+offsets.length+'\n0000000000 65535 f \n')
+ for(const n of offsets.slice(1))add(String(n).padStart(10,'0')+' 00000 n \n')
+ add('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n')
+ const result=new Uint8Array(size)
+ let cursor=0
+ for(const chunk of chunks){result.set(chunk,cursor);cursor+=chunk.length}
+ return result
+}

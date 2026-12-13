@@ -40,6 +40,7 @@ Open **Export** to review connectivity and individual part sizes. Set your build
 
 | Inside the ZIP | How to use it |
 | --- | --- |
+| `Drawing set.pdf` | Open the complete A4 landscape set in a PDF reader. The assembly comes first. |
 | `tile-001.stl`, `tile-002.stl`, … | Print each numbered tile once, face down as supplied. |
 | `butterfly-key.stl` | Print the quantity in `PRINT.txt`. Included when the design has connections. |
 | `front.svg` and `underside.svg` | Match tile numbers to the assembly from either side. |

@@ -1,6 +1,7 @@
 import {kernel,binary,outline} from './cad.js'
 import {drawing,assembly,views,profileDXF,bevelWidths} from './drawings.js'
 import {bodyGroups} from './groups.js'
+import {drawingPDF} from './pdf.js'
 import {validate,resolve,meshKey} from './model.js'
 import {zipSync,strToU8} from 'fflate'
 const ready=kernel()
@@ -38,13 +39,15 @@ onmessage=async({data:{d,id,mode,known}})=>{
    files['bevels.csv']=strToU8(rows.join('\n'))
    files['PRINT.txt']=strToU8(new TextDecoder().decode(files['PRINT.txt'])+'\nVoronoi bevels vary by edge. See bevels.csv for widths perpendicular to each edge in local DXF coordinates. Section A-A measures only the marked cut.')
   }
-  files['drawings/000-assembly.svg']=strToU8(assembly(d,parts,edges.length,groups.length))
+  const sheets=[assembly(d,parts,edges.length,groups.length)]
+  files['drawings/000-assembly.svg']=strToU8(sheets[0])
   const pages=['<img alt="Assembly" src="drawings/000-assembly.svg">']
   const index=['sheet,quantity,tile_id,stl,underside_clockwise_degrees']
   function sheet(name,mesh,t,copies){
    const quantity=t?(copies?.length??1):edges.length
    const {svg,dxf}=drawing(name,mesh,t?.points||outline,quantity,d,t,copies)
    files['drawings/'+name+'.svg']=strToU8(svg)
+   sheets.push(svg)
    if(!t)files['profiles/'+name+'.dxf']=strToU8(dxf)
    pages.push('<img alt="'+name+'" src="drawings/'+name+'.svg">')
   }
@@ -70,6 +73,7 @@ onmessage=async({data:{d,id,mode,known}})=>{
    index.push('butterfly-key,'+edges.length+',,butterfly-key.stl,')
   }
   files['parts.csv']=strToU8(index.join('\n'))
+  files['Drawing set.pdf']=drawingPDF(sheets)
   files['Drawing set.html']=strToU8(`<!doctype html><meta charset="utf-8"><title>Hex Studio drawings</title>
    <style>body{background:#26323c;color:white;font:16px system-ui;margin:auto;max-width:1100px;padding:16px}
    img{display:block;width:100%;margin:18px auto} @page{size:A4 landscape;margin:6mm}
