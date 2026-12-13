@@ -8,11 +8,28 @@ export const keySize=d=>sizes[d?.method==='cnc'?d.resolvedKey||d.keySize:'legacy
 // The 14 mm flange supports the full pocket at every legal print height.
 export const deepPrint=d=>d?.method!=='panel'&&d?.method!=='cnc'
 export const keyDepth=d=>deepPrint(d)?11.6:keySize(d)[1]
-export const keyScale=d=>keySize(d)[0]/16
+export const keyScale=d=>deepPrint(d)?(d?.resolvedKey||16)/16:keySize(d)[0]/16
+export const printPad=scale=>({reach:8*scale+3,half:4.1*scale+2.7})
+// A single matching size per kit. The edge fraction is a design heuristic,
+// never a load rating. Check the whole support, not just the socket.
+export function printLength(d,parts){
+ if(d.printSize==='original')return 16
+ const connected=parts.filter(t=>t.sides.length)
+ if(!connected.length)return 16
+ const items=connected.map(t=>[t,seatLocations(t,1)])
+ for(const length of [32,28,24,20]){
+  const pad=printPad(length/16)
+  if(items.every(([t,seats])=>seats.every(({side})=>{
+   const [x,y]=t.points[side],[a,b]=t.points[(side+1)%t.n]
+   return Math.hypot(a-x,b-y)*.25+1e-6>=length
+  })&&fits(t,seats,d,[length,14],pad)))return length
+ }
+ return 16
+}
 export const keyNote=d=>d?.method==='cnc'?keySize(d).join(' x ')+' mm (length x stock)':''
 // Conservative bounding boxes around each half of a key, in assembled XY.
 // Check every wall except the opening, the other pockets and the ID.
-function fits(t,seats,d,[length,depth]){
+function fits(t,seats,d,[length,depth],pad){
  if(!seats.length)return true
  const margin=Math.max(1,length*.04)
  if(t.h-depth-(d.bevel_enabled&&d.bevel_width?d.bevel_height:0)<margin)return false
@@ -22,7 +39,7 @@ function fits(t,seats,d,[length,depth]){
   rects.push([[-w,-5.5],[w,-5.5],[w,5.5],[-w,5.5]])
  }
  for(const {x,y,angle,side} of seats){
-  const a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a),h=length/2+.1,w=length*.255+.1
+  const a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a),h=pad?.reach??(length/2+.1),w=pad?.half??(length*.255+.1)
   const box=[[0,-w],[h,-w],[h,w],[0,w]].map(([u,v])=>[x-u*c-v*s,y-u*s+v*c])
   if(t.points.some(([px,py],i)=>{
    if(i===side)return false

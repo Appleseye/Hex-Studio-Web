@@ -96,7 +96,8 @@ export function platePlan(d,{parts,edges}){
  const large=tiles.filter(t=>!t.options.length||t.h>d.bed_z)
  if(large.length)return {bins:[],large}
  // Conservative key envelope is slightly larger than the snug profile.
- const key={id:0,h:11.6,options:[0,Math.PI/2].map(a=>pose([[-8.1,-4.2],[8.1,-4.2],[8.1,4.2],[-8.1,4.2]],a))}
+ const k=(parts[0]?.resolvedKey||16)/16,xKey=8*k+.1,yKey=4.1*k+.1
+ const key={id:0,h:11.6,options:[0,Math.PI/2].map(a=>pose([[-xKey,-yKey],[xKey,-yKey],[xKey,yKey],[-xKey,yKey]],a))}
  const pack=(order,grid=false)=>{
   const bins=[]
   let keyStart=0

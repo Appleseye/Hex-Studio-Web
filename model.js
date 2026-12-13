@@ -1,4 +1,4 @@
-import {sizes,densities,selectKey} from './joints.js'
+import {sizes,densities,selectKey,printLength,deepPrint} from './joints.js'
 import {connect} from './voronoi.js'
 import {periodic} from './periodic.js'
 import Vortex from './site/Vortex.hex.json' with {type:'json'}
@@ -166,12 +166,13 @@ export function gallery(layout){
 }
 export function validate(d){
  const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Open a v5 .hex.json file.')}
- check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>['increment','printJoint','keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'].includes(k)||Object.hasOwn(Vortex,k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
+ check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>['increment','printSize','printJoint','keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'].includes(k)||Object.hasOwn(Vortex,k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
  check(d.method===undefined||['print','cnc','panel'].includes(d.method))
  check(d.keySize===undefined||typeof d.keySize==='string'&&(Object.hasOwn(sizes,d.keySize)||['autoIn','autoMM'].includes(d.keySize)))
  check(d.material===undefined||typeof d.material==='string'&&Object.hasOwn(densities,d.material))
  check(d.lid===undefined||['overlay','inset','miter'].includes(d.lid))
  check(woodValid(d))
+ check(d.printSize===undefined||['auto','original'].includes(d.printSize))
  check(d.printJoint===undefined||['standard','deep'].includes(d.printJoint))
  check(d.increment===undefined||Number.isFinite(d.increment)&&d.increment>=.1&&d.increment<=600&&d.levels===undefined&&d.step===0)
  check(d.levels===undefined||Number.isInteger(d.levels)&&d.levels>=2&&d.levels<=24&&d.step===0)
@@ -265,7 +266,7 @@ export function resolve(d){
   return {...t,...shape,x:X,y:Y,h,sides,i,color}
  })
  const links=d.layout==='voronoi'?connect(parts,width,periodic(d.layout,d)):edges
- const joint=d.method==='cnc'?selectKey(d,parts):undefined
+ const joint=d.method==='cnc'?selectKey(d,parts):deepPrint(d)?{id:printLength(d,parts)}:undefined
  if(joint)for(const t of parts)t.resolvedKey=joint.id
  return {parts,edges:links,joint,layout:d.layout,seed:d.seed,irregularity:d.irregularity}
 }

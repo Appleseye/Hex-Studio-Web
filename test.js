@@ -705,6 +705,22 @@ for(const plate of [false,true]){
   tile.points.forEach((q,i)=>frame.rotate(q).forEach((v,j)=>assert(Math.abs(v-p.origin[j]-p.shape[i][j])<1e-5)))
  }
 }
+for(const [width,size] of [[64,16],[80,20],[101.6,24],[112,28]]){
+ const d={...gallery('rhombi')[1],method:'print',width,minimum:24,maximum:24,bevel_enabled:true,bevel_height:2,bevel_width:2}
+ const data=resolve(d)
+ assert.equal(data.joint.id,size)
+ assert.equal(resolve({...d,printSize:'original'}).joint.id,16)
+ const design={...d,resolvedKey:size}
+ const key=build(design)
+ closed(key);checkDrawing(key,null,design)
+ assert(Math.abs(views(key).bounds[0][1]*2-size-.1)<.001)
+ closed(build.fitPlate(design,testPair(d,data)))
+ for(const t of data.parts.slice(0,9)){
+  const mesh=build(design,t)
+  closed(mesh)
+  assert(Math.abs(views(mesh).bounds[2][1]-t.h)<.001)
+ }
+}
 const kits=[]
 for(const inch of [false,true]){
  await globalThis.onmessage({data:{d:workshop,mode:'kit',references:true,inch}})

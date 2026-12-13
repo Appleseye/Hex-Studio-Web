@@ -44,7 +44,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    if(!pair)throw Error('Choose a print design with two connected tiles that fit the printer.')
    const files={}
    files[prefix+'joint-test.stl']=binary(build.fitPlate(d,pair))
-   files[prefix+'PRINT.txt']=strToU8('Print the complete plate at 100% in mm. Two cropped hex walls and one '+keyDepth(d)+' mm key. Use the same slicer settings as the full kit.\nBring the pocket openings together and press the key in flat by hand. Stop if it binds or the plastic whitens. Check for rocking and loose fit.\nThese standardized samples test the joint only. Print every tile in the full kit.')
+   files[prefix+'PRINT.txt']=strToU8('Print the complete plate at 100% in mm. Two cropped hex walls and one '+(d.resolvedKey+.1)+' x '+keyDepth(d)+' mm key (length x depth). Use the same slicer settings as the full kit.\nBring the pocket openings together and press the key in flat by hand. Stop if it binds or the plastic whitens. Check for rocking and loose fit.\nThese standardized samples test the joint only. Print every tile in the full kit.')
    const file=zipSync(files,{level:4})
    return postMessage({id,mode,file},[file.buffer])
   }
@@ -66,7 +66,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
   if(mode==='preview')return postMessage({mode,id,meshes})
   const files={'design.hex.json':strToU8(JSON.stringify(design,null,2)),
   'front.svg':strToU8(map(d,parts,false)),'underside.svg':strToU8(map(d,parts,true)),
-  'PRINT.txt':strToU8(!edges.length?'Print the tile face down as supplied. Dimensions in mm.':'Snug butterfly key and pocket, 11.6 mm deep. Use matching parts. For older shallow pockets, reprint from the original kit. Plates contain '+edges.length+' keys total. Use the compact test plate first. Dimensions in mm.'),
+  'PRINT.txt':strToU8(!edges.length?'Print the tile face down as supplied. Dimensions in mm.':'Snug butterfly key, '+(d.resolvedKey+.1)+' mm long, 11.6 mm deep. Use matching parts. Alignment only. Support the full sculpture independently. Do not lift or hang it by the keys. For older shallow pockets, reprint from the original kit. Plates contain '+edges.length+' keys total. Use the compact test plate first. Dimensions in mm.'),
   'tiles.csv':strToU8('tile,q,r,height_mm,neighbors\n'+parts.map(t=>[t.i+1,t.q,t.r,t.h,edges.filter(([a,b])=>a===t.i||b===t.i).map(([a,b])=>1+(a===t.i?b:a)).join(' ')].join(',')).join('\n'))}
   const families=panel?panelFamilies(parts):[]
   const groups=panel?families.map(family=>({part:family[0].tile,family})):bodyGroups(parts)

@@ -351,7 +351,7 @@ function renderStudies(){
   const b=document.createElement('button'),img=new Image()
   img.alt='';img.src=thumbnail(doc)
   b.append(img,doc.name);b.dataset.study=doc.name
-  b.onclick=()=>replace({...doc,method:d.method,material:d.material,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap});$('studies').append(b)
+  b.onclick=()=>replace({...doc,method:d.method,material:d.material,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap});$('studies').append(b)
  }
 }
 $('new').onclick=()=>{
@@ -533,7 +533,7 @@ $('layouts').onclick=e=>{
  drafts.set(d.layout||'hex',clone(d))
  const draft=drafts.get(next)??{...(next==='hex'?studies.Vortex:sample(next)),step:0}
  const oversized=!(d.method==='panel'||d.method==='cnc')&&(Object.entries(ranges({...draft,method:'print'})).some(([k,[,max]])=>draft[k]>max)||draft.tiles.some(t=>t.height>180))
- replace({...draft,method:oversized?draft.method:d.method,material:d.material,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
+ replace({...draft,method:oversized?draft.method:d.method,material:d.material,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
 }
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
@@ -627,8 +627,11 @@ for(const id of ['sheen','lightRig'])$(id).onclick=e=>{
 }
 $('clearWood').onclick=()=>changeDesign('wood','')
 $('grain').onchange=$('panelGrain').onchange=e=>changeDesign('grain',e.target.value)
-for(const k of ['keySize','material'])$(k).onchange=e=>changeDesign(k,e.target.value)
+for(const k of ['keySize','material','printSize'])$(k).onchange=e=>changeDesign(k,e.target.value)
 function solidControls(){
+ $('printKeyRow').hidden=['cnc','panel'].includes(d.method)
+ $('printSize').value=d.printSize||'auto'
+ if(!$('printKeyRow').hidden)$('printKeyInfo').textContent=data.edges.length?labelMM((data.joint.id+.1)+' mm long, 11.6 mm deep')+' · One size for all tiles.':'Connect two tiles to size the key.'
  $('solid').hidden=d.method!=='cnc'
  if(d.method!=='cnc')return
  const select=$('keySize'),value=d.keySize||'legacy'
@@ -848,7 +851,7 @@ function exportSnapshot(){
  }
  const method=$('method').value
  const name=filename()+(method==='print'?'':'-'+method),key='hexstudio:export:'+name.toLowerCase()
- const snapshot=(method==='print'?'print-plates/':'cam1/')+JSON.stringify(d)+(inch?'in':'mm')
+ const snapshot=(method==='print'?'print-keys2/':method==='panel'?'panel-flat/':'cam1/')+JSON.stringify(d)+(inch?'in':'mm')
  let last=revisions.get(key)
  try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
  const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1
@@ -905,7 +908,7 @@ function review(){
   const pair=testPair(d,data)
   $('testFit').disabled=!!pending||!pair
   $('testFit').textContent=pending?.fit?'Building test fit…':'Download test fit'
-  $('fitNote').textContent=pair?'Two wall sections and one 11.6 mm snug key on a single test plate.':'Draw two tiles sharing a keyed edge to test the fit.'
+  $('fitNote').textContent=pair?'Two wall sections and one matching '+(data.joint.id+.1)+' × 11.6 mm key. Test before printing the kit.':'Draw two tiles sharing a keyed edge to test the fit.'
  }
  $('kitContents').textContent=(print?'Ready-to-slice plates and individual STLs':panel?'Cut lists, sheet layouts and 1:1 Letter templates'+(d.sheetMode==='cnc'?' with STEP parts and CNC DXFs':''):'STEP solids and CNC DXFs')+', PDF drawings, underside map, instructions and editable design.'
  if(!pending)$('kit').textContent=print?'Download STL kit':panel?'Download panel kit':'Download CNC kit'
@@ -919,7 +922,7 @@ function review(){
  for(const t of parts)if(!seen.has(t.i)){groups++;visit(t.i)}
  let large=[]
  if(print){
-  const signature=JSON.stringify([d.bed_x,d.bed_y,d.bed_z,edges.length,parts.map(t=>[t.h,t.points])])
+  const signature=JSON.stringify([d.bed_x,d.bed_y,d.bed_z,data.joint.id,edges.length,parts.map(t=>[t.h,t.points])])
   if(signature!==planSignature){
    lastPlan=platePlan(d,data);planSignature=signature
   }
@@ -956,6 +959,7 @@ function review(){
   if(data.joint.error)lines.push(data.joint.error)
   else if(edges.length)lines.push('No load rating. Do not lift or hang the assembly by its keys.')
  }
+ if(print&&edges.length)lines.push('Alignment only. Support the entire sculpture independently. Do not lift or hang it by the keys.')
  if(print&&large.length)lines.push('Outside usable print area or build height: tile '+(large[0].i+1)+(large.length>1?' and '+(large.length-1)+' more':''))
  if(groups===1&&print&&!large.length)lines.push('Slice each plate as one object, by layer. Check brims and purge lines.')
  if(d.layout)lines.push('Experimental layout. Physical fit untested.')

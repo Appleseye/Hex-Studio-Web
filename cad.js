@@ -1,15 +1,22 @@
 import init from 'manifold-3d'
 import {fork,uKey,lid,capSize,straight,wallSet,blockDepth,openBack,panels,base as bottom,cap,supports,panelID} from './fabrication.js'
-import {deepPrint,keyDepth,keyScale,samplePath,butterfly} from './joints.js'
+import {printPad,deepPrint,keyDepth,keyScale,samplePath,butterfly} from './joints.js'
 export const radius=1.8
 export const outline=samplePath(butterfly())
-export const keyShape=d=>uKey(d)?fork(d).outline:straight(d)?[[-8,-4],[8,-4],[8,4],[-8,4]]:d?.method==='cnc'?samplePath(butterfly(keyScale(d)),Math.PI/80):outline
+export const keyShape=d=>uKey(d)?fork(d).outline:straight(d)?[[-8,-4],[8,-4],[8,4],[-8,4]]:d?.method==='cnc'?samplePath(butterfly(keyScale(d)),Math.PI/80):deepPrint(d)&&keyScale(d)!==1?samplePath(butterfly(keyScale(d))):outline
 export async function kernel(){
  const m=await init(globalThis.embeddedWasm?{wasmBinary:globalThis.embeddedWasm,locateFile:name=>name}:{});m.setup()
  const {Manifold:M,CrossSection:C}=m
- const baseWing=new C([outline]),snug=baseWing.offset(.05,'Miter')
- const snugPath=snug.toPolygons()[0]
- baseWing.delete();snug.delete()
+ const snugPaths=new Map()
+ function snugPath(d){
+  const scale=keyScale(d)
+  if(!snugPaths.has(scale)){
+   const baseWing=new C([keyShape(d)]),snug=baseWing.offset(.05,'Miter')
+   snugPaths.set(scale,snug.toPolygons()[0])
+   baseWing.delete();snug.delete()
+  }
+  return snugPaths.get(scale)
+ }
  function build(d,t,pieces,clip=false){
   if(t?.resolvedKey)d={...d,resolvedKey:t.resolvedKey}
   const owned=[],keep=o=>(owned.push(o),o)
@@ -19,7 +26,7 @@ export async function kernel(){
   const rot=(solid,angle)=>keep(solid.rotate([0,0,angle]))
   const add=a=>keep(M.union(a))
   const hull=a=>keep(M.hull(a))
-  const wing=section(!t&&deepPrint(d)?snugPath:keyShape(d))
+  const wing=section(!t&&deepPrint(d)?snugPath(d):keyShape(d))
   try{
    if(!t)return keep(wing.extrude(uKey(d)?d.thickness:straight(d)?6:keyDepth(d))).getMesh()
    const cap=capSize(d),style=lid(d)
@@ -43,17 +50,19 @@ export async function kernel(){
     const inner=move(keep(cavity.extrude(h-2.38)),-.02)
     union.push(keep(add(body).subtract(inner)))
    }
-   // Round only the free corners. The 13.6 mm neck keeps over 2.4 mm
-   // around the pocket. The shoulder still grows 8.6 mm over 8.6 mm.
+   // Keep the roof and the 45 degree transition. On short tiles the
+   // ramp terminates in the face instead of extending beyond it.
    let pad
    if(openBack(d))pad=cube([blockDepth(d.thickness)+.2,12,10],[a-d.thickness-blockDepth(d.thickness),-6,0])
    else if(!stock){
-    const footprint=[[a,-6.8],[a,6.8]]
+    const {reach,half}=printPad(keyScale(d))
+    const footprint=[[a,-half],[a,half]]
     for(const sign of [1,-1])for(let j=0;j<=8;j++){
      const theta=(sign===1?0:Math.PI/2)+j*Math.PI/16
-     footprint.push([a-6.5-4.5*Math.sin(theta),sign*2.3+4.5*Math.cos(theta)])
+     footprint.push([a-reach+4.5-4.5*Math.sin(theta),sign*(half-4.5)+4.5*Math.cos(theta)])
     }
-    pad=hull([keep(section(footprint).extrude(14)),cube([2.4,13.6,22.6],[a-2.4,-6.8,0])])
+    pad=hull([keep(section(footprint).extrude(14)),cube([2.4,2*half,14+reach-2.4],[a-2.4,-half,0])])
+    if(14+reach-2.4>h-bh)pad=keep(pad.intersect(cube([reach+1,2*half+2,h-bh],[a-reach-.5,-half-1,0])))
    }
    const u=uKey(d),f=u?fork(d):null
    const pocket=u?cube([d.thickness+.2,f.slot,f.depth+.02],[a-d.thickness-.1,-f.slot/2,-.02]):keep(keep((d.method==='cnc'?section(samplePath(butterfly(keyScale(d),.1),Math.PI/80)):keep(wing.offset(.1,'Miter'))).extrude(keyDepth(d)+.02)).translate([a,0,-.02]))
@@ -108,26 +117,29 @@ export async function kernel(){
    }
    if(!result.volume())throw Error('Empty mesh')
    if(clip){
-    const strip=cube([60,12.5,h+2],[-30,t.start===90?11.5:-24,-1])
+    const width=printPad(keyScale(d)).reach+1.5
+    const strip=cube([a*3,width,h+2],[-1.5*a,t.start===90?a-width:-a,-1])
     return keep(result.intersect(strip)).getMesh()
    }
    return result.getMesh()
   }finally{for(const o of owned.reverse())o.delete()}
  }
- build.keyPath=d=>deepPrint(d)?snugPath:keyShape(d)
+ build.keyPath=d=>deepPrint(d)?snugPath(d):keyShape(d)
  // A 48 mm hex gives the test wall short stiffening returns. Keep the
  // production flange, shoulder, pocket and print orientation unchanged.
  build.fitPlate=(d,pair)=>{
+  d={...d,resolvedKey:pair[0].resolvedKey??d.resolvedKey}
   const owned=[],keep=s=>(owned.push(s),s)
   try{
    const pieces=pair.map((tile,i)=>{
     const h=Math.min(tile.h,i?32:26)
-    const points=Array.from({length:6},(_,j)=>[24/Math.cos(Math.PI/6)*Math.cos(j*Math.PI/3),24/Math.cos(Math.PI/6)*Math.sin(j*Math.PI/3)])
-    const mesh=build({...d,numbers:false},{points,n:6,flat:48,h,sides:[0],start:i?90:270},null,true)
+    const a=24*keyScale(d)
+    const points=Array.from({length:6},(_,j)=>[a/Math.cos(Math.PI/6)*Math.cos(j*Math.PI/3),a/Math.cos(Math.PI/6)*Math.sin(j*Math.PI/3)])
+    const mesh=build({...d,numbers:false},{points,n:6,flat:2*a,h,sides:[0],start:i?90:270},null,true)
     const part=keep(new M(new m.Mesh(mesh)))
-    return keep(keep(part.rotate([180,0,0])).translate([0,i?27:-27,h]))
+    return keep(keep(part.rotate([180,0,0])).translate([0,i?a+3:-a-3,h]))
    })
-   pieces.push(keep(keep(new M(new m.Mesh(build(d)))).translate([0,25,0])))
+   pieces.push(keep(keep(new M(new m.Mesh(build(d)))).translate([0,25+13*(keyScale(d)-1),0])))
    return keep(M.union(pieces)).getMesh()
   }finally{for(const s of owned.reverse())s.delete()}
  }
