@@ -311,3 +311,37 @@ for(const doc of [pearl,{...pearl,tiles:pearl.tiles.slice(0,1)},
  }
 }
 console.log('ZIP sheet and quantity checks passed')
+
+import {panels,stockVolume} from './fabrication.js'
+for(const method of ['cnc','panel','print']){
+ const doc=validate({...sample('mixed'),method,thickness:3})
+ const {parts}=resolve(doc)
+ const t=parts[0],mesh=build(doc,t)
+ closed(mesh)
+ const z=Array.from(mesh.vertProperties).filter((_,i)=>i%3===2)
+ const level=h=>z.some(v=>Math.abs(v-h)<.0001)
+ assert(level(6.2))
+ assert.equal(level(.6),method!=='print')
+ assert.equal(level(9),method==='panel')
+ assert.equal(level(t.h-2.4),method==='print')
+ assert(stockVolume(t)>0)
+ await globalThis.onmessage({data:{d:doc,mode:'kit',stem:'Sample-v001'}})
+ assert(!result.error,result.error)
+ const files=unzipSync(result.file)
+ assert.equal(!!files['Sample-v001-cuts.csv'],method==='panel')
+ assert.equal(!!files['Sample-v001-PRINT.txt'],method==='print')
+ assert.equal(!!files['Sample-v001-BUILD.txt'],method!=='print')
+ assert(strFromU8(files['drawings/Sample-v001-000-assembly.svg']).includes('ASSEMBLY'))
+}
+for(const layout of [undefined,'square','triangle','mixed','strip','weave',...Object.keys(families),'voronoi']){
+ for(const t of resolve(sample(layout)).parts){
+  let sides
+  try{sides=panels(t,3)}catch(e){assert(layout==='voronoi'&&e.message.includes('short edge'));continue}
+  sides.forEach((s,i)=>{
+   assert.equal(s.h+15,t.h)
+   const [x,y]=s.inner,[u,v]=sides[(i+1)%t.n].inner
+   assert(Math.abs(Math.hypot(x-u,y-v)-s.short)<1e-6)
+  })
+ }
+}
+console.log('Fabrication modes, panel miters, pocket and ID levels passed')

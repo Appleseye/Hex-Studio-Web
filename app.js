@@ -1,5 +1,6 @@
 import {navigationPreference} from './navigation.js'
 import {bodyGroups} from './groups.js'
+import {panels,stockVolume} from './fabrication.js'
 import {families,periodic} from './periodic.js'
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye} from 'lucide'
 import {neighborOffsets,minWidth,profile,xy,gradientPalette,gallery,sample,studies,resolve,validate,key,patterns,palettes,clamp,limits} from './model.js'
@@ -323,7 +324,7 @@ function renderStudies(){
   const b=document.createElement('button'),img=new Image()
   img.alt='';img.src=thumbnail(doc)
   b.append(img,doc.name);b.dataset.study=doc.name
-  b.onclick=()=>replace(doc);$('studies').append(b)
+  b.onclick=()=>replace({...doc,method:d.method,thickness:d.thickness});$('studies').append(b)
  }
 }
 $('new').onclick=()=>{
@@ -459,7 +460,7 @@ $('layouts').onclick=e=>{
  library.close()
  if(next===(d.layout||'hex'))return
  drafts.set(d.layout||'hex',clone(d))
- replace(drafts.get(next)??(next==='hex'?studies.Vortex:sample(next)))
+ replace({...(drafts.get(next)??(next==='hex'?studies.Vortex:sample(next))),method:d.method,thickness:d.thickness})
 }
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
@@ -503,6 +504,11 @@ function dimensions(parts){
  return values.map(x=>+x.toFixed(1)).join(' × ')+' mm'
 }
 function controls(){
+ $('method').value=d.method||'print'
+ $('thickness').value=d.thickness??3
+ $('sideStock').hidden=d.method!=='panel'
+ $('stockInfo').textContent=d.method==='panel'?'9 mm base · 6 mm cap · seams shown in cut sheets':d.method==='cnc'?'Solid body · underside pockets · ~'+(data.parts.reduce((s,t)=>s+stockVolume(t),0)*2.7e-6).toFixed(2)+' kg in aluminum before cuts':''
+
  highlight('layouts','layout',d.layout||'hex')
  if(shownLayout!==(d.layout||'hex')){
   const active=$('layouts').querySelector('.active')
@@ -552,7 +558,7 @@ function requestDetails(){
  const known=scene.known()
  if(known.length===d.tiles.length&&known.every(Boolean))return
  previewBusy=true
- worker.postMessage({d,id:rev,mode:'preview',known})
+ worker.postMessage({d:d.method==='panel'?{...d,method:'cnc'}:d,id:rev,mode:'preview',known})
 }
 function refresh(reset=false){
  data=resolve(d);rev++;controls();hover()
@@ -590,8 +596,9 @@ function exportSnapshot(){
   d.name=(d.layout==='voronoi'?'Voronoi':'Sculpture')+'-'+crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0').slice(0,6).toUpperCase()
   persist()
  }
- const name=filename(),key='hexstudio:export:'+name.toLowerCase()
- const snapshot=JSON.stringify(d)
+ const method=$('method').value
+ const name=filename()+(method==='print'?'':'-'+method),key='hexstudio:export:'+name.toLowerCase()
+ const snapshot=JSON.stringify(d)+(method==='panel'?$('thickness').value:'')
  let last=revisions.get(key)
  try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
  const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1
@@ -608,7 +615,18 @@ $('file').onchange=async()=>{
 function dialog(html){$('content').innerHTML=html;$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
 $('help').onclick=()=>{dialog('<h2>Make a tiled sculpture</h2><p>Choose Browse layouts to switch tile geometry. Switching layouts keeps your other drafts until you reload. Save a copy to keep each design. Erase removes one tile at a time. Wide erase also clears tiles sharing an edge. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p><label>Navigation <select id="navigation"><option value="auto">Auto</option><option value="pad">Touchpad</option><option value="mouse">Mouse</option></select></label></p><p>Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan.</p><p> Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Export checks connections and bed size. Download the ZIP for STL files, dimensioned part sheets, DXF profiles, numbered maps and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>');navigationPreference($('navigation'))}
+$('method').onchange=$('thickness').onchange=()=>{
+ begin();remember()
+ d.method=$('method').value
+ d.thickness=clamp(+$('thickness').value||3,1,9)
+ refresh()
+}
 function review(){
+ const method=$('method').value,print=method==='print',panel=method==='panel'
+ $('sideStock').hidden=!panel
+ $('bedCheck').hidden=!print
+ $('kit').textContent=print?'Download STL kit':panel?'Download panel kit':'Download CNC kit'
+ $('methodHelp').textContent=print?'Print face down. Test two neighbors and a key first.':panel?'Bond mitered sides between a 9 mm pocketed base and a 6 mm cap. Includes cut list and DXFs.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
  const {parts,edges}=data
  const adj=parts.map(()=>[])
  for(const [a,b] of edges){adj[a].push(b);adj[b].push(a)}
@@ -627,16 +645,22 @@ function review(){
  }).join(' x ')+' mm assembled footprint')
  if(d.layout==='voronoi')lines.push('Keys use only seams with space for both support pads. Increase seed spacing if groups separate.')
  if(groups>1)lines.push(groups+' separate groups. Draw a bridge or erase loose tiles.')
- if(large.length)lines.push('Too large as oriented: tile '+(large[0].i+1)+(large.length>1?' and '+(large.length-1)+' more':''))
- if(groups===1&&!large.length)lines.push('Connected. Individual parts fit the selected build volume.')
+ let invalid=false
+ if(panel)try{for(const t of parts)panels(t,+$('thickness').value)}catch(e){invalid=true;lines.push(e.message)}
+ if(method==='cnc'){
+  const liters=parts.reduce((s,t)=>s+stockVolume(t),0)/1e6
+  lines.push('Gross tile mass before cuts, excluding keys (kg)\nWood (600 kg/m³) ~'+(liters*.6).toFixed(2)+' / Aluminum (2700 kg/m³) ~'+(liters*2.7).toFixed(2))
+ }
+ if(print&&large.length)lines.push('Too large as oriented: tile '+(large[0].i+1)+(large.length>1?' and '+(large.length-1)+' more':''))
+ if(groups===1&&print&&!large.length)lines.push('Connected. Individual parts fit the selected build volume.')
  if(d.layout)lines.push('Experimental layout. Physical fit untested.')
  $('checks').textContent=lines.join('\n')
- $('kit').disabled=!!pending||groups!==1||!!large.length
+ $('kit').disabled=!!pending||groups!==1||invalid||(print&&!!large.length)
 }
 $('export').onclick=()=>{
  $('review').hidden=false;review();$('panel').scrollTop=0
- if(portrait.matches)settings.scrollTop+= $('review').getBoundingClientRect().top-settings.getBoundingClientRect().top-8
- else $('review').scrollIntoView({block:'nearest'})
+ if(portrait.matches)settings.scrollTop+= $('method').getBoundingClientRect().top-settings.getBoundingClientRect().top-8
+ else $('panel').scrollTop=0
 }
 $('dismiss').onclick=()=>{$('review').hidden=true}
 $('kit').onclick=()=>{

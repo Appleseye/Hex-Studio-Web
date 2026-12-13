@@ -1,3 +1,4 @@
+import {methods} from './fabrication.js'
 const fmt=n=>Number(n.toFixed(2))
 const text=(x,y,s,size=12,anchor='start')=>`<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}">${s}</text>`
 const path=(d,color='#233648',w=1.4)=>`<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}"/>`
@@ -27,14 +28,16 @@ export function views({vertProperties:p,triVerts:idx,numProp}){
   }
   if(hits.length===2&&hits.some(([x,z])=>x!==hits[0][0]||z!==hits[0][1]))section.push(hits)
  }
- const top=[],base=[],inside=[]
+ const top=[],base=[],inside=[],visible=[],marks=[]
  for(const edge of planes.values()){
   const z=edge[0][2]
+  if(Math.abs(z-.6)<.0001)marks.push(edge.map(a=>a.slice(0,2)))
+  if(z>0&&z<8&&z!==zMax)visible.push(edge.map(a=>a.slice(0,2)))
   ;(z===zMax?top:z===0?base:inside).push(edge.map(a=>a.slice(0,2)))
  }
  const vertices=section.flat()
  const sectionBounds=[0,1].map(k=>span(vertices.map(p=>p[k])))
- return {bounds,section,sectionBounds,top,base,inside,cut}
+ return {marks,visible,bounds,section,sectionBounds,top,base,inside,cut}
 }
 
 function dimension(a,b,y,label){
@@ -61,11 +64,11 @@ function panel(title,x,y,bounds,layers,section=false,target=''){
  path(lines(guides),'#ac482d',.65)+dimension(-a,a,c+25,w)+`<g transform="rotate(-90)">`+dimension(-c,c,a+25,h)+'</g></g>'
 }
 
-export function profileDXF(outer,{top,base}){
+export function profileDXF(outer,{top,base,marks=[]}){
  const data=[0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015',9,'$INSUNITS',70,4,0,'ENDSEC',0,'SECTION',2,'ENTITIES']
  data.push(0,'LWPOLYLINE',100,'AcDbEntity',8,'STOCK',100,'AcDbPolyline',90,outer.length,70,1)
  for(const [x,y] of outer)data.push(10,x,20,y)
- for(const [layer,edges] of [['FACE',top],['BASE',base]]){
+ for(const [layer,edges] of [['FACE',top],['BASE',base],['MARK',marks]]){
   for(const [[x,y],[u,v]] of edges)data.push(0,'LINE',100,'AcDbEntity',8,layer,100,'AcDbLine',10,x,20,y,11,u,21,v)
  }
  return [...data,0,'ENDSEC',0,'EOF',''].join('\r\n')
@@ -105,7 +108,7 @@ export function bevelWidths(d,t){
   return d.bevel_enabled?2*d.bevel_width*Math.abs(x*v-y*u)/(t.flat*Math.hypot(x-u,y-v)):0
  })
 }
-export function drawing(name,mesh,outer,qty,d,t,copies){
+export function drawing(name,mesh,outer,qty,d={},t,copies){
  const original=mesh,stock=outer
  if(t){
   const frame=sheetFrame(t)
@@ -115,7 +118,8 @@ export function drawing(name,mesh,outer,qty,d,t,copies){
   mesh={vertProperties:p,numProp:mesh.numProp,triVerts:mesh.triVerts}
   copies=copies?.map(copy=>({...copy,angle:markAngle(frame,copy.angle)}))
  }
- const data=views(mesh),{bounds,top,base,inside,section}=data
+ const data=views(mesh),{bounds,top,base,section}=data
+ const inside=d.method==='panel'?data.visible:data.inside
  const ring=outer.map((a,i)=>[a,outer[(i+1)%outer.length]])
  const ink='#233648',red='#ac482d',grey='#8a9ca8'
  const mirror=edges=>edges.map(pair=>pair.map(([x,y])=>[x,-y]))
@@ -142,13 +146,17 @@ export function drawing(name,mesh,outer,qty,d,t,copies){
    '<g transform="translate(908 0) rotate(-90)">'+dimension(-y,-545,0,d.bevel_height)+'</g>'
   notes.splice(1,4,'Face   2.40 before recess','Recess   '+(d.numbers?'0.60 deep':'none'),'Key seats   '+(t.joints||t.sides).length,'Pocket depth   6.20','Fit offset   0.10')
  }
+ if(t&&(d.method==='cnc'||d.method==='panel')){
+  notes[1]=d.method==='cnc'?'Solid stock':'Base 9 / cap 6 mm'
+
+ }
  const batch=!!copies
  const target=batch&&d.numbers?`<circle r="9" fill="#fff" stroke="#ac482d" stroke-dasharray="2 2"/>${text(0,3,'ID',10,'middle')}`:''
  const lower=batch? -54:0
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="${ink}">
  <rect width="1000" height="707" fill="white"/><rect x="20" y="20" width="960" height="667" stroke="${ink}" fill="none"/>
  <rect x="20" y="20" width="9" height="51" fill="${red}"/>
- ${text(43,53,'HEX STUDIO   /   '+name.toUpperCase(),21)}
+ ${text(43,53,methods[d.method||'print']+' / '+name.toUpperCase(),21)}
  ${text(958,51,'QTY '+qty+'    /    MM    /    DO NOT SCALE',14,'end')}
  ${path('M20 71H980M20 '+(423+lower/2)+'H980M20 '+(652+lower)+'H980M500 71V'+(652+lower),grey,1)}
  <g transform="translate(0 ${lower/5})">
@@ -253,7 +261,7 @@ export function assembly(d,parts,keys,bodies){
  return `<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">
  <rect width="1000" height="707" fill="white"/><rect x="20" y="20" width="960" height="667" stroke="#233648" fill="none"/>
  <rect x="20" y="20" width="9" height="51" fill="#ac482d"/>
- ${text(43,53,'HEX STUDIO   /   ASSEMBLY',21)}
+ ${text(43,53,methods[d.method||'print']+' / ASSEMBLY',21)}
  ${text(958,51,'GENERAL ARRANGEMENT    /    MM    /    DO NOT SCALE',13,'end')}
  ${path('M20 71H980M20 641H980M532 71V641M532 475H980','#8a9ca8',1)}
  ${text(45,102,'01   PLAN   /   FINISHED FACE UP',14)}
@@ -268,6 +276,37 @@ export function assembly(d,parts,keys,bodies){
  ${['WIDTH','DEPTH','HEIGHT'].map((label,i)=>text(555+i*118,539,label,13)).join('')}
  ${[width,depth,height].map((n,i)=>text(555+i*118,566,fmt(n),20)).join('')}
  ${text(555,612,parts.length+' TILES / '+(bodies??parts.length)+' BODY TYPES / '+keys+' KEYS',14)}
- ${text(42,669,'Matching bodies share a sheet. Print each tile STL once. Use the underside map when fitting keys.',13)}
+ ${text(42,669,'Matching bodies share a sheet. Use one of each tile. Use the underside map when fitting keys.',13)}
+ </svg>`
+}
+
+export function panelSheet(t,d,sides){
+ const id=t.i+1
+ const points=t.points, xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
+ const [l,r]=span(xs),[b,u]=span(ys)
+ const scale=Math.min(345/(r-l),325/(u-b))
+ const xy=([x,y])=>[235+(x-(l+r)/2)*scale,310-(y-(b+u)/2)*scale]
+ const labels=points.map(([x,y],i)=>{
+  const [a,c]=points[(i+1)%points.length]
+  const [px,py]=xy([(x+a)/2,(y+c)/2])
+  const length=Math.hypot(a-x,c-y)
+  return text(px+15*(c-y)/length,py+15*(a-x)/length+4,i+1,13,'middle')
+ }).join('')
+ return `<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">
+ <rect width="1000" height="707" fill="white"/>
+ ${text(40,54,'PANEL CUT LIST   /   TILE '+id,21)}
+ ${text(952,54,'MM   /   DEGREES   /   ONE EACH',14,'end')}
+ ${path('M40 72H960M40 535H960')}
+ ${text(40,103,'CAP VIEW   /   ASSEMBLY ORIENTATION',14)}
+ ${path('M'+points.map(xy).join('L')+'L'+xy(points[0]))}
+ ${path('M'+sides.map(s=>xy(s.inner)).join('L')+'L'+xy(sides[0].inner),'#ac482d')}
+ ${labels}
+ ${text(460,103,'SIDE',13)+['OUTER','INNER','HEIGHT','LEFT','RIGHT'].map((v,i)=>text([578,666,752,829,915][i],103,v,13,'end')).join('')}
+ ${sides.map((s,i)=>[i+1,s.length,s.short,s.h,s.left,s.right].map((v,j)=>text([490,578,666,752,829,915][j],135+i*26,fmt(v),14,'end')).join('')).join('')}
+ ${text(40,566,'Cap 6 mm   /   Side stock '+d.thickness+' mm   /   Base 9 mm   /   Total '+fmt(t.h)+' mm',16)}
+ ${text(40,595,'View each side from outside, cap up. Both end cuts slope inward. Angles are measured from square.',14)}
+ ${text(40,619,'Side DXFs show end profiles. Extrude to listed height. Bond sides between full cap and base.',14)}
+ ${text(40,643,'Bevel the cap only. Machine key seats and any ID from the underside of the base before bonding.',14)}
+ ${text(40,667,'Finished sizes exclude kerf and adhesive. Dry fit the ring and check actual stock thickness first.',14)}
  </svg>`
 }

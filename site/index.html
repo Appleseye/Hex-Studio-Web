@@ -56,11 +56,15 @@
   </div>
   <div class="tabs"><button class="active" id="shape">Shape</button><button id="finish">Edge &amp; finish</button></div>
   <div id="panel">
+    <label class="row" for="method">Manufacturing method</label>
+    <select id="method"><option value="print">3D print</option><option value="cnc">CNC / Solid stock</option><option value="panel">Panel construction</option></select>
+    <label id="sideStock" hidden>Side thickness (mm) <input id="thickness" type="number" value="3" min="1" max="9" step="0.1"></label>
+    <small id="stockInfo"></small>
    <section id="review" hidden>
     <div class="row"><b>Export review</b><button id="dismiss">Close</button></div>
     <div id="checks" role="status"></div>
-    <details><summary>Printer space in mm</summary><div id="printer"></div></details>
-    <p>Print face down. Test two neighbors and a key before the full set. Check the slice for support and clearance.</p>
+    <details id="bedCheck"><summary>Printer space in mm</summary><div id="printer"></div></details>
+    <p id="methodHelp"></p>
     <p>Open the drawing set PDF in the ZIP for the assembly and part sheets. SVG drawings and 1:1 DXF profiles are included.</p>
     <button class="primary" id="kit">Download STL kit</button>
    </section>

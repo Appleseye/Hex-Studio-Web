@@ -1,5 +1,6 @@
+import {panels,methods} from './fabrication.js'
 import {kernel,binary,outline} from './cad.js'
-import {drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
+import {panelSheet,drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
 import {bodyGroups} from './groups.js'
 import {drawingPDF} from './pdf.js'
 import {validate,resolve,meshKey} from './model.js'
@@ -14,6 +15,8 @@ function map(d,parts,under){
 onmessage=async({data:{d,id,mode,known,stem}})=>{
  try{
   const {parts,edges}=resolve(validate(d))
+  const panel=d.method==='panel',stock=panel||d.method==='cnc'
+  if(panel&&d.thickness===undefined)d={...d,thickness:3}
   const build=await ready
   const meshes=parts.map(t=>{
    const key=meshKey(d,t)
@@ -72,6 +75,31 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
    sheet('butterfly-key',mesh)
    index.push('butterfly-key,'+edges.length+',,butterfly-key.stl,')
   }
+  if(stock){
+   const guide=methods[d.method]+' / millimeters. Reference geometry only. Confirm material, tooling, workholding and fit on a sample. No toolpaths.\n'+
+    'Tile STLs are face down. DXFs use assembled XY looking down from above. Flip Y for underside setups. STOCK is the envelope, FACE the finished top, BASE the underside boundary. Use one layer at a time.\n'+
+    'Cut key pockets 6.2 mm deep from below with nominal 0.10 mm contour clearance. MARK is an optional 0.6 mm recess. Verify cutter compensation and corner radii. Make '+edges.length+' keys.\n'+
+    (panel?'The tile STL represents the bonded assembly. Use STOCK for both cap and base blanks, FACE for the cap bevel and BASE for pocket locations. Side profiles show both end miters. See panel sheets and cuts.csv.':'Use solid blanks. Machine top bevel and underside in separate setups.')+
+    (files['bevels.csv']?' See bevels.csv for varying widths.':'')
+   delete files['PRINT.txt']
+   files['BUILD.txt']=strToU8(guide)
+  }
+  if(panel){
+   const rows=['tile,piece,outer_mm,inner_mm,height_mm,left_from_square_deg,right_from_square_deg,thickness_mm']
+   for(const t of parts){
+    const sides=panels(t,d.thickness),name=tileName(t.i+1)+'-panels'
+    for(const [label,h] of [['cap',6],['base',9]])rows.push([t.i+1,label,'','','','','',h].join(','))
+    sides.forEach((s,i)=>{
+     rows.push([t.i+1,i+1,...[s.length,s.short,s.h,s.left,s.right,d.thickness].map(v=>+v.toFixed(5))].join(','))
+     files['profiles/'+tileName(t.i+1)+'-side-'+(i+1)+'.dxf']=strToU8(profileDXF(s.profile,{top:[],base:[]}))
+    })
+    const svg=panelSheet(t,d,sides)
+    sheets.push(svg)
+    files['drawings/'+name+'.svg']=strToU8(svg)
+    pages.push('<img alt="'+name+'" src="drawings/'+name+'.svg">')
+   }
+   files['cuts.csv']=strToU8(rows.join('\n'))
+  }
   files['parts.csv']=strToU8(index.join('\n'))
   files['Drawing set.pdf']=drawingPDF(sheets)
   files['Drawing set.html']=strToU8(`<!doctype html><meta charset="utf-8"><title>Hex Studio drawings</title>
@@ -79,7 +107,7 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
    img{display:block;width:100%;margin:18px auto} @page{size:A4 landscape;margin:6mm}
    @media print{body{padding:0;background:white}header{display:none}img{width:96%;height:185mm;object-fit:contain;margin:0 auto;break-inside:avoid}img+img{break-before:page}}</style>
    <header><h1>Hex Studio / ${pages.length} sheets</h1>Print or save as PDF in landscape. Dimensions in mm, rounded to 0.01. Red lines mark dimensions and the section plane. Grey underside lines show interior levels.
-   <p>Matching bodies share a drawing. See parts.csv for the sheet for each tile. Print each tile STL once. Hold the part as shown in view 02. Rotate only the ID. CW means clockwise and CCW means counterclockwise.</p>
+   <p>Matching bodies share a drawing. See parts.csv for the sheet for each tile. Use one of each tile. Hold the part as shown in view 02. Rotate only the ID. CW means clockwise and CCW means counterclockwise.</p>
    <p>DXF profiles are 1:1 in assembled XY, viewed from above. Isolate one layer at a time. STOCK is the nominal closed outline. FACE and BASE are separate surface boundaries and can overlap STOCK. Flip Y for the face-down tile STL. These are references, not toolpaths. Confirm depth, fit, cutter radii and access before machining.</p></header>`+pages.join(''))
   const named={}
   const prefix=stem?stem+'-':''
@@ -88,7 +116,7 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
    const split=path.lastIndexOf('/')+1
    const dest=path.slice(0,split)+prefix+path.slice(split)
    let data=bytes
-   if(path==='Drawing set.html'||path==='parts.csv'||path==='PRINT.txt'){
+   if(path==='Drawing set.html'||path==='parts.csv'||path==='BUILD.txt'||path==='PRINT.txt'){
     let s=new TextDecoder().decode(bytes)
     if(path==='Drawing set.html')s=s.replaceAll('src="drawings/','src="drawings/'+prefix).replace('See parts.csv','See '+prefix+'parts.csv')
     if(path==='parts.csv')s=s.split('\n').map((row,i)=>{
@@ -97,7 +125,7 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
      for(const k of [0,3])cols[k]=prefix+cols[k]
      return cols.join(',')
     }).join('\n')
-    if(path==='PRINT.txt')s=s.replace('See bevels.csv','See '+prefix+'bevels.csv')
+    if(path.endsWith('.txt'))s=s.replace('See bevels.csv','See '+prefix+'bevels.csv').replace('and cuts.csv','and '+prefix+'cuts.csv')
     data=strToU8(s)
    }
    named[dest]=data

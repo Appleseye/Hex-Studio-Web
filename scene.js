@@ -15,6 +15,9 @@ export function previewGeometry(d,h,t=profile(d.layout,{q:0},d.width)){
   const j=(i+1)%t.n
   band(base,rim,i,j)
   if(width)band(rim,top,i,j)
+  if(d.method==='cnc'||d.method==='panel'){
+   points.push(0,0,h,...top[i],...top[j],0,0,0,...base[j],...base[i]);continue
+  }
   band(lip,base,i,j)
   band(lip,ceiling,j,i)
   points.push(0,0,h,...top[i],...top[j],0,0,h-2.4,...ceiling[j],...ceiling[i])
@@ -261,7 +264,7 @@ export function createScene(host,select,hover,onOrbit){
      const interior=nx*pos.getX(j)+ny*pos.getY(j)<t.flat/2-.7
      let light=1
      if(nz<-.99){
-      light=z<.01?1.45:Math.abs(z-6.2)<.01?.075:Math.abs(z-t.h+1.8)<.01?.035:.72
+      light=z<.01?1.45:Math.abs(z-6.2)<.01?.075:Math.abs(z-(d.method==='cnc'||d.method==='panel'?.6:t.h-1.8))<.01?.035:.72
      }else if(nz<.1&&interior)light=.33
      else if(nz>0&&nz<1)light=1+.18*Math.sin(Math.PI*nz)
      for(let v=j;v<j+3;v++){
