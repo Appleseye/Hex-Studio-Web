@@ -83,3 +83,5 @@ Choose the method above the Shape controls. The number and bevel settings carry 
 - **Panel construction** uses a 6 mm cap and 9 mm base with bonded mitered sides between them. Set actual side thickness before exporting. Studio shows the closed exterior without seam lines. Each assembled tile has a section drawing, a panel schedule and side end profiles. The cuts CSV gives finished sizes without kerf or glue allowance. Short edges may require a thinner side or a revised layout.
 
 The machining and panel exports are reference designs. They do not include machine code or certified tolerances.
+
+For open-back panels, turn off **Bottom plate**. The cap stays 6 mm thick and the sides extend to the rim. Each key needs two backing blocks. Use the panel sheets and blocks.csv to locate them. Bond the blocks flush with the rim before cutting pockets. Test a sample joint before building a complete set.

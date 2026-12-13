@@ -298,3 +298,6 @@ button.primary{background:linear-gradient(115deg,#ffb687,#ff866c);box-shadow:ins
  #stage #tools.expanded button{min-height:39px;padding:7px 12px}
 }
 #method{width:100%;margin:6px 0 10px}#stockInfo:not(:empty){display:block;line-height:1.45;margin:0 0 12px;color:#efd2b7}#sideStock{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:14px}
+@media(max-width:850px){#export b span{display:inline}#export{font-size:13px;padding-inline:10px}}
+@media(max-width:480px){header .brand{font-size:0;gap:0}header{padding:0 8px;gap:1px}}
+@media(max-width:365px){#export b span{display:block}#export{padding:5px 8px;line-height:16px}header button{padding-inline:5px}}

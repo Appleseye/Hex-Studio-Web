@@ -345,3 +345,38 @@ for(const layout of [undefined,'square','triangle','mixed','strip','weave',...Ob
  }
 }
 console.log('Fabrication modes, panel miters, pocket and ID levels passed')
+
+import {checkSupports} from './fabrication.js'
+for(const doc of [pearl,sample('mixed'),studies.Vortex]){
+ const open=validate({...doc,method:'panel',plate:false,thickness:3})
+ const {parts,edges}=resolve(open)
+ for(const t of parts){
+  assert.equal(checkSupports(t,3).length,t.sides.length)
+  assert(panels(t,3,false).every(s=>s.h===t.h-6))
+  const mesh=build(open,t)
+  closed(mesh)
+  const z=mesh.vertProperties.filter((_,i)=>i%3===2)
+  assert(z.some(v=>Math.abs(v-t.h+6)<.001))
+  if(t.sides.length)assert(z.some(v=>Math.abs(v-6.2)<.001)&&z.includes(10))
+ }
+ for(const plate of [false,true]){
+  await globalThis.onmessage({data:{d:{...open,plate},mode:'kit'}})
+  assert(!result.error,result.error)
+  const files=unzipSync(result.file)
+  assert.equal(!!files['blocks.csv'],!plate)
+  assert.equal(strFromU8(files['cuts.csv']).includes(',base,'),plate)
+  if(!plate)assert.equal(strFromU8(files['blocks.csv']).split('\n').length-1,edges.length*2)
+ }
+}
+console.log('Open and closed panel kits passed')
+
+const vd={...gallery('voronoi')[0],method:'panel',plate:false,thickness:3,tiles:[{q:0,r:0}]}
+await globalThis.onmessage({data:{d:vd,mode:'kit'}})
+assert(!result.error,result.error)
+const vf=unzipSync(result.file)
+for(let i=1;i<=resolve(vd).parts[0].n;i++){
+ const label='T01-S'+String(i).padStart(2,'0')
+ assert(strFromU8(vf['profiles/'+label+'.dxf']).includes(label))
+ assert(strFromU8(vf['cuts.csv']).includes(label))
+ assert(strFromU8(vf['drawings/tile-001-panels.svg']).includes(label))
+}

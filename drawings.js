@@ -1,4 +1,4 @@
-import {methods} from './fabrication.js'
+import {openBack,supports,methods,panelID} from './fabrication.js'
 const fmt=n=>Number(n.toFixed(2))
 const text=(x,y,s,size=12,anchor='start')=>`<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}">${s}</text>`
 const path=(d,color='#233648',w=1.4)=>`<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}"/>`
@@ -64,10 +64,11 @@ function panel(title,x,y,bounds,layers,section=false,target=''){
  path(lines(guides),'#ac482d',.65)+dimension(-a,a,c+25,w)+`<g transform="rotate(-90)">`+dimension(-c,c,a+25,h)+'</g></g>'
 }
 
-export function profileDXF(outer,{top,base,marks=[]}){
+export function profileDXF(outer,{top,base,marks=[],label}){
  const data=[0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015',9,'$INSUNITS',70,4,0,'ENDSEC',0,'SECTION',2,'ENTITIES']
  data.push(0,'LWPOLYLINE',100,'AcDbEntity',8,'STOCK',100,'AcDbPolyline',90,outer.length,70,1)
  for(const [x,y] of outer)data.push(10,x,20,y)
+ if(label)data.push(0,'TEXT',100,'AcDbEntity',8,'LABEL',100,'AcDbText',10,0,20,-4,40,2,1,label,100,'AcDbText')
  for(const [layer,edges] of [['FACE',top],['BASE',base],['MARK',marks]]){
   for(const [[x,y],[u,v]] of edges)data.push(0,'LINE',100,'AcDbEntity',8,layer,100,'AcDbLine',10,x,20,y,11,u,21,v)
  }
@@ -119,7 +120,7 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
   copies=copies?.map(copy=>({...copy,angle:markAngle(frame,copy.angle)}))
  }
  const data=views(mesh),{bounds,top,base,section}=data
- const inside=d.method==='panel'?data.visible:data.inside
+ const inside=d.method==='panel'&&!openBack(d)?data.visible:data.inside
  const ring=outer.map((a,i)=>[a,outer[(i+1)%outer.length]])
  const ink='#233648',red='#ac482d',grey='#8a9ca8'
  const mirror=edges=>edges.map(pair=>pair.map(([x,y])=>[x,-y]))
@@ -147,7 +148,7 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
   notes.splice(1,4,'Face   2.40 before recess','Recess   '+(d.numbers?'0.60 deep':'none'),'Key seats   '+(t.joints||t.sides).length,'Pocket depth   6.20','Fit offset   0.10')
  }
  if(t&&(d.method==='cnc'||d.method==='panel')){
-  notes[1]=d.method==='cnc'?'Solid stock':'Base 9 / cap 6 mm'
+  notes[1]=openBack(d)?'Open back / cap 6 mm':d.method==='cnc'?'Solid stock':'Base 9 / cap 6 mm'
 
  }
  const batch=!!copies
@@ -281,6 +282,8 @@ export function assembly(d,parts,keys,bodies){
 }
 
 export function panelSheet(t,d,sides){
+ const vor=d.layout==='voronoi',open=openBack(d)
+ const blocks=open?supports(t,d.thickness):[]
  const id=t.i+1
  const points=t.points, xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
  const [l,r]=span(xs),[b,u]=span(ys)
@@ -290,7 +293,7 @@ export function panelSheet(t,d,sides){
   const [a,c]=points[(i+1)%points.length]
   const [px,py]=xy([(x+a)/2,(y+c)/2])
   const length=Math.hypot(a-x,c-y)
-  return text(px+15*(c-y)/length,py+15*(a-x)/length+4,i+1,13,'middle')
+  return text(px+18*(c-y)/length,py+18*(a-x)/length+4,vor?'S'+String(i+1).padStart(2,'0'):i+1,13,'middle')
  }).join('')
  return `<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">
  <rect width="1000" height="707" fill="white"/>
@@ -300,13 +303,15 @@ export function panelSheet(t,d,sides){
  ${text(40,103,'CAP VIEW   /   ASSEMBLY ORIENTATION',14)}
  ${path('M'+points.map(xy).join('L')+'L'+xy(points[0]))}
  ${path('M'+sides.map(s=>xy(s.inner)).join('L')+'L'+xy(sides[0].inner),'#ac482d')}
+ ${blocks.map(b=>path('M'+b.corners.map(xy).join('L')+'L'+xy(b.corners[0]),'#007e86',2)).join('')}
  ${labels}
- ${text(460,103,'SIDE',13)+['OUTER','INNER','HEIGHT','LEFT','RIGHT'].map((v,i)=>text([578,666,752,829,915][i],103,v,13,'end')).join('')}
- ${sides.map((s,i)=>[i+1,s.length,s.short,s.h,s.left,s.right].map((v,j)=>text([490,578,666,752,829,915][j],135+i*26,fmt(v),14,'end')).join('')).join('')}
- ${text(40,566,'Cap 6 mm   /   Side stock '+d.thickness+' mm   /   Base 9 mm   /   Total '+fmt(t.h)+' mm',16)}
+ ${text(437,103,vor?'PANEL ID':'SIDE',13)+['OUTER','INNER','HEIGHT','LEFT','RIGHT'].map((v,i)=>text([578,666,752,829,915][i],103,v,13,'end')).join('')}
+ ${sides.map((s,i)=>[i+1,s.length,s.short,s.h,s.left,s.right].map((v,j)=>text([506,578,666,752,829,915][j],135+i*26,vor&&!j?panelID(id,v):fmt(v),14,'end')).join('')).join('')}
+ ${text(40,516,vor?'Mark each inside face with its panel ID and an arrow toward the cap. S01 starts at the marked edge.':'',13)}
+ ${text(40,566,'Cap 6 mm   /   Side stock '+d.thickness+' mm   /   '+(open?'Open back':'Base 9 mm')+'   /   Total '+fmt(t.h)+' mm',16)}
  ${text(40,595,'View each side from outside, cap up. Both end cuts slope inward. Angles are measured from square.',14)}
- ${text(40,619,'Side DXFs show end profiles. Extrude to listed height. Bond sides between full cap and base.',14)}
- ${text(40,643,'Bevel the cap only. Machine key seats and any ID from the underside of the base before bonding.',14)}
- ${text(40,667,'Finished sizes exclude kerf and adhesive. Dry fit the ring and check actual stock thickness first.',14)}
+ ${text(40,619,open?'Blocks in teal: '+blocks.length+' pcs, 12 wide x '+fmt(11-d.thickness)+' deep x 10 high. Centers from left in blocks.csv.':'Side DXFs show end profiles. Extrude to listed height. Bond sides between full cap and base.',14)}
+ ${text(40,643,open?'Bond blocks flush inside the open rim. Cut seats 6.2 deep through wall and block together.':'Bevel the cap only. Machine key seats and any ID from the underside of the base before bonding.',14)}
+ ${text(40,667,open?'Bevel cap and mark its underside before bonding. Finished sizes exclude kerf and glue.':'Finished sizes exclude kerf and adhesive. Dry fit the ring and check actual stock thickness first.',14)}
  </svg>`
 }

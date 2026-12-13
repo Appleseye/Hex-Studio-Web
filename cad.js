@@ -1,5 +1,5 @@
 import init from 'manifold-3d'
-import {panels,base as bottom,cap} from './fabrication.js'
+import {openBack,panels,base as bottom,cap} from './fabrication.js'
 const corners=[[-8,-5],[-2.2,-2.5],[2.2,-2.5],[8,-5],[8,5],[2.2,2.5],[-2.2,2.5],[-8,5]]
 export const radius=1.8
 // Tangent arcs at both the lobes and the re-entrant waist corners.
@@ -40,30 +40,33 @@ export async function kernel(){
    if(stock){
     union.push(add(body))
     if(d.method==='panel'){
-     const inside=section(panels(t,d.thickness).map(s=>s.inner))
-     cuts.push(move(keep(inside.extrude(h-bottom-cap)),bottom))
+     const inside=section(panels(t,d.thickness,d.plate).map(s=>s.inner))
+     if(openBack(d)){
+      const hollow=move(keep(inside.extrude(h-cap+.02)),-.02)
+      union[0]=keep(union[0].subtract(hollow))
+     }else cuts.push(move(keep(inside.extrude(h-bottom-cap)),bottom))
     }
    }else{
     const cavity=t.joints?keep(shell.offset(-2.4,'Miter')):hex(2.4)
     const inner=move(keep(cavity.extrude(h-2.38)),-.02)
     union.push(keep(add(body).subtract(inner)))
    }
-   const pad=hull([cube([11,16,14],[a-11,-8,0]),cube([2.4,16,22.6],[a-2.4,-8,0])])
+   const pad=openBack(d)?cube([11-d.thickness+.2,12,10],[a-11,-6,0]):hull([cube([11,16,14],[a-11,-8,0]),cube([2.4,16,22.6],[a-2.4,-8,0])])
    const pocket=keep(keep(keep(wing.offset(.1,'Miter')).extrude(6.22)).translate([a,0,-.02]))
    if(t.joints){
     for(const joint of t.joints){
      const place=solid=>keep(rot(keep(solid.translate([-a,0,0])),joint.angle).translate([joint.x,joint.y,0]))
-     if(!stock)union.push(place(pad))
+     if(!stock||openBack(d))union.push(place(pad))
      cuts.push(place(pocket))
     }
    }else for(const s of sides){
-    if(!stock)union.push(rot(pad,t.start+360*s/t.n))
+    if(!stock||openBack(d))union.push(rot(pad,t.start+360*s/t.n))
     cuts.push(rot(pocket,t.start+360*s/t.n))
    }
    // Seven-segment recesses face the underside. The short bar defines orientation.
    if(d.numbers){
     const digits=String(t.i+1)
-    const notch=(x,y,w,l)=>cube([w,l,.62],[x-w/2,y-l/2,stock?-.02:h-2.42])
+    const notch=(x,y,w,l)=>cube([w,l,.62],[x-w/2,y-l/2,openBack(d)?h-cap-.02:stock?-.02:h-2.42])
     const marks=[notch(0,5.2,4,.6)]
     for(let i=0;i<digits.length;i++){
      const cx=(i-(digits.length-1)/2)*7
