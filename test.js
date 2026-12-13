@@ -253,7 +253,7 @@ for(const layout of [undefined,'square','mixed','triangle','strip','weave',...Ob
 console.log('All study footprints touch both zero lines')
 
 import {panelFamilies,bodyGroups} from './groups.js'
-import {sheetFrame} from './drawings.js'
+import {panelSchedule,sheetFrame} from './drawings.js'
 import {checkProjection} from './projection.test.js'
 let comparisons=0
 for(const layout of [undefined,'square','mixed','triangle','strip','weave',...Object.keys(families),'voronoi']){
@@ -574,6 +574,12 @@ const archive=readKit(result.file)
 {
  const d={...sample('mixed'),method:'panel',width:50.8/(Math.SQRT2-1),plate:false,thickness:6,join:'u',lid:'miter',pattern:'Level',minimum:50.8}
  const data=resolve(d),sets=patternsFor(d,data)
+ const oct=panelFamilies(data.parts).find(g=>g[0].tile.n===8)
+ const simple=panelSchedule(oct,oct,d)
+ for(const label of ['TURN','TOTAL','CAP','BASE','WALL HEIGHT'])assert(!simple.includes('>'+label+'<'))
+ assert(simple.includes('Wall height 50.8 mm')&&simple.includes('>SLOT SIDES<'))
+ const closed=panelSchedule(oct,oct,{...d,plate:true,lid:'overlay',join:'straight'})
+ assert(closed.includes('and base B')&&closed.includes('>POCKET SIDES<')&&closed.includes('Wall height 35.8 mm'))
  assert.equal(sets.find(g=>g.kind==='U-key').ids.length,data.edges.length)
  assert.equal(sets.filter(g=>g.kind==='Cap').length,2)
  assert.equal(sets.filter(g=>g.kind==='Slotted wall').flatMap(g=>g.ids).length,2*data.edges.length)
@@ -588,6 +594,7 @@ const countPDF=files=>strFromU8(files['Drawing set.pdf'],true).match(/\/Type \/P
 assert.equal(countPDF(concise),6+sheetPlan(triangles,resolve(triangles)).bins.length)
 console.log('Seven triangles:',countPDF(concise),'pages vs',countPDF(archive),'with tables')
 const schedule=strFromU8(archive['drawings/tile-001-panels.svg'])
+assert(schedule.includes('>TURN<')&&schedule.includes('>WALL HEIGHT<'))
 assert.equal(Object.keys(archive).filter(k=>k.startsWith('drawings/tile-')).length,3)
 for(let i=0;i<7;i++){
  assert(schedule.includes('>T0'+(i+1)+'<'))

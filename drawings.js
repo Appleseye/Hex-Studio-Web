@@ -461,30 +461,61 @@ export function panelSchedule(family,rows,d){
   const [X,Y]=xy([(x+a)/2,(y+c)/2])
   return text(X+18*(c-y)/len,Y+18*(a-x)/len+4,'S'+String(i+1).padStart(2,'0'),12,'middle')
  }).join('')
- const columns=[338,430,504,580,639,703,728]
- const row=(y,data,size)=>data.map((v,i)=>text(columns[i],y,v,size,i===6?'start':i?'end':'start')).join('')
- const walls=rows.map(({tile,turn},i)=>{
-  const seats=seatLocations(tile,d.thickness).map(p=>p.side+1).sort((a,b)=>a-b)
-  const y=138+i*23
-  return path('M336 '+(y+7)+'H960','#ced7db',.7)+row(y,['T'+String(tile.i+1).padStart(2,'0'),turn===0?'0':Math.abs(turn)+(turn>0?'L':'R'),length(d,tile.h),length(d,wallSet(tile,d)[0].h),'C'+(tile.i+1),open?'-':'B'+(tile.i+1),seats.join(' ')||'-'],12)
- }).join('')
+ const entries=rows.map(({tile,turn})=>({
+  id:'T'+String(tile.i+1).padStart(2,'0'),turn,height:wallSet(tile,d)[0].h,
+  sides:seatLocations(tile,d.thickness).map(p=>p.side+1).sort((a,b)=>a-b)
+ }))
+ const sameHeight=entries.every(e=>e.height===entries[0].height)
+ const rotates=entries.some(e=>e.turn!==0)
+ const connected=entries.some(e=>e.sides.length)
+ const sameSides=entries.every(e=>e.sides.join()===entries[0].sides.join())
+ const sidesLabel=sides=>sides.length===t.n?'All':sides.join(', ')||'None'
+ const operation=f?'SLOT SIDES':'POCKET SIDES'
+ const columns=[['TILE',82,e=>e.id]]
+ if(!sameHeight)columns.push(['WALL HEIGHT',145,e=>length(d,e.height)])
+ if(rotates)columns.push(['TURN',96,e=>e.turn?Math.abs(e.turn)+(e.turn>0?' L':' R'):'-'])
+ if(!sameSides)columns.push([operation,285,e=>sidesLabel(e.sides)])
+ const row=(y,e)=>{
+  let x=340
+  return columns.map(([title,width,value])=>{
+   const v=e?String(value(e)):title
+   const cell=text(x,y,v,Math.min(e?15:14,(width-8)/(.6*v.length)))
+   x+=width
+   return cell
+  }).join('')
+ }
+ const common=[
+  sameHeight?'Wall height '+length(d,entries[0].height)+' '+unit(d):'',
+  sameSides&&connected?operation+'   '+sidesLabel(entries[0].sides):''
+ ].filter(Boolean).join('   /   ')
+ const top=common?132:104
+ const walls=(common?text(340,103,common,14):'')+(columns.length===1?
+  text(340,top,'TILES',14)+entries.map((e,i)=>text(340+i%6*95,top+35+Math.floor(i/6)*29,e.id,16)).join(''):
+  row(top)+entries.map((e,i)=>{
+   const y=top+29+i*(common?21:22)
+   return path('M336 '+(y+6)+'H960','#ced7db',.7)+row(y,e)
+  }).join(''))
  const stock=stockSize(d.thickness,d.inch),s=w[0],id=t.i+1
  const note=(y,v)=>text(40,y,v,Math.min(13,1460/v.length))
  return '<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">'+
   '<rect width="1000" height="707" fill="white"/>'+
-  text(40,52,'PANEL SCHEDULE   /   '+t.n+' SIDES   /   '+family.length+' SETS TOTAL',20)+text(960,52,unit(d).toUpperCase()+'   /   '+rows.length+' ON THIS PAGE',14,'end')+
+  text(40,52,'PANEL SCHEDULE   /   '+t.n+' SIDES   /   '+family.length+' SETS TOTAL',20)+text(960,52,unit(d).toUpperCase()+(rows.length<family.length?'   /   '+rows.length+' ON THIS PAGE':''),14,'end')+
   path('M40 72H960M320 88V492M40 508H960')+
   text(40,103,'TOP VIEW   /   TILE '+id,14)+ring(t.points)+ring(w.map(s=>s.inner))+
   path(lines(w.map((s,i)=>[xy(t.points[i]),xy(s.inner)])),'#007e86',1.5)+labels+
-  row(104,['TILE','TURN','TOTAL','WALL','CAP','BASE','SEAT SIDES'],12)+walls+
+  walls+
   ['PER TILE   /   '+t.n+' WALLS','Side stock '+stock,'Outer '+length(d,s.length)+' / inner '+length(d,s.short),
    'Ends '+fmt(s.left)+' deg from square','Cap '+stockSize(capSize(d),d.inch)+' '+lid(d)+(open?' / open':' / base '+stockSize(9,d.inch))].map((v,i)=>text(40,378+i*25,v,13)).join('')+
-  note(535,'TOTAL = finished height. WALL = outside cut height. Mark tile and side inside, arrow toward cap. Example '+panelID(id,1)+'.')+
-  note(560,'TURN = degrees left or right from top view to assembly. Keep side labels attached. '+(d.numbers?'Center each ID upright in underside map view.':'IDs are placement labels only.'))+
-  note(585,(lid(d)==='miter'?'Cut cap edges and wall tops at 45 degrees, outside long.':lid(d)==='inset'?'Fit cap flush inside walls.':'Seat cap on top of walls.')+' See tile '+id+' for a section example only.')+
-  note(610,(f?'Fit to key stock. Slot target '+f.slot+' x '+f.depth+' mm from rim.':('Cut '+(straight(d)?'straight':'butterfly')+' pockets '+keyDepth(d)+' mm deep under '+(open?'rim.':'base.')))+' Only on listed sides. Centers at outer midpoints.')+
-  note(635,open&&!f&&blockDepth(d.thickness)?'Bond one backing block per seat flush inside rim before cutting. See blocks.csv.':'Keep unlisted sides plain. Measure centers from left looking at outside face, cap up.')+
-  note(660,'Each row makes one tile. Match C and B labels to sheet layouts. Follow the row for height and connections.')+'</svg>'
+  [
+   'Measure wall height on the outside face.'+(lid(d)==='overlay'||!open?' Finished height adds '+stockSize((open?0:9)+(lid(d)==='overlay'?capSize(d):0),d.inch)+' for '+(open?'the cap':lid(d)==='overlay'?'cap and base':'the base')+'.':''),
+   'Match tile numbers to sheet labels. T'+String(id).padStart(2,'0')+' uses cap C'+id+(open?'':' and base B'+id)+'. Mark each wall inside, arrow toward cap.',
+   rotates?'Turn from the top view by the listed degrees. L = left, R = right. Keep side labels attached.':'',
+   lid(d)==='miter'?'Cut cap edges and wall tops at 45 degrees, outside long.':lid(d)==='inset'?'Fit the cap flush inside the walls.':'Seat the cap on top of the walls.',
+   connected?(f?'Center slots on marked sides. Fit to key stock. Target '+f.slot+' mm wide x '+f.depth+' mm deep from rim.':
+    'Center '+(straight(d)?'straight':'butterfly')+' pockets on the listed sides. Cut '+keyDepth(d)+' mm deep under the '+(open?'rim.':'base.')):'',
+   connected&&open&&!f&&blockDepth(d.thickness)?'Bond one backing block per seat flush inside the rim before cutting. See blocks.csv.':'',
+   d.numbers?'Center each ID upright as shown on the underside map.':''
+  ].filter(Boolean).map((v,i)=>note(534+i*23,v)).join('')+'</svg>'
 }
 
 export function panelSheet(t,d,sides){
