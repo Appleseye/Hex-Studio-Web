@@ -106,6 +106,15 @@
      <div id="woodFinish" hidden>
       <label>Wall grain<select id="grain"><option value="vertical">Vertical</option><option value="horizontal">Horizontal</option><option value="mixed">Mixed · alternate tiles</option></select></label>
       <div class="row"><small>Stain</small><small id="stainName"></small></div><div id="stains"></div>
+      <div id="stainAmount"></div>
+      <small>Surface finish</small>
+      <div class="finishChoices" id="sheen" role="group" aria-label="Surface finish">
+       <button data-choice="Matte">Matte</button><button data-choice="Satin">Satin</button><button data-choice="Gloss">Gloss</button>
+      </div>
+      <small>Preview lighting</small>
+      <div class="finishChoices" id="lightRig" role="group" aria-label="Preview lighting">
+       <button data-choice="Studio">Studio</button><button data-choice="Warm">Warm</button><button data-choice="Raking" title="Low side light reveals texture">Raking</button>
+      </div>
      </div>
     </section>
     <div class="paletteHead"><b>Preview color</b><span id="paletteName"></span></div>

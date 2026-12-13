@@ -40,7 +40,7 @@ export function estimate(d,{parts,edges},inch=false){
  const total=plan.bins.length,oversize=plan.oversize.length>0
  const dim=x=>inch?+(x/25.4).toFixed(4):+x.toFixed(3),unit=inch?' in':' mm'
  const stockLines=[(plan.cnc?'CNC bit ':'Saw kerf ')+dim(plan.gap)+unit+' · '+(d.grain||'vertical')+' grain']
- if(d.wood)stockLines.push(d.wood+' · '+(d.stain||'Natural')+' preview')
+ if(d.wood)stockLines.push(d.wood+' · '+(d.stain||'Natural')+(d.stain&&d.stain!=='Natural'?' '+(d.strength??75)+'%':'')+' · '+(d.sheen||'Satin')+' preview')
  for(const [g,list] of stock){
   const n=plan.bins.filter(b=>b.stock===g).length
   stockLines.push(dim(g)+unit+'   ·   '+list.length+' blanks   ·   '+(n?n+' sheet'+(n===1?'':'s'):'oversize'))

@@ -475,6 +475,13 @@ for(const grain of ['vertical','horizontal','mixed'])for(const sheetMode of ['sa
  assert.equal(sheetFiles(plan,false).files['sheet-layout.csv'].split('\n').length,16)
 }
 console.log('Saw and CNC clearance, grain runs and stock coverage passed')
+import {finishUniforms} from './timber.js'
+for(const sheen of ['Matte','Satin','Gloss'])for(const lightRig of ['Studio','Warm','Raking']){
+ const preview=validate({...workshop,wood:'Oak',stain:'Honey',strength:42,sheen,lightRig})
+ assert.equal(finishUniforms(preview).finishParams.value.x,.42)
+ assert.deepEqual(resolve(preview),resolve(workshop))
+}
+for(const invalid of [{strength:101},{sheen:'bad'},{lightRig:'bad'}])assert.throws(()=>validate({...workshop,...invalid}))
 
 const vd={...gallery('voronoi')[0],method:'panel',plate:false,thickness:3,tiles:[{q:0,r:0}]}
 await globalThis.onmessage({data:{d:vd,mode:'kit'}})

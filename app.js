@@ -334,7 +334,7 @@ function renderStudies(){
   const b=document.createElement('button'),img=new Image()
   img.alt='';img.src=thumbnail(doc)
   b.append(img,doc.name);b.dataset.study=doc.name
-  b.onclick=()=>replace({...doc,method:d.method,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap});$('studies').append(b)
+  b.onclick=()=>replace({...doc,method:d.method,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap});$('studies').append(b)
  }
 }
 $('new').onclick=()=>{
@@ -358,7 +358,7 @@ $('deselect').onclick=()=>select(null)
 $('resetTile').onclick=()=>{begin();remember();chosen().forEach(t=>t.height=null);refresh()}
 $('restore').onclick=()=>{begin();remember();d.tiles.forEach(t=>t.height=null);refresh()}
 function field(parent,k,label,step=1,unit='mm'){
- let [lo,hi]=k==='irregularity'?[0,100]:limits[k]??[24,180]
+ let [lo,hi]=k==='irregularity'||k==='strength'?[0,100]:limits[k]??[24,180]
  const div=document.createElement('div')
  div.className='field'
  div.innerHTML='<div class="row"><label for="r-'+k+'">'+label+'</label><div class="num"><input aria-label="'+label+' value" type="number">'+unit+'</div></div><input type="range" id="r-'+k+'">'
@@ -479,7 +479,7 @@ $('layouts').onclick=e=>{
  drafts.set(d.layout||'hex',clone(d))
  const draft=drafts.get(next)??(next==='hex'?studies.Vortex:sample(next))
  const oversized=!(d.method==='panel'||d.method==='cnc')&&(Object.entries(limits).some(([k,[,max]])=>draft[k]>max)||draft.tiles.some(t=>t.height>180))
- replace({...draft,method:oversized?draft.method:d.method,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
+ replace({...draft,method:oversized?draft.method:d.method,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
 }
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
@@ -534,6 +534,11 @@ for(const [id,values,prop] of [['species',woods,'wood'],['stains',stains,'stain'
   $(id).append(b)
  }
 }
+field('stainAmount','strength','Stain strength',1,'%')
+for(const id of ['sheen','lightRig'])$(id).onclick=e=>{
+ const v=e.target.closest('button')?.dataset.choice
+ if(v)changeDesign(id,v)
+}
 $('clearWood').onclick=()=>changeDesign('wood','')
 $('grain').onchange=$('panelGrain').onchange=e=>changeDesign('grain',e.target.value)
 $('sheetMode').onchange=e=>changeDesign('sheetMode',e.target.value)
@@ -552,6 +557,9 @@ $('metric').onclick=()=>units(false)
 $('imperial').onclick=()=>units(true)
 function controls(){
  const cnc=d.sheetMode==='cnc'
+ highlight('sheen','choice',d.sheen||'Satin')
+ highlight('lightRig','choice',d.lightRig||'Studio')
+ $('stainAmount').hidden=!d.stain||d.stain==='Natural'
  $('woodFinish').hidden=!d.wood
  $('clearWood').hidden=!d.wood
  $('grain').value=$('panelGrain').value=d.grain||'vertical'

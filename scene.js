@@ -1,7 +1,7 @@
-import {timber} from './timber.js'
+import {timber,finishUniforms} from './timber.js'
 import {sheetPlan} from './sheets.js'
 import {panelID} from './fabrication.js'
-import {tone,vertical} from './wood.js'
+import {woods,lighting,vertical} from './wood.js'
 import {fork,uKey,seatLocations,lid,capSize,supports,openBack,base,cap,panels} from './fabrication.js'
 import {navigation} from './navigation.js'
 import * as T from 'three'
@@ -74,10 +74,11 @@ function woodCoordinates(g,t,d,placements){
  g.setAttribute('fiber',new T.BufferAttribute(uv,2))
 }
 function studioMaterial(t,width,neighbors,detailed,d){
- const material=new T.MeshStandardMaterial({color:d.wood?tone(d.wood,d.stain):t.color,roughness:.68,flatShading:true,vertexColors:detailed})
+ const material=new T.MeshStandardMaterial({color:d.wood?woods[d.wood][0]:t.color,roughness:.68,flatShading:true,vertexColors:detailed})
+ if(d.wood)material.userData.finish=finishUniforms(d)
  material.customProgramCacheKey=()=>d.wood?'timber':'plain'
  material.onBeforeCompile=shader=>{
-  if(d.wood)timber(shader,d)
+  if(d.wood)timber(shader,d,material.userData.finish)
   shader.uniforms.tileWidth={value:width}
   shader.uniforms.neighbors={value:neighbors}
   shader.vertexShader='varying vec3 localPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocalPoint=position;')
@@ -97,7 +98,7 @@ function studioMaterial(t,width,neighbors,detailed,d){
     axis=mat2(.5,.8660254,-.8660254,.5)*axis;
    }
    float above=smoothstep(0.,.22,p.z);
-   outgoingLight+=diffuseColor.rgb*0.36;
+   outgoingLight+=diffuseColor.rgb*${d.wood?"vec3(.34,.355,.38)":"0.36"};
    outgoingLight*=mix(1.,max(.45,exp(-.55*occlusion)),above);
    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
    outgoingLight*=.975+.05*grain;
@@ -149,12 +150,13 @@ export function createScene(host,select,hover,onOrbit){
  light.shadow.normalBias=.22;light.shadow.bias=-.00012;light.shadow.radius=resolution/170;light.shadow.intensity=.53
  const connectors=new T.Group()
  scene.add(connectors,tiles,light,light.target)
+ let rig
  const direction=new T.Vector3(),lastDirection=new T.Vector3()
  function aimLight(){
   const below=Math.max(0,-(cam.position.z-orbit.target.z)/cam.position.distanceTo(orbit.target))
   // Bring the key toward the lens underneath so it reaches inside the shells.
   const spread=1-.94*below**3
-  direction.set(-.78*spread,.52*spread,1).normalize().applyQuaternion(cam.quaternion)
+  direction.set((rig?.[2]??-.78)*spread,(rig?.[3]??.52)*spread,1).normalize().applyQuaternion(cam.quaternion)
   if(direction.distanceToSquared(lastDirection)<1e-12)return
   lastDirection.copy(direction)
   light.position.copy(light.target.position).addScaledVector(direction,light.shadow.camera.right*3)
@@ -274,6 +276,8 @@ export function createScene(host,select,hover,onOrbit){
   queue()
  }
  function update(d,data,reset,meshes){
+  rig=d.wood?lighting[d.lightRig||'Studio']:null
+  light.color.set(rig?.[0]??0xffeee0);light.intensity=rig?.[1]??3.05
   parts=data.parts
   const previous=new Map(tiles.children.map(m=>[m.userData.signature,m]))
   tiles.clear()
@@ -291,10 +295,14 @@ export function createScene(host,select,hover,onOrbit){
   for(const t of parts){
    const signature=meshKey(d,t),old=previous.get(signature)
    const placement=d.wood?[placements.get('C'+(t.i+1)),...t.points.map((_,i)=>placements.get(panelID(t.i+1,i+1)))].map(p=>p?[p.x,p.y,p.sheet].join(','):'').join(';'):''
-   const stamp=[placement,d.wood,d.grain,d.stain,d.sheetMode,d.bit,d.kerf,t.i].join('/')+t.color+'/'+neighbors[t.i].join(',')
+   const stamp=[placement,d.wood,d.grain,d.sheetMode,d.bit,d.kerf,t.i].join('/')+t.color+'/'+neighbors[t.i].join(',')
    const detail=meshes?.[t.i]??old?.userData.detail
    if(old&&old.userData.stamp===stamp&&(!detail||old.userData.detail)){
-    previous.delete(signature);tiles.add(old);continue
+    if(d.wood){
+      const current=old.material.userData.finish
+      for(const [name,u] of Object.entries(finishUniforms(d)))current[name].value.copy(u.value)
+     }
+     previous.delete(signature);tiles.add(old);continue
    }
    let g
    if(detail){

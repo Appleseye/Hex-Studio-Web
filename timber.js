@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {woods} from './wood.js'
+import {woods,stains,sheens,lighting} from './wood.js'
 
 // Pore contrast, ray figure, growth-ring curvature and satin roughness.
 const character={
@@ -11,6 +11,9 @@ const functions=`
 varying vec2 grainUV;
 uniform vec2 growth;
 uniform vec4 species;
+uniform vec3 pigment;
+uniform vec3 lampTint;
+uniform vec4 finishParams;
 float timberHash(vec2 p){
  vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
  q+=dot(q,q.yzx+33.33);
@@ -65,19 +68,60 @@ float grainLight=.31*figure+.21*colorBand+.14*ribbons+.18*flake+.18*strand*fine+
 grainLight+=resolved*(.11-.27*latewood-.14*boundary)+.35*rays*fine;
 float shadeWood=clamp(1.+growth.x*grainLight-.76*vessel,.27,1.58);
 diffuseColor.rgb*=pow(vec3(shadeWood),vec3(.88,1.06,1.23));
-float reliefWood=.009*grainLight-.025*vessel;
+// Transparent pigment concentrates in open pores. A wash leaves pale
+// pigment on the surface instead, especially in the recessed fibers.
+float soak=clamp(1.+.6*vessel+.23*boundary-.24*grainLight+.13*figure,.58,1.9);
+float loadWood=finishParams.x*soak;
+vec3 dye=pow(max(pigment,vec3(.003)),vec3(loadWood*.62));
+vec3 stained=diffuseColor.rgb*dye+pigment*(.068*loadWood);
+vec3 washed=mix(diffuseColor.rgb,pigment*(.86+.12*grainLight),clamp(loadWood*.67,0.,.86));
+diffuseColor.rgb=mix(stained,washed,finishParams.y);
+float reliefWood=(.009*grainLight-.025*vessel)*mix(.38,1.12,finishParams.z);
 `
-export function timber(shader,d){
+export function finishUniforms(d){
+ const stain=d.stain||'Natural',amount=stain==='Natural'?0:(d.strength??75)/100
+ return {
+  pigment:{value:new T.Color(stains[stain])},
+  lampTint:{value:new T.Color(lighting[d.lightRig||'Studio'][0])},
+  finishParams:{value:new T.Vector4(amount,Number(stain==='Whitewash'),sheens[d.sheen||'Satin'],Number(d.lightRig==='Raking'))}
+ }
+}
+export function timber(shader,d,uniforms){
+ Object.assign(shader.uniforms,uniforms)
  shader.uniforms.growth={value:new T.Vector2(...woods[d.wood].slice(1))}
  shader.uniforms.species={value:new T.Vector4(...character[d.wood])}
  shader.vertexShader='attribute vec2 fiber; varying vec2 grainUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngrainUV=fiber;')
  shader.fragmentShader=functions+shader.fragmentShader.replace('#include <color_fragment>',shading)
   .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-   roughnessFactor=clamp(species.w+.16*vessel-.07*grainLight,.32,.74);`)
+   roughnessFactor=clamp(finishParams.z+(species.w-.49)*.45+.13*vessel-.046*grainLight,.21,.86);`)
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    vec3 du=dFdx(-vViewPosition),dv=dFdy(-vViewPosition);
    vec3 ru=cross(dv,normal),rv=cross(normal,du);
    float detWood=dot(du,ru);
    vec3 gradWood=ru*dFdx(reliefWood)+rv*dFdy(reliefWood);
    normal=normalize(normal-gradWood*sign(detWood)/max(abs(detWood),.00001));`)
+  .replace('#include <opaque_fragment>',`
+   // Broad studio reflection. Use a swept light rather than a point
+   // highlight so the finish stays legible on flat walls during orbit.
+   vec3 reflectedWood=reflect(-normalize(vViewPosition),normal);
+   float facingWood=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+   float grazingWood=pow(1.-facingWood,4.);
+   float polish=1.-roughnessFactor;
+   float softbox=dot(reflectedWood,normalize(vec3(-.55,.86,-.23)));
+   float edgebox=dot(reflectedWood,normalize(vec3(.92,.15,-.4)));
+   float lobe=pow(max(0.,softbox),mix(4.,24.,polish))
+             +.46*pow(max(0.,edgebox),mix(5.,36.,polish));
+   // A soft rectangular light reflected in the coating. The position
+   // term gives parallax across otherwise parallel orthographic faces.
+   vec2 pane=reflectedWood.xy-vec2(-.08,.92)+vViewPosition.xy/tileWidth*.28;
+   pane.x+=pane.y*.55;
+   float blur=.065+roughnessFactor*.38;
+   vec2 falloff=1.-smoothstep(vec2(.0),vec2(blur),abs(pane)-vec2(.055,.43));
+   float windowLight=falloff.x*falloff.y*smoothstep(.52,.93,reflectedWood.y);
+   float glint=(.01+.14*grazingWood+.16*lobe+.47*windowLight*polish*polish)*polish*polish;
+   outgoingLight-=totalSpecular;
+   outgoingLight+=totalSpecular/(1.+totalSpecular*2.4);
+   outgoingLight+=lampTint*glint*clamp(vColor.r,0.,1.)*(1.+.25*finishParams.w);
+   #include <opaque_fragment>
+  `)
 }
