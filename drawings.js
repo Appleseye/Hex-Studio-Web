@@ -83,6 +83,13 @@ function copyStrip(copies,numbers){
   text(52,677,numbers?'Center each ID at the target, upright after rotation. Each numbered STL already includes its own mark.':'Rotate each copy to match underside.svg. The IDs identify placement only.',13)
 }
 
+// The bevel is a scaled copy about the seed. Measure normal to each edge.
+export function bevelWidths(d,t){
+ return t.points.map(([x,y],i)=>{
+  const [u,v]=t.points[(i+1)%t.n]
+  return d.bevel_enabled?2*d.bevel_width*Math.abs(x*v-y*u)/(t.flat*Math.hypot(x-u,y-v)):0
+ })
+}
 export function drawing(name,mesh,outer,qty,d,t,copies){
  const data=views(mesh),{bounds,top,base,inside,section}=data
  const ring=outer.map((a,i)=>[a,outer[(i+1)%outer.length]])
@@ -101,7 +108,10 @@ export function drawing(name,mesh,outer,qty,d,t,copies){
  if(t&&d.bevel_enabled&&d.bevel_width){
   const scale=Math.min(64/d.bevel_width,58/d.bevel_height)
   const x=867-d.bevel_width*scale,y=545+d.bevel_height*scale
-  detail=text(782,482,'BEVEL / ENLARGED',13)+
+  const [min,max]=span(bevelWidths(d,t))
+  const varies=max-min>1e-6
+  detail=text(782,482,varies?'BEVEL / NARROWEST':'BEVEL / ENLARGED',13)+
+   (varies?text(762,649,'Width '+fmt(min)+' to '+fmt(max)+' mm',12):'')+
    path('M766 545H'+x+'L867 '+y+'V633',ink,1.6)+
    path('M'+x+' 542V514M867 '+(y-3)+'V514M870 545H911M870 '+y+'H911',red,.7)+
    dimension(x,867,520,d.bevel_width)+

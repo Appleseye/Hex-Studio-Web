@@ -527,6 +527,7 @@ function controls(){
   $('height').querySelector('label').textContent=tiles.length>1?'Set all heights':'Tile height'
  }
  $('variation').hidden=d.layout!=='voronoi'
+ fields.bevel_width.div.querySelector('label').textContent=d.layout==='voronoi'?'Min. bevel width':'Bevel width'
  for(const [k,f] of Object.entries(fields))if(k!=='height')f.set(d[k]??75)
  $('pattern').value=d.pattern
  for(const id of ['bevel_enabled','numbers'])$(id).checked=d[id]
@@ -582,7 +583,20 @@ function download(file,name){
  link.download=name;link.href=URL.createObjectURL(new Blob([file],{type:'application/octet-stream'}))
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
-const filename=()=>d.name.replace(/[^a-z0-9_-]+/ig,'-')
+const filename=()=>d.name.trim().replace(/[^\p{L}\p{N}_-]+/gu,'-').replace(/^-+|-+$/g,'')||'Sculpture'
+const revisions=new Map()
+function exportSnapshot(){
+ if(/^untitled$/i.test(d.name.trim())||!d.name.trim()){
+  d.name=(d.layout==='voronoi'?'Voronoi':'Sculpture')+'-'+crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0').slice(0,6).toUpperCase()
+  persist()
+ }
+ const name=filename(),key='hexstudio:export:'+name.toLowerCase()
+ const snapshot=JSON.stringify(d)
+ let last=revisions.get(key)
+ try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
+ const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1
+ return {key,record:{snapshot,version},file:name+'-v'+String(version).padStart(3,'0')+'.zip'}
+}
 $('save').onclick=()=>download(JSON.stringify(d,null,2),filename()+'.hex.json')
 $('open').onclick=()=>$('file').click()
 $('file').onchange=async()=>{
@@ -626,7 +640,7 @@ $('export').onclick=()=>{
 }
 $('dismiss').onclick=()=>{$('review').hidden=true}
 $('kit').onclick=()=>{
- pending=filename();controls();$('saved').textContent='Building export...'
+ pending=exportSnapshot();controls();$('saved').textContent='Building export...'
  worker.postMessage({id:rev,d,mode:'kit'})
 }
 function failed(){
@@ -639,11 +653,14 @@ worker.onmessage=({data:result})=>{
   if(queuedRevision===rev)requestDetails()
   queuedRevision=0
  }
- if(result.error){console.warn(result.error);failed();return}
+ if(result.error){console.warn(result.error);if(result.mode!=='preview'||!pending)failed();return}
  if(result.mode==='preview'){
   if(result.id===rev)scene?.update(d,data,false,result.meshes)
  }else{
-  download(result.file,pending+'.zip');pending=null;controls()
+  download(result.file,pending.file)
+  revisions.set(pending.key,pending.record)
+  try{localStorage.setItem(pending.key,JSON.stringify(pending.record))}catch{}
+  pending=null;controls()
   $('saved').textContent='Export ready';message('Download created')
  }
 }
