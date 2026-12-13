@@ -455,6 +455,53 @@ export function capSheet(family,d){
 
 // Reuse the flat pattern geometry and IDs so saw, CNC and paper views
 // refer to exactly the same blanks and side operations.
+export function wallRuns(walls){
+ const runs=new Map()
+ for(const g of walls){
+  const height=g.outline.at(-1)[1],width=g.outline.at(-2)[0],grain=g.setup[2]
+  const key=[height.toFixed(6),width.toFixed(6),grain,g.stock].join('/')
+  if(!runs.has(key))runs.set(key,{height,width,grain,total:0,slots:0,patterns:[]})
+  const run=runs.get(key)
+  run.total+=g.ids.length
+  if(g.kind==='Slotted wall')run.slots+=g.ids.length
+  run.patterns.push(g.code)
+ }
+ return [...runs.values()]
+}
+
+export function blankSheets(walls,d){
+ const runs=wallRuns(walls),pages=[],f=fork(d)
+ const total=walls.reduce((n,g)=>n+g.ids.length,0)
+ const centered=walls.filter(g=>g.kind==='Slotted wall').every(g=>Math.abs(g.outline[1][0]+g.outline[4][0]-g.outline.at(-2)[0])<1e-6)
+ const same=runs.every(r=>Math.abs(r.width-runs[0].width)<1e-6)
+ const slotted=walls.reduce((n,g)=>n+(g.kind==='Slotted wall'?g.ids.length:0),0)
+ const sketch=path('M700 548V649H772V592H812V649H884V548H700','#233648',1.6)+
+  path('M792 579V663','#007e86',1.4)+path('M772 649V592H812V649','#ac482d',2)+
+  path('M772 571H812M772 566V580M812 566V580M899 592H911M905 592V649M899 649H911','#ac482d',1.2)+
+  text(792,564,f.slot+' mm',12,'middle')+text(915,624,f.depth+' mm',Math.min(11,77/(String(f.depth).length+3)))+
+  text(792,680,'BOTTOM EDGE   /   OUTSIDE FACE',11,'middle')
+ for(let start=0;start<runs.length;start+=15){
+  const rows=runs.slice(start,start+15)
+  const headers=['HEIGHT','WIDTH','GRAIN','CUT','PLAIN','SLOT','PATTERNS']
+  const table=[headers,...rows.map(r=>[length(d,r.height),length(d,r.width),r.grain,r.total,r.total-r.slots,r.slots,r.patterns.length>4?r.patterns[0]+' to '+r.patterns.at(-1):r.patterns.join(' ')])]
+  pages.push('<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">'+
+   '<rect width="1000" height="707" fill="white"/>'+text(40,47,'WALL BLANKS   /   SHORTEST FIRST',21)+
+   text(960,46,total+' WALLS TOTAL   /   '+unit(d).toUpperCase()+'   /   '+(start/15+1)+' OF '+Math.ceil(runs.length/15),14,'end')+
+   path('M40 66H960M40 523H960')+
+   text(40,94,'1   Cut rectangles from '+stockSize(d.thickness,d.inch)+' stock. Measure the outside face. CUT is the total of PLAIN and SLOT.',14)+
+   text(40,119,'2   Label each blank before routing. Use the pattern index for wall IDs and the wall cards for end angles.',14)+
+   table.map((row,i)=>path('M40 '+(165+i*23)+'H960','#ced7db',.8)+row.map((v,j)=>text([40,171,302,393,466,544,630][j],158+i*23,v,i?15:13)).join('')).join('')+
+   sketch+text(40,553,'3   ROUTE '+slotted+' SLOTS   /   LEAVE '+(total-slotted)+' WALLS PLAIN',16)+
+   text(40,578,centered&&same?'Mark the center '+length(d,runs[0].width/2)+' '+unit(d)+' from the left edge. Cap up, outside face toward you.':
+    centered?'Mark the midpoint of each bottom edge. Check the wall cards.':'Use the center on each wall card. Some slots are off center.',13)+
+   text(40,600,'Cut '+f.slot+' mm wide and '+f.depth+' mm up from the bottom, through the full thickness.',13)+
+   text(40,622,'Test a pair on scrap. Square the inside corners if the key binds.',13)+
+   text(40,644,'Check that the bridge sits flush with both rims before routing the batch.',13)+
+   text(40,666,'Finish the miters to each pattern. Keep the outside face long.',13)+'</svg>')
+ }
+ return pages
+}
+
 export function wallSheets(walls,d){
  const pages=[]
  const card=(g,i)=>{
@@ -471,13 +518,13 @@ export function wallSheets(walls,d){
    'L '+fmt(left)+' deg   R '+fmt(right)+' deg',
    drop?'Top 45 deg / outside long':'Top edge square',
    ...(center==null?['Leave rim plain.']:[
-    Math.abs(center-w/2)<1e-6?'Center on bottom edge.':'Center '+length(d,center)+' from left.',
-    ...(slot?['Through slot / '+slot.slot+' mm wide',slot.depth+' mm up from rim']:
+    'Center '+length(d,center)+' '+unit(d)+' from left.',
+    ...(slot?['Route through / '+slot.slot+' mm wide',slot.depth+' mm up from bottom']:
      [(straight(d)?'Straight':'Butterfly')+' pocket / '+keyDepth(d)+' mm deep',blockDepth(d.thickness)?'Bond block first.':'Cut from rim.'])
    ])
   ]
   return '<g transform="translate('+(35+i%2*475)+' '+(86+Math.floor(i/2)*280)+')">'+
-   text(0,17,g.code+'   /   '+g.kind.toUpperCase()+'   /   MAKE '+g.ids.length,15)+
+   text(0,17,g.code+'   /   '+g.kind.toUpperCase()+'   /   MAKE '+g.ids.length,15)+text(444,17,'H '+length(d,h)+' '+unit(d),14,'end')+
    text(0,37,'Template p. '+g.range+'   /   '+g.ids[0]+(g.ids.length>1?' + '+(g.ids.length-1)+' more in index':''),12)+
    outline+marker+dimension(d,x,x+w*scale,236,w)+
    '<g transform="rotate(-90)">'+dimension(d,-y,-y+h*scale,14,h)+'</g>'+

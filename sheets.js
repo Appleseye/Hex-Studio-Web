@@ -45,7 +45,7 @@ function blanks(d,{parts,edges}){
  return list
 }
 // Rows are full rips, followed by crosscuts. CNC runs use the long grain axis.
-function pack(items,across,wrap,gap,margin,groupPlates=false){
+function pack(items,across,wrap,gap,margin,groupPlates=false,byHeight=false){
  const width=(across?H:W)-2*margin,height=(across?W:H)-2*margin
  const bundles=[],bins=[],splits=new Set()
  let last
@@ -61,9 +61,18 @@ function pack(items,across,wrap,gap,margin,groupPlates=false){
   last.parts.push(p)
   last.w+=w+(last.parts.length>1?gap:0)
  }
- for(const b of bundles.sort((a,b)=>round(b.h)-round(a.h)||Number(!!b.parts[0].origin)-Number(!!a.parts[0].origin)||round(b.w)-round(a.w))){
+ // For saw work try full wall strips in ascending cut order. Keep the
+ // compact packing as a fallback if the ordered option costs more sheets.
+ const wall=b=>b.parts[0].kind==='wall'
+ const heightOf=b=>round(b.parts[0].turn?b.parts[0].w:b.parts[0].h)
+ const compact=(a,b)=>round(b.h)-round(a.h)||Number(!!b.parts[0].origin)-Number(!!a.parts[0].origin)||round(b.w)-round(a.w)
+ let lastWall
+ for(const b of bundles.sort((a,b)=>byHeight&&(wall(a)||wall(b))?
+   Number(wall(b))-Number(wall(a))||heightOf(a)-heightOf(b)||a.parts[0].shape.length-b.parts[0].shape.length:compact(a,b))){
   let row
-  for(const bin of bins){
+  if(byHeight&&wall(b)){
+   if(lastWall&&Math.abs(lastWall.h-b.h)<1e-7&&lastWall.x+b.w<=width+1e-7)row=lastWall
+  }else for(const bin of bins){
    row=bin.rows.find(r=>r.x+b.w<=width+1e-7&&r.h>=b.h-1e-7)
    if(row)break
   }
@@ -73,6 +82,7 @@ function pack(items,across,wrap,gap,margin,groupPlates=false){
    row={x:0,y:bin.y,h:b.h};bin.rows.push(row);bin.y+=b.h+gap
    row.bin=bin
   }
+  if(byHeight&&wall(b))lastWall=row
   for(const p of b.parts){
    const x=margin+(across?row.y:row.x),y=margin+(across?row.x:row.y)
    row.bin.items.push({...p,x,y,strip:row.bin.rows.indexOf(row)+1,stripSize:row.h})
@@ -119,6 +129,12 @@ export function sheetPlan(d,data){
   if(!cnc&&list.some(p=>p.origin)){
    const ordered=[...list].sort((a,b)=>a.kind.localeCompare(b.kind)||round(b.w)-round(a.w)||round(b.h)-round(a.h))
    options.unshift(...[false,true].map(a=>pack(ordered,a,false,gap,margin,true)).filter(Boolean))
+  }
+  if(!cnc&&list.some(p=>p.kind==='wall')){
+   const walls=list.filter(p=>p.kind==='wall')
+   const across=walls.filter(p=>p.turn).length<walls.length/2
+   const ordered=pack(list,across,false,gap,margin,true,true)
+   if(ordered)options.unshift(ordered)
   }
   const best=options.sort((a,b)=>a.bins.length-b.bins.length)[0]
   if(!best){oversize.push(...list.filter(p=>p.w>W-2*margin||p.h>H-2*margin).map(p=>p.id));continue}

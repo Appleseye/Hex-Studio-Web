@@ -868,7 +868,7 @@ function exportSnapshot(){
  }
  const method=$('method').value
  const name=filename()+(method==='print'?'':method==='cnc'&&!isCNC(d)?'-solid':'-'+method),key='hexstudio:export:'+name.toLowerCase()
- const snapshot=(method==='print'?'print-keys2/':method==='panel'?'panel-flat/':'cam1/')+JSON.stringify(d)+(inch?'in':'mm')
+ const snapshot=(method==='print'?'print-keys2/':method==='panel'?'panel-height/':'cam1/')+JSON.stringify(d)+(inch?'in':'mm')
  let last=revisions.get(key)
  try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
  const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1

@@ -278,7 +278,7 @@ for(const layout of [undefined,'square','mixed','triangle','strip','weave',...Ob
 console.log('All study footprints touch both zero lines')
 
 import {cutFrame,panelFamilies,bodyGroups} from './groups.js'
-import {panelSchedule,sheetFrame} from './drawings.js'
+import {wallRuns,panelSchedule,sheetFrame} from './drawings.js'
 import {checkProjection} from './projection.test.js'
 let comparisons=0
 for(const layout of [undefined,'square','mixed','triangle','strip','weave',...Object.keys(families),'voronoi']){
@@ -660,6 +660,10 @@ const archive=readKit(result.file)
 {
  const d={...sample('mixed'),method:'panel',width:50.8/(Math.SQRT2-1),plate:false,thickness:6,join:'u',lid:'miter',pattern:'Level',minimum:50.8}
  const data=resolve(d),sets=patternsFor(d,data)
+ const ordered=templates(d,data,false).walls
+ const runs=wallRuns(ordered)
+ assert.equal(runs.reduce((n,r)=>n+r.slots,0),2*data.edges.length)
+ assert.equal(runs.reduce((n,r)=>n+r.total,0),data.parts.reduce((n,t)=>n+t.n,0))
  const oct=panelFamilies(data.parts).find(g=>g[0].tile.n===8)
  const sq=panelFamilies(data.parts).find(g=>g[0].tile.n===4)
  const batch=panelSchedule(sq,sq,d,templates(d,data,false).walls)
@@ -680,9 +684,12 @@ await globalThis.onmessage({data:{d:triangles,mode:'kit'}})
 assert(!result.error,result.error)
 const concise=readKit(result.file)
 const countPDF=files=>strFromU8(files['Drawing set.pdf'],true).match(/\/Type \/Page\b/g).length
-assert.equal(countPDF(concise),6+Math.ceil(templates(triangles,resolve(triangles),false).walls.length/4)+sheetPlan(triangles,resolve(triangles)).bins.length)
+assert.equal(countPDF(concise),7+Math.ceil(templates(triangles,resolve(triangles),false).walls.length/4)+sheetPlan(triangles,resolve(triangles)).bins.length)
 console.log('Seven triangles:',countPDF(concise),'pages vs',countPDF(archive),'with tables')
 assert(strFromU8(archive['drawings/wall-details-001.svg']).includes('Template p.'))
+assert(strFromU8(archive['drawings/wall-blanks-001.svg']).includes('SHORTEST FIRST'))
+const cutHeights=strFromU8(archive['cuts.csv']).split('\n').filter(r=>/^\d+,T/.test(r)).map(r=>Number(r.split(',')[4]))
+assert(cutHeights.length===21&&cutHeights.every((v,i)=>!i||v>=cutHeights[i-1]))
 const schedule=strFromU8(archive['drawings/tile-001-panels.svg'])
 assert(!schedule.includes('>TURN<')&&schedule.includes('Mark S01')&&schedule.includes('>WALL HEIGHT<'))
 assert.equal(Object.keys(archive).filter(k=>k.startsWith('drawings/tile-')).length,3)

@@ -66,7 +66,12 @@ export function patternsFor(d,{parts,edges}){
  }
  const key=keyPart(d)
  for(let i=1;i<=edges.length;i++)add('K'+i,u?'U-key':straight(d)?'Straight key':'Butterfly key',key.h,samplePath(key.path),'Test one joint on scrap before cutting the batch.')
- return [...groups.values()].sort((a,b)=>a.kind.localeCompare(b.kind))
+ // Group all wall operations together, using the finished outside height.
+ const kind=g=>g.setup.length?'Wall':g.kind
+ return [...groups.values()].sort((a,b)=>kind(a).localeCompare(kind(b))||
+  (a.setup.length&&b.setup.length?round(a.outline.at(-1)[1])-round(b.outline.at(-1)[1])||
+   round(a.outline.at(-2)[0])-round(b.outline.at(-2)[0])||a.setup[2].localeCompare(b.setup[2])||a.kind.localeCompare(b.kind)||
+   angle(a.setup[0])-angle(b.setup[0])||angle(a.setup[1])-angle(b.setup[1]):0))
 }
 
 const heading=(title,tag)=>label(14,17,tag,3.1,teal)+label(14,26,title,5)+line(14,30,202,30)

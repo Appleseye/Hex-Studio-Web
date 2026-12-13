@@ -8,7 +8,7 @@ import {sheetFiles,sheetPlan} from './sheets.js'
 import {estimate} from './estimate.js'
 import {fork,uKey,seatLocations,straight,capSize,lid,blockDepth,wallSet,panelID,openBack,checkSupports,panels,methods} from './fabrication.js'
 import {kernel,binary} from './cad.js'
-import {wallSheets,capSheet,panelSchedule,forkSheet,panelSheet,drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
+import {blankSheets,wallSheets,capSheet,panelSchedule,forkSheet,panelSheet,drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
 import {panelFamilies,bodyGroups} from './groups.js'
 import {drawingPDF} from './pdf.js'
 import {testPair,validate,resolve,meshKey} from './model.js'
@@ -89,6 +89,12 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    sheets.push(svg)
    files['drawings/001-u-key-assembly.svg']=strToU8(svg)
    pages.push('<img alt="U-key assembly" src="drawings/001-u-key-assembly.svg">')
+  }
+  if(u&&edges.length&&d.sheetMode!=='cnc')for(const [i,svg] of blankSheets(patterns.walls,drawingOptions).entries()){
+   const name='wall-blanks-'+String(i+1).padStart(3,'0')
+   sheets.push(svg)
+   files['drawings/'+name+'.svg']=strToU8(svg)
+   pages.push('<img alt="Wall blanks" src="drawings/'+name+'.svg">')
   }
   const index=['sheet,quantity,tile_id,stl,mark_clockwise_degrees']
   function sheet(name,mesh,t,copies){
@@ -234,6 +240,13 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
      rows.push([t.i+1,label,...[s.length,s.short,s.h,s.left,s.right,d.thickness].map(v=>+v.toFixed(5))].join(','))
      if(profiles&&!cnc)files['profiles/'+label+'.dxf']=strToU8(profileDXF(s.profile,{top:[],base:[],label}))
     })
+   }
+   const rank=new Map(patterns.walls.flatMap((g,i)=>g.ids.map(id=>[id,i])))
+   const order=row=>rank.get(row.split(',')[1])??Infinity
+   for(const table of [rows,seats]){
+    const header=table.shift()
+    table.sort((a,b)=>order(a)-order(b))
+    table.unshift(header)
    }
    if(u&&edges.length)rows.push(['U-key x '+edges.length,'u-key',f.width,f.gap,f.height,0,0,f.w].join(','))
    files['seats.csv']=strToU8(seats.join('\n'))
