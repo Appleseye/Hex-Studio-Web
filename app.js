@@ -1,3 +1,4 @@
+import {estimate} from './estimate.js'
 import {navigationPreference} from './navigation.js'
 import {bodyGroups} from './groups.js'
 import {uKey,fork,wallSet,lid,capSize,blockDepth,panels,stockVolume,openBack,checkSupports} from './fabrication.js'
@@ -7,6 +8,11 @@ import {neighborOffsets,minWidth,profile,xy,gradientPalette,gallery,sample,studi
 import {createScene} from './scene.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
+let inch=false
+try{inch=localStorage.getItem('hexstudio:units')==='in'}catch{}
+const display=v=>inch?+(v/25.4).toFixed(4):v
+const mm=v=>inch?+(v*25.4).toFixed(5):v
+const labelMM=s=>inch?s.replace(/([0-9.]+) mm/g,(_,v)=>display(+v)+' in'):s
 const portrait=matchMedia('(max-width:850px) and (orientation:portrait)')
 const settings=document.querySelector('aside'),tray=document.querySelector('.tray')
 function layout(){
@@ -32,7 +38,7 @@ function hover(k,e){
  const t=data?.parts.find(t=>key(t)===k),tip=$('tip')
  tip.hidden=!t
  if(!t)return
- tip.textContent='Tile '+(t.i+1)+'  ·  '+t.h+' mm'
+ tip.textContent='Tile '+(t.i+1)+'  ·  '+display(t.h)+(inch?' in':' mm')
  const b=$('stage').getBoundingClientRect()
  tip.style.left=clamp(e.clientX-b.left+14,4,b.width-155)+'px';tip.style.top=Math.max(5,e.clientY-b.top-46)+'px'
 }
@@ -126,6 +132,7 @@ function surfaceMenu(open){
 for(const [name,[hot,mid]] of Object.entries(surfaces)){
  const b=document.createElement('button')
  b.dataset.surface=name
+ b.title=name;b.setAttribute('aria-label',name)
  b.innerHTML='<i style="background:linear-gradient(135deg,'+hot+','+mid+')"></i>'+name
  b.onclick=()=>{
   setSurface(name)
@@ -399,7 +406,7 @@ function field(parent,k,label,step=1,unit='mm'){
   if(drag.active)slider.onchange()
   drag=null
  }
- number.onchange=()=>{if(number.value!==''&&Number.isFinite(+number.value)){apply(+number.value);remember();finishSize()}controls()}
+ number.onchange=()=>{if(number.value!==''&&Number.isFinite(+number.value)){apply(unit==='mm'?mm(+number.value):+number.value);remember();finishSize()}controls()}
  fields[k]={div,set(v){
   hi=ranges(d)[k==='height'?'maximum':k]?.[1]??hi
   number.max=slider.max=hi
@@ -409,7 +416,11 @@ function field(parent,k,label,step=1,unit='mm'){
    const label=d.layout==='voronoi'?'Seed spacing':periodic(d.layout)||['triangle','weave','strip'].includes(d.layout)?'Edge length':d.layout==='mixed'?'Octagon width':d.layout?'Square width':'Hex width'
    div.querySelector('label').textContent=label;number.setAttribute('aria-label',label+' value')
   }
-  number.value=v;slider.value=v;slider.style.setProperty('--fill',100*(v-lo)/(hi-lo)+'%')}}
+  const converted=inch&&unit==='mm'
+  number.step=converted?'any':step
+  number.min=converted?display(lo):lo;number.max=converted?display(hi):hi
+  number.nextSibling.textContent=converted?'in':unit
+  number.value=converted?display(v):v;slider.value=v;slider.style.setProperty('--fill',100*(v-lo)/(hi-lo)+'%')}}
  $(parent).append(div)
 }
 for(const [i,label] of ['Bed width','Bed depth','Build height'].entries())field('printer','bed_'+'xyz'[i],label)
@@ -507,9 +518,25 @@ function dimensions(parts){
   return Math.max(...coords)-Math.min(...coords)
  })
  values.push(Math.max(...parts.map(t=>t.h)))
- return values.map(x=>+x.toFixed(1)).join(' × ')+' mm'
+ return values.map(x=>inch?display(x):+x.toFixed(1)).join(' × ')+(inch?' in':' mm')
 }
+function units(on){
+ inch=on
+ try{localStorage.setItem('hexstudio:units',inch?'in':'mm')}catch{}
+ controls()
+}
+$('metric').onclick=()=>units(false)
+$('imperial').onclick=()=>units(true)
 function controls(){
+ $('metric').setAttribute('aria-pressed',String(!inch))
+ $('imperial').setAttribute('aria-pressed',String(inch))
+ $('stockLabel').textContent='Side thickness ('+(inch?'in':'mm')+')'
+ $('bedTitle').textContent='Printer space in '+(inch?'inches':'mm')
+ gridChoice.firstChild.textContent=inch?'0.394 in grid · 1.969 in bold':'10 mm grid · 50 mm bold'
+ for(const opt of document.querySelectorAll('#stock option,#lid option')){
+  opt.dataset.metric??=opt.textContent
+  opt.textContent=labelMM(opt.dataset.metric)
+ }
  $('wood').hidden=d.method!=='panel'
  $('stock').value=String(d.thickness??3)
  if($('stock').selectedIndex<0)$('stock').value=''
@@ -522,10 +549,11 @@ function controls(){
  $('plateOption').hidden=d.method!=='panel'
  $('plate').checked=d.plate!==false
  $('method').value=d.method||'print'
- $('thickness').value=d.thickness??3
+ Object.assign($('thickness'),{min:display(1),max:display(24),step:'any',value:display(d.thickness??3)})
  $('sideStock').hidden=d.method!=='panel'
  $('stockInfo').textContent=d.method==='panel'?(uKey(d)?'Open · U-key · minimum height '+(fork(d).height+capSize(d)+1).toFixed(1)+' mm':openBack(d)?blockDepth(d.thickness)?'Open · two blocks per key':'Open · slots in walls':'9 mm base')+' · '+capSize(d)+' mm cap · '+(lid(d)==='overlay'?'Use measured stock':'Square outer edge'):d.method==='cnc'?'Solid body · underside pockets · ~'+(data.parts.reduce((s,t)=>s+stockVolume(t),0)*2.7e-6).toFixed(2)+' kg in aluminum before cuts':''
 
+ $('stockInfo').textContent=labelMM($('stockInfo').textContent)
  highlight('layouts','layout',d.layout||'hex')
  if(shownLayout!==(d.layout||'hex')){
   const active=$('layouts').querySelector('.active')
@@ -624,7 +652,7 @@ function exportSnapshot(){
  }
  const method=$('method').value
  const name=filename()+(method==='print'?'':'-'+method),key='hexstudio:export:'+name.toLowerCase()
- const snapshot=JSON.stringify(d)+(method==='panel'?$('thickness').value:'')
+ const snapshot=JSON.stringify(d)+(inch?'in':'mm')
  let last=revisions.get(key)
  try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
  const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1
@@ -649,12 +677,13 @@ $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('
   controls();dialog('<h2>Keep your dimensions</h2><p>Reduce width to 120 mm, heights to 180 mm, wavelength to 1200 mm and step to 20 mm before switching to print.</p>');return
  }
  if(next==='panel'&&!d.join&&d.thickness==null){
-  $('thickness').value=12;$('join').value='straight'
+  $('thickness').value=display(12);$('join').value='straight'
  }
  d.method=next
  if(next==='panel'){
   d.plate=$('plate').checked
-  d.thickness=clamp(+(e.target.id==='stock'&&$('stock').value||$('thickness').value)||3,1,24)
+  if(e.target.id==='stock'&&$('stock').value)d.thickness=+$('stock').value
+  else if(e.target.id==='thickness'||d.thickness==null)d.thickness=clamp(mm(+$('thickness').value)||3,1,24)
   d.join=e.target.id==='plate'&&!d.plate?'u':d.plate&&$('join').value==='u'?'straight':$('join').value;d.lid=$('lid').value
   if(lid(d)!=='overlay')d.bevel_enabled=false
  }
@@ -680,8 +709,8 @@ function review(){
  if(bodies<parts.length)lines.push(bodies+' distinct bodies before numbering. Matching tiles share a drawing.')
  if(parts.length)lines.push([0,1].map(i=>{
   const pos=parts.flatMap(t=>t.points.map(p=>(i?t.y:t.x)+p[i]))
-  return Math.round(Math.max(...pos)-Math.min(...pos))
- }).join(' x ')+' mm assembled footprint')
+  return display(+(Math.max(...pos)-Math.min(...pos)).toFixed(3))
+ }).join(' x ')+(inch?' in':' mm')+' assembled footprint')
  if(d.layout==='voronoi')lines.push('Keys use only seams with space for both support pads. Increase seed spacing if groups separate.')
  if(groups>1)lines.push(groups+' separate groups. Draw a bridge or erase loose tiles.')
  let invalid=false
@@ -706,21 +735,27 @@ function review(){
  if(print&&large.length)lines.push('Too large as oriented: tile '+(large[0].i+1)+(large.length>1?' and '+(large.length-1)+' more':''))
  if(groups===1&&print&&!large.length)lines.push('Connected. Individual parts fit the selected build volume.')
  if(d.layout)lines.push('Experimental layout. Physical fit untested.')
- $('checks').textContent=lines.join('\n')
+ $('budget').hidden=!panel||invalid||!parts.length
+ if(!$('budget').hidden){
+  const [time,area,...more]=estimate(d,data,inch)
+  $('budget').firstElementChild.textContent=time
+  $('budget').children[1].textContent=area
+  $('breakdown').textContent=more.join('\n\n')
+ }
+ $('checks').textContent=lines.map(labelMM).join('\n')
  $('kit').disabled=!!pending||groups!==1||invalid||(print&&!!large.length)
 }
 $('exportBottom').onclick=$('export').onclick=()=>{
- $('review').hidden=false;review();$('panel').scrollTop=0
- if(portrait.matches)settings.scrollTop+= $('method').getBoundingClientRect().top-settings.getBoundingClientRect().top-8
- else if(window.innerWidth<=850)$('method').scrollIntoView({block:'start'})
- const scroller=portrait.matches?settings:$('panel')
- const overflow=$('kit').getBoundingClientRect().bottom-scroller.getBoundingClientRect().bottom+12
- if(overflow>0)scroller.scrollTop+=overflow
+ const box=$('review')
+ box.hidden=false;review()
+ box.focus({preventScroll:true})
+ box.scrollIntoView({block:'start',behavior:'instant'})
+ if(!matchMedia('(prefers-reduced-motion:reduce)').matches)box.animate([{boxShadow:'0 0 0 3px #ffa879',background:'#56362e'},{boxShadow:'0 0 0 0 transparent',background:'#2b2024'}],{duration:950})
 }
-$('dismiss').onclick=()=>{$('review').hidden=true}
+$('dismiss').onclick=()=>{$('review').hidden=true;$('buildBox').scrollIntoView({block:'nearest'})}
 $('kit').onclick=()=>{
  pending=exportSnapshot();controls();$('saved').textContent='Building export...'
- worker.postMessage({id:rev,d,mode:'kit',stem:pending.file.slice(0,-4)})
+ worker.postMessage({id:rev,d,mode:'kit',inch,stem:pending.file.slice(0,-4)})
 }
 function failed(){
  pending=null;$('saved').textContent='Geometry unavailable · Save your design';message('Could not build the mesh. Save your design and reload.');controls()

@@ -438,6 +438,20 @@ for(const w of [1,3,6,11.7,12,18,24]){
  }
 }
 console.log('U-key alignment, clearance, slot volume and exports passed')
+const workshop={...studies.Vortex,method:'panel',plate:false,join:'u',lid:'miter',thickness:12.7,width:254,tiles:[{q:0,r:0,height:127},{q:1,r:0,height:152.4}]}
+const kits=[]
+for(const inch of [false,true]){
+ await globalThis.onmessage({data:{d:workshop,mode:'kit',inch}})
+ assert(!result.error,result.error)
+ kits.push(unzipSync(result.file))
+}
+const [metricKit,imperialKit]=kits
+for(const name of Object.keys(metricKit).filter(n=>/\.(stl|dxf|json)$/.test(n)))assert.deepEqual(imperialKit[name],metricKit[name])
+assert(strFromU8(imperialKit['Workshop estimate.txt']).includes(' lb'))
+assert(strFromU8(imperialKit['cuts.csv']).includes('thickness_in'))
+assert(strFromU8(imperialKit['drawings/tile-001-panels.svg']).includes('Side stock 0.5 in'))
+assert(strFromU8(imperialKit['seats.csv']).includes('0.75394'))
+console.log('Workshop summary, inch drawings and unchanged machine geometry passed')
 
 const vd={...gallery('voronoi')[0],method:'panel',plate:false,thickness:3,tiles:[{q:0,r:0}]}
 await globalThis.onmessage({data:{d:vd,mode:'kit'}})

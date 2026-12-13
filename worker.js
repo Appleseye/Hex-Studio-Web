@@ -1,3 +1,4 @@
+import {estimate} from './estimate.js'
 import {fork,uKey,seatLocations,straight,capSize,lid,blockDepth,wallSet,panelID,openBack,checkSupports,panels,methods} from './fabrication.js'
 import {kernel,binary,keyShape} from './cad.js'
 import {forkSheet,panelSheet,drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
@@ -12,7 +13,7 @@ function map(d,parts,under){
  const sign=under?1:-1
  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[Math.min(...xs)-r-4,Math.min(...ys.map(y=>y*sign))-r-4,Math.max(...xs)-Math.min(...xs)+2*r+8,Math.max(...ys)-Math.min(...ys)+2*r+8].join(' ')+'">'+parts.map(t=>'<g transform="translate('+t.x+' '+sign*t.y+')"><polygon stroke="#342533" fill="#fff5eb" points="'+t.points.map(([x,y])=>[x,sign*y].join(',')).join(' ')+'"/><text text-anchor="middle" y="5" font-size="14">'+(t.i+1)+'</text></g>').join('')+'</svg>'
 }
-onmessage=async({data:{d,id,mode,known,stem}})=>{
+onmessage=async({data:{d,id,mode,known,stem,inch=false}})=>{
  try{
   const {parts,edges}=resolve(validate(d))
   const panel=d.method==='panel',stock=panel||d.method==='cnc'
@@ -51,11 +52,13 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
    files['bevels.csv']=strToU8(rows.join('\n'))
    files['PRINT.txt']=strToU8(new TextDecoder().decode(files['PRINT.txt'])+'\nVoronoi bevels vary by edge. See bevels.csv for widths perpendicular to each edge in local DXF coordinates. Section A-A measures only the marked cut.')
   }
-  const sheets=[assembly(d,parts,edges.length,groups.length)]
+  const drawingOptions={...d,inch}
+  if(panel)files['Workshop estimate.txt']=strToU8(d.name+' / Workshop estimate\n\n'+estimate(d,{parts,edges},inch).join('\n\n'))
+  const sheets=[assembly(drawingOptions,parts,edges.length,groups.length)]
   files['drawings/000-assembly.svg']=strToU8(sheets[0])
   const pages=['<img alt="Assembly" src="drawings/000-assembly.svg">']
   if(u&&edges.length){
-   const svg=forkSheet(d,edges.length)
+   const svg=forkSheet(drawingOptions,edges.length)
    sheets.push(svg)
    files['drawings/001-u-key-assembly.svg']=strToU8(svg)
    pages.push('<img alt="U-key assembly" src="drawings/001-u-key-assembly.svg">')
@@ -63,7 +66,7 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
   const index=['sheet,quantity,tile_id,stl,mark_clockwise_degrees']
   function sheet(name,mesh,t,copies){
    const quantity=t?(copies?.length??1):edges.length
-   const {svg,dxf}=drawing(name,mesh,t?.points||keyShape(d),quantity,d,t,copies)
+   const {svg,dxf}=drawing(name,mesh,t?.points||keyShape(d),quantity,drawingOptions,t,copies)
    files['drawings/'+name+'.svg']=strToU8(svg)
    sheets.push(svg)
    if(!t)files['profiles/'+name+'.dxf']=strToU8(dxf)
@@ -138,7 +141,7 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
      rows.push([t.i+1,label||i+1,...[s.length,s.short,s.h,s.left,s.right,d.thickness].map(v=>+v.toFixed(5))].join(','))
      files['profiles/'+(label||tileName(t.i+1)+'-side-'+(i+1))+'.dxf']=strToU8(profileDXF(s.profile,{top:[],base:[],label}))
     })
-    const svg=panelSheet(t,d,sides)
+    const svg=panelSheet(t,drawingOptions,sides)
     sheets.push(svg)
     files['drawings/'+name+'.svg']=strToU8(svg)
     pages.push('<img alt="'+name+'" src="drawings/'+name+'.svg">')
@@ -148,13 +151,19 @@ onmessage=async({data:{d,id,mode,known,stem}})=>{
    if(blocksNeeded)files['blocks.csv']=strToU8(blocks.join('\n'))
    files['cuts.csv']=strToU8(rows.map((r,i)=>r+','+(i?r.startsWith('U-key')?'':style:'top_joint')+','+(i?(style==='miter'&&!/,(base|block-|u-key)/.test(r)?45:0):'lid_or_wall_top_cut_deg')).join('\n'))
   }
+  if(inch)for(const filename of ['cuts.csv','seats.csv','blocks.csv','tiles.csv','bevels.csv']){
+   if(!files[filename])continue
+   const [head,...rows]=new TextDecoder().decode(files[filename]).split('\n')
+   const columns=head.split(',')
+   files[filename]=strToU8([head.replaceAll('_mm','_in'),...rows.map(row=>row.split(',').map((v,i)=>v&&columns[i]?.endsWith('_mm')?+(Number(v)/25.4).toFixed(5):v).join(','))].join('\n'))
+  }
   files['parts.csv']=strToU8(index.join('\n'))
   files['Drawing set.pdf']=drawingPDF(sheets)
   files['Drawing set.html']=strToU8(`<!doctype html><meta charset="utf-8"><title>Hex Studio drawings</title>
    <style>body{background:#26323c;color:white;font:16px system-ui;margin:auto;max-width:1100px;padding:16px}
    img{display:block;width:100%;margin:18px auto} @page{size:A4 landscape;margin:6mm}
    @media print{body{padding:0;background:white}header{display:none}img{width:96%;height:185mm;object-fit:contain;margin:0 auto;break-inside:avoid}img+img{break-before:page}}</style>
-   <header><h1>Hex Studio / ${pages.length} sheets</h1>Print or save as PDF in landscape. Dimensions in mm, rounded to 0.01. Red lines mark dimensions and the section plane. Grey underside lines show interior levels.
+   <header><h1>Hex Studio / ${pages.length} sheets</h1>Print or save as PDF in landscape. Dimensions in ${inch?'decimal inches. DXF and STL geometry stays in millimeters':'mm, rounded to 0.01'}. Red lines mark dimensions and the section plane. Grey underside lines show interior levels.
    ${panel?'<p>Vertical joints join mitered sides. Horizontal joints seat the cap and any base. Teal section lines show contact surfaces. Import each tile’s components together at their saved positions for a separate-piece model.</p>':''}
    <p>Matching bodies share a drawing. See parts.csv for the sheet for each tile. Use one of each tile. Hold the part as shown in view 02. Rotate only the ID. CW means clockwise and CCW means counterclockwise.</p>
    <p>DXF profiles are 1:1 in assembled XY, viewed from above. Isolate one layer at a time. STOCK is the nominal closed outline. FACE and BASE are separate surface boundaries and can overlap STOCK. Flip Y for the face-down tile STL. These are references, not toolpaths. Confirm depth, fit, cutter radii and access before machining.</p></header>`+pages.join(''))

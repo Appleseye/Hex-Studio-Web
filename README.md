@@ -84,6 +84,10 @@ Choose the method above the Shape controls. The number and bevel settings carry 
 
 The root tile STL represents the bonded tile. For separate pieces, import the STLs in one tile's **components** folder together, keeping their shared origin. T01-S03 is tile 1, side 3. All pieces share the face-down orientation of the root STL. Seam lines represent contact surfaces and add no clearance.
 
+Choose mm or decimal inches in **Build settings**. The switch changes dimensional entries, drawing sets and dimensional CSV columns. DXFs, STLs, saved model coordinates and fabrication notes stay metric. Check actual stock thickness before cutting.
+
+Panel export review and the workshop estimate in the ZIP give a first-pass labor range, mass, stock requirements and suggested setups. Labor is a planning heuristic for a single experienced maker including first-time jig work. It is not a shop quote. Sheet counts use rectangular blanks grouped by thickness on 4 × 8 ft sheets with a 3 mm kerf and no grain optimization. Check supplier sizes, trim and defects separately.
+
 For wood, set the actual side thickness from 1 to 24 mm. New panel designs start at 12 mm. Panel and CNC width and height controls reach 600 mm. The full cap sits on the walls. The flush inset fits inside full-height walls. The 45° miter uses matching cap and wall stock with the outside edges long. Inset and miter use square exterior edges. Cap DXFs show the finished profiles.
 
 Turning off **Bottom plate** selects a U-key cut from the same stock as the walls. Switch to Underside and toggle **Show installed U-keys** to inspect the through slots. Insert prongs toward the cap with the bridge flush at the rim. Glue prevents withdrawal. The profile, slot sizes and clearances appear on the U-key assembly sheet. Wall-face DXFs are outside views. Use the end profiles for the miters. U-keys require no blocks and need at least three wall thicknesses plus 1 mm of clear height under the cap.
