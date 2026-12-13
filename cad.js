@@ -1,9 +1,9 @@
 import init from 'manifold-3d'
-import {fork,uKey,lid,capSize,straight,wallSet,blockDepth,openBack,panels,base as bottom,cap,supports,panelID} from './fabrication.js'
+import {markRects,fork,uKey,lid,capSize,straight,wallSet,blockDepth,openBack,panels,base as bottom,cap,supports,panelID} from './fabrication.js'
 import {printPad,deepPrint,keyDepth,keyScale,samplePath,butterfly} from './joints.js'
 export const radius=1.8
 export const outline=samplePath(butterfly())
-export const keyShape=d=>uKey(d)?fork(d).outline:straight(d)?[[-8,-4],[8,-4],[8,4],[-8,4]]:d?.method==='cnc'?samplePath(butterfly(keyScale(d)),Math.PI/80):deepPrint(d)&&keyScale(d)!==1?samplePath(butterfly(keyScale(d))):outline
+export const keyShape=d=>uKey(d)?fork(d).outline:straight(d)?[[-8,-4],[8,-4],[8,4],[-8,4]]:(d?.method==='cnc'||d?.method==='panel')?samplePath(butterfly(keyScale(d)),Math.PI/80):deepPrint(d)&&keyScale(d)!==1?samplePath(butterfly(keyScale(d))):outline
 export async function kernel(){
  const m=await init(globalThis.embeddedWasm?{wasmBinary:globalThis.embeddedWasm,locateFile:name=>name}:{});m.setup()
  const {Manifold:M,CrossSection:C}=m
@@ -65,7 +65,7 @@ export async function kernel(){
     if(14+reach-2.4>h-bh)pad=keep(pad.intersect(cube([reach+1,2*half+2,h-bh],[a-reach-.5,-half-1,0])))
    }
    const u=uKey(d),f=u?fork(d):null
-   const pocket=u?cube([d.thickness+.2,f.slot,f.depth+.02],[a-d.thickness-.1,-f.slot/2,-.02]):keep(keep((d.method==='cnc'?section(samplePath(butterfly(keyScale(d),.1),Math.PI/80)):keep(wing.offset(.1,'Miter'))).extrude(keyDepth(d)+.02)).translate([a,0,-.02]))
+   const pocket=u?cube([d.thickness+.2,f.slot,f.depth+.02],[a-d.thickness-.1,-f.slot/2,-.02]):keep(keep((stock&&!straight(d)?section(samplePath(butterfly(keyScale(d),.1),Math.PI/80)):keep(wing.offset(.1,'Miter'))).extrude(keyDepth(d)+.02)).translate([a,0,-.02]))
    if(t.joints){
     for(const joint of t.joints){
      const place=solid=>keep(rot(keep(solid.translate([-a,0,0])),joint.angle).translate([joint.x,joint.y,0]))
@@ -78,18 +78,8 @@ export async function kernel(){
    }
    // Seven-segment recesses face the underside. The short bar defines orientation.
    if(d.numbers){
-    const digits=String(t.i+1)
-    const notch=(x,y,w,l)=>cube([w,l,.62],[x-w/2,y-l/2,openBack(d)?h-cap-.02:stock?-.02:h-2.42])
-    const marks=[notch(0,5.2,4,.6)]
-    for(let i=0;i<digits.length;i++){
-     const cx=(i-(digits.length-1)/2)*7
-     const segments=['abcdef','bc','abged','abgcd','fgbc','afgcd','afgecd','abc','abcdefg','abcdfg'][digits[i]]
-     for(const ch of segments){
-      const [x,y,w,l]={a:[0,-3.5,5,1],b:[2,-1.75,1,3.6],c:[2,1.75,1,3.6],d:[0,3.5,5,1],e:[-2,1.75,1,3.6],f:[-2,-1.75,1,3.6],g:[0,0,5,1]}[ch]
-      marks.push(notch(cx+x,y,w,l))
-     }
-    }
-    cuts.push(add(marks))
+    const z=openBack(d)?h-cap-.02:stock?-.02:h-2.42
+    cuts.push(add(markRects(t).map(([x,y,w,l])=>cube([w,l,.62],[x-w/2,y-l/2,z]))))
    }
    const base=add(union),tools=cuts.length?add(cuts):null,result=tools?keep(base.subtract(tools)):base
    if(pieces&&d.method==='panel'){

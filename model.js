@@ -1,3 +1,4 @@
+import {marksInside,markRects,openBack,seatLocations} from './fabrication.js'
 import {sizes,densities,selectKey,printLength,deepPrint} from './joints.js'
 import {connect} from './voronoi.js'
 import {periodic} from './periodic.js'
@@ -67,6 +68,37 @@ export function edgeFactor(d,parts){
  return count?sum/count/d.width:0
 }
 
+// A cap, printed roof and pocketed base have different marking surfaces.
+// For closed panels reserve the whole seat envelope including its clearance.
+export function markingConflicts(d,parts){
+ if(!d.numbers||openBack(d))return [] // open cap is checked against the inner wall in wallSet
+ return parts.filter(t=>{
+  if(!marksInside(t,t.points,deepPrint(d)?2.4:0))return true
+  if(d.method!=='panel')return false
+  const marks=markRects(t)
+  return seatLocations(t,d.thickness).some(({x,y,angle})=>{
+   const r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r)
+   return marks.some(([a,b,w,h])=>{
+    const dx=a-x+4.05*c,dy=b-y+4.05*s
+    return Math.abs(dx)<=w/2+4.05*Math.abs(c)+4.1*Math.abs(s)&&
+     Math.abs(dy)<=h/2+4.05*Math.abs(s)+4.1*Math.abs(c)&&
+     Math.abs(dx*c+dy*s)<=4.05+(w*Math.abs(c)+h*Math.abs(s))/2&&
+     Math.abs(dy*c-dx*s)<=4.1+(w*Math.abs(s)+h*Math.abs(c))/2
+   })
+  })
+ }).map(t=>t.i+1)
+}
+
+export function connectionGroups({parts,edges}){
+ const neighbors=parts.map(()=>[])
+ for(const [i,j] of edges){neighbors[i].push(j);neighbors[j].push(i)}
+ const seen=new Set()
+ function visit(i){if(!seen.has(i)){seen.add(i);neighbors[i].forEach(visit)}}
+ let count=0
+ for(const t of parts)if(!seen.has(t.i)){count++;visit(t.i)}
+ return count
+}
+
 export function testPair(d,{parts,edges}){
  if(['cnc','panel'].includes(d.method))return null
  let pair=null,score=Infinity
@@ -89,7 +121,7 @@ const designFields=new Set([
  'increment','keyStock','slotFit','solidMode','printSize','printJoint','keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'
 ])
 export function validate(d){
- const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Open a v5 .hex.json file.')}
+ const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Check the V5 or V6 .hex.json file.')}
  check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>designFields.has(k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
  check(d.method===undefined||['print','cnc','panel'].includes(d.method))
  check(d.keySize===undefined||typeof d.keySize==='string'&&(Object.hasOwn(sizes,d.keySize)||['autoIn','autoMM'].includes(d.keySize)))
@@ -121,13 +153,15 @@ export function validate(d){
  check(d.minimum<=d.maximum&&Array.isArray(d.tiles)&&d.tiles.length<=127)
  const used=new Set()
  for(const t of d.tiles){
-  check(t&&Object.keys(t).every(k=>['q','r','height'].includes(k))&&[t.q,t.r].every(v=>Number.isInteger(v*(d.layout==='mixed'?2:1))&&Math.abs(v)<=200))
+  check(t&&Object.keys(t).every(k=>['q','r','height'].includes(k))&&[t.q,t.r].every(v=>Number.isFinite(v)&&Number.isInteger(v*(d.layout==='mixed'?2:1))&&Math.abs(v)<=200))
   check(t.height==null||Number.isFinite(t.height)&&t.height>=24&&t.height<=ranges(d).maximum[1])
   check(Number.isInteger(t.q-t.r))
   if(d.layout==='strip')check(t.r%2!==0||stripDown(t))
   if(d.layout==='weave')check((t.q-t.r)%2===0)
   check(!used.has(key(t)));used.add(key(t))
  }
+ if(d.method==='panel'&&d.thickness===undefined)d={...d,thickness:3}
+ if(d.method==='panel'&&['miter','inset'].includes(d.lid)&&d.bevel_enabled)d={...d,bevel_enabled:false}
  // Accept older files but upgrade shallow sockets on the next print export.
  if(d.method!=='panel'&&d.method!=='cnc'&&d.printJoint!=='deep')d={...d,printJoint:'deep'}
  return d.fluted?{...d,fluted:false}:d
@@ -167,6 +201,7 @@ export function resolve(d){
  const mean=i=>coords.reduce((a,p)=>a+p[i],0)/n
  const cx=mean(0),cy=mean(1),along=coords.map(([x,y])=>x*Math.cos(rad(angle))+y*Math.sin(rad(angle)))
  const rr=tiles.map(({q,r},i)=>periodic(d.layout)?Math.hypot(...coords[i]):d.layout?Math.hypot(q-d.crown_q,r-d.crown_r):Math.max(Math.abs(q-d.crown_q),Math.abs(r-d.crown_r),Math.abs(q+r-d.crown_q-d.crown_r)))
+ const maxRadius=Math.max(1,...rr)
  const lo=Math.min(...along),span=Math.max(...along)-lo,k=2*Math.PI/wavelength
  const parts=tiles.map((t,i)=>{
   const [X,Y]=coords[i],x=X-cx,y=Y-cy,p=rad(phase),u=along[i]-cx*Math.cos(rad(angle))-cy*Math.sin(rad(angle)),v=y*Math.cos(rad(angle))-x*Math.sin(rad(angle))
@@ -174,7 +209,7 @@ export function resolve(d){
   const f={Spiral:radius>1e-6?.5+.5*Math.sin(k*radius-2*Math.atan2(y,x)+p):.5,
    Dunes:.5+.5*Math.cos(k*u+p+1.45*Math.sin(k*v*.67)),Ripple:.5+.5*Math.cos(k*radius+p),
    Tide:.5+.5*Math.sin(p+k*along[i]),Gradient:span>1e-9?(along[i]-lo)/span:.5,
-   Crown:1-rr[i]/Math.max(1,...rr),Level:0,Staircase:1-i/Math.max(1,n-1),Sculpted:[1,2/3,5/12,19/24,1/8,7/24,0][i%7]}[pattern]
+   Crown:1-rr[i]/maxRadius,Level:0,Staircase:1-i/Math.max(1,n-1),Sculpted:[1,2/3,5/12,19/24,1/8,7/24,0][i%7]}[pattern]
   let h=minimum+(maximum-minimum)*f
   if(d.increment)h=bands[clamp(Math.round((h-minimum)/d.increment+1e-10),0,bands.length-1)]
   else if(bands.length)h=bands[Math.round(clamp(f,0,1)*(bands.length-1))]
@@ -199,5 +234,5 @@ export function resolve(d){
 }
 
 export function meshKey(d,t){
- return [d.keyStock,d.slotFit,d.sheetMode,d.bit,d.printJoint,t.resolvedKey,d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
+ return [d.keyStock,d.slotFit,d.sheetMode,d.bit,t.resolvedKey,d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
 }

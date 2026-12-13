@@ -37,7 +37,7 @@ Open **Build** and select a manufacturing method. You can change the constructio
 | Build | Files for the workshop |
 | --- | --- |
 | 3D print | Arranged plates, individual face-down tile and key STLs, and a plate manifest |
-| Solid stock · Manual | Dimensioned drawings and underside map |
+| Solid stock · Manual | Dimensioned drawings, underside map, full-size Letter templates for blanks, pockets and keys, and a pattern index |
 | Solid stock · CNC | STEP solids, layered DXF profiles and setup notes |
 | Panel construction · Saw | Cut lists, numbered cap and wall drawings, sheet maps with kerf allowance and a workshop summary |
 | Panel construction · CNC | Panel schedules plus multi-body STEP tiles, individual DXFs and nested sheet DXFs |

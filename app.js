@@ -10,7 +10,7 @@ import {bodyGroups,panelFamilies} from './groups.js'
 import {uKey,fork,wallSet,lid,capSize,blockDepth,panels,stockVolume,openBack,checkSupports} from './fabrication.js'
 import {families,periodic} from './periodic.js'
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye} from 'lucide'
-import {edgeFactor,testPair,heightLevels,neighborOffsets,minWidth,profile,xy,gradientPalette,resolve,validate,key,patterns,palettes,clamp,ranges,limits} from './model.js'
+import {markingConflicts,connectionGroups,edgeFactor,testPair,heightLevels,neighborOffsets,minWidth,profile,xy,gradientPalette,resolve,validate,key,patterns,palettes,clamp,ranges,limits} from './model.js'
 import {createScene} from './scene.js'
 import {sizes,densities,keyDepth} from './joints.js'
 import {stockSize,levelInches,inches,parseInches,inchGrid} from './units.js'
@@ -42,9 +42,10 @@ layout()
 portrait.addEventListener('change',layout)
 const storage='hexstudio:design:v6'
 let d={...sample('mixed'),step:0,bed_x:256,bed_y:256,bed_z:256},selected=new Set(),mode='3D',data,scene,timer,toastTimer,rev=0,editStart,frame
+let restored=false
 try{
  const saved=localStorage.getItem(storage)??localStorage.getItem('hexstudio:design:v1')
- if(saved)d=validate(JSON.parse(saved))
+ if(saved){d=validate(JSON.parse(saved));restored=true}
 }catch{}
 const undo=[],redo=[],fields={},worker=new Worker(globalThis.offlineWorker||new URL('./worker.js'+new URL(import.meta.url).search,location.href),{type:globalThis.offlineWorker?'classic':'module'})
 const chosen=()=>d.tiles.filter(t=>selected.has(key(t)))
@@ -74,16 +75,20 @@ function showSelection(){
  controls()
 }
 function begin(){editStart=clone(d)}
-function remember(){
+function remember(refit=false){
  if(!editStart)begin()
- undo.push(editStart);editStart=null
+ undo.push({doc:editStart,refit});editStart=null
  if(undo.length>80)undo.shift()
  redo.length=0
 }
-function replace(value){begin();remember();d=clone(value);selected=new Set();refresh('Angle');tab('shape');highlight('views','view','Angle')}
+function replace(value){begin();remember(true);d=clone(value);selected=new Set();refresh('Angle');tab('shape');highlight('views','view','Angle')}
 function back(from,to){
  if(!from.length)return
- to.push(clone(d));d=from.pop();editStart=null;selected=new Set();refresh(true)
+ const {doc,refit}=from.pop()
+ to.push({doc:clone(d),refit})
+ const resize=doc.width!==d.width
+ d=doc;editStart=null;selected=new Set()
+ refresh(refit||resize&&mode==='3D')
 }
 $('undo').onclick=()=>back(undo,redo)
 $('redo').onclick=()=>back(redo,undo)
@@ -93,33 +98,36 @@ function eraseBrush(tool,t){
  if(tool==='Wide erase')for(const [q,r] of neighborOffsets(d,t))brush.add(key({q:t.q+q,r:t.r+r}))
  return brush
 }
-const drawing=grid($('grid'),add=>{begin();first=true;extend=add},(tool,t)=>{
- const i=d.tiles.findIndex(v=>key(v)===key(t))
+const drawing=grid($('grid'),add=>{begin();first=true;extend=add},(tool,cells)=>{
  if(tool==='Select'){
   if(first&&!extend)selected.clear()
   first=false
-  if(i>=0){
-   if(extend&&selected.has(key(t)))selected.delete(key(t))
-   else selected.add(key(t))
+  const ids=new Set(d.tiles.map(key))
+  for(const t of cells){
+   const id=key(t)
+   if(!ids.has(id))continue
+   if(extend&&selected.has(id))selected.delete(id)
+   else selected.add(id)
   }
   showSelection()
   return
  }
  if(tool==='Wide erase'||tool==='Erase'){
-  const brush=eraseBrush(tool,t)
+  const brush=new Set(cells.flatMap(t=>[...eraseBrush(tool,t)]))
   const remaining=d.tiles.filter(v=>!brush.has(key(v)))
   if(remaining.length===d.tiles.length)return
   if(first){remember();first=false}
   for(const id of brush)selected.delete(id)
   d.tiles=remaining
-  refresh()
-  return
- }
- if(tool==='Draw'&&i>=0||tool!=='Draw'&&i<0)return
- if(tool==='Draw'&&d.tiles.length>=127)return message('This design has reached 127 tiles.')
- if(first){remember();first=false}
- if(tool==='Draw')d.tiles.push({...t,height:null})
-
+ }else if(tool==='Draw'){
+  const ids=new Set(d.tiles.map(key)),fresh=cells.filter(t=>!ids.has(key(t)))
+  if(!fresh.length)return
+  const room=127-d.tiles.length
+  if(fresh.length>room)message('This design has reached 127 tiles.')
+  if(!room)return
+  if(first){remember();first=false}
+  for(const t of fresh.slice(0,room))d.tiles.push({...t,height:null})
+ }else return
  refresh()
 },hover,eraseBrush)
 try{scene=createScene($('three'),select,hover,()=>highlight('views','view',''))}
@@ -220,6 +228,10 @@ function leave(){
  requestAnimationFrame(()=>{drawing.fit();if(mode!=='Draw')scene.fit();$('expand').focus({preventScroll:true})})
 }
 $('expand').hidden=!scene
+if(!scene){
+ for(const b of document.querySelectorAll('[data-mode="3D"],[data-mode="Split"],#inspect,#viewMenu,#views'))b.hidden=true
+ message('3D needs WebGL 2. Draw and exports are available.')
+}
 $('expand').onclick=()=>{
  if(immersive())return leave()
  studioState(true)
@@ -264,20 +276,22 @@ document.addEventListener('pointerdown',e=>{
 })
 document.addEventListener('keydown',e=>{if(e.key==='Escape')collapse()})
 function changeMode(next){
+ if(!scene)next='Draw'
  collapse()
  $('toolMenu').hidden=next==='3D'
  $('stage').classList.toggle('drawOnly',next==='Draw')
  mode=next
  if(immersive()){
   studioState(true)
-  scene.setSelected(mode==='3D'?null:selected)
+  scene?.setSelected(mode==='3D'?null:selected)
   revealExit()
  }
  highlight('modes','mode',mode)
  $('three').hidden=mode==='Draw';$('drawing').hidden=mode==='3D'
  $('stage').classList.toggle('split',mode==='Split')
  $('hint').textContent=mode==='3D'?'Drag to orbit  ·  Pinch or wheel to zoom  ·  Click a tile to edit':mode==='Draw'?'Drag to paint  ·  Right-click to erase':''
- hover();drawing.fit();scene?.fit()
+ hover();drawing.fit()
+ if(scene&&next!=='Draw'&&!frame){scene.update(d,data,true);scene.setSelected(immersive()&&next==='3D'?null:selected);requestDetails()}
 }
 $('modes').onclick=e=>{const b=e.target.closest('button');if(b?.dataset.mode&&b.dataset.mode!==mode)changeMode(b.dataset.mode);else collapse()}
 function view(v){
@@ -343,6 +357,13 @@ function thumbnail(doc){
  }
  return canvas.toDataURL()
 }
+// Presets inherit current manufacturing choices. Existing drafts retain their own settings.
+const buildFields=["method","material","solidMode","bed_x","bed_y","bed_z","printJoint","printSize","keySize","plate","thickness","lid","join","wood","stain","strength","sheen","lightRig","grain","sheetMode","slotFit","keyStock","kerf","bit","wrap"]
+function presetWithBuild(preset){
+ const next={...preset,step:0}
+ for(const field of buildFields)if(d[field]!==undefined)next[field]=d[field]
+ return next
+}
 let shownLayout
 function renderStudies(){
  const layout=d.layout||'hex'
@@ -354,7 +375,7 @@ function renderStudies(){
   const b=document.createElement('button'),img=new Image()
   img.alt='';img.src=thumbnail(doc)
   b.append(img,doc.name);b.dataset.study=doc.name
-  b.onclick=()=>replace({...doc,method:d.method,material:d.material,solidMode:d.solidMode,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,slotFit:d.slotFit,keyStock:d.keyStock,kerf:d.kerf,bit:d.bit,wrap:d.wrap});$('studies').append(b)
+  b.onclick=()=>replace(presetWithBuild(doc));$('studies').append(b)
  }
 }
 $('new').onclick=()=>{
@@ -394,6 +415,8 @@ function field(parent,k,label,step=1,unit='mm'){
  }
  function apply(v){
   if(!editStart)begin()
+  if(!Number.isFinite(v))return
+  if(k==='minimum'&&d.pattern==='Level')d.maximum=Math.max(d.maximum,clamp(v,lo,hi))
   v=clamp(k==='levels'?Math.round(v):v,lo,hi)
   if(k==='height')chosen().forEach(t=>t.height=v)
   else if(k==='edge')d.width=clamp(v/edgeFactor(d,data.parts),minWidth(d.layout),ranges(d).width[1])
@@ -465,7 +488,7 @@ function field(parent,k,label,step=1,unit='mm'){
   else slider.removeAttribute('aria-valuetext')
   number.type=converted?'text':'number'
   number.title=converted?'Inches, e.g. 2 1/2 or 2.5':''
-  number.step=converted?'any':step
+  number.step=k==='levels'?1:'any'
   number.min=converted?display(lo):lo;number.max=converted?display(hi):hi
   if(unit)number.nextSibling.textContent=converted?'in':unit
   number.value=converted?inches(v):k==='width'||k==='edge'?+v.toFixed(5):v;slider.value=v;slider.style.setProperty('--fill',100*(slider.value-range.min)/(range.max-range.min)+'%')}}
@@ -534,9 +557,7 @@ $('layouts').onclick=e=>{
  library.close()
  if(next===(d.layout||'hex'))return
  drafts.set(d.layout||'hex',clone(d))
- const draft=drafts.get(next)??{...gallery(next==='hex'?undefined:next)[0],step:0}
- const oversized=!(d.method==='panel'||d.method==='cnc')&&(Object.entries(ranges({...draft,method:'print'})).some(([k,[,max]])=>draft[k]>max)||draft.tiles.some(t=>t.height>180))
- replace({...draft,method:oversized?draft.method:d.method,material:d.material,solidMode:d.solidMode,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,slotFit:d.slotFit,keyStock:d.keyStock,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
+ replace(drafts.get(next)??presetWithBuild(gallery(next==='hex'?undefined:next)[0]))
 }
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
@@ -823,16 +844,16 @@ function controls(){
  }
  for(const b of $('studies').children)b.classList.toggle('current',b.dataset.study===d.name)
 }
-let pending=null,needFit=false,lastSaved=JSON.stringify(d)
+let pending=null,needFit=false,lastSaved
 let previewBusy=false,queuedRevision=0
 function requestDetails(){
- if(!scene||!d.tiles.length)return
+ if(!scene||!d.tiles.length||mode==='Draw'||pending)return
  if(frame){requestAnimationFrame(requestDetails);return}
  if(previewBusy){queuedRevision=rev;return}
  const known=scene.known()
  if(known.length===d.tiles.length&&known.every(Boolean))return
  // Keep the simple preview during edits that cannot yet be fabricated.
- if(data.joint?.error)return
+ if(data.joint?.error||markingConflicts(d,data.parts).length)return
  if(d.method==='panel')try{
   const fit=fitFork(d,data.parts)
   for(const t of data.parts){wallSet(t,d);if(openBack(d))checkSupports(t,d.thickness,fit)}
@@ -850,7 +871,7 @@ function refresh(reset=false){
  if(!frame)frame=requestAnimationFrame(()=>{
   drawing.update(data,selected)
   if(needFit)drawing.fit()
-  scene?.update(d,data,needFit);scene?.setSelected(selected)
+  if(scene&&mode!=='Draw'){scene.update(d,data,needFit);scene.setSelected(immersive()&&mode==='3D'?null:selected)}
   frame=0;needFit=false
  })
  clearTimeout(timer)
@@ -860,14 +881,17 @@ function refresh(reset=false){
  },mode==='Split'?35:85)
 }
 function persist(){
+ if(rev===1&&restored&&lastSaved===undefined)return
  const value=JSON.stringify(d)
- if(value===lastSaved&&rev!==1)return
+ if(value===lastSaved)return
  try{
-  if(rev!==1||!localStorage.getItem(storage))localStorage.setItem(storage,value)
+  if(rev===1&&localStorage.getItem(storage)&&!restored){$('saved').textContent='Could not restore the previous design';return}
+  localStorage.setItem(storage,value)
   lastSaved=value
  }catch{$('saved').textContent='Storage unavailable · Save a copy'}
 }
 window.addEventListener('pagehide',persist)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)persist()})
 function download(file,name){
  const link=document.createElement('a')
  link.download=name;link.href=URL.createObjectURL(new Blob([file],{type:'application/octet-stream'}))
@@ -878,11 +902,12 @@ const revisions=new Map()
 function exportSnapshot(){
  if(/^untitled$/i.test(d.name.trim())||!d.name.trim()){
   d.name=(d.layout==='voronoi'?'Voronoi':'Sculpture')+'-'+crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0').slice(0,6).toUpperCase()
+  lastSaved=null
   persist()
  }
  const method=$('method').value
  const name=filename()+(method==='print'?'':method==='cnc'&&!isCNC(d)?'-solid':'-'+method),key='hexstudio:export:'+name.toLowerCase()
- const snapshot=(method==='print'?'print-keys2/':method==='panel'?'panel-keys/':'cam1/')+JSON.stringify(d)+(inch?'in':'mm')
+ const snapshot='kit-3/'+JSON.stringify(validate(d))+(inch?'in':'mm')+($('references').checked?'/refs':'')
  let last=revisions.get(key)
  try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
  const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1
@@ -909,11 +934,11 @@ $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('
   message(inch?'Enter a thickness from 0.04 to 0.9448 in, e.g. 3/4.':'Enter a thickness from 1 to 24 mm.')
   controls();return
  }
- begin();remember()
  const next=$('method').value
  if(next==='print'&&(Object.entries(ranges({...d,method:'print'})).some(([k,[,max]])=>d[k]>max)||d.tiles.some(t=>t.height>180))){
   controls();dialog('<h2>Keep your dimensions</h2><p>Reduce width to '+ranges({...d,method:'print'}).width[1]+' mm, heights to 180 mm, wavelength to 1200 mm and switch any legacy spacing over 20 mm to Continuous or Stepped before switching to print.</p>');return
  }
+ begin();remember()
  if(next==='panel'&&!d.join&&d.thickness==null){
   d.thickness=12;$('join').value='straight'
  }
@@ -925,7 +950,7 @@ $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('
   d.plate=$('plate').checked
   if(e.target.id==='stock'&&$('stock').value)d.thickness=+$('stock').value
   else if(e.target.id==='thickness'||d.thickness==null)d.thickness=thickness
-  d.join=e.target.id==='plate'&&!d.plate?'u':d.plate&&$('join').value==='u'?'straight':$('join').value;d.lid=$('lid').value
+  d.join=e.target.id==='plate'&&!d.plate?'u':d.plate&&$('join').value==='u'?'straight':$('join').value;d.lid=e.target.id==='method'&&d.lid?d.lid:$('lid').value
   if(lid(d)!=='overlay')d.bevel_enabled=false
  }
  refresh()
@@ -942,16 +967,11 @@ function review(){
   $('testFit').textContent=pending?.fit?'Building test fit…':'Download test fit'
   $('fitNote').textContent=pair?'Two wall sections and one matching '+(data.joint.id+.1)+' × '+keyDepth(d)+' mm key. Test before printing the kit.':'Draw two tiles sharing a keyed edge to test the fit.'
  }
- $('kitContents').textContent=(print?'Ready-to-slice plates and individual STLs':panel?'Cut lists, sheet layouts and 1:1 Letter templates'+(d.sheetMode==='cnc'?' with STEP parts and CNC DXFs':''):isCNC(d)?'STEP solids and CNC DXFs':'Solid stock dimensions')+', PDF drawings, underside map, instructions and editable design.'
+ $('kitContents').textContent=(print?'Ready-to-slice plates and individual STLs':panel?'Cut lists, sheet layouts and 1:1 Letter templates'+(d.sheetMode==='cnc'?' with STEP parts and CNC DXFs':''):isCNC(d)?'STEP solids and CNC DXFs':'Solid stock dimensions and 1:1 Letter templates')+', PDF drawings, underside map, instructions and editable design.'
  if(!pending)$('kit').textContent=print?'Download STL kit':panel?'Download panel kit':isCNC(d)?'Download CNC kit':'Download solid stock kit'
  $('methodHelp').textContent=print?'Print face down. For older 6.2 mm pockets, reprint from the original ZIP.':openBack(d)?'Bond blocks flush inside the open rim. Cut pockets after bonding. Recess IDs under the cap before assembly.':panel?'Bond mitered sides between a 9 mm pocketed base and a 6 mm cap.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
  const {parts,edges}=data
- const adj=parts.map(()=>[])
- for(const [a,b] of edges){adj[a].push(b);adj[b].push(a)}
- const seen=new Set()
- function visit(i){if(!seen.has(i)){seen.add(i);adj[i].forEach(visit)}}
- let groups=0
- for(const t of parts)if(!seen.has(t.i)){groups++;visit(t.i)}
+ const groups=connectionGroups(data)
  let large=[]
  if(print){
   const signature=JSON.stringify([d.bed_x,d.bed_y,d.bed_z,data.joint.id,edges.length,parts.map(t=>[t.h,t.points])])
@@ -970,6 +990,7 @@ function review(){
   return display(+(Math.max(...pos)-Math.min(...pos)).toFixed(3))
  }).join(' x ')+(inch?' in':' mm')+' assembled footprint')
  if(d.layout==='voronoi')lines.push('Keys use only seams with space for both support pads. Increase seed spacing if groups separate.')
+ if(!groups)lines.push('Draw at least one tile before downloading.')
  if(groups>1)lines.push(groups+' separate groups. Draw a bridge or erase loose tiles.')
  let invalid=false
  if(panel){
@@ -986,6 +1007,11 @@ function review(){
   invalid=marks.length>0||short.length>0||blocked.length>0
   if(openBack(d)&&!uKey(d)&&blockDepth(d.thickness))lines.push(2*edges.length+' backing blocks')
  }
+ const conflicts=markingConflicts(d,parts)
+ if(conflicts.length){
+  invalid=true
+  lines.push('Number too close to an edge or pocket on tiles '+conflicts.join(', ')+'. Disable underside numbers or enlarge the tiles.')
+ }
  if(method==='cnc'){
   if(data.joint.error)invalid=true
   if(data.joint.error)lines.push(data.joint.error)
@@ -994,7 +1020,7 @@ function review(){
  if(print&&edges.length)lines.push('Alignment only. Support the entire sculpture independently. Do not lift or hang it by the keys.')
  if(print&&large.length)lines.push('Outside usable print area or build height: tile '+large[0].id+(large.length>1?' and '+(large.length-1)+' more':''))
  if(groups===1&&print&&!large.length)lines.push('Slice each plate as one object, by layer. Check brims and purge lines.')
- if(d.layout)lines.push('Experimental layout. Physical fit untested.')
+ if(d.layout)lines.push('Physical fit untested. Verify a sample first.')
  $('budget').hidden=!panel||invalid||!parts.length
  if(!$('budget').hidden){
   if(edges.length&&cutterNote(d))lines.push(cutterNote(d))
@@ -1030,14 +1056,14 @@ $('kit').onclick=()=>{
  worker.postMessage({id:rev,d,mode:'kit',inch,references:$('references').checked,stem:pending.file.slice(0,-4)})
 }
 function failed(){
- pending=null;$('saved').textContent='Geometry unavailable · Save your design';message('Could not build the mesh. Save your design and reload.');controls()
+ previewBusy=false;queuedRevision=0;pending=null;$('saved').textContent='Geometry unavailable · Save your design';message('Could not build the mesh. Save your design and reload.');controls()
 }
 worker.onerror=failed
 worker.onmessage=({data:result})=>{
  if(result.mode==='progress'){$('kit').textContent=result.progress;return}
  if(result.mode==='preview'){
   previewBusy=false
-  if(queuedRevision===rev)requestDetails()
+  if(queuedRevision===rev&&result.id!==rev)requestDetails()
   queuedRevision=0
  }
  if(result.error){
@@ -1045,17 +1071,20 @@ worker.onmessage=({data:result})=>{
   if(result.mode==='kit'||result.mode==='fit'){
    pending=null;controls();$('saved').textContent='Export stopped'
    $('checks').textContent=String(result.error).slice(0,220)
-  }else if(!pending)failed()
+   requestDetails()
+  }else if(!pending&&result.id===rev){$('saved').textContent='Preview incomplete';message(String(result.error).slice(0,160))}
   return
  }
  if(result.mode==='preview'){
-  if(result.id===rev)scene?.update(d,data,false,result.meshes)
+  if(result.id===rev&&mode!=='Draw')scene?.update(d,data,false,result.meshes)
  }else{
+  if(!pending)return
   download(result.file,pending.file)
   revisions.set(pending.key,pending.record)
   try{localStorage.setItem(pending.key,JSON.stringify(pending.record))}catch{}
   pending=null;controls()
   $('saved').textContent='Export ready';message('Download created')
+  requestDetails()
  }
 }
 window.addEventListener('keydown',e=>{

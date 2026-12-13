@@ -3,7 +3,12 @@ import {getOC,setOC,makeFace,assembleWire,makeThreePointArc,makeLine,makePolygon
 import {arcPoint} from './joints.js'
 let ready
 export function loadCAD(){
- return ready??=init({print:()=>{},...(globalThis.stepWasm?{wasmBinary:globalThis.stepWasm}:{})}).then(setOC)
+ // This OpenCascade build expects a URL even when running in a blob worker.
+ return ready??=(async()=>{
+  const url=globalThis.stepWasm&&URL.createObjectURL(new Blob([globalThis.stepWasm()],{type:'application/wasm'}))
+  try{setOC(await init({print:()=>{},...(url?{locateFile:()=>url}:{})}))}
+  finally{if(url)URL.revokeObjectURL(url)}
+ })().catch(error=>{ready=null;throw error})
 }
 function wireAt(path,z){
  const at=([x,y])=>[x,y,z]
@@ -51,22 +56,33 @@ function solid(part){
   for(const mark of part.marks)if(!holes.includes(mark))tools.push(prism(mark,part.z-.1,.7,holes.filter(h=>inside(mark,h[0]))))
  }
  if(!tools.length)return s
- const tool=makeCompound(tools),out=s.cut(tool)
- tool.delete();s.delete()
- return out
+ const tool=makeCompound(tools)
+ try{return s.cut(tool)}
+ finally{tool.delete();s.delete()}
 }
 export async function writeSTEP(parts){
  await loadCAD()
- const bodies=parts.map(solid)
+ const bodies=[]
  const oc=getOC()
- for(const body of bodies){
-  const audit=new oc.BRepCheck_Analyzer(body.wrapped,true,false,false)
-  try{if(!audit.IsValid())throw Error('Invalid STEP topology')}
-  finally{audit.delete()}
+ let shape
+ try{
+  let volume=0
+  for(const part of parts){
+   const body=solid(part)
+   bodies.push(body)
+   const audit=new oc.BRepCheck_Analyzer(body.wrapped,true,false,false)
+   try{if(!audit.IsValid())throw Error('Invalid STEP topology')}
+   finally{audit.delete()}
+   const pieceVolume=measureVolume(body)
+   if(!Number.isFinite(pieceVolume)||pieceVolume<=0)throw Error('Invalid STEP volume')
+   volume+=pieceVolume
+  }
+  if(!bodies.length)throw Error('Empty STEP export')
+  // makeCompound takes ownership of the individual bodies.
+  shape=bodies.length===1?bodies[0]:makeCompound(bodies)
+  return {volume,bytes:new Uint8Array(await shape.blobSTEP().arrayBuffer())}
+ }finally{
+  if(shape)shape.delete()
+  else for(const body of bodies)body.delete()
  }
- const volume=bodies.reduce((v,b)=>v+measureVolume(b),0)
- if(!(volume>0))throw Error('Invalid STEP volume')
- const shape=bodies.length===1?bodies[0]:makeCompound(bodies)
- try{return {volume,bytes:new Uint8Array(await shape.blobSTEP().arrayBuffer())}}
- finally{shape.delete()}
 }

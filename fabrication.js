@@ -28,17 +28,35 @@ export function fork(d){
 export const straight=d=>d?.method==='panel'&&d.join==='straight'
 export const capSize=d=>lid(d)==='miter'?d.thickness:cap
 export const blockDepth=w=>w>=11?0:Math.max(4,11-w)
-export function wallSet(t,d){
- const walls=panels(t,d.thickness,d.plate)
- if(openBack(d)&&d.numbers){
-  const w=String(t.i+1).length*3.5
-  for(const [i,{inner:[x,y]}] of walls.entries()){
-   const [u,v]=walls[(i+1)%walls.length].inner
-   if((v-y)*x-(u-x)*y<=w*Math.abs(v-y)+5.5*Math.abs(u-x))throw Error('Not enough room for underside number. Enlarge tile or disable numbers.')
+// Shared by the mesh and the clearance checks, in tile-local XY.
+export function markRects(t){
+ const digits=String(t.i+1),out=[[0,5.2,4,.6]]
+ for(let i=0;i<digits.length;i++){
+  const cx=(i-(digits.length-1)/2)*7
+  const segments=['abcdef','bc','abged','abgcd','fgbc','afgcd','afgecd','abc','abcdefg','abcdfg'][digits[i]]
+  for(const ch of segments){
+   const [x,y,w,h]={a:[0,-3.5,5,1],b:[2,-1.75,1,3.6],c:[2,1.75,1,3.6],d:[0,3.5,5,1],e:[-2,1.75,1,3.6],f:[-2,-1.75,1,3.6],g:[0,0,5,1]}[ch]
+   out.push([cx+x,y,w,h])
   }
  }
+ return out
+}
+export function marksInside(t,outline,inset=0){
+ const rects=markRects(t)
+ return outline.every(([x,y],i)=>{
+  const [u,v]=outline[(i+1)%outline.length],dx=u-x,dy=v-y
+  const edge=inset*Math.hypot(dx,dy)
+  return rects.every(([a,b,w,h])=>dx*(b-y)-dy*(a-x)>edge+(Math.abs(dy)*w+Math.abs(dx)*h)/2+1e-6)
+ })
+}
+export function wallSet(t,d){
+ const walls=panels(t,d.thickness,d.plate)
+ if(openBack(d)&&d.numbers&&!marksInside(t,walls.map(s=>s.inner)))throw Error('Tile '+(t.i+1)+' lacks room for its underside number. Enlarge tile or disable numbers.')
  if(lid(d)!=='overlay')for(const s of walls)s.h+=cap
- if(lid(d)==='miter'&&d.thickness>=walls[0].h-(openBack(d)?10:0))throw Error('Increase tile height for the top miter.')
+ // Reserve backing-block height only where an actual block is required.
+ const block=openBack(d)&&!uKey(d)&&t.sides.length&&blockDepth(d.thickness)>0
+ const innerHeight=walls[0].h-(lid(d)==='overlay'?0:capSize(d))
+ if(innerHeight<=0||block&&innerHeight<10)throw Error('Tile '+(t.i+1)+' needs more height for the cap or backing block.')
  return walls
 }
 export function stockVolume(t){

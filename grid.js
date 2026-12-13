@@ -43,7 +43,7 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
  let unit=50,x=0,y=0,drag,tool='Draw',parts=[],selected,layout,settings
  const w=()=>canvas.clientWidth,h=()=>canvas.clientHeight
  function fit(){
-  if(!w())return
+  if(!w()||!h())return
   if(!parts.length){unit=48;x=y=0;return paint()}
   const pts=parts.flatMap(t=>{
    const [x,y]=xy(t,1,layout,settings)
@@ -61,15 +61,18 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
   if(id!==previewKey)paint()
  }
  function paint(){
-  if(!w())return
+  if(!w()||!h())return
   const target=cursor&&cell(cursor.u,cursor.v)
   previewKey=target?key(target):undefined
   const valid=target&&Math.max(Math.abs(target.q),Math.abs(target.r))<=200
   const ghost=valid&&tool==='Draw'&&parts.length<127&&!parts.some(t=>key(t)===previewKey)
   const brush=valid&&tool!=='Draw'?eraseBrush(tool,target):null
   const ratio=Math.min(2,devicePixelRatio)
-  canvas.width=w()*ratio;canvas.height=h()*ratio
-  ctx.scale(canvas.width/w(),canvas.height/h())
+  const width=Math.floor(w()*ratio),height=Math.floor(h()*ratio)
+  if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,width,height)
+  ctx.lineWidth=1;ctx.lineJoin='miter'
+  ctx.scale(width/w(),height/h())
   ctx.translate(w()/2+x,h()/2+y)
   function path(q,r=0){
    const p=new Path2D()
@@ -172,13 +175,15 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
   const dx=u-drag.x,dy=v-drag.y
   if(drag.tool==='Pan'){x+=dx;y+=dy;paint()}
   else{
+   const cells=[]
    const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)*3/unit))
    for(let i=drag.seen.size?1:0;i<=steps;i++){
     const t=cell(drag.x+i*dx/steps,drag.y+i*dy/steps)
     if(!drag.seen.has(key(t))&&Math.max(Math.abs(t.q),Math.abs(t.r))<=200){
-     drag.seen.add(key(t));apply(drag.tool,t)
+     drag.seen.add(key(t));cells.push(t)
     }
    }
+   if(cells.length)apply(drag.tool,cells)
   }
   drag.x=u;drag.y=v
  }
@@ -234,6 +239,7 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
     const last=touches.get(e.pointerId)
     move(drag.seen.size||drag.tool==='Pan'?last:{u:drag.x,v:drag.y})
    }
+   if(!touches.has(e.pointerId)&&(point(e).u!==drag.x||point(e).v!==drag.y))move(point(e))
    drag=null
   }
   preview()

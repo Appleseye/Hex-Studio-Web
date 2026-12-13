@@ -5,9 +5,9 @@ import {assembly} from './drawings.js'
 import {resolve} from './model.js'
 
 // Use Studio's geometry, camera and picking, independently of SVG depth sorting.
-// A simplified assembly shows straight edges, so disable only the small bevel.
+// Retain the bevel and ray-test the sloping faces as well as the vertical walls.
 export function checkProjection(doc,step=14,build){
- const d={...doc,bevel_enabled:false}
+ const d=doc
  const {parts,edges}=resolve(d)
  const svg=assembly(d,parts,edges.length)
  const faces=[]

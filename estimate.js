@@ -1,4 +1,4 @@
-import {fitFork} from './fabrication.js'
+import {fitFork,base} from './fabrication.js'
 import {stockSize} from './units.js'
 import {wallSet,seatLocations,openBack,capSize,lid,uKey,fork,straight,blockDepth,checkSupports} from './fabrication.js'
 
@@ -6,28 +6,26 @@ const area=p=>Math.abs(p.reduce((sum,[x,y],i)=>{
  const [a,b]=p[(i+1)%p.length]
  return sum+x*b-y*a
 },0))/2
-const span=(p,k)=>Math.max(...p.map(v=>v[k]))-Math.min(...p.map(v=>v[k]))
 import {sheetPlan} from './sheets.js'
 export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edges})){
  d=fitFork(d,parts)
  const w=d.thickness??3,open=openBack(d),u=uKey(d),keys=edges.length
  const stock=new Map(),cuts=new Set(),stops=new Set(),caps=new Set()
  let volume=0,walls=0,blocks=0,blankArea=0
- const blank=(g,x,y)=>{
+ // Use precisely the same grain orientations, stock and allowances as the sheet maps.
+ for(const {stock:g,w:x,h:y} of plan.stockBlanks){
   if(!stock.has(g))stock.set(g,[])
   stock.get(g).push([x,y]);blankArea+=x*y
  }
  const round=x=>+x.toFixed(3)
  for(const t of parts){
-  const sides=wallSet(t,d),inner=sides.map(s=>s.inner),plate=lid(d)==='inset'?inner:t.points
+  const sides=wallSet(t,d),inner=sides.map(s=>s.inner)
   const a=area(t.points),b=area(inner)
-  volume+=a*t.h-b*(t.h-capSize(d)-(open?0:9))
-  blank(capSize(d),span(plate,0),span(plate,1))
-  if(!open)blank(9,span(t.points,0),span(t.points,1))
+  volume+=a*t.h-b*(t.h-capSize(d)-(open?0:base))
   caps.add(sides.map(s=>[round(s.length),round(s.left)]).join('/'))
   const seats=new Map(seatLocations(t,w).map(s=>[s.side,round(s.offset)]))
   sides.forEach((s,i)=>{
-   walls++;blank(w,s.length,s.h)
+   walls++
    cuts.add([s.length,s.h,s.left,s.right,open?seats.get(i)??-1:-1].map(round).join('/'))
 
    if(seats.has(i))stops.add(seats.get(i))
@@ -35,9 +33,7 @@ export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edge
   if(open)blocks+=checkSupports(t,w,d).length
  }
  const f=fork(d)
- for(let i=0;i<keys;i++)blank(u?f.keyStock:straight(d)?6:6.2,u?f.width:16,u?f.height:straight(d)?8:8.13)
  if(u)volume+=keys*((f.width*f.height-f.gap*f.prong)*f.keyStock-2*f.slot*f.depth*w)
- for(let i=0;i<blocks;i++)blank(blockDepth(w),12,10)
  volume+=blocks*120*blockDepth(w)
 
  const total=plan.bins.length,oversize=plan.oversize.length>0
@@ -69,6 +65,6 @@ export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edge
   plan.cnc?'Check sheet workholding, backside operations and final miters in CAM.':'Suggested setups · '+fixtures.join(' · '),
   ...tips,
   '4 × 8 ft sheets by thickness, rectangular blanks. Keys and any backing blocks included. Defects and trim can change yields.',
-  'Approximate weight at 650 kg/m³ before finish. Small recesses and bevels ignored.'
+  'Approximate weight at 650 kg/m³ before finish. Ignores bevels, engraving and non-U-key joints.'
  ]
 }

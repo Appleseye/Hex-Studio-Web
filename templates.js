@@ -1,5 +1,6 @@
 import {fitFork} from './fabrication.js'
-import {cutFrame} from './groups.js'
+import {sheetFrame} from './drawings.js'
+import {bodyGroups,cutFrame} from './groups.js'
 import {drawingPDF} from './pdf.js'
 import {keyPart,partsForCAM} from './cam.js'
 import {samplePath,keyDepth} from './joints.js'
@@ -29,7 +30,17 @@ export function patternsFor(d,{parts,edges}){
  }
  const open=openBack(d),u=uKey(d)
  let rim
- for(const t of parts){
+ if(d.method==='cnc'){
+  // Use the very same rotation as view 02. Work underside up, so Y flips.
+  for(const {part:t,copies} of bodyGroups(parts)){
+   const {rotate}=sheetFrame(t)
+   const flip=p=>p.map(rotate).map(([x,y])=>[x,-y])
+   const [body]=partsForCAM({...d,numbers:false},t)
+   const detail=body.pockets.map(p=>flip(samplePath(p.path,Math.PI/80)))
+   const note='Underside up as in view 02 / '+(detail.length?'green pockets '+keyDepth(d)+' mm deep':'no pockets')+(d.numbers?' / see drawing for ID orientation':'')
+   for(const {id} of copies)add('T'+id,'Solid blank',t.h,flip(body.path),note,detail)
+  }
+ }else for(const t of parts){
   const id=t.i+1,{rotate}=cutFrame(t)
   for(const p of partsForCAM({...d,numbers:false},t)){
    if(p.wall){

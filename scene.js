@@ -1,10 +1,10 @@
 import {fitFork,checkSupports,wallSet} from './fabrication.js'
 import {surfaceShader} from './surfaces.js'
 import {cutFrame} from './groups.js'
-import {keyDepth} from './joints.js'
+import {bondLines,keyDepth} from './joints.js'
 import {timber,finishUniforms} from './timber.js'
 import {sheetPlan} from './sheets.js'
-import {panelID} from './fabrication.js'
+import {panelID,straight} from './fabrication.js'
 import {woods,lighting,vertical} from './wood.js'
 import {fork,uKey,seatLocations,lid,capSize,supports,openBack,base,cap,panels} from './fabrication.js'
 import {navigation} from './navigation.js'
@@ -380,8 +380,9 @@ export function createScene(host,select,hover,onOrbit){
       if(openBack(d)&&detail){
        if(!uKey(d))for(const b of supports(t,d.thickness)){
         const [a,c,u,v]=b.corners
-        segments.push(...a,0,...a,10,...c,0,...c,10,...a,10,...c,10)
-        for(const [p,q] of [[a,c],[c,u],[u,v],[v,a]])segments.push(...p,0,...q,0,...p,0,...p,10)
+        segments.push(...a,10,...c,10,...a,0,...a,10)
+        for(const [p,q] of bondLines(b.corners,d.thickness,straight(d)))segments.push(...p,0,...q,0)
+        for(const [p,q] of [[c,u],[u,v],[v,a]])segments.push(...p,0,...q,0,...p,0,...p,10)
        }
        panels(t,d.thickness,false).forEach(({inner},i)=>{
         segments.push(...t.points[i],0,...inner,0,...inner,0,...inner,z1)

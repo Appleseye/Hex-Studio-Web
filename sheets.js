@@ -1,4 +1,4 @@
-import {fitFork} from './fabrication.js'
+import {fitFork,base} from './fabrication.js'
 import {cutFrame} from './groups.js'
 import {contours,polyline} from './cam.js'
 import {stockSize,shopSize} from './units.js'
@@ -25,7 +25,7 @@ function blanks(d,{parts,edges}){
     origin:path[0].map((_,i)=>Math.min(...path.map(p=>p[i])))})
   }
   plate('C',capSize(d),'cap',lid(d)==='inset'?sides.map(s=>s.inner):t.points)
-  if(!openBack(d))plate('B',9,'base',t.points)
+  if(!openBack(d))plate('B',base,'base',t.points)
   if(openBack(d)&&!u)for(const b of checkSupports(t,w,d)){
    list.push(blank('P'+id+'-'+(b.side+1),blockDepth(w),'pad',rect(12,10)))
   }
@@ -96,7 +96,8 @@ function pack(items,across,wrap,gap,margin,groupPlates=false,byHeight=false){
 export function sheetPlan(d,data){
  const cnc=d.sheetMode==='cnc',gap=cnc?d.bit??6.35:d.kerf??3,margin=cnc?gap+5:0
  const wrap=cnc&&d.wrap!==false,groups=new Map(),bins=[],splits=[],oversize=[]
- for(const p of blanks(d,data)){
+ const stockBlanks=blanks(d,data)
+ for(const p of stockBlanks){
   if(!groups.has(p.stock))groups.set(p.stock,[])
   groups.get(p.stock).push(p)
  }
@@ -139,11 +140,14 @@ export function sheetPlan(d,data){
    if(ordered)options.unshift(ordered)
   }
   const best=options.sort((a,b)=>a.bins.length-b.bins.length)[0]
-  if(!best){oversize.push(...list.filter(p=>p.w>W-2*margin||p.h>H-2*margin).map(p=>p.id));continue}
+  if(!best){
+   const failed=list.filter(p=>p.w>W-2*margin||p.h>H-2*margin)
+   oversize.push(...(failed.length?failed:list).map(p=>p.id));continue
+  }
   splits.push(...new Set(best.splits))
   for(const b of best.bins)bins.push({...b,stock,number:bins.length+1})
  }
- return {grain:d.grain,cnc,gap,margin,wrap,bins,splits,oversize}
+ return {stockBlanks,grain:d.grain,cnc,gap,margin,wrap,bins,splits,oversize}
 }
 
 const colors={cap:'#ecd2b1',base:'#d7d4e8',pad:'#b6c999',key:'#e7a995',wall:'#c7dedf'}
@@ -176,7 +180,8 @@ export function sheetFiles(plan,inch,includeTables=true,cam=null){
    if(part){
     const rotate=p.origin?([u,v,b])=>[p.c*u-p.s*v,p.s*u+p.c*v,b]:q=>q
     const left=p.origin?p.origin[0]:part.wall?0:Math.min(...part.path.map(q=>q[0]))
-    const bottom=p.origin?p.origin[1]:part.wall?0:Math.min(...part.path.map(q=>q[1]))
+    // Arc extrema can lie between DXF vertices. Center a butterfly in its reserved blank.
+    const bottom=p.origin?p.origin[1]:part.wall?0:kind==='key'&&part.path.some(q=>q[2])?-h/2:Math.min(...part.path.map(q=>q[1]))
     contours(part,(layer,polygon)=>{
      const placed=polygon.map(rotate).map(([u,v,b])=>p.turn?[x+w-v,y+u,b]:[x+u-left,y+v-bottom,b])
      polyline(dx,layer,placed)

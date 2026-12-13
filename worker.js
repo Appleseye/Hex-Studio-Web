@@ -1,4 +1,4 @@
-import {fitFork} from './fabrication.js'
+import {fitFork,base} from './fabrication.js'
 import {stockSize} from './units.js'
 import {cutFrame} from './groups.js'
 import {platePlan,plateSTL,margin,gap} from './plates.js'
@@ -13,31 +13,56 @@ import {kernel,binary} from './cad.js'
 import {blankSheets,wallSheets,capSheet,panelSchedule,forkSheet,panelSheet,drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
 import {panelFamilies,bodyGroups} from './groups.js'
 import {drawingPDF} from './pdf.js'
-import {testPair,validate,resolve,meshKey} from './model.js'
+import {markingConflicts,connectionGroups,testPair,validate,resolve,meshKey} from './model.js'
 import {zipSync,strToU8} from 'fflate'
 const ready=kernel()
 const cache=new Map()
+// Keep reusable geometry bounded even when the user tries many dense patterns.
+const cacheLimit=24*1024*1024
+let cachedBytes=0
+const bytesOf=m=>m.vertProperties.byteLength+m.triVerts.byteLength
+function meshFor(key,d,t,buildMesh){
+ const hit=cache.get(key)
+ if(hit)return hit
+ const {vertProperties,triVerts}=buildMesh(d,t)
+ const mesh={vertProperties,triVerts,numProp:3},size=bytesOf(mesh)
+ if(size>cacheLimit)return mesh
+ while(cache.size>=255||cachedBytes+size>cacheLimit){
+  const first=cache.keys().next().value
+  cachedBytes-=bytesOf(cache.get(first))
+  cache.delete(first)
+ }
+ cache.set(key,mesh);cachedBytes+=size
+ return mesh
+}
 function map(d,parts,under){
  const r=Math.max(...parts.map(t=>Math.max(...t.points.map(p=>Math.hypot(...p))))),xs=parts.map(t=>t.x),ys=parts.map(t=>t.y)
  const sign=under?1:-1
- return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[Math.min(...xs)-r-4,Math.min(...ys.map(y=>y*sign))-r-4,Math.max(...xs)-Math.min(...xs)+2*r+8,Math.max(...ys)-Math.min(...ys)+2*r+8].join(' ')+'">'+parts.map(t=>'<g transform="translate('+t.x+' '+sign*t.y+')"><polygon stroke="#342533" fill="#fff5eb" points="'+t.points.map(([x,y])=>[x,sign*y].join(',')).join(' ')+'"/><text text-anchor="middle" y="5" font-size="14">'+(t.i+1)+'</text></g>').join('')+'</svg>'
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[Math.min(...xs)-r-4,Math.min(...ys.map(y=>y*sign))-r-4,Math.max(...xs)-Math.min(...xs)+2*r+8,Math.max(...ys)-Math.min(...ys)+2*r+8].join(' ')+'">'+parts.map(t=>'<g transform="translate('+t.x+' '+sign*t.y+')"><polygon stroke="#342533" fill="#fff5eb" points="'+t.points.map(([x,y])=>[x,sign*y].join(',')).join(' ')+'"/><text text-anchor="middle" y="'+Math.min(5,t.flat*.13)+'" font-size="'+Math.min(14,t.flat*.38)+'">'+(t.i+1)+'</text></g>').join('')+'</svg>'
 }
 onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
  try{
   d=validate(d)
   const {parts,edges,joint}=resolve(d)
   if(joint?.error)throw Error(joint.error)
+  const conflicts=mode==='fit'?[]:markingConflicts(d,parts)
+  if(conflicts.length)throw Error('No space for underside numbers on tiles '+conflicts.join(', ')+'. Disable numbers or enlarge the tiles.')
   const design=d
   if(joint)d={...d,resolvedKey:joint.id}
   const panel=d.method==='panel',stock=panel||d.method==='cnc'
   const cnc=isCNC(d)
   const profiles=references||cnc
-  if(panel&&d.thickness===undefined)d={...d,thickness:3}
   d=fitFork(d,parts)
   const u=uKey(d),f=u?fork(d):null
   const open=openBack(d),style=lid(d),cap=capSize(d),blocksNeeded=open&&!u&&blockDepth(d.thickness)>0
   if(style!=='overlay')d={...d,bevel_enabled:false}
   if(open)for(const t of parts){panels(t,d.thickness,false);checkSupports(t,d.thickness,d)}
+  if(mode==='kit'&&!parts.length)throw Error('Draw at least one tile before exporting.')
+  if(mode==='kit'&&connectionGroups({parts,edges})>1)throw Error('Connect all tiles before exporting.')
+  const plan=mode==='kit'&&panel?sheetPlan(d,{parts,edges}):null
+  if(plan?.oversize.length)throw Error('Oversize blanks '+plan.oversize.join(', '))
+  const layoutPlan=mode==='kit'&&!stock?platePlan(d,{parts,edges}):null
+  if(layoutPlan?.large.length)throw Error('Tile '+layoutPlan.large[0].id+' exceeds the usable bed or build height.')
   const build=await ready
   const prefix=stem?stem+'-':''
   if(stem&&!/^[\p{L}\p{N}_-]+-v\d+$/u.test(stem))throw Error('Invalid kit name')
@@ -59,12 +84,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    }
    const key=meshKey(d,t)
    if(mode==='preview'&&known?.[t.i]===key)return null
-   if(!cache.has(key)){
-    if(cache.size>=255)cache.delete(cache.keys().next().value)
-    const {vertProperties,triVerts}=build(d,t)
-    cache.set(key,{vertProperties,triVerts,numProp:3})
-   }
-   return cache.get(key)
+   return meshFor(key,d,t,build)
   })
   if(mode==='preview')return postMessage({mode,id,meshes})
   const files={'design.hex.json':strToU8(JSON.stringify(design,null,2)),
@@ -81,9 +101,10 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    files['bevels.csv']=strToU8(rows.join('\n'))
    if(references)files['PRINT.txt']=strToU8(new TextDecoder().decode(files['PRINT.txt'])+'\nVoronoi bevels vary by edge. See bevels.csv for widths perpendicular to each edge in local DXF coordinates. Section A-A measures only the marked cut.')
   }
-  const patterns=panel?templates(d,{parts,edges},inch,stem):null
+  const manual=d.method==='cnc'&&!cnc
+  const patterns=panel||manual?templates(d,{parts,edges},inch,stem):null
   const drawingOptions={...d,inch}
-  if(panel)files['Workshop summary.txt']=strToU8(d.name+' / Workshop summary\n\n'+estimate(d,{parts,edges},inch).join('\n\n'))
+  if(panel)files['Workshop summary.txt']=strToU8(d.name+' / Workshop summary\n\n'+estimate(d,{parts,edges},inch,plan).join('\n\n'))
   const sheets=[assembly(drawingOptions,parts,edges.length,groups.length)]
   files['drawings/000-assembly.svg']=strToU8(sheets[0])
   const pages=['<img alt="Assembly" src="drawings/000-assembly.svg">']
@@ -138,19 +159,19 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
     if(open&&!u&&t.sides.length)files['profiles/'+name+'-rim.dxf']=strToU8(camDXF({path:t.points,pockets:items.filter(p=>p.wall).flatMap(p=>p.pockets||[])}).replace('CUT_OUTSIDE','REF_RIM_DO_NOT_CUT'))
     if(!references)continue
    }
-   const layers=views(meshes[i])
+   const layers=views(meshes[i],0,!d.numbers?Infinity:open?t.h-cap+.6:stock?.6:t.h-1.8)
    if(panel){
     for(const {name:piece,mesh} of pieces[i]){
      if(references)files['components/'+name+'/'+piece+'.stl']=binary(mesh,t.h)
      if(piece==='cap'&&!cnc){
-      const plan=views(mesh)
-      if(open)layers.marks=plan.inside
+      const capViews=views(mesh,t.h-cap)
       const blank=style==='inset'?wallSet(t,d).map(s=>s.inner):t.points
       const {rotate}=cutFrame(t),edges=lines=>lines.map(pair=>pair.map(rotate))
-      files['profiles/'+name+'-cap.dxf']=strToU8(profileDXF(blank.map(rotate),{top:edges(plan.top),base:edges(plan.base),marks:open?edges(plan.inside):[]}))
+      files['profiles/'+name+'-cap.dxf']=strToU8(profileDXF(blank.map(rotate),{top:edges(capViews.top),base:edges(capViews.base),marks:open&&d.numbers?edges(capViews.marks):[]}))
      }
     }
    }
+   if(panel)pieces[i]=null
    if(!cnc)files['profiles/'+name+'.dxf']=strToU8(profileDXF(t.points,layers))
   }
   for(const {part:t,copies,family} of groups){
@@ -190,8 +211,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    index.push(keyName+','+edges.length+',,'+keyName+'.stl,')
   }
   if(!stock){
-   const {bins,large}=platePlan(d,{parts,edges})
-   if(large.length)throw Error('Tile '+large[0].id+' exceeds the usable bed or build height.')
+   const {bins}=layoutPlan
    const tiles=parts.map(t=>files[tileName(t.i+1)+'.stl'])
    const manifest=bins.map((bin,i)=>{
     const name='plate-'+String(i+1).padStart(2,'0')+'.stl'
@@ -211,23 +231,23 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
   if(stock){
    const guide=methods[d.method]+' / millimeters. Reference geometry only. Confirm material, tooling, workholding and fit on a sample. No toolpaths.\n'+
     (references?'Tile STLs are face down. ':'')+
-    (cnc?'STEP solids are in tile-local coordinates, top up. Panel STEP files contain separate solids in assembled position. DXFs are 1:1 mm, viewed from above. Flip Y for underside setups. Use CUT_OUTSIDE for finished outlines. POCKET_BOTTOM and ENGRAVE_BOTTOM give depths in mm. Preserve engraving islands. REF layers are never operations. Confirm cutter radii and test on scrap.\n'+(panel?'Wall faces are outside views, cap up. Cut end miters separately. Sheet DXFs repeat individual operations at the nested positions. Use one source only. CUT_OUTSIDE_BLANK is for walls and pads. Finish miters separately. Verify shared cuts, slot corners and bit access in CAM. '+cutterNote(d)+'\n':''):profiles?'Whole-tile DXFs use assembled XY looking down from above. Flip Y for underside setups. STOCK is the envelope, FACE the finished top, BASE the underside boundary. Use one layer at a time.\n':!panel?'Manual solid stock. Use the dimensioned part drawings and underside map. Confirm pocket profiles on scrap.\n':'Use the saw layouts in the drawing set and the sheet placement schedule.\n')+
+    (cnc?'STEP solids are in tile-local coordinates, top up. Panel STEP files contain separate solids in assembled position. DXFs are 1:1 mm, viewed from above. Flip Y for underside setups. Use CUT_OUTSIDE for finished outlines. POCKET_BOTTOM and ENGRAVE_BOTTOM give depths in mm. Preserve engraving islands. REF layers are never operations. Confirm cutter radii and test on scrap.\n'+(panel?'Regular cap and base DXFs have S01 at the bottom. Wall faces are outside views, cap up. Cut end miters separately. Sheet DXFs cover flat work. Use nested OR individual flat profiles. '+(open&&!u&&edges.length?'Use the separate rim DXF after bonding. Rim pockets are absent from sheet DXFs. ':'')+' CUT_OUTSIDE_BLANK is for walls and pads. Finish miters separately. Verify shared cuts, slot corners and bit access in CAM. '+cutterNote(d)+'\n':''):profiles?'Whole-tile DXFs use assembled XY looking down from above. Regular cap DXFs follow the cut frame with S01 at the bottom. Flip Y for underside setups. STOCK is the envelope, FACE the finished top, BASE the underside boundary. Use one layer at a time.\n':!panel?'Manual solid stock. Use the dimensioned part drawings and underside map. Confirm pocket profiles on scrap.\n':'Use the saw layouts in the drawing set and the sheet placement schedule.\n')+
     (!edges.length?'No connections.':u?'Cut through the entire wall from the rim, '+f.slot+' wide x '+f.depth+' deep. Use '+f.keyStock+' mm '+(f.keyStock===f.w?'wall offcuts':'separate stock')+' for all keys. Keep full thickness. '+(f.quarter?'Use a 1/4 in bit and widen the slot equally on both sides. ':f.matched?'Use a '+stockSize(f.slot,true)+' bit. ':'Use a smaller cutter and widen to fit. ')+f.clearance+' mm total side clearance.':keyNote(d)+' Cut key pockets '+keyDepth(d)+' mm deep from below with nominal 0.10 mm contour clearance.')+(d.numbers?' Recess IDs 0.6 mm.':'')+' Verify cutter compensation and corner radii.'+(edges.length?' Make '+edges.length+' keys.':'')+'\n'+
     (panel?(profiles?'Use the cap DXF for the lid. ':'')+(style==='miter'?'Cut cap edges and wall tops at 45 degrees, outer faces long.':style==='inset'?'Fit the cap inside the side ring with its face flush.':'Seat the full cap on the ring.')+
-     (!edges.length?'':open?' Mark the cap underside before bonding. '+(blocksNeeded&&edges.length?'Bond blocks flush inside rim before cutting seats. See blocks.csv.':'Cut seats directly into walls.'):' Cut seats under the 9 mm base.')+
-     (!edges.length?'':u?' Hold tiles touching, align slots, insert one U-key from beneath with prongs toward caps. Seat bridge flush with rim. Glue for retention after dry fit.':straight(d)?' Glue 16 x 8 x 6 mm straight keys into square-ended seats. No mechanical retention.':' Use rounded butterfly keys.')+(edges.length?' Measure seat centers from the left looking at the outside wall, cap up. See seats.csv and cuts.csv.':' See cuts.csv.')+(edges.length&&u&&profiles?' Wall-faces DXFs are outside views, cap up. See panel drawings for end miters. U-key row gives overall width and clear opening.':'') +'':'Use solid blanks. Machine top bevel and underside in separate setups. Keys are for alignment only. Support each tile independently. No load rating.')+
+     (!edges.length?'':u?' Cut the through-slots before bonding.':open?' Mark the cap underside before bonding. '+(blocksNeeded&&edges.length?'Bond blocks flush inside rim before cutting seats. See blocks.csv.':'Cut seats directly into walls.'):' Cut seats only on the underside of the '+base+' mm base. The wall ID locates the edge. Leave the walls plain.')+
+     (!edges.length?'':u?' Hold tiles touching, align slots, insert one U-key from beneath with prongs toward caps. Seat bridge flush with rim. Glue for retention after dry fit.':straight(d)?' Glue 16 x 8 x 6 mm straight keys into square-ended seats. No mechanical retention.':' Use rounded butterfly keys. The cut list gives rectangular blank dimensions. Trace the curved profile from the template.')+(edges.length?' Measure centers from the left outside corner, looking at the assembled tile with the cap up. See seats.csv and cuts.csv.':' See cuts.csv.')+(edges.length&&u&&profiles?' Wall-faces DXFs are outside views, cap up. See panel drawings for end miters. U-key row gives overall width and clear opening.':'') +'':'Use solid blanks. '+(d.bevel_enabled&&d.bevel_width?'Machine top bevel and underside in separate setups.':'Keep the top edges square.')+' Keys are for alignment only. Support each tile independently. No load rating.')+
     (files['bevels.csv']?' See bevels.csv for varying widths.':'')
    delete files['PRINT.txt']
    files['BUILD.txt']=strToU8(guide+(panel?'\n'+(references?'Reference tile STLs show the bonded result. Import the components of ONE tile together at their saved coordinates, face down, to see the separate pieces. Do not make both sets. ':'')+(d.layout==='voronoi'?'Join the numbered cap vertices in order. ':'Regular cap and base cuts are face up with S01 along the bottom. Mark S01 with tape before moving the part. Match the highlighted edge on the tile schedule when placing it. ')+panelID(parts[0].i+1,1)+' means tile '+(parts[0].i+1)+', side 1. Vertical corner seams are tight miters. '+(open?'The back stays open.':'The base sits under the walls.')+' Seam lines are joints, never extra cuts. Mark the inside face and cap direction before bonding.':'')+(!cnc&&profiles&&panel&&d.layout==='voronoi'?'\nLABEL text below each DXF end profile is for reference only. Cut STOCK only.':''))
   }
   if(panel){
-   const seats=['tile,wall,center_from_left_mm,depth_from_rim_mm,key'+(u?',slot_width_mm':'')]
+   const seats=['tile,reference_side,center_from_left_mm,'+(open?'depth_from_rim_mm':'depth_from_base_underside_mm')+',key'+(u?',slot_width_mm':'')+',cut_in']
    const blocks=['tile,side,center_from_left_mm,width_mm,depth_mm,height_mm']
    const rows=['tile,piece,outer_mm,inner_mm,height_mm,left_from_square_deg,right_from_square_deg,thickness_mm']
    for(const t of parts){
     const sides=wallSet(t,d)
-    for(const [label,h] of (open?[['cap',cap]]:[['cap',cap],['base',9]]))rows.push([t.i+1,label,'','','','','',h].join(','))
-    for(const b of seatLocations(t,d.thickness))seats.push([t.i+1,panelID(t.i+1,b.side+1),+b.offset.toFixed(5),u?f.depth:keyDepth(d),u?'u-key':straight(d)?'straight':'butterfly',...(u?[f.slot]:[])].join(','))
+    for(const [label,h] of (open?[['cap',cap]]:[['cap',cap],['base',base]]))rows.push([t.i+1,label,'','','','','',h].join(','))
+    for(const b of seatLocations(t,d.thickness))seats.push([t.i+1,panelID(t.i+1,b.side+1),+b.offset.toFixed(5),u?f.depth:keyDepth(d),u?'u-key':straight(d)?'straight':'butterfly',...(u?[f.slot]:[]),open?'rim':'base'].join(','))
     if(blocksNeeded)for(const b of checkSupports(t,d.thickness,d)){
      blocks.push([t.i+1,panelID(t.i+1,b.side+1),+b.offset.toFixed(5),12,+(blockDepth(d.thickness)).toFixed(5),10].join(','))
      rows.push([t.i+1,'block-'+panelID(t.i+1,b.side+1),12,12,10,0,0,+(blockDepth(d.thickness)).toFixed(5)].join(','))
@@ -251,10 +271,11 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
     table.sort((a,b)=>order(a)-order(b))
     table.unshift(header)
    }
+   if(!u&&edges.length)rows.push([(straight(d)?'Straight':'Butterfly')+' key x '+edges.length,straight(d)?'straight-key':'butterfly-key',16,'',straight(d)?8:8.13,0,0,straight(d)?6:6.2].join(','))
    if(u&&edges.length)rows.push(['U-key x '+edges.length,'u-key',f.width,f.gap,f.height,0,0,f.keyStock].join(','))
    files['seats.csv']=strToU8(seats.join('\n'))
    if(blocksNeeded)files['blocks.csv']=strToU8(blocks.join('\n'))
-   files['cuts.csv']=strToU8(rows.map((r,i)=>r+','+(i?r.startsWith('U-key')?'':style:'top_joint')+','+(i?(style==='miter'&&!/,(base|block-|u-key)/.test(r)?45:0):'lid_or_wall_top_cut_deg')).join('\n'))
+   files['cuts.csv']=strToU8(rows.map((r,i)=>r+','+(i?r.includes('key,')?'':style:'top_joint')+','+(i?(style==='miter'&&!/,(base|block-|u-key|butterfly-key|straight-key)/.test(r)?45:0):'lid_or_wall_top_cut_deg')).join('\n'))
   }
   if(inch)for(const filename of ['cuts.csv','seats.csv','blocks.csv','tiles.csv','bevels.csv']){
    if(!files[filename])continue
@@ -263,17 +284,17 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    files[filename]=strToU8([head.replaceAll('_mm','_in'),...rows.map(row=>row.split(',').map((v,i)=>v&&columns[i]?.endsWith('_mm')?+(Number(v)/25.4).toFixed(5):v).join(','))].join('\n'))
   }
   files['parts.csv']=strToU8(index.join('\n'))
-  if(panel){
+  if(patterns){
    files['Templates - Letter.pdf']=patterns.pdf
    files['Pattern index.csv']=strToU8(patterns.csv)
+  }
+  if(panel){
    for(const [i,svg] of wallSheets(patterns.walls,drawingOptions).entries()){
     const name='wall-details-'+String(i+1).padStart(3,'0')
     sheets.push(svg)
     files['drawings/'+name+'.svg']=strToU8(svg)
     pages.push('<img alt="Wall details" src="drawings/'+name+'.svg">')
    }
-   const plan=sheetPlan(d,{parts,edges})
-   if(plan.oversize.length)throw Error('Oversize blanks '+plan.oversize.join(', '))
    const layout=sheetFiles(plan,inch,references,sheetParts)
    for(const [name,svg] of layout.pages){
     sheets.push(svg)
@@ -324,6 +345,11 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
        '    Use measured stock. A 6 mm panel is thinner than 1/4 inch.',
        ...(u&&edges.length?['    Mark both rims with a key offcut. Test on scrap. Widen the slots until the key slides',
         '    in by hand and the bridge sits flush. Use this setup for the rest.']:[]),
+      ]:[]),
+      ...(manual?[
+       '02  Paper templates / Print the required pages at Actual size on US Letter. Check both scale bars.',
+       '    Match the tile IDs in the pattern index. Trace the outside and green pockets underside up,',
+       '    as in drawing view 02. The bevel goes on the opposite face. Use the drawing for depth and IDs.'
       ]:[]),
       ...(cnc?[(panel?'04':'02')+'  CAM / Choose STEP solids or DXF profiles. Check units and setups.']:[]),
       ...(!stock?['02  Print plates / One STL per bed. 03 holds individual spare parts.']:[]),

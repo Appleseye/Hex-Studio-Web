@@ -5,10 +5,11 @@ export const stains={Natural:'#ffffff',Honey:'#d69134',Cognac:'#973b17',Espresso
 export const vertical=(d,i)=>d.grain==='mixed'?i%2===0:d.grain!=='horizontal'
 export const sheens={Matte:.75,Satin:.48,Gloss:.24}
 export const lighting={Studio:[0xfff3e8,2.9,-.78,.52],Warm:[0xffd3a2,3.1,.85,.38],Raking:[0xe7f1ff,3.35,-1.8,-.13]}
-export const woodValid=d=>(d.sheen===undefined||Object.hasOwn(sheens,d.sheen))&&
- (d.lightRig===undefined||Object.hasOwn(lighting,d.lightRig))&&
- (d.strength===undefined||Number.isFinite(d.strength)&&d.strength>=0&&d.strength<=100)&&(d.wood===undefined||d.wood===''||Object.hasOwn(woods,d.wood))&&
- (d.stain===undefined||Object.hasOwn(stains,d.stain))&&
+const validChoice=(choices,v)=>typeof v==='string'&&Object.hasOwn(choices,v)
+export const woodValid=d=>(d.sheen===undefined||validChoice(sheens,d.sheen))&&
+ (d.lightRig===undefined||validChoice(lighting,d.lightRig))&&
+ (d.strength===undefined||Number.isFinite(d.strength)&&d.strength>=0&&d.strength<=100)&&(d.wood===undefined||d.wood===''||validChoice(woods,d.wood))&&
+ (d.stain===undefined||validChoice(stains,d.stain))&&
  (d.grain===undefined||['vertical','horizontal','mixed'].includes(d.grain))
 export function tone(wood,stain='Natural'){
  const weight=stain==='Natural'?0:stain==='Whitewash'?.5:.465

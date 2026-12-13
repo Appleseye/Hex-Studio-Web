@@ -627,6 +627,7 @@ for(const [method,sheetMode,solidMode] of [['print','saw'],['cnc','saw'],['cnc',
  const raw=unzipSync(result.file)
  assert(raw['01 - Plan and assemble/Sample-v005-Drawing set.pdf'])
  assert.equal(!!raw['03 - Paper templates/Sample-v005-Templates - Letter.pdf'],panel)
+ assert.equal(!!raw['02 - Paper templates/Sample-v005-Templates - Letter.pdf'],solidMode==='manual')
  if(panel){
   const csv=strFromU8(files['Sample-v005-Pattern index.csv'])
   assert(csv.includes('U-key,1,'))
@@ -701,7 +702,7 @@ const archive=readKit(result.file)
  for(const label of ['TURN','TOTAL','CAP','BASE','WALL HEIGHT'])assert(!simple.includes('>'+label+'<'))
  assert(simple.includes('Wall height 50.8 mm')&&simple.includes('>SLOT SIDES<'))
  const closed=panelSchedule(oct,oct,{...d,plate:true,lid:'overlay',join:'straight'})
- assert(closed.includes('and base B')&&closed.includes('>POCKET SIDES<')&&closed.includes('Wall height 35.8 mm'))
+ assert(closed.includes('and base B')&&closed.includes('>BASE POCKET SIDES<')&&closed.includes('Wall height 35.8 mm'))
  assert.equal(sets.find(g=>g.kind==='U-key').ids.length,data.edges.length)
  assert.equal(sets.filter(g=>g.kind==='Cap').length,2)
  assert.equal(sets.filter(g=>g.kind==='Slotted wall').flatMap(g=>g.ids).length,2*data.edges.length)
@@ -889,3 +890,103 @@ for(const mode of [
  for(const file of Object.keys(a))assert.deepEqual(a[file],b[file],mode.method+' '+file)
 }
 console.log('Custom export comparison passed across six manufacturing configurations')
+
+// Cross-check actual pointer positions and mating seats independently of the drawing code.
+import {connectionGroups,markingConflicts} from './model.js'
+import {estimate} from './estimate.js'
+import {bondLines,samplePath} from './joints.js'
+{
+ const seam=[[2,-6],[2,6]]
+ for(const square of [false,true]){
+  assert.deepEqual(bondLines(seam,9,square),[seam])
+  const [[,a],[,b]]=bondLines(seam,6,square)
+  assert(Math.abs(a[1]+b[1])<1e-6)
+  assert(square?Math.abs(b[1]-4.1)<1e-6:b[1]>3.5&&b[1]<4.2)
+ }
+}
+let picks=0,mates=0
+function checkPlacement(doc){
+ const {parts,edges}=resolve(doc)
+ const seats=parts.map(t=>seatLocations(t,1))
+ for(const t of parts){
+  for(const [i,[x,y]] of t.points.entries()){
+   const [u,v]=t.points[(i+1)%t.n]
+   // A point just inside every edge, not merely the center.
+   const hit=screenCell(t.x+.49995*(x+u),-t.y-.49995*(y+v),doc.width,doc.layout,doc)
+   assert.equal(tileKey(hit),tileKey(t),doc.name+' side '+i)
+   picks++
+  }
+ }
+ assert.equal(seats.flat().length,2*edges.length)
+ for(const [i,j,s] of edges){
+  const a=parts[i],b=parts[j],p=seats[i][a.sides.indexOf(s)]
+  const matches=seats[j].filter(q=>Math.hypot(a.x+p.x-b.x-q.x,a.y+p.y-b.y-q.y)<1e-5&&Math.cos((p.angle-q.angle)*Math.PI/180)<-.999999)
+  assert.equal(matches.length,1)
+  mates++
+ }
+}
+for(const layout of layouts)for(const doc of gallery(layout))checkPlacement(doc)
+for(let i=1;i<=64;i++)checkPlacement({...gallery('voronoi')[i%3],seed:111111*i,irregularity:i%2?100:i,width:84+i%37})
+console.log(picks+' near-edge pointer checks and '+mates+' matching joint pairs passed')
+
+{
+ const input={...custom,name:'Trial',method:'panel',thickness:6.35,plate:false,join:'u',lid:'miter'}
+ const legacy=validate({...input,thickness:undefined})
+ assert.equal(legacy.thickness,3)
+ assert.throws(()=>validate({...input,wood:['Oak']}))
+ for(const q of ['0',false,null,[]])assert.throws(()=>validate({...input,tiles:[{q,r:0}]}))
+ const tile=resolve({...gallery('twelve')[0],width:56}).parts.find(t=>t.n===3&&t.sides.length===3)
+ const base={...input,plate:true,join:'straight'}
+ assert.deepEqual(markingConflicts(base,[{...tile,i:107}]),[108])
+ assert.deepEqual(markingConflicts({...base,numbers:false},[{...tile,i:107}]),[])
+ const issue=async(d,re)=>{
+  await globalThis.onmessage({data:{d,mode:'kit'}})
+  assert.match(result.error,re)
+  assert(!result.file)
+ }
+ assert.equal(connectionGroups(resolve({...input,tiles:[]})),0)
+ await issue({...input,tiles:[]},/at least one/)
+ await issue({...input,tiles:[{q:0,r:0},{q:1,r:1}]},/Connect all/)
+ await issue({...input,layout:'grand',width:600,tiles:[{q:0,r:0}]},/Oversize blanks/)
+ await issue({...input,thickness:24},/needs at least 85/)
+ for(const numbers of [false,true]){
+  const d={...input,numbers}
+  await globalThis.onmessage({data:{d,mode:'kit',references:true,inch:true}})
+  assert(!result.error,result.error)
+  const kit=readKit(result.file)
+  const cap=strFromU8(kit['profiles/tile-001-cap.dxf'])
+  const marks=cap.split('\r\nMARK\r\n').slice(1)
+  assert.equal(marks.length>0,numbers)
+  for(const edge of marks){
+   const coords=edge.split('\r\n').slice(2,10)
+   for(const k of [1,3,5,7])assert(Math.abs(+coords[k])<=5.51)
+  }
+  assert(!strFromU8(kit['BUILD.txt']).includes('Cut seats directly'))
+ }
+ await globalThis.onmessage({data:{d:base,mode:'kit',references:true,inch:true}})
+ assert(!result.error,result.error)
+ const closed=readKit(result.file)
+ assert.match(strFromU8(closed['drawings/tile-001.svg']),/6\.2 mm/)
+ assert.match(strFromU8(closed['cuts.csv']),/Straight key x 2,straight-key,/)
+ assert.match(strFromU8(closed['seats.csv']),/depth_from_base_underside_in/)
+ assert(strFromU8(closed['seats.csv']).trim().split('\n').slice(1).every(r=>r.endsWith(',base')))
+ const pearlDoc={...pearl,width:101.6,method:'panel',thickness:6,plate:false,join:'u',lid:'miter',minimum:60,maximum:120}
+ const pd=resolve(pearlDoc),plan=sheetPlan(pearlDoc,pd)
+ const area=plan.bins.flatMap(b=>b.items).reduce((a,p)=>a+p.w*p.h,0)
+ assert(estimate(pearlDoc,pd,false)[1].includes((area/1e6).toFixed(1)+' m²'))
+ const cnc={...base,sheetMode:'cnc',join:'butterfly'}
+ const packed=sheetPlan(cnc,resolve(cnc)),blank=packed.bins.flatMap(b=>b.items).find(p=>p.id==='K1')
+ const nested=sheetFiles(packed,false,false,new Map([['key',keyPart(cnc)]])).files
+ const lines=Object.values(nested).find(s=>s.includes('CUT_OUTSIDE\r\n')).split('CUT_OUTSIDE\r\n')[1].split('\r\n0\r\nLWPOLYLINE')[0]
+ const path=[...lines.matchAll(/10\r\n([\d.]+)\r\n20\r\n([\d.]+)(?:\r\n42\r\n([-\d.]+))?/g)].map(([,x,y,b])=>[+x,+y,+b||0])
+ assert.equal(path.length,16)
+ for(const [x,y] of samplePath(path,Math.PI/500))assert(x>=blank.x-1e-6&&x<=blank.x+blank.w+1e-6&&y>=blank.y&&y<=blank.y+blank.h)
+ const solid={...input,method:'cnc',solidMode:'manual',keySize:'autoIn'}
+ const data=resolve(solid)
+ const patterns=patternsFor({...solid,resolvedKey:data.joint.id},data)
+ const bodies=patterns.filter(g=>g.kind==='Solid blank')
+ assert.equal(bodies.flatMap(g=>g.ids).length,data.parts.length)
+ assert.equal(bodies.reduce((n,g)=>n+g.ids.length*g.detail.length,0),data.edges.length*2)
+ assert.equal(patterns.find(g=>g.kind==='Butterfly key').stock,sizes[data.joint.id][1])
+}
+console.log('Export rejection, cap engraving, cut datums, stock usage, nested arcs and manual templates passed')
