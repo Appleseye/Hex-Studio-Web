@@ -43,7 +43,18 @@ export async function kernel(){
     const inner=move(keep(cavity.extrude(h-2.38)),-.02)
     union.push(keep(add(body).subtract(inner)))
    }
-   const pad=openBack(d)?cube([blockDepth(d.thickness)+.2,12,10],[a-d.thickness-blockDepth(d.thickness),-6,0]):hull([cube([11,16,14],[a-11,-8,0]),cube([2.4,16,22.6],[a-2.4,-8,0])])
+   // Round only the free corners. The 13.6 mm neck keeps over 2.4 mm
+   // around the pocket. The shoulder still grows 8.6 mm over 8.6 mm.
+   let pad
+   if(openBack(d))pad=cube([blockDepth(d.thickness)+.2,12,10],[a-d.thickness-blockDepth(d.thickness),-6,0])
+   else if(!stock){
+    const footprint=[[a,-6.8],[a,6.8]]
+    for(const sign of [1,-1])for(let j=0;j<=8;j++){
+     const theta=(sign===1?0:Math.PI/2)+j*Math.PI/16
+     footprint.push([a-6.5-4.5*Math.sin(theta),sign*2.3+4.5*Math.cos(theta)])
+    }
+    pad=hull([keep(section(footprint).extrude(14)),cube([2.4,13.6,22.6],[a-2.4,-6.8,0])])
+   }
    const u=uKey(d),f=u?fork(d):null
    const pocket=u?cube([d.thickness+.2,f.slot,f.depth+.02],[a-d.thickness-.1,-f.slot/2,-.02]):keep(keep((d.method==='cnc'?section(samplePath(butterfly(keyScale(d),.1),Math.PI/80)):keep(wing.offset(.1,'Miter'))).extrude(keyDepth(d)+.02)).translate([a,0,-.02]))
    if(t.joints){

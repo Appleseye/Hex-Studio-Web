@@ -1,3 +1,4 @@
+import {printers,platePlan,margin,gap} from './plates.js'
 import {woods,stains,tone} from './wood.js'
 import {sheetPlan} from './sheets.js'
 import {estimate} from './estimate.js'
@@ -37,7 +38,7 @@ function layout(){
 layout()
 portrait.addEventListener('change',layout)
 const storage='hexstudio:design:v6'
-let d={...sample('mixed'),step:0},selected=new Set(),mode='3D',data,scene,timer,toastTimer,rev=0,editStart,frame
+let d={...sample('mixed'),step:0,bed_x:256,bed_y:256,bed_z:256},selected=new Set(),mode='3D',data,scene,timer,toastTimer,rev=0,editStart,frame
 try{
  const saved=localStorage.getItem(storage)??localStorage.getItem('hexstudio:design:v1')
  if(saved)d=validate(JSON.parse(saved))
@@ -350,7 +351,7 @@ function renderStudies(){
   const b=document.createElement('button'),img=new Image()
   img.alt='';img.src=thumbnail(doc)
   b.append(img,doc.name);b.dataset.study=doc.name
-  b.onclick=()=>replace({...doc,method:d.method,material:d.material,printJoint:d.printJoint,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap});$('studies').append(b)
+  b.onclick=()=>replace({...doc,method:d.method,material:d.material,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap});$('studies').append(b)
  }
 }
 $('new').onclick=()=>{
@@ -467,6 +468,17 @@ function field(parent,k,label,step=1,unit='mm'){
   number.value=converted?inches(v):k==='width'||k==='edge'?+v.toFixed(5):v;slider.value=v;slider.style.setProperty('--fill',100*(slider.value-range.min)/(range.max-range.min)+'%')}}
  $(parent).append(div)
 }
+for(const [name,x,y,z] of printers)$('machine').add(new Option(name+' · '+x+' × '+y+' × '+z+' mm',[x,y,z].join()))
+$('machine').add(new Option('Custom bed…',''))
+$('machine').onchange=()=>{
+ const choice=$('machine').value
+ $('bedCheck').open=!choice
+ if(!choice){$('printer').querySelector('input').focus();return}
+ begin();remember()
+ ;[d.bed_x,d.bed_y,d.bed_z]=choice.split(',').map(Number)
+ refresh()
+}
+$('thickness').onkeydown=e=>{if(e.key==='Enter')e.target.blur()}
 for(const [i,label] of ['Bed width','Bed depth','Build height'].entries())field('printer','bed_'+'xyz'[i],label)
 // Fit complete neighboring cells, leaving room for the outline at every size.
 function swatch(layout,cells){
@@ -521,7 +533,7 @@ $('layouts').onclick=e=>{
  drafts.set(d.layout||'hex',clone(d))
  const draft=drafts.get(next)??{...(next==='hex'?studies.Vortex:sample(next)),step:0}
  const oversized=!(d.method==='panel'||d.method==='cnc')&&(Object.entries(ranges({...draft,method:'print'})).some(([k,[,max]])=>draft[k]>max)||draft.tiles.some(t=>t.height>180))
- replace({...draft,method:oversized?draft.method:d.method,material:d.material,printJoint:d.printJoint,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
+ replace({...draft,method:oversized?draft.method:d.method,material:d.material,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
 }
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
@@ -673,10 +685,13 @@ function controls(){
  $('inchSnap').value=String(snap)
  $('metric').setAttribute('aria-pressed',String(!inch))
  $('imperial').setAttribute('aria-pressed',String(inch))
- $('stockLabel').textContent='Side thickness ('+(inch?'in':'mm')+')'
- $('bedTitle').textContent='Printer space in '+(inch?'inches':'mm')
+ $('stockHelp').textContent=inch?'Enter the actual thickness, e.g. 3/4 or 23/32.':'Enter the actual thickness in mm. 3/4 in = 19.05 mm.'
+ $('stockLabel').textContent='Wall thickness ('+(inch?'in':'mm')+')'
+ $('bedTitle').textContent='Edit bed · '+[d.bed_x,d.bed_y,d.bed_z].map(display).join(' × ')+(inch?' in':' mm')
+ $('machine').value=[d.bed_x,d.bed_y,d.bed_z].join()
+ if($('machine').selectedIndex<0)$('machine').value=''
  gridChoice.firstChild.textContent=inch?'0.394 in grid · 1.969 in bold':'10 mm grid · 50 mm bold'
- for(const opt of document.querySelectorAll('#stock option,#lid option')){
+ for(const opt of document.querySelectorAll('#lid option')){
   opt.dataset.metric??=opt.textContent
   opt.textContent=labelMM(opt.dataset.metric)
  }
@@ -788,7 +803,7 @@ function requestDetails(){
  if(d.method==='panel')try{
   for(const t of data.parts){wallSet(t,d);if(openBack(d))checkSupports(t,d.thickness,d)}
  }catch(err){
-  if(uKey(d))$('stockInfo').textContent=err.message+' See export checks.'
+  $('stockInfo').textContent=err.message+' See export checks.'
   return
  }
  previewBusy=true
@@ -833,7 +848,7 @@ function exportSnapshot(){
  }
  const method=$('method').value
  const name=filename()+(method==='print'?'':'-'+method),key='hexstudio:export:'+name.toLowerCase()
- const snapshot=(method==='print'?'print-deep/':'cam1/')+JSON.stringify(d)+(inch?'in':'mm')
+ const snapshot=(method==='print'?'print-plates/':'cam1/')+JSON.stringify(d)+(inch?'in':'mm')
  let last=revisions.get(key)
  try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
  const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1
@@ -852,6 +867,14 @@ $('close').onclick=()=>$('modal').close()
 $('help').onclick=()=>{dialog('<h2>Make a tiled sculpture</h2><p>Choose Browse layouts to switch tile geometry. Switching layouts keeps your other drafts until you reload. Save a copy to keep each design. Erase removes one tile at a time. Wide erase also clears tiles sharing an edge. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p><label>Navigation <select id="navigation"><option value="auto">Auto</option><option value="pad">Touchpad</option><option value="mouse">Mouse</option></select></label></p><p>Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan.</p><p> Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Build settings contains units, manufacturing method and joinery. Export checks connections and bed size. The ZIP includes files for your manufacturing method, PDF drawings and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>');navigationPreference($('navigation'))}
 $('showKeys').onchange=()=>scene?.showKeys($('showKeys').checked)
 $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('method').onchange=$('thickness').onchange=e=>{
+ if(e.target.id==='stock'&&!$('stock').value){
+  $('thickness').focus();$('thickness').select();return
+ }
+ const thickness=mm(inch?parseInches($('thickness').value):Number($('thickness').value))
+ if(e.target.id==='thickness'&&(!Number.isFinite(thickness)||thickness<1||thickness>24)){
+  message(inch?'Enter a thickness from 0.04 to 0.9448 in, e.g. 3/4.':'Enter a thickness from 1 to 24 mm.')
+  controls();return
+ }
  begin();remember()
  const next=$('method').value
  if(next==='print'&&(Object.entries(ranges({...d,method:'print'})).some(([k,[,max]])=>d[k]>max)||d.tiles.some(t=>t.height>180))){
@@ -861,22 +884,22 @@ $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('
   d.thickness=12;$('join').value='straight'
  }
  if(next==='cnc'&&d.method!=='cnc'&&!d.keySize)d.keySize=inch?'autoIn':'autoMM'
- if(e.target.id==='thickness'&&inch&&!Number.isFinite(parseInches($('thickness').value))){message('Enter stock as inches, e.g. 1/2.');controls();return}
  d.method=next
  if(next==='print')d.printJoint='deep'
  if(next==='panel'){
   d.plate=$('plate').checked
   if(e.target.id==='stock'&&$('stock').value)d.thickness=+$('stock').value
-  else if(e.target.id==='thickness'||d.thickness==null)d.thickness=clamp(mm(inch?parseInches($('thickness').value):+$('thickness').value)||3,1,24)
+  else if(e.target.id==='thickness'||d.thickness==null)d.thickness=thickness
   d.join=e.target.id==='plate'&&!d.plate?'u':d.plate&&$('join').value==='u'?'straight':$('join').value;d.lid=$('lid').value
   if(lid(d)!=='overlay')d.bevel_enabled=false
  }
  refresh()
 }
+let lastPlan,planSignature
 function review(){
  const method=$('method').value,print=method==='print',panel=method==='panel'
  $('sideStock').hidden=!panel
- $('bedCheck').hidden=!print
+ $('printerBox').hidden=!print
  $('fitBox').hidden=!print
  if(print){
   const pair=testPair(d,data)
@@ -884,7 +907,7 @@ function review(){
   $('testFit').textContent=pending?.fit?'Building test fit…':'Download test fit'
   $('fitNote').textContent=pair?'Two wall sections and one 11.6 mm snug key on a single test plate.':'Draw two tiles sharing a keyed edge to test the fit.'
  }
- $('kitContents').textContent=(print?'Printable STLs':panel?'Cut lists, sheet layouts and 1:1 Letter templates'+(d.sheetMode==='cnc'?' with STEP parts and CNC DXFs':''):'STEP solids and CNC DXFs')+', PDF drawings, underside map, instructions and editable design.'
+ $('kitContents').textContent=(print?'Ready-to-slice plates and individual STLs':panel?'Cut lists, sheet layouts and 1:1 Letter templates'+(d.sheetMode==='cnc'?' with STEP parts and CNC DXFs':''):'STEP solids and CNC DXFs')+', PDF drawings, underside map, instructions and editable design.'
  if(!pending)$('kit').textContent=print?'Download STL kit':panel?'Download panel kit':'Download CNC kit'
  $('methodHelp').textContent=print?'Print face down. For older 6.2 mm pockets, reprint from the original ZIP.':openBack(d)?'Bond blocks flush inside the open rim. Cut pockets after bonding. Recess IDs under the cap before assembly.':panel?'Bond mitered sides between a 9 mm pocketed base and a 6 mm cap.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
  const {parts,edges}=data
@@ -894,8 +917,16 @@ function review(){
  function visit(i){if(!seen.has(i)){seen.add(i);adj[i].forEach(visit)}}
  let groups=0
  for(const t of parts)if(!seen.has(t.i)){groups++;visit(t.i)}
- const sizes=parts.map(t=>[0,1].map(i=>Math.max(...t.points.map(p=>p[i]))-Math.min(...t.points.map(p=>p[i]))))
- const large=parts.filter(t=>sizes[t.i][0]>d.bed_x+.00001||sizes[t.i][1]>d.bed_y+.00001||t.h>d.bed_z)
+ let large=[]
+ if(print){
+  const signature=JSON.stringify([d.bed_x,d.bed_y,d.bed_z,edges.length,parts.map(t=>[t.h,t.points])])
+  if(signature!==planSignature){
+   lastPlan=platePlan(d,data);planSignature=signature
+  }
+  large=lastPlan.large
+  const count=lastPlan.bins.length
+  $('plateNote').textContent=(large.length?'Adjust bed or tile size.':count+' plate'+(count===1?'':'s')+' including keys.')+' '+margin+' mm edge margin · '+gap+' mm between parts.'
+ }
  const lines=[parts.length+' tiles / '+edges.length+' keys']
  const bodies=panel?panelFamilies(parts).length:bodyGroups(parts).length
  if(bodies<parts.length)lines.push(panel?bodies+' panel outline'+(bodies===1?'':'s')+'. Each tile has its own cut heights and seat locations.':bodies+' distinct bodies before numbering. Matching tiles share a drawing.')
@@ -925,8 +956,8 @@ function review(){
   if(data.joint.error)lines.push(data.joint.error)
   else if(edges.length)lines.push('No load rating. Do not lift or hang the assembly by its keys.')
  }
- if(print&&large.length)lines.push('Too large as oriented: tile '+(large[0].i+1)+(large.length>1?' and '+(large.length-1)+' more':''))
- if(groups===1&&print&&!large.length)lines.push('Connected. Individual parts fit the selected build volume.')
+ if(print&&large.length)lines.push('Outside usable print area or build height: tile '+(large[0].i+1)+(large.length>1?' and '+(large.length-1)+' more':''))
+ if(groups===1&&print&&!large.length)lines.push('Slice each plate as one object, by layer. Check brims and purge lines.')
  if(d.layout)lines.push('Experimental layout. Physical fit untested.')
  $('budget').hidden=!panel||invalid||!parts.length
  if(!$('budget').hidden){

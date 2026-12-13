@@ -36,7 +36,7 @@ Open **Build settings** and select a manufacturing method. You can change the co
 
 | Build | Files for the workshop |
 | --- | --- |
-| 3D print | Face-down tile STLs, a reusable key STL and print quantities |
+| 3D print | Arranged plates, individual face-down tile and key STLs, and a plate manifest |
 | CNC / Solid stock | STEP solids, layered DXF profiles and setup notes |
 | Panel construction · Saw | Cut lists, numbered cap and wall drawings, sheet maps with kerf allowance and a workshop summary |
 | Panel construction · CNC | Panel schedules plus multi-body STEP tiles, individual DXFs and nested sheet DXFs |
@@ -55,7 +55,7 @@ Every kit includes a PDF drawing set, an underside map, assembly notes and an ed
 
 *Arcade from below. Each pair of opposing pockets takes one butterfly key.*
 
-Open **Export** to review connectivity and individual part sizes. Set your build volume and keep editing while the checks update. Disconnected groups and oversized parts block the kit download. Voronoi skips seams without room for both key supports.
+Open **Export** and select the Bambu Lab A1, A1 mini or your custom rectangular build volume. The planner compares three layouts, prioritizing fewer plates and then lower combined stack heights. It reserves 6 mm at the edges and 4 mm between parts. Import each **02 - Print plates** STL once as one object at 100% scale. Slice by layer and check your printer profile, brims and purge lines. **03 - Individual parts** is for reprints. Disconnected groups and oversized parts block the kit download. Voronoi skips seams without room for both key supports.
 
 Extract the ZIP and open **00 - Start here**. **01** holds the plans and assembly map. **02** contains print files, CAM geometry or panel cut lists. Both panel methods include **03 - Paper templates**, with CAM files in **04** for CNC panels. **90** holds the editable design and **99** holds optional references.
 
@@ -99,7 +99,7 @@ Panel export review and the workshop summary in the ZIP give piece counts, estim
 
 Each sheet has a map in the drawings. The combined placement CSV under sheet-layout lists all coordinates. Enable extra reference files to include the coordinate tables in the PDF too. CNC layouts also include a sheet DXF. Use the lower left as origin. The CNC sheet includes CUT_OUTSIDE profiles, rectangular wall and pad blanks, and applicable slots, bottom pockets and ID contours. Use either these nested positions or individual DXFs. Exclude overlapping REF layers. Plan tabs, clamping, tool compensation, slots and miters separately. Check supplier sizes, trim and defects separately.
 
-For wood, set the actual side thickness from 1 to 24 mm. New panel designs start at 12 mm. Panel and CNC width and height controls reach 600 mm. The full cap sits on the walls. The flush inset fits inside full-height walls. The 45° miter uses matching cap and wall stock with the outside edges long. Inset and miter use square exterior edges. Cap DXFs show the finished profiles.
+For wood, select a Wall stock preset or enter the measured thickness directly below it (1–24 mm). In inches, enter fractions like `3/4` or `23/32`. New panel designs start at 12 mm. Panel and CNC width and height controls reach 600 mm. The full cap sits on the walls. The flush inset fits inside full-height walls. The 45° miter uses matching cap and wall stock with the outside edges long. Inset and miter use square exterior edges. Cap DXFs show the finished profiles.
 
 Turning off **Bottom plate** selects a U-key cut from the same stock as the walls. Switch to Underside and toggle **Show installed U-keys** to inspect the through slots. Insert prongs toward the cap with the bridge flush at the rim. Glue prevents withdrawal. The profile, slot sizes and clearances appear on the U-key assembly sheet. Wall-face DXFs are outside views. Use the STEP parts and panel schedule for the miters. U-keys require no blocks and need at least three wall thicknesses plus 1 mm of clear height under the cap.
 

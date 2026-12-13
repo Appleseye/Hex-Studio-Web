@@ -360,3 +360,12 @@ button.primary{background:linear-gradient(115deg,#ffb687,#ff866c);box-shadow:ins
 @media(max-width:850px){#export b span{display:inline}#export{font-size:13px;padding-inline:10px}}
 @media(max-width:480px){header .brand{font-size:0;gap:0}header{padding:0 8px;gap:1px}}
 @media(max-width:365px){#export b span{display:block}#export{padding:5px 8px;line-height:16px}header button{padding-inline:5px}}
+
+#machine{width:100%;margin:5px 0 8px}
+#printerBox{margin:12px 0}
+#plateNote,#stockHelp{display:block;font-size:12px;line-height:1.5;color:#e0cbc6;margin:5px 0 12px}
+#bedCheck summary{font-size:13px;color:var(--peach)}
+#printer{padding-top:12px}
+#sideStock:focus-within{color:var(--peach)}
+#thickness:focus{outline:2px solid var(--peach)}
+#review:has(#kit:disabled) #printerBox{order:-1}

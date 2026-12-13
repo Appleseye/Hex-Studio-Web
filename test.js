@@ -334,6 +334,34 @@ function readKit(bytes){
  }
  return files
 }
+import {platePlan,margin,gap} from './plates.js'
+// Independent separation check on projected convex polygons.
+function checkPlate(d,data,bin){
+ const shapes=bin.items.map(({id,c,s,x,y})=>{
+  const points=id?data.parts[id-1].points:[[8.05,4.12],[8.05,-4.12],[-8.05,-4.12],[-8.05,4.12]]
+  return points.map(([a,b])=>[x+c*a+s*b,y+s*a-c*b])
+ })
+ for(const [i,p] of shapes.entries()){
+  for(const [x,y] of p)assert(x>=gap/2-.001&&x<=d.bed_x-2*margin+gap/2+.001&&y>=gap/2-.001&&y<=d.bed_y-2*margin+gap/2+.001)
+  for(const q of shapes.slice(i+1)){
+   assert([p,q,[[0,0],[1,0],[1,1],[0,1]]].some(poly=>poly.some(([x,y],j)=>{
+    const [u,v]=poly[(j+1)%poly.length],len=Math.hypot(u-x,v-y)
+    const dot=([a,b])=>((a-x)*(v-y)-(b-y)*(u-x))/len
+    return Math.min(...q.map(dot))-Math.max(...p.map(dot))>=gap-.001||Math.min(...p.map(dot))-Math.max(...q.map(dot))>=gap-.001
+   })))
+  }
+ }
+}
+for(const doc of [studies.Vortex,sample('mixed'),sample('triangle'),gallery('voronoi')[0]]){
+ const d={...doc,bed_x:256,bed_y:256,bed_z:256}
+ const data=resolve(d),{bins,large}=platePlan(d,data)
+ assert(!large.length)
+ const ids=bins.flatMap(b=>b.items.map(t=>t.id))
+ assert.equal(ids.filter(id=>!id).length,data.edges.length)
+ assert.deepEqual(ids.filter(Boolean).sort((a,b)=>a-b),data.parts.map(t=>t.i+1))
+ for(const bin of bins)checkPlate(d,data,bin)
+ if(doc===studies.Vortex)assert(bins.length<=3)
+}
 globalThis.onmessage=null
 let result
 globalThis.postMessage=data=>result=data
@@ -371,6 +399,19 @@ await import('./worker.js')
   assert(!result.error,result.error)
   const output=readKit(result.file)
   assert.deepEqual(output['butterfly-key.stl'],binary(key))
+  const plan=platePlan(design,geometry)
+  for(const [i,bin] of plan.bins.entries()){
+   const plate=output['plate-'+String(i+1).padStart(2,'0')+'.stl']
+   assert(plate)
+   const bytes=Buffer.from(plate)
+   const extents=[[],[],[]]
+   for(let k=96;k<bytes.length;k+=50)for(let j=0;j<36;j+=12)for(let axis=0;axis<3;axis++)extents[axis].push(bytes.readFloatLE(k+j+axis*4))
+   for(const [axis,coord] of extents.entries()){
+    const low=coord.reduce((a,b)=>Math.min(a,b)),high=coord.reduce((a,b)=>Math.max(a,b))
+    if(axis===2)assert(Math.abs(low)<.001&&Math.abs(high-bin.height)<.001)
+    else assert(high-low<=(axis?d.bed_y:d.bed_x)-2*margin+.001)
+   }
+  }
   assert.equal(JSON.parse(strFromU8(output['design.hex.json'])).printJoint,'deep')
   assert(strFromU8(output['PRINT.txt']).includes('11.6 mm'))
  }

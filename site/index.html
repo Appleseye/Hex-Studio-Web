@@ -75,7 +75,9 @@
     </div>
     <label class="toggle" id="plateOption" hidden>Bottom plate<input id="plate" type="checkbox" checked></label>
     <div id="wood" hidden>
-    <label>Wall stock<select id="stock"><option value="">Measured thickness</option><option value="3">3 mm · miniature</option><option value="6">6 mm · thin ply</option><option value="9">9 mm · light ply</option><option value="12">12 mm · plywood</option><option value="18">18 mm · heavy ply</option><option value="24">24 mm · thick stock</option></select></label>
+    <label>Wall stock<select id="stock"><option value="">Custom thickness…</option><optgroup label="Inches"><option value="3.175">1/8 in</option><option value="6.35">1/4 in</option><option value="9.525">3/8 in</option><option value="12.7">1/2 in</option><option value="15.875">5/8 in</option><option value="19.05">3/4 in</option></optgroup><optgroup label="Millimeters"><option value="3">3 mm</option><option value="6">6 mm</option><option value="9">9 mm</option><option value="12">12 mm</option><option value="18">18 mm</option><option value="24">24 mm</option></optgroup></select></label>
+    <label id="sideStock" hidden><span id="stockLabel">Side thickness (mm)</span> <input id="thickness" type="number" value="3" min="1" max="24" step="0.1"></label>
+    <small id="stockHelp">Enter the actual thickness of your board.</small>
     <label>Top joint<select id="lid"><option value="overlay">Full cap · 6 mm</option><option value="inset">Flush inset · 6 mm</option><option value="miter">45° miter · match wall</option></select></label>
     <label>Tile connection<select id="join"><option value="u">U-key · open back</option><option value="straight">Straight key · glue required</option><option value="butterfly">Rounded butterfly</option></select></label>
     <label>Sheet layout<select id="sheetMode"><option value="saw">Saw · strip cuts</option><option value="cnc">CNC · shared cuts</option></select></label>
@@ -85,15 +87,18 @@
     <small id="wrapNote"></small>
     </div>
     <label class="toggle" id="showKeyOption" hidden>Show installed U-keys<input id="showKeys" type="checkbox" checked></label>
-    <label id="sideStock" hidden><span id="stockLabel">Side thickness (mm)</span> <input id="thickness" type="number" value="3" min="1" max="24" step="0.1"></label>
     <small id="stockInfo"></small>
    <section id="review" tabindex="-1" hidden>
     <div class="row"><b>Export review</b><button id="dismiss">Close</button></div>
+    <div id="printerBox" hidden>
+     <label for="machine">Printer</label><select id="machine"></select>
+    <details id="bedCheck"><summary id="bedTitle">Printer space in mm</summary><div id="printer"></div></details>
+     <small id="plateNote"></small>
+    </div>
     <div id="budget" hidden><b></b><div></div><details><summary>Materials &amp; setups</summary><div id="breakdown"></div></details></div>
     <button class="primary" id="kit">Download STL kit</button>
     <div id="fitBox" hidden><button id="testFit" aria-describedby="fitNote">Download test fit</button><small id="fitNote"></small></div>
     <div id="checks" role="status"></div>
-    <details id="bedCheck"><summary id="bedTitle">Printer space in mm</summary><div id="printer"></div></details>
     <p id="methodHelp"></p>
     <p id="kitContents"></p>
     <label class="toggle">Include extra reference files<input type="checkbox" id="references" autocomplete="off"></label>

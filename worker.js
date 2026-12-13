@@ -1,3 +1,4 @@
+import {platePlan,plateSTL,margin,gap} from './plates.js'
 import {kitPath} from './folders.js'
 import {templates} from './templates.js'
 import {isCNC,partsForCAM,camDXF,keyPart,cutterNote} from './cam.js'
@@ -64,7 +65,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
   if(mode==='preview')return postMessage({mode,id,meshes})
   const files={'design.hex.json':strToU8(JSON.stringify(design,null,2)),
   'front.svg':strToU8(map(d,parts,false)),'underside.svg':strToU8(map(d,parts,true)),
-  'PRINT.txt':strToU8(!edges.length?'Print the tile face down as supplied. Dimensions in mm.':'Snug butterfly key and pocket, 11.6 mm deep. Use matching parts. For older shallow pockets, reprint from the original kit. Print each numbered tile once, face down as supplied. Print '+edges.length+' copies of the butterfly key. Check fit with two adjacent tiles before printing the full set. Dimensions in mm.'),
+  'PRINT.txt':strToU8(!edges.length?'Print the tile face down as supplied. Dimensions in mm.':'Snug butterfly key and pocket, 11.6 mm deep. Use matching parts. For older shallow pockets, reprint from the original kit. Plates contain '+edges.length+' keys total. Use the compact test plate first. Dimensions in mm.'),
   'tiles.csv':strToU8('tile,q,r,height_mm,neighbors\n'+parts.map(t=>[t.i+1,t.q,t.r,t.h,edges.filter(([a,b])=>a===t.i||b===t.i).map(([a,b])=>1+(a===t.i?b:a)).join(' ')].join(',')).join('\n'))}
   const families=panel?panelFamilies(parts):[]
   const groups=panel?families.map(family=>({part:family[0].tile,family})):bodyGroups(parts)
@@ -175,6 +176,25 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    if(cnc)await saveCAD(keyName,[keyPart(d)])
    sheet(keyName,mesh)
    index.push(keyName+','+edges.length+',,'+keyName+'.stl,')
+  }
+  if(!stock){
+   const {bins,large}=platePlan(d,{parts,edges})
+   if(large.length)throw Error('Tile '+large[0].id+' exceeds the usable bed or build height.')
+   const tiles=parts.map(t=>files[tileName(t.i+1)+'.stl'])
+   const manifest=bins.map((bin,i)=>{
+    const name='plate-'+String(i+1).padStart(2,'0')+'.stl'
+    files['plates/'+name]=plateSTL(bin,tiles,files['butterfly-key.stl'])
+    const ids=bin.items.filter(p=>p.id).map(p=>p.id)
+    return prefix+name+' / Tiles '+(ids.join(', ')||'none')+' / Keys '+(bin.items.length-ids.length)
+   })
+   files['PRINT.txt']=strToU8([
+    'Print each file in 02 - Print plates ONCE. Each STL is a complete plate, keys included.',
+    'Import one plate at a time as one object. Use 100% scale, mm, print by layer. Do not auto-arrange.',
+    'Check the slicer preview for purge lines, brims, clips and excluded areas before printing.',
+    'Bed '+[d.bed_x,d.bed_y,d.bed_z].join(' x ')+' mm. Edge margin '+margin+' mm. Part spacing '+gap+' mm.',
+    '',...manifest,'','03 - Individual parts is for replacements only. Do not print both sets.',
+    new TextDecoder().decode(files['PRINT.txt'])
+   ].join('\n'))
   }
   if(stock){
    const guide=methods[d.method]+' / millimeters. Reference geometry only. Confirm material, tooling, workholding and fit on a sample. No toolpaths.\n'+
@@ -288,7 +308,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
         '    in by hand and the bridge sits flush. Use this setup for the rest.']:[]),
       ]:[]),
       ...(cnc?[(panel?'04':'02')+'  CAM / Choose STEP solids or DXF profiles. Check units and setups.']:[]),
-      ...(!stock?['02  Print / Import the STLs as separate objects at 100%.']:[]),
+      ...(!stock?['02  Print plates / One STL per bed. 03 holds individual spare parts.']:[]),
       '90  Edit in Studio / Reopen the design file to make changes.',
       ...(references?['99  Reference / Optional files and offline drawing gallery.']:[]),'','BUILD NOTES',''
      ]
