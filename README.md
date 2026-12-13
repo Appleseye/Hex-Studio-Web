@@ -1,12 +1,12 @@
 # Hex Studio · V6
 
-**[Open Hex Studio ↗](https://appleseye.github.io/Hex-Studio-Web/)** · [Design your first piece](#design-your-first-piece) · [Print and assemble](#print-and-assemble) · [Run locally](#run-locally)
+**[Open Hex Studio ↗](https://appleseye.github.io/Hex-Studio-Web/)** · [Design your first piece](#design-your-first-piece) · [Choose a build](#choose-a-build) · [CNC handoff](#cnc-handoff) · [Run locally](#run-locally)
 
-Draw a tiled sculpture, shape its surface and export a kit you can print one piece at a time. Hidden butterfly keys join neighboring tiles from underneath, so the finished sculpture can span several printer beds.
+Design a tiled relief in your browser. Draw the outline, sculpt the heights and explore how light falls across the surface. When you want to build it, export numbered parts for a 3D printer, a CNC mill or a plywood project.
 
-[![Hex Studio V6 showing Bloom, a relief of hexagons and triangles with a warm height gradient](docs/studio.jpg)](https://appleseye.github.io/Hex-Studio-Web/)
+[![Vortex in Hex Studio with a stained oak preview and linked hex width and side length controls](docs/vortex.jpg)](https://appleseye.github.io/Hex-Studio-Web/)
 
-*Bloom uses 31 tiles and 42 keys. The assembled piece measures about 602 × 596 × 116 mm.*
+*Vortex in stained oak. Each hex has a 2-inch side. The 36 tiles form a relief about 22 × 24¼ inches across.*
 
 ## Design your first piece
 
@@ -16,7 +16,7 @@ Draw a tiled sculpture, shape its surface and export a kit you can print one pie
 4. **Finish the piece.** Adjust bevels and underside numbers under **Edge & finish**. Try a gradient to see how the heights flow, or a solid color to study shadows. Colors are for preview only.
 5. **Save a copy.** Download the editable `.hex.json` file before starting another study. Your browser remembers the last workspace. Other layout drafts last until you reload.
 
-![Atoll in Split view with an editable numbered Voronoi grid on the left and its turquoise relief on the right](docs/split.jpg)
+![Atoll in Split view with an editable numbered Voronoi grid on the left and its turquoise relief on the right](docs/atoll.jpg)
 
 **Try it on Atoll** — Move **Irregularity** to zero to see the underlying square grid. Raise it and press **Randomize cells** to explore different seams while keeping the drawn footprint and height edits. Saving the design preserves the generated arrangement.
 
@@ -26,11 +26,30 @@ Draw a tiled sculpture, shape its surface and export a kit you can print one pie
 
 The numbers under a tiling describe the polygons meeting at one corner. For example, **4 · 8 · 8** means a square and two octagons. Voronoi uses the space nearest each seed point, so its cells can have different numbers of sides.
 
-**Inspect scale** — The design name sits above the assembled width, depth and height in millimeters. In **Background**, turn on the floor or either vertical grid. Fine lines are 10 mm apart, with a bold line every 50 mm.
+**Inspect scale** — The dimensions below the design name show assembled width, depth and height in your selected units. In **Background**, turn on the floor or either vertical grid. Fine lines are 10 mm apart, with a bold line every 50 mm.
 
 **Navigate** — Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan. Choose Touchpad or Mouse in Help if automatic detection gets it wrong. On touchscreens, use two fingers to pan and pinch. Press **F** to fit, **Esc** to leave fullscreen and **Ctrl/Cmd + Z** to undo.
 
-## Print and assemble
+## Choose a build
+
+Open **Build settings** and select a manufacturing method. You can change the construction while keeping the same layout. Use **Export to real life** to review the fit checks and download a versioned ZIP.
+
+| Build | Files for the workshop |
+| --- | --- |
+| 3D print | Face-down tile STLs, a reusable key STL and print quantities |
+| CNC / Solid stock | STEP solids, layered DXF profiles and setup notes |
+| Panel construction · Saw | Cut lists, numbered cap and wall drawings, sheet maps with kerf allowance and a workshop estimate |
+| Panel construction · CNC | Panel schedules plus multi-body STEP tiles, individual DXFs and nested sheet DXFs |
+
+Every kit includes a PDF drawing set, an underside map, assembly notes and an editable design. The drawing set starts with the assembled sculpture. Matching panel outlines share a cap drawing and a schedule that lists each tile’s wall height and connections.
+
+![Vortex viewed from underneath, with the U-keys visible across adjacent walls and the panel settings open](docs/panel.jpg)
+
+*The same Vortex from below. Turn off Bottom plate to reveal the open backs. Toggle Show installed U-keys to see the slots beneath them.*
+
+> **Support each tile independently.** Keys align adjacent tiles. They have no load rating. Automatic key sizing checks geometric clearance only. Do not lift or suspend a sculpture by the keys.
+
+### Print and assemble
 
 ![Underside of Arcade showing numbered octagons and squares with matching butterfly pockets along the seams](docs/underside.jpg)
 
@@ -38,16 +57,7 @@ The numbers under a tiling describe the polygons meeting at one corner. For exam
 
 Open **Export** to review connectivity and individual part sizes. Set your build volume and keep editing while the checks update. Disconnected groups and oversized parts block the kit download. Voronoi skips seams without room for both key supports.
 
-Every exported filename starts with the sculpture name and revision, for example `Pearl-v003-tile-008.stl`. The default ZIP contains the PDF, underside map, editable design and instructions, plus files for the selected method.
-
-- **Print** includes numbered tile STLs and a key STL when needed.
-- **Solid stock** includes STEP solids and DXF profiles for machining.
-- **Saw panels** include cut and sheet schedules, a workshop estimate and any required seat and block lists.
-- **CNC panels** add multi-body tile STEP files, a STEP key when needed and DXFs for profiles, sheet layouts and applicable slotted walls.
-
-Panel drawings group matching outlines. Read the example section once, then use each schedule row for the actual tile height, outside wall height, orientation and connected sides. Match T01-S03 to tile 1, side 3. C1 and B1 mark its cap and optional base. Irregular Voronoi tiles retain individual drawings.
-
-Enable **Include extra reference files** to also get alternate formats, individual SVGs and reference models. The table shows suffixes across the available downloads.
+Every exported filename starts with the sculpture name and revision, for example `Pearl-v003-tile-008.stl`. Enable **Include extra reference files** to also get alternate formats, individual SVGs and reference models. The table shows suffixes across the available downloads.
 
 | Inside the ZIP | How to use it |
 | --- | --- |
@@ -65,31 +75,13 @@ On shared sheets the ID target marks where to engrave one number per blank. Hold
 
 > **Test the fit first.** Slice two connected tiles and one key before committing to a full set. Bring the walls flush together and press the key into the underside pockets. Check for cracks, sideways play and retention when turned over. The original hex joint was tested in PLA. The newer layouts have digital checks only. Export review does not certify strength or wall mounting.
 
-## Opening older designs
+## Build details
 
-V6 reads V5 design files and looks for the previous browser draft on first launch. Legacy vertical grooves are removed when opened. Keep the original file if you need that detail. V6 generates STL files directly in the browser with Manifold. OpenSCAD is no longer required or included in exports.
-
-## Run locally
-
-Use Node.js 24 and pnpm 11.25.0. The 3D view needs WebGL 2. Solid generation uses WebAssembly.
-
-```sh
-pnpm install --frozen-lockfile --ignore-scripts
-node test.js
-node build.js
-```
-
-Serve `dist/` over HTTP. For example, with Python installed, run `python -m http.server 8000 --bind 127.0.0.1 --directory dist` and open [localhost:8000](http://localhost:8000).
-
-The [Pages workflow](.github/workflows/pages.yml) tests and publishes the build on pushes to `main`. See [dependency notices](https://appleseye.github.io/Hex-Studio-Web/licenses.txt) or [report an issue](https://github.com/Appleseye/Hex-Studio-Web/issues).
-
-## Manufacturing methods
-
-Choose the method above the Shape controls. The number and bevel settings carry across methods. The assembly map is common to all three.
+Choose the method in **Build settings**. The number and bevel settings carry across methods. The assembly map is common to all three.
 
 - **3D print** uses an open shell and reinforced key seats. The printer bed limits apply here.
 - **CNC / Solid stock** keeps the body solid. The pockets and optional marks are cut from the underside. The mass estimate uses uncut polygon prisms, excluding keys. The optional STL is a face-down reference mesh. DXFs use the assembled top view. Use BUILD.txt for setup notes. Verify workholding, cutter access, clearances and stock before cutting.
-- **Panel construction** uses a 6 mm cap and an optional 9 mm base. Set actual side thickness before exporting. Studio and the assembly drawing show vertical miter joints and horizontal plate seams. The panel sheet shows the side ring with the cap removed and a side elevation. The cuts CSV gives finished sizes without kerf or glue allowance. Short edges may require thinner stock or a revised layout.
+- **Panel construction** uses a 6 mm cap or a mitered cap matching the wall thickness, with an optional 9 mm base. Set actual side thickness before exporting. Studio and the assembly drawing show vertical miter joints and horizontal plate seams. The panel sheet shows the side ring with the cap removed and a side elevation. The cuts CSV gives finished sizes without kerf or glue allowance. Short edges may require thinner stock or a revised layout.
 
 With extra reference files enabled, the root tile STL represents the bonded tile. For separate pieces, import the STLs in one tile's **components** folder together, keeping their shared origin. T01-S03 is tile 1, side 3. All pieces share the face-down orientation of the root STL. Seam lines represent contact surfaces and add no clearance.
 
@@ -117,4 +109,20 @@ STEP generation uses [Replicad](https://github.com/sgenoud/replicad) and [replic
 
 The machining and panel exports are reference designs. They do not include machine code or certified tolerances.
 
-For open-back panels, turn off **Bottom plate**. The cap is 6 mm thick except for a mitered cap, which matches side stock. Pocketed keys in thin walls require two backing blocks. U-keys do not. Use the panel sheets and blocks.csv to locate them. Bond the blocks flush with the rim before cutting pockets. Test a sample joint before building a complete set.
+## Opening older designs
+
+V6 reads V5 design files and looks for the previous browser draft on first launch. Legacy vertical grooves are removed when opened. Keep the original file if you need that detail. V6 generates STL files directly in the browser with Manifold. OpenSCAD is no longer required or included in exports.
+
+## Run locally
+
+Use Node.js 24 and pnpm 11.25.0. The 3D view needs WebGL 2. Solid generation uses WebAssembly.
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+node test.js
+node build.js
+```
+
+Serve `dist/` over HTTP. For example, with Python installed, run `python -m http.server 8000 --bind 127.0.0.1 --directory dist` and open [localhost:8000](http://localhost:8000).
+
+The [Pages workflow](.github/workflows/pages.yml) tests and publishes the build on pushes to `main`. See [dependency notices](https://appleseye.github.io/Hex-Studio-Web/licenses.txt) or [report an issue](https://github.com/Appleseye/Hex-Studio-Web/issues).
