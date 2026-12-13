@@ -225,33 +225,26 @@ export function createScene(host,select,hover,onOrbit){
  notice.className='fitNotice';pins.className='fitPins'
  notice.setAttribute('role','status')
  host.append(pins,notice)
- let inspectFit=false,issues=[],blocked=false
+ let issues=[]
  function fitIssues(d){
-  issues=[];blocked=false;pins.replaceChildren();notice.textContent=''
+  issues=[];pins.replaceChildren();notice.textContent=''
   if(!uKey(d))return
-  const f=fork(d),trim=+(3*f.w-f.height).toFixed(5)
   for(const t of parts){
-   let error=false
-   try{wallSet(t,d);checkSupports(t,f.w,d)}catch{error=true}
-   const short=t.sides.length&&t.h-capSize(d)<3*f.w+1-1e-5
-   if(error||short)issues.push({t,error})
-   blocked||=error
+   try{wallSet(t,d);checkSupports(t,d.thickness,d)}catch{issues.push({t})}
   }
-  if(blocked)issues=issues.filter(p=>p.error)
   if(!issues.length)return
-  notice.classList.toggle('blocked',blocked)
-  notice.textContent=blocked?'U-keys hidden · Check '+issues.length+' marked tile'+(issues.length===1?'':'s'):
-   'U-key prongs shortened '+trim+' mm · '+issues.length+' low tile'+(issues.length===1?'':'s')
+  notice.classList.add('blocked')
+  notice.textContent='U-keys hidden · Check '+issues.length+' marked tile'+(issues.length===1?'':'s')
   for(const issue of issues){
    const pin=document.createElement('span')
-   pin.textContent=(blocked?'! ':'')+'T'+String(issue.t.i+1).padStart(2,'0')
-   pin.classList.toggle('blocked',blocked)
+   pin.textContent='! T'+String(issue.t.i+1).padStart(2,'0')
+   pin.className='blocked'
    pins.append(pin);issue.pin=pin
   }
  }
  const point=new T.Vector3()
  function placePins(){
-  const show=issues.length>0&&(blocked||inspectFit&&connectors.visible)
+  const show=issues.length>0
   notice.hidden=pins.hidden=!show
   if(!show)return
   const base=cam.position.z<orbit.target.z
@@ -416,8 +409,8 @@ export function createScene(host,select,hover,onOrbit){
   connectors.clear()
   if(uKey(d)&&data.edges.length&&tiles.children.every(m=>m.userData.detail)){
    const f=fork(d),shape=new T.Shape(f.outline.map(p=>new T.Vector2(...p)))
-   const g=new T.ExtrudeGeometry(shape,{depth:f.w,bevelEnabled:false})
-   g.translate(0,0,-f.w/2);g.rotateX(Math.PI/2)
+   const g=new T.ExtrudeGeometry(shape,{depth:f.keyStock,bevelEnabled:false})
+   g.translate(0,0,-f.keyStock/2);g.rotateX(Math.PI/2)
    const keys=new T.InstancedMesh(g,new T.MeshStandardMaterial({color:0xe1ad68,roughness:.7}),data.edges.length)
    data.edges.forEach(([i,j,s],k)=>{
     const t=parts[i],p=seatLocations(t,f.w)[t.sides.indexOf(s)]
@@ -482,5 +475,5 @@ export function createScene(host,select,hover,onOrbit){
  canvas.addEventListener('pointerup',e=>{if(start&&e.button===0&&Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)<4)select(hit(e));start=null})
  canvas.addEventListener('pointermove',e=>{if(!e.buttons)hover(hit(e),e)})
  canvas.addEventListener('pointerleave',()=>hover())
- return {inspectFit:value=>{inspectFit=value;queue()},surface:value=>{surface.value=value;queue()},showKeys:on=>{connectors.visible=on;queue()},known:()=>tiles.children.map(m=>m.userData.detail?m.userData.signature:null),plane,gridTint,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
+ return {surface:value=>{surface.value=value;queue()},showKeys:on=>{connectors.visible=on;queue()},known:()=>tiles.children.map(m=>m.userData.detail?m.userData.signature:null),plane,gridTint,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
 }

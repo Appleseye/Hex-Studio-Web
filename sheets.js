@@ -42,7 +42,7 @@ function blanks(d,{parts,edges}){
  }
  for(let i=0;i<edges.length;i++){
   const p=u?fork(d).outline:rect(16,straight(d)?8:8.13)
-  list.push(blank('K'+(i+1),u?w:straight(d)?6:6.2,'key',p))
+  list.push(blank('K'+(i+1),u?fork(d).keyStock:straight(d)?6:6.2,'key',p))
  }
  return list
 }

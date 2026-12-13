@@ -35,8 +35,8 @@ export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edge
   if(open)blocks+=checkSupports(t,w,d).length
  }
  const f=fork(d)
- for(let i=0;i<keys;i++)blank(u?w:straight(d)?6:6.2,u?f.width:16,u?f.height:straight(d)?8:8.13)
- if(u)volume+=keys*((f.width*f.height-f.gap*f.prong)*w-2*f.slot*f.depth*w)
+ for(let i=0;i<keys;i++)blank(u?f.keyStock:straight(d)?6:6.2,u?f.width:16,u?f.height:straight(d)?8:8.13)
+ if(u)volume+=keys*((f.width*f.height-f.gap*f.prong)*f.keyStock-2*f.slot*f.depth*w)
  for(let i=0;i<blocks;i++)blank(blockDepth(w),12,10)
  volume+=blocks*120*blockDepth(w)
 

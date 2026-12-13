@@ -4,7 +4,7 @@ export const openBack=d=>d.method==="panel"&&d.plate===false
 export const lid=d=>d.method==='panel'?d.lid||'overlay':'overlay'
 export const uKey=d=>d?.method==='panel'&&d.plate===false&&d.join==='u'
 // Use an available cutter width only for a modest sliding allowance.
-// The key itself is always cut from measured wall-stock offcuts.
+// Only thickness through the slot depends on key stock. The opening spans two walls.
 const routerBits=[3.175,4,4.7625,5,6,6.35,8,9.525,10,12,12.7,16,19.05]
 // Keep one key pattern per kit. Only trim the prongs, leaving at
 // least one stock thickness of engagement and 1 mm below the cap.
@@ -18,10 +18,12 @@ export function fork(d){
  const gap=round(2*w+.2),width=round(gap+2*w),web=round(1.5*w)
  const height=round(Math.max(web+w,Math.min(3*w,d.forkLimit??Infinity)))
  const prong=round(height-web)
+ const keyStock=d.keyStock==='six'&&Math.abs(w-6.35)<1e-6?6:w
  const bits=d.sheetMode==='cnc'?[d.bit??6.35]:routerBits
- const match=d.slotFit!=='stock'&&bits.find(b=>b-w>=.15-1e-6&&b-w<=.4+1e-6)
- const slot=round(match||w+.2),depth=round(web+.1),a=width/2,b=gap/2
- return {w,gap,width,height,web,prong,slot,depth,clearance:round(slot-w),matched:!!match,outline:[[-a,0],[a,0],[a,height],[b,height],[b,web],[-b,web],[-b,height],[-a,height]]}
+ const match=d.slotFit!=='stock'&&bits.find(b=>b-keyStock>=.15-1e-6&&b-keyStock<=.4+1e-6)
+ const slot=round(match||keyStock+.2),depth=round(web+.1),a=width/2,b=gap/2
+ const quarter=Math.abs(keyStock-6.35)<1e-6&&bits.includes(6.35)
+ return {w,keyStock,quarter,gap,width,height,web,prong,slot,depth,clearance:round(slot-keyStock),matched:!!match,outline:[[-a,0],[a,0],[a,height],[b,height],[b,web],[-b,web],[-b,height],[-a,height]]}
 }
 export const straight=d=>d?.method==='panel'&&d.join==='straight'
 export const capSize=d=>lid(d)==='miter'?d.thickness:cap

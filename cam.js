@@ -4,7 +4,7 @@ export const isCNC=d=>d.method==='cnc'&&d.solidMode!=='manual'||(d.method==='pan
 const rect=(x,y)=>[[-x,-y],[x,-y],[x,y],[-x,y]]
 export function keyPart(d){
  const path=uKey(d)?fork(d).outline:straight(d)?rect(8,4):butterfly(keyScale(d))
- return {path,h:uKey(d)?d.thickness:straight(d)?6:keyDepth(d)}
+ return {path,h:uKey(d)?fork(d).keyStock:straight(d)?6:keyDepth(d)}
 }
 export function cutterNote(d){
  if(d.sheetMode!=='cnc'||!uKey(d))return ''

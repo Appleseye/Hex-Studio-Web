@@ -353,7 +353,7 @@ function renderStudies(){
   const b=document.createElement('button'),img=new Image()
   img.alt='';img.src=thumbnail(doc)
   b.append(img,doc.name);b.dataset.study=doc.name
-  b.onclick=()=>replace({...doc,method:d.method,material:d.material,solidMode:d.solidMode,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,slotFit:d.slotFit,kerf:d.kerf,bit:d.bit,wrap:d.wrap});$('studies').append(b)
+  b.onclick=()=>replace({...doc,method:d.method,material:d.material,solidMode:d.solidMode,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,slotFit:d.slotFit,keyStock:d.keyStock,kerf:d.kerf,bit:d.bit,wrap:d.wrap});$('studies').append(b)
  }
 }
 $('new').onclick=()=>{
@@ -362,7 +362,6 @@ $('new').onclick=()=>{
  changeMode('Draw')
 }
 function tab(id){
- scene?.inspectFit(id==='build')
  if(id!=='build')$('review').hidden=true
  for(const button of document.querySelectorAll('.tabs button')){
   const active=button.id===id
@@ -536,7 +535,7 @@ $('layouts').onclick=e=>{
  drafts.set(d.layout||'hex',clone(d))
  const draft=drafts.get(next)??{...(next==='hex'?studies.Vortex:sample(next)),step:0}
  const oversized=!(d.method==='panel'||d.method==='cnc')&&(Object.entries(ranges({...draft,method:'print'})).some(([k,[,max]])=>draft[k]>max)||draft.tiles.some(t=>t.height>180))
- replace({...draft,method:oversized?draft.method:d.method,material:d.material,solidMode:d.solidMode,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,slotFit:d.slotFit,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
+ replace({...draft,method:oversized?draft.method:d.method,material:d.material,solidMode:d.solidMode,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printJoint:d.printJoint,printSize:d.printSize,keySize:d.keySize,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,strength:d.strength,sheen:d.sheen,lightRig:d.lightRig,grain:d.grain,sheetMode:d.sheetMode,slotFit:d.slotFit,keyStock:d.keyStock,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
 }
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
@@ -643,7 +642,7 @@ for(const id of ['sheen','lightRig'])$(id).onclick=e=>{
 }
 $('clearWood').onclick=()=>changeDesign('wood','')
 $('grain').onchange=$('panelGrain').onchange=e=>changeDesign('grain',e.target.value)
-for(const k of ['keySize','material','printSize','solidMode','slotFit'])$(k).onchange=e=>changeDesign(k,e.target.value)
+for(const k of ['keySize','material','printSize','solidMode','slotFit','keyStock'])$(k).onchange=e=>changeDesign(k,e.target.value)
 function solidControls(){
  $('printKeyRow').hidden=['cnc','panel'].includes(d.method)
  $('printSize').value=d.printSize||'auto'
@@ -694,11 +693,14 @@ function controls(){
  $('grain').value=$('panelGrain').value=d.grain||'vertical'
  $('slotSettings').hidden=!uKey(d)
  if(uKey(d)){
+  $('keyStockRow').hidden=Math.abs(d.thickness-6.35)>1e-6
+  $('keyStock').value=d.keyStock||'wall'
   $('slotFit').value=d.slotFit||'auto'
   const f=fork(fitFork(d,data.parts))
   const bit=stockSize(f.slot,true)
-  const tool=f.matched?bit+' bit':bit+' slot · widen with a smaller bit'
-  $('slotInfo').textContent=tool+' · '+stockSize(f.w,true)+' wall offcuts for keys · '+f.clearance+' mm total clearance. Test on scrap.'+(f.height<3*f.w-1e-5?' Prongs shortened to '+f.prong+' mm for low tiles.':'')
+  const tool=f.matched?bit+' bit · one cutter width':f.quarter?'1/4 in bit · widen slot to 6.55 mm':bit+' slot · widen with a smaller bit'
+  $('slotInfo').textContent=tool+' · '+f.clearance+' mm total clearance. Test on scrap.'+
+   (data.edges.length?' All '+data.edges.length+' keys use one '+f.height+' mm tall pattern.':'')
  }
  $('sheetMode').value=d.sheetMode||'saw'
  $('wrapLabel').hidden=!cnc
@@ -879,7 +881,7 @@ function exportSnapshot(){
  }
  const method=$('method').value
  const name=filename()+(method==='print'?'':method==='cnc'&&!isCNC(d)?'-solid':'-'+method),key='hexstudio:export:'+name.toLowerCase()
- const snapshot=(method==='print'?'print-keys2/':method==='panel'?'panel-slots/':'cam1/')+JSON.stringify(d)+(inch?'in':'mm')
+ const snapshot=(method==='print'?'print-keys2/':method==='panel'?'panel-keys/':'cam1/')+JSON.stringify(d)+(inch?'in':'mm')
  let last=revisions.get(key)
  try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
  const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1

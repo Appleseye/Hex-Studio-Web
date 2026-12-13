@@ -192,7 +192,7 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
  }
  if(uKey(d)){
   const f=fork(d)
-  if(!t)notes.splice(1,4,'Opening   '+length(d,f.gap)+' wide','Prongs   '+length(d,f.w)+' wide x '+length(d,f.prong)+' high','Bridge   '+length(d,f.web)+' high','Stock   '+length(d,f.w)+' thick')
+  if(!t)notes.splice(1,4,'Opening   '+length(d,f.gap)+' wide','Prongs   '+length(d,f.w)+' wide x '+length(d,f.prong)+' high','Bridge   '+length(d,f.web)+' high','Stock   '+length(d,f.keyStock)+' thick')
   else notes.splice(2,notes.length-2,'U-key slots   '+t.sides.length,'Through wall / '+stockSize(f.slot,d.inch)+' wide','Depth from rim   '+f.depth+' mm','ID recess   '+(d.numbers?'0.6 mm':'none'))
  }
  const batch=!!copies
@@ -382,7 +382,7 @@ function elevation(t,d,sides){
 
 const rowPitch=sides=>Math.min(26,Math.floor(230/sides.length))
 export function forkSheet(d,count){
- const stock=stockSize(d.thickness,d.inch)
+ const stock=stockSize(fork(d).keyStock,d.inch)
  d={...d,inch:false}
  const f=fork(d),s=80/f.w,w=f.w*s,g=f.gap*s/2,a=f.width*s/2
  const outline=(x,y)=>path('M'+f.outline.map(([u,v])=>[x+s*u,y-s*v]).join('L')+'L'+[x-a,y],'#007e86',2)
@@ -393,13 +393,13 @@ export function forkSheet(d,count){
  ${path('M40 75H960M500 75V530M40 530H960')}
  ${text(65,110,'01   KEY PROFILE   /   STOCK '+stock,15)+text(545,110,'02   INSTALLED   /   SECTION AT SLOT',15)}
  ${outline(265,440)+dimension(d,265-a,265+a,473,f.width)+dimension(d,265-g,265+g,176,f.gap)}
- ${text(265,300,'Opening depth '+length(d,f.prong),13,'middle')+text(265,378,'Bridge height '+length(d,f.web),14,'middle')}
+ ${text(265,300,'Opening depth '+f.prong,13,'middle')+text(265,378,'Bridge height '+f.web,14,'middle')}
  ${wall(655,157,283-f.depth*s)+wall(735,157,283-f.depth*s)+outline(735,440)}
  ${path('M535 440H935','#ac482d',1)+text(735,466,'RIM   /   BRIDGE FLUSH',14,'middle')}
- ${text(52,565,'1   Cut keys from wall offcuts. Test '+(f.matched?'a '+stockSize(f.slot,true)+' bit':'the slot width')+' on two scraps first.',15)}
- ${text(52,598,'2   Check the key slides in by hand and the bridge sits flush with both rims.',15)}
+ ${text(52,565,'1   Make all '+count+' keys alike from '+(f.keyStock===f.w?'wall offcuts':'separate 6 mm stock')+'. Test a pair on scrap first.',15)}
+ ${text(52,598,f.quarter?'2   Use a 1/4 in bit. Widen the slot equally on both sides to 6.55 mm.':f.matched?'2   Use a '+stockSize(f.slot,true)+' bit. Check the key slides in by hand and sits flush.':'2   Widen the slot to fit. Check the key slides in by hand and sits flush.',15)}
  ${text(52,631,'3   Hold walls together. Fit one prong inside each tile. Dry fit before gluing.',15)}
- ${text(52,651,cutterNote(d),12)}
+ ${text(52,651,cutterNote(d)||('Finished height '+f.height+' mm. Keep the key stock at full thickness.'),12)}
  ${text(52,680,'Slot target '+f.slot+' mm wide x '+f.depth+' mm up from rim. '+f.clearance+' mm total side clearance. Allow 0.1 mm above bridge.',13)}
  </svg>`
 }
@@ -495,7 +495,7 @@ export function blankSheets(walls,d){
    text(40,578,centered&&same?'Mark the center '+length(d,runs[0].width/2)+' '+unit(d)+' from the left edge. Cap up, outside face toward you.':
     centered?'Mark the midpoint of each bottom edge. Check the wall cards.':'Use the center on each wall card. Some slots are off center.',13)+
    text(40,600,(f.matched?'Use a '+stockSize(f.slot,true)+' bit':'Cut '+f.slot+' mm wide')+'. Route '+f.depth+' mm up from the bottom, through the full thickness.',13)+
-   text(40,622,'Use wall offcuts for keys. Allow '+f.clearance+' mm total play. Square the inside corners.',13)+
+   text(40,622,(f.quarter?'Widen with a 1/4 in bit. Keep keys full thickness.':f.keyStock===f.w?'Use wall offcuts for keys.':'Use separate 6 mm keys.')+' Allow '+f.clearance+' mm total play.',13)+
    text(40,644,'Check that the bridge sits flush with both rims before routing the batch.',13)+
    text(40,666,'Finish the miters to each pattern. Keep the outside face long.',13)+'</svg>')
  }

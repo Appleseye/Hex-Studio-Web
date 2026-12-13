@@ -591,6 +591,17 @@ for(const [thickness,slot] of [[6,6.35],[6.35,6.55],[5.75,6],[12.7,12.9],[18.8,1
  const kit=readKit(result.file)
  assert(strFromU8(kit['cuts.csv']).includes('u-key,25.6,12.9,18.05'))
  assert(strFromU8(kit['seats.csv']).includes('u-key,6.55'))
+ const thin={...fitted,keyStock:'six'},k=fork(thin)
+ assert.equal(k.slot,6.35);assert.equal(k.keyStock,6)
+ assert.deepEqual(k.outline,f.outline)
+ assert.equal(keyPart(thin).h,6)
+ assert(Math.abs(meshVolume(build(thin))-6*(k.width*k.height-k.gap*k.prong))<.01)
+ await globalThis.onmessage({data:{d:{...d,keyStock:'six'},mode:'kit',references:true}})
+ assert(!result.error,result.error)
+ const alt=readKit(result.file)
+ assert(strFromU8(alt['cuts.csv']).includes('u-key,25.6,12.9,18.05,0,0,6,'))
+ assert(strFromU8(alt['seats.csv']).includes('u-key,6.35'))
+ assert(strFromU8(alt['BUILD.txt']).includes('6 mm separate stock'))
 }
 console.log('U-key alignment, clearance, slot volume and exports passed')
 const workshop={...studies.Vortex,method:'panel',plate:false,join:'u',lid:'miter',thickness:12.7,width:254,tiles:[{q:0,r:0,height:127},{q:1,r:0,height:152.4}]}
