@@ -1,5 +1,21 @@
 import init from 'manifold-3d'
-export const outline=[[-8,-5],[-2.2,-2.5],[2.2,-2.5],[8,-5],[8,5],[2.2,2.5],[-2.2,2.5],[-8,5]]
+const corners=[[-8,-5],[-2.2,-2.5],[2.2,-2.5],[8,-5],[8,5],[2.2,2.5],[-2.2,2.5],[-8,5]]
+export const radius=1.8
+// Tangent arcs at both the lobes and the re-entrant waist corners.
+export const outline=corners.flatMap(([x,y],i)=>{
+ const angle=j=>Math.atan2(corners[j][1]-y,corners[j][0]-x)
+ const incoming=angle((i+7)%8)+Math.PI
+ const delta=angle((i+1)%8)-incoming
+ const turn=Math.atan2(Math.sin(delta),Math.cos(delta))
+ const trim=radius*Math.tan(Math.abs(turn)/2),r=Math.sign(turn)*radius
+ const cx=x-trim*Math.cos(incoming)-r*Math.sin(incoming)
+ const cy=y-trim*Math.sin(incoming)+r*Math.cos(incoming)
+ const n=Math.ceil(Math.abs(turn)/(Math.PI/24))
+ return Array.from({length:n+1},(_,k)=>{
+  const a=incoming+turn*k/n
+  return [cx+r*Math.sin(a),cy-r*Math.cos(a)].map(v=>+v.toFixed(7))
+ })
+})
 export async function kernel(){
  const m=await init(globalThis.embeddedWasm?{wasmBinary:globalThis.embeddedWasm,locateFile:name=>name}:{});m.setup()
  const {Manifold:M,CrossSection:C}=m

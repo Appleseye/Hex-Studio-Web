@@ -12,6 +12,17 @@ for(const study of Object.values(studies)){
 }
 import {studies,validate,resolve,patterns} from './model.js'
 import {kernel,binary} from './cad.js'
+import {views,drawing} from './drawings.js'
+import {outline} from './cad.js'
+function checkDrawing(mesh,t,d){
+ const {top,base,section,bounds}=views(mesh)
+ assert(top.length&&base.length&&section.length)
+ assert(Math.abs(bounds[2][1]-(t?.h??6.2))<.001)
+ const {svg,dxf}=drawing('test',mesh,t?.points||outline,1,d,t)
+ assert(!/NaN|undefined|Infinity/.test(svg+dxf))
+ if(!t)assert.match(svg,/Waist +5 wide/)
+ assert(dxf.includes('LWPOLYLINE')&&dxf.includes('$INSUNITS'))
+}
 const build=await kernel()
 function closed(mesh){
  const {triVerts:idx,vertProperties:p}=mesh
@@ -31,7 +42,8 @@ function closed(mesh){
 }
 const key=build(null)
 closed(key)
-for(const [k,n] of [16,10,6.2].entries()){
+checkDrawing(key)
+for(const [k,n] of [16,8.126,6.2].entries()){
  const vals=key.vertProperties.filter((v,i)=>i%3===k)
  assert(Math.abs(Math.max(...vals)-Math.min(...vals)-n)<.001)
 }
@@ -40,6 +52,7 @@ for(const study of Object.values(studies)){
  assert.equal(edges.length*2,parts.reduce((n,t)=>n+t.sides.length,0))
  for(const t of parts){
   const mesh=build(study,t)
+  checkDrawing(mesh,t,study)
   closed(mesh)
   assert.equal(binary(mesh,t.h).length,84+50*mesh.triVerts.length/3)
  }

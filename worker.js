@@ -1,4 +1,5 @@
-import {kernel,binary} from './cad.js'
+import {kernel,binary,outline} from './cad.js'
+import {drawing} from './drawings.js'
 import {validate,resolve,meshKey} from './model.js'
 import {zipSync,strToU8} from 'fflate'
 const ready=kernel()
@@ -25,10 +26,24 @@ onmessage=async({data:{d,id,mode,known}})=>{
   if(mode==='preview')return postMessage({mode,id,meshes})
   const files={'design.hex.json':strToU8(JSON.stringify(d,null,2)),
   'front.svg':strToU8(map(d,parts,false)),'underside.svg':strToU8(map(d,parts,true)),
-  'PRINT.txt':strToU8('Print each numbered tile once, face down as supplied. Print '+edges.length+' copies of the butterfly key. Check fit with two adjacent tiles before printing the full set. Dimensions in mm.'),
+  'PRINT.txt':strToU8('Rounded R1.8 keys and pockets belong together. Do not mix with earlier sharp keys. Print each numbered tile once, face down as supplied. Print '+edges.length+' copies of the butterfly key. Check fit with two adjacent tiles before printing the full set. Dimensions in mm.'),
   'tiles.csv':strToU8('tile,q,r,height_mm,neighbors\n'+parts.map(t=>[t.i+1,t.q,t.r,t.h,edges.filter(([a,b])=>a===t.i||b===t.i).map(([a,b])=>1+(a===t.i?b:a)).join(' ')].join(',')).join('\n'))}
-  if(edges.length)files['butterfly-key.stl']=binary(build(d))
-  parts.forEach((t,i)=>files['tile-'+String(i+1).padStart(3,'0')+'.stl']=binary(meshes[i],t.h))
+  const pages=[]
+  function part(name,mesh,t){
+   files[name+'.stl']=binary(mesh,t?.h)
+   const {svg,dxf}=drawing(name,mesh,t?.points||outline,t?1:edges.length,d,t)
+   files['drawings/'+name+'.svg']=strToU8(svg)
+   files['profiles/'+name+'.dxf']=strToU8(dxf)
+   pages.push('<img alt="'+name+'" src="drawings/'+name+'.svg">')
+  }
+  parts.forEach((t,i)=>part('tile-'+String(i+1).padStart(3,'0'),meshes[i],t))
+  if(edges.length)part('butterfly-key',build(d))
+  files['Drawing set.html']=strToU8(`<!doctype html><meta charset="utf-8"><title>Hex Studio drawings</title>
+   <style>body{background:#26323c;color:white;font:16px system-ui;margin:auto;max-width:1100px;padding:16px}
+   img{display:block;width:100%;margin:18px auto} @page{size:A4 landscape;margin:6mm}
+   @media print{body{padding:0;background:white}header{display:none}img{width:96%;height:185mm;object-fit:contain;margin:0 auto;break-inside:avoid}img+img{break-before:page}}</style>
+   <header><h1>Hex Studio / ${pages.length} sheets</h1>Print or save as PDF in landscape. Dimensions in mm, rounded to 0.01. Red lines mark dimensions and the section plane. Grey underside lines show interior levels.
+   <p>DXF profiles are 1:1 in assembled XY, viewed from above. Isolate one layer at a time. STOCK is the nominal closed outline. FACE and BASE are separate surface boundaries and can overlap STOCK. Flip Y for the face-down tile STL. These are references, not toolpaths. Confirm depth, fit, cutter radii and access before machining.</p></header>`+pages.join(''))
   const file=zipSync(files,{level:4});postMessage({id,mode,file},[file.buffer])
  }catch(e){postMessage({id,mode,error:String(e)})}
 }
