@@ -5,25 +5,7 @@ const area=p=>Math.abs(p.reduce((sum,[x,y],i)=>{
  return sum+x*b-y*a
 },0))/2
 const span=(p,k)=>Math.max(...p.map(v=>v[k]))-Math.min(...p.map(v=>v[k]))
-// Shelf packing of bounding rectangles, with one orientation per blank.
-function sheets(rects){
- const bins=[]
- for(const [x,y] of rects.sort((a,b)=>b[1]-a[1])){
-  if(x>1219.2||y>2438.4)return null
-  let row
-  for(const bin of bins){
-   row=bin.rows.find(r=>r.w+x<=1219.2&&r.h>=y)
-   if(row)break
-  }
-  if(!row){
-   let bin=bins.find(b=>b.h+y<=2438.4)
-   if(!bin){bin={rows:[],h:0};bins.push(bin)}
-   row={w:0,h:y};bin.rows.push(row);bin.h+=y+3
-  }
-  row.w+=x+3
- }
- return bins.length
-}
+import {sheetPlan} from './sheets.js'
 export function estimate(d,{parts,edges},inch=false){
  const w=d.thickness??3,open=openBack(d),u=uKey(d),keys=edges.length
  const stock=new Map(),cuts=new Set(),angles=new Set(),stops=new Set(),caps=new Set()
@@ -52,15 +34,18 @@ export function estimate(d,{parts,edges},inch=false){
  const f=fork(d)
  for(let i=0;i<keys;i++)blank(u?w:straight(d)?6:6.2,u?f.width:16,u?f.height:straight(d)?8:8.13)
  if(u)volume+=keys*((f.width*f.height-f.gap*f.web)*w-2*f.slot*f.depth*w)
+ for(let i=0;i<blocks;i++)blank(blockDepth(w),12,10)
  volume+=blocks*120*blockDepth(w)
- const stockLines=[],unit=inch?' in':' mm'
- let total=0,oversize=false
+ const plan=sheetPlan(d,{parts,edges})
+ const total=plan.bins.length,oversize=plan.oversize.length>0
+ const dim=x=>inch?+(x/25.4).toFixed(4):+x.toFixed(3),unit=inch?' in':' mm'
+ const stockLines=[(plan.cnc?'CNC bit ':'Saw kerf ')+dim(plan.gap)+unit+' · '+(d.grain||'vertical')+' grain']
+ if(d.wood)stockLines.push(d.wood+' · '+(d.stain||'Natural')+' preview')
  for(const [g,list] of stock){
-  const n=sheets(list)
-  if(!n)oversize=true
-  total+=n||0
-  stockLines.push((inch?+(g/25.4).toFixed(4):g)+unit+'   ·   '+list.length+' blanks   ·   '+(n?n+' sheet'+(n===1?'':'s'):'oversize'))
+  const n=plan.bins.filter(b=>b.stock===g).length
+  stockLines.push(dim(g)+unit+'   ·   '+list.length+' blanks   ·   '+(n?n+' sheet'+(n===1?'':'s'):'oversize'))
  }
+ if(plan.wrap)stockLines.push(plan.splits.length?'Wrap splits on tiles '+plan.splits.join(', '):'Each wall run fits in one piece of stock.')
  const fixtures=['Side miter fence','Cap template','Assembly cradle']
  if(lid(d)==='miter')fixtures.push('45° top bevel')
  if(keys)fixtures.push('Slot stops',u?'U-key jig':straight(d)?'Key strip stop':'Butterfly template')
@@ -81,8 +66,8 @@ export function estimate(d,{parts,edges},inch=false){
   fixtures.length+' suggested setups (~'+Math.round(setup)+' h included)',
   fixtures.join(' · '),
   ...tips,
-  'Planning estimate for one experienced woodworker. Includes first-time jigs, cutting, fitting, glue-up and finishing. Excludes drying and installation.',
-  '4 × 8 ft sheets by thickness, rectangular blanks, 3 mm kerf. Keys included, blocks from offcuts. Grain, defects and edge trim can change yields.',
+  'Manual labor benchmark for one experienced woodworker. Includes first-time jigs, cutting, fitting, glue-up and finishing. Excludes drying and installation.',
+  '4 × 8 ft sheets by thickness, rectangular blanks. Keys and any backing blocks included. Defects and trim can change yields.',
   'Approximate weight at 650 kg/m³ before finish. Small recesses and bevels ignored.'
  ]
 }

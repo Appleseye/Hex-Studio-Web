@@ -1,3 +1,4 @@
+import {sheetFiles,sheetPlan} from './sheets.js'
 import {estimate} from './estimate.js'
 import {fork,uKey,seatLocations,straight,capSize,lid,blockDepth,wallSet,panelID,openBack,checkSupports,panels,methods} from './fabrication.js'
 import {kernel,binary,keyShape} from './cad.js'
@@ -158,6 +159,17 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false}})=>{
    files[filename]=strToU8([head.replaceAll('_mm','_in'),...rows.map(row=>row.split(',').map((v,i)=>v&&columns[i]?.endsWith('_mm')?+(Number(v)/25.4).toFixed(5):v).join(','))].join('\n'))
   }
   files['parts.csv']=strToU8(index.join('\n'))
+  if(panel){
+   const plan=sheetPlan(d,{parts,edges})
+   if(plan.oversize.length)throw Error('Oversize blanks '+plan.oversize.join(', '))
+   const layout=sheetFiles(plan,inch)
+   for(const [name,svg] of layout.pages){
+    sheets.push(svg)
+    files['drawings/'+name+'.svg']=strToU8(svg)
+    pages.push('<img alt="'+name+'" src="drawings/'+name+'.svg">')
+   }
+   for(const [name,contents] of Object.entries(layout.files))files['sheet-layout/'+name]=strToU8(contents)
+  }
   files['Drawing set.pdf']=drawingPDF(sheets)
   files['Drawing set.html']=strToU8(`<!doctype html><meta charset="utf-8"><title>Hex Studio drawings</title>
    <style>body{background:#26323c;color:white;font:16px system-ui;margin:auto;max-width:1100px;padding:16px}

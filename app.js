@@ -1,3 +1,5 @@
+import {woods,stains,tone} from './wood.js'
+import {sheetPlan} from './sheets.js'
 import {estimate} from './estimate.js'
 import {navigationPreference} from './navigation.js'
 import {bodyGroups} from './groups.js'
@@ -332,7 +334,7 @@ function renderStudies(){
   const b=document.createElement('button'),img=new Image()
   img.alt='';img.src=thumbnail(doc)
   b.append(img,doc.name);b.dataset.study=doc.name
-  b.onclick=()=>replace({...doc,method:d.method,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join});$('studies').append(b)
+  b.onclick=()=>replace({...doc,method:d.method,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap});$('studies').append(b)
  }
 }
 $('new').onclick=()=>{
@@ -477,7 +479,7 @@ $('layouts').onclick=e=>{
  drafts.set(d.layout||'hex',clone(d))
  const draft=drafts.get(next)??(next==='hex'?studies.Vortex:sample(next))
  const oversized=!(d.method==='panel'||d.method==='cnc')&&(Object.entries(limits).some(([k,[,max]])=>draft[k]>max)||draft.tiles.some(t=>t.height>180))
- replace({...draft,method:oversized?draft.method:d.method,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join})
+ replace({...draft,method:oversized?draft.method:d.method,plate:d.plate,thickness:d.thickness,lid:d.lid,join:d.join,wood:d.wood,stain:d.stain,grain:d.grain,sheetMode:d.sheetMode,kerf:d.kerf,bit:d.bit,wrap:d.wrap})
 }
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
@@ -506,7 +508,7 @@ for(const [name,colors] of Object.entries(palettes)){
  b.append(strip,name)
  b.onclick=()=>{
   if(name===d.palette)return
-  begin();remember();d.palette=name;refresh()
+  begin();remember();d.wood='';d.palette=name;refresh()
  }
  $(gradient?'gradients':'solids').append(b)
 }
@@ -520,6 +522,27 @@ function dimensions(parts){
  values.push(Math.max(...parts.map(t=>t.h)))
  return values.map(x=>inch?display(x):+x.toFixed(1)).join(' × ')+(inch?' in':' mm')
 }
+$('panelGrain').innerHTML=$('grain').innerHTML
+function changeDesign(k,v){begin();remember();d[k]=v;refresh()}
+for(const [id,values,prop] of [['species',woods,'wood'],['stains',stains,'stain']]){
+ for(const name of Object.keys(values)){
+  const b=document.createElement('button')
+  b.dataset[prop]=name;b.title=name;b.setAttribute('aria-label',name)
+  b.innerHTML='<i></i>'+(prop==='wood'?name:'')
+  b.firstChild.style.backgroundColor=prop==='wood'?tone(name):tone('Oak',name)
+  b.onclick=()=>changeDesign(prop,name)
+  $(id).append(b)
+ }
+}
+$('clearWood').onclick=()=>changeDesign('wood','')
+$('grain').onchange=$('panelGrain').onchange=e=>changeDesign('grain',e.target.value)
+$('sheetMode').onchange=e=>changeDesign('sheetMode',e.target.value)
+$('wrap').onchange=e=>changeDesign('wrap',e.target.checked)
+$('cutGap').onchange=e=>{
+ const val=mm(+e.target.value)
+ if(val<.1||val>30){message(labelMM('Choose between 0.1 mm and 30 mm'));controls();return}
+ changeDesign(d.sheetMode==='cnc'?'bit':'kerf',val)
+}
 function units(on){
  inch=on
  try{localStorage.setItem('hexstudio:units',inch?'in':'mm')}catch{}
@@ -528,6 +551,20 @@ function units(on){
 $('metric').onclick=()=>units(false)
 $('imperial').onclick=()=>units(true)
 function controls(){
+ const cnc=d.sheetMode==='cnc'
+ $('woodFinish').hidden=!d.wood
+ $('clearWood').hidden=!d.wood
+ $('grain').value=$('panelGrain').value=d.grain||'vertical'
+ $('sheetMode').value=d.sheetMode||'saw'
+ $('wrapLabel').hidden=!cnc
+ $('wrap').checked=d.wrap!==false
+ $('wrapNote').textContent=cnc?'Long grain follows the 8 ft edge. Shared cuts need one tool diameter. Check splits at export.':'Long grain follows the 8 ft edge. Change wood and stain in Edge & finish.'
+ $('gapLabel').textContent=(cnc?'Bit diameter':'Saw kerf')+(inch?' (in)':' (mm)')
+ $('cutGap').value=display(cnc?d.bit??6.35:d.kerf??3)
+ highlight('species','wood',d.wood)
+ highlight('stains','stain',d.stain||'Natural')
+ $('stainName').textContent=d.stain||'Natural'
+ if(d.wood)for(const b of $('stains').children)b.firstChild.style.backgroundColor=tone(d.wood,b.dataset.stain)
  $('metric').setAttribute('aria-pressed',String(!inch))
  $('imperial').setAttribute('aria-pressed',String(inch))
  $('stockLabel').textContent='Side thickness ('+(inch?'in':'mm')+')'
@@ -588,10 +625,10 @@ function controls(){
  fields.angle.div.hidden=!['Dunes','Gradient','Tide'].includes(d.pattern)
  fields.maximum.div.hidden=fields.step.div.hidden=d.pattern==='Level'
  $('restore').hidden=!d.tiles.some(t=>t.height!=null)
- if($('swatches').dataset.palette!==d.palette){
-  $('swatches').dataset.palette=d.palette
-  $('paletteName').textContent=d.palette
-  highlight('swatches','palette',d.palette)
+ if($('swatches').dataset.palette!==(d.wood||d.palette)){
+  $('swatches').dataset.palette=d.wood||d.palette
+  $('paletteName').textContent=d.wood||d.palette
+  highlight('swatches','palette',d.wood?'':d.palette)
  }
  for(const b of $('studies').children)b.classList.toggle('current',b.dataset.study===d.name)
 }
@@ -737,6 +774,9 @@ function review(){
  if(d.layout)lines.push('Experimental layout. Physical fit untested.')
  $('budget').hidden=!panel||invalid||!parts.length
  if(!$('budget').hidden){
+  const plan=sheetPlan(d,data)
+  if(plan.oversize.length){invalid=true;lines.push('Too large for sheet stock: '+plan.oversize.join(', ')+'. Reduce width or change grain.')}
+  if(plan.wrap)lines.push(plan.splits.length?plan.splits.length+' wall runs split. See breakdown.':'All wall runs continuous.')
   const [time,area,...more]=estimate(d,data,inch)
   $('budget').firstElementChild.textContent=time
   $('budget').children[1].textContent=area

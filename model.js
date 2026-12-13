@@ -4,6 +4,7 @@ import Vortex from './site/Vortex.hex.json' with {type:'json'}
 import Caldera from './site/Caldera.hex.json' with {type:'json'}
 import Drift from './site/Drift.hex.json' with {type:'json'}
 export const studies={Vortex,Caldera,Drift}
+import {woodValid} from './wood.js'
 export const palettes={
  Oxblood:['#572e43','#964051','#cc6557','#edab77','#f7dfba'],
  Moonstone:['#393749','#66597b','#9588ad','#d7b8b0','#f2e2d4'],
@@ -141,9 +142,13 @@ export function gallery(layout){
 }
 export function validate(d){
  const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Open a v5 .hex.json file.')}
- check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>['lid','join','method','thickness','layout','plate'].includes(k)||Object.hasOwn(Vortex,k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
+ check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>['wood','stain','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'].includes(k)||Object.hasOwn(Vortex,k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
  check(d.method===undefined||['print','cnc','panel'].includes(d.method))
  check(d.lid===undefined||['overlay','inset','miter'].includes(d.lid))
+ check(woodValid(d))
+ check(d.sheetMode===undefined||['saw','cnc'].includes(d.sheetMode))
+ check(d.wrap===undefined||typeof d.wrap==='boolean')
+ for(const value of [d.kerf,d.bit])check(value===undefined||Number.isFinite(value)&&value>=.1&&value<=30)
  check(d.join===undefined||['straight','butterfly','u'].includes(d.join))
  check(d.method!=='panel'||d.join!=='u'||d.plate===false)
  check(d.plate===undefined||typeof d.plate==="boolean")

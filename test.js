@@ -452,6 +452,29 @@ assert(strFromU8(imperialKit['cuts.csv']).includes('thickness_in'))
 assert(strFromU8(imperialKit['drawings/tile-001-panels.svg']).includes('Side stock 0.5 in'))
 assert(strFromU8(imperialKit['seats.csv']).includes('0.75394'))
 console.log('Workshop summary, inch drawings and unchanged machine geometry passed')
+import {sheetPlan,sheetFiles} from './sheets.js'
+for(const grain of ['vertical','horizontal','mixed'])for(const sheetMode of ['saw','cnc'])for(const wrap of [true,false]){
+ const d={...workshop,...{layout:undefined},grain,sheetMode,wrap,wood:'Ash',stain:'Honey',width:260,kerf:3.175,bit:6.35}
+ const data=resolve(d),plan=sheetPlan(d,data)
+ assert.equal(plan.oversize.length,0)
+ assert.equal(plan.splits.length,0)
+ const ids=new Set()
+ for(const bin of plan.bins)for(const [i,p] of bin.items.entries()){
+  assert(!ids.has(p.id));ids.add(p.id)
+  assert(p.x>=plan.margin&&p.y>=plan.margin&&p.x+p.w<=2438.4-plan.margin+.00001&&p.y+p.h<=1219.2-plan.margin+.00001)
+  for(const q of bin.items.slice(0,i)){
+   assert(Math.max(p.x-q.x-q.w,q.x-p.x-p.w,p.y-q.y-q.h,q.y-p.y-p.h)>=plan.gap-.00001)
+  }
+  if(plan.wrap&&p.group&&p.id.endsWith('02')){
+   const q=bin.items[i-1]
+   assert.equal(q.group,p.group)
+   assert(Math.abs(p.turn?p.y-q.y-q.h-plan.gap:p.x-q.x-q.w-plan.gap)<.00001)
+  }
+ }
+ assert.equal(ids.size,15)
+ assert.equal(sheetFiles(plan,false).files['sheet-layout.csv'].split('\n').length,16)
+}
+console.log('Saw and CNC clearance, grain runs and stock coverage passed')
 
 const vd={...gallery('voronoi')[0],method:'panel',plate:false,thickness:3,tiles:[{q:0,r:0}]}
 await globalThis.onmessage({data:{d:vd,mode:'kit'}})

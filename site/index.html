@@ -72,6 +72,11 @@
     <label>Wall stock<select id="stock"><option value="">Measured thickness</option><option value="3">3 mm · miniature</option><option value="6">6 mm · thin ply</option><option value="9">9 mm · light ply</option><option value="12">12 mm · plywood</option><option value="18">18 mm · heavy ply</option><option value="24">24 mm · thick stock</option></select></label>
     <label>Top joint<select id="lid"><option value="overlay">Full cap · 6 mm</option><option value="inset">Flush inset · 6 mm</option><option value="miter">45° miter · match wall</option></select></label>
     <label>Tile connection<select id="join"><option value="u">U-key · open back</option><option value="straight">Straight key · glue required</option><option value="butterfly">Rounded butterfly</option></select></label>
+    <label>Sheet layout<select id="sheetMode"><option value="saw">Saw · strip cuts</option><option value="cnc">CNC · shared cuts</option></select></label>
+    <label class="row"><span id="gapLabel">Saw kerf</span><input type="number" id="cutGap" step="any"></label>
+    <label class="toggle" id="wrapLabel">Keep walls in order<input id="wrap" type="checkbox" checked></label>
+    <label>Wall grain<select id="panelGrain"></select></label>
+    <small id="wrapNote"></small>
     </div>
     <label class="toggle" id="showKeyOption" hidden>Show installed U-keys<input id="showKeys" type="checkbox" checked></label>
     <label id="sideStock" hidden><span id="stockLabel">Side thickness (mm)</span> <input id="thickness" type="number" value="3" min="1" max="24" step="0.1"></label>
@@ -95,6 +100,14 @@
     <button id="restore">Reset all custom heights</button>
    </div>
    <div id="finishPanel" hidden>
+    <section id="timber">
+     <div class="row"><b>Wood grain</b><button id="clearWood">Use colors</button></div>
+     <div id="species"></div>
+     <div id="woodFinish" hidden>
+      <label>Wall grain<select id="grain"><option value="vertical">Vertical</option><option value="horizontal">Horizontal</option><option value="mixed">Mixed · alternate tiles</option></select></label>
+      <div class="row"><small>Stain</small><small id="stainName"></small></div><div id="stains"></div>
+     </div>
+    </section>
     <div class="paletteHead"><b>Preview color</b><span id="paletteName"></span></div>
     <div id="swatches">
      <div class="paletteHead"><small>Gradients</small><small>Low → High</small></div>
