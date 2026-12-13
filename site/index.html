@@ -9,7 +9,7 @@
  <button id="open" title="Open a Hex Studio design"><i data-lucide="folder-open"></i><span>Open</span></button>
  <input hidden type="file" id="file" accept=".json">
  <button id="save" title="Save design file"><i data-lucide="save"></i><span>Save</span></button>
- <button id="export" class="primary"><i data-lucide="download"></i>Export</button>
+ <button id="export" class="primary" aria-label="Export to real life" aria-controls="review"><i data-lucide="download"></i><b>Export<span> to real life</span></b></button>
 </header>
 <main>
  <section id="workspace">
@@ -36,7 +36,14 @@
     <div id="hint"></div>
    </div>
    <div id="backdrop">
-    <button class="glass" id="backdropButton" aria-label="Change 3D background" aria-expanded="false" aria-controls="surfaces"><i></i><span>Background</span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="m4 10 4-4 4 4"/></svg></button>
+    <button class="glass" id="backdropButton" aria-label="Background and grid planes" aria-expanded="false" aria-controls="surfaces">
+     <i></i><span>Background</span>
+     <svg class="gridMini" viewBox="0 0 30 30" aria-hidden="true" fill="currentColor" stroke="currentColor" stroke-width=".85" stroke-linejoin="round">
+      <g data-plane="xz" transform="matrix(1 -.5 0 1 2 8)"><path d="M0 0H13V13H0Z"/><path d="M4.33 0V13M8.67 0V13M0 4.33H13M0 8.67H13"/></g>
+      <g data-plane="yz" transform="matrix(1 .5 0 1 15 1.5)"><path d="M0 0H13V13H0Z"/><path d="M4.33 0V13M8.67 0V13M0 4.33H13M0 8.67H13"/></g>
+      <g data-plane="xy" transform="matrix(1 -.5 1 .5 2 21)"><path d="M0 0H13V13H0Z"/><path d="M4.33 0V13M8.67 0V13M0 4.33H13M0 8.67H13"/></g>
+     </svg>
+     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="m4 10 4-4 4 4"/></svg></button>
     <div class="glass" id="surfaces" hidden role="group" aria-label="3D background"></div>
    </div>
    <div id="tip" hidden></div>
@@ -63,10 +70,10 @@
    <section id="review" hidden>
     <div class="row"><b>Export review</b><button id="dismiss">Close</button></div>
     <div id="checks" role="status"></div>
+    <button class="primary" id="kit">Download STL kit</button>
     <details id="bedCheck"><summary>Printer space in mm</summary><div id="printer"></div></details>
     <p id="methodHelp"></p>
     <p>Open the drawing set PDF in the ZIP for the assembly and part sheets. SVG drawings and 1:1 DXF profiles are included.</p>
-    <button class="primary" id="kit">Download STL kit</button>
    </section>
    <div id="individual" hidden><div class="row"><b id="tileName"></b><button id="resetTile">Use pattern</button><button id="deselect" title="Deselect"><i data-lucide="x"></i></button></div><div id="height"></div></div>
    <div id="shapePanel">
@@ -90,6 +97,7 @@
     <p>Recess tile IDs to match the assembly map.</p>
     <button id="inspect">Inspect underside</button>
    </div>
+   <button id="exportBottom" class="primary" aria-controls="review"><i data-lucide="download"></i>Export to real life</button>
   </div>
   <div id="status"><i data-lucide="check"></i><span id="saved">Saved in this browser</span></div>
  </aside>

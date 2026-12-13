@@ -143,7 +143,7 @@ body.presenting #stage.immersive.studioOnly.showExit #fullHint{display:block;pos
 #checks{margin:8px 0;color:#ffc4a5;white-space:pre-line}
 #review summary{cursor:pointer}
 #review p{font-size:13px;color:#dfced0}
-#kit{width:100%;justify-content:center}
+#kit{width:100%;justify-content:center;min-height:44px;margin-bottom:12px}
 
 .tray{display:grid;grid-template-columns:clamp(225px,20vw,285px) auto minmax(0,1fr) auto;gap:14px;padding:12px 18px}
 .trayTitle{font-size:13px;color:#cdbdc3;padding-left:5px}
@@ -243,7 +243,16 @@ button.primary{background:linear-gradient(115deg,#ffb687,#ff866c);box-shadow:ins
 #backdrop{position:absolute;bottom:16px;left:16px;z-index:4}
 #backdropButton{height:38px;padding:0 12px;font-size:12px}
 #backdropButton svg{width:13px}
-#backdropButton[aria-expanded=true] svg{transform:rotate(180deg)}
+#backdropButton[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+#backdropButton svg.gridMini{display:block;width:26px;height:26px;fill-opacity:.08;color:#bdb6bd}
+.gridMini .lit{color:var(--peach);fill-opacity:.32;stroke-width:1.2}
+#backdropButton .gridMini{margin-left:2px}
+#exportBottom{display:none}
+@media(max-width:850px),(pointer:coarse) and (max-width:1100px){
+ #backdrop #backdropButton{width:84px;gap:9px}
+ #exportBottom{display:flex;width:100%;margin:20px 0 6px;min-height:44px}
+ #review:not([hidden])~#exportBottom{display:none}
+}
 #backdrop i{display:block;border-radius:50%;width:19px;height:19px;box-shadow:inset 0 0 0 1px #ffffff60}
 #surfaces{position:absolute;bottom:46px;left:0;display:grid;grid-template-columns:1fr 1fr;padding:6px;gap:3px}
 #surfaces button{justify-content:flex-start;padding:10px;font-size:13px}

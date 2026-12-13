@@ -114,7 +114,7 @@ function setSurface(name){
  const [hot,mid,edge]=surfaces[name]
  stage.style.setProperty('--sky','radial-gradient(ellipse at 48% 39%,'+hot+','+mid+' 58%,'+edge+')')
  stage.classList.toggle('lightSurface',['Paper','Sand'].includes(name))
- $('backdropButton').title='Background / '+name
+ $('backdropButton').title=name+' background · Floor, XZ and YZ grids'
  $('backdropButton').firstElementChild.style.background=hot
  scene?.gridTint(['Paper','Sand'].includes(name))
  highlight('surfaces','surface',name)
@@ -143,6 +143,7 @@ for(const [id,label] of [['xy','Floor'],['xz','XZ'],['yz','YZ']]){
  const pref=surfaceKey+':'+id
  function toggle(on){
   button.setAttribute('aria-pressed',String(on))
+  $('backdropButton').querySelector('[data-plane="'+id+'"]').classList.toggle('lit',on)
   scene?.plane(id,on)
  }
  try{toggle(localStorage.getItem(pref)==='1')}catch{toggle(false)}
@@ -517,6 +518,7 @@ function controls(){
  if(!$('review').hidden)review()
  $('undo').disabled=!undo.length;$('redo').disabled=!redo.length
  $('name').value=d.name;$('export').disabled=!d.tiles.length||!!pending
+ $('exportBottom').disabled=$('export').disabled
  $('stats').textContent=d.tiles.length+(d.tiles.length===1?' tile':' tiles')+'   ·   '+data.edges.length+(data.edges.length===1?' key':' keys')+'   ·   '+(d.tiles.length?dimensions(data.parts):'')
  renderStudies()
  const tiles=chosen()
@@ -657,10 +659,13 @@ function review(){
  $('checks').textContent=lines.join('\n')
  $('kit').disabled=!!pending||groups!==1||invalid||(print&&!!large.length)
 }
-$('export').onclick=()=>{
+$('exportBottom').onclick=$('export').onclick=()=>{
  $('review').hidden=false;review();$('panel').scrollTop=0
  if(portrait.matches)settings.scrollTop+= $('method').getBoundingClientRect().top-settings.getBoundingClientRect().top-8
- else $('panel').scrollTop=0
+ else if(window.innerWidth<=850)$('method').scrollIntoView({block:'start'})
+ const scroller=portrait.matches?settings:$('panel')
+ const overflow=$('kit').getBoundingClientRect().bottom-scroller.getBoundingClientRect().bottom+12
+ if(overflow>0)scroller.scrollTop+=overflow
 }
 $('dismiss').onclick=()=>{$('review').hidden=true}
 $('kit').onclick=()=>{
