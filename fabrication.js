@@ -1,32 +1,98 @@
 export const methods={print:'3D PRINT',cnc:'SOLID STOCK',panel:'PANEL CONSTRUCTION'}
-export const base=9,cap=6
+export const base=9
 export const openBack=d=>d.method==="panel"&&d.plate===false
 export const lid=d=>d.method==='panel'?d.lid||'overlay':'overlay'
-export const uKey=d=>d?.method==='panel'&&d.plate===false&&d.join==='u'
+// All three open-rim profiles share one slot setup.
+export const rimJoin=join=>['u','flat','auto'].includes(join)
+export const uKey=d=>d?.method==='panel'&&d.plate===false&&rimJoin(d.join)
 // Use an available cutter width only for a modest sliding allowance.
-// Only thickness through the slot depends on key stock. The opening spans two walls.
+// The opening always spans the two walls, even with thinner key stock.
 const routerBits=[3.175,4,4.7625,5,6,6.35,8,9.525,10,12,12.7,16,19.05]
-// Keep one key pattern per kit. Only trim the prongs, leaving at
-// least one stock thickness of engagement and 1 mm below the cap.
-export function fitFork(d,parts){
+// Keep one slot setup per kit and leave 1 mm below the lowest connected cap.
+export function fitFork(d,parts,edges){
  if(!uKey(d))return d
  const limit=parts.reduce((h,t)=>t.sides.length?Math.min(h,t.h):h,Infinity)-capSize(d)-1
- return {...d,forkLimit:limit}
+ const fit={...d,forkLimit:limit,prongRoom:undefined,flatProfile:false}
+ if(!edges)return fit
+ const crowded=new Set()
+ // A crowded ring gets flat keys all around. Each seam is assigned once,
+ // including the matching slot on its neighbor. No dependency on tile IDs.
+ if(d.join==='auto')for(const t of parts){
+  try{checkSupports(t,d.thickness,{...fit,join:'u',flatSides:null})}
+  catch{crowded.add(t.i)}
+ }
+ const flatSides=parts.map(()=>new Set()),links=parts.map(()=>[])
+ const slots=parts.map(t=>seatLocations(t,d.thickness))
+ const plan=edges.map(([i,j,s],k)=>{
+  const t=parts[i],b=parts[j],a=slots[i][t.sides.indexOf(s)]
+  const other=slots[j].find(p=>Math.hypot(t.x+a.x-b.x-p.x,t.y+a.y-b.y-p.y)<1e-4)
+  if(!other)throw Error('Cannot pair the two wall slots.')
+  const flat=d.join==='flat'||crowded.has(i)||crowded.has(j)
+  if(flat){flatSides[i].add(a.side);flatSides[j].add(other.side)}
+  links[i].push([j,k]);links[j].push([i,k])
+  return {id:'K'+(k+1),i,j,a,b:other,flat,bridge:false}
+ })
+ // Removing a bridge disconnects the graph. This says nothing about strength.
+ const seen=[],low=[]
+ let clock=0
+ function visit(i,parent){
+  low[i]=seen[i]=++clock
+  for(const [j,k] of links[i]){
+   if(k===parent)continue
+   if(!seen[j]){
+    visit(j,k)
+    plan[k].bridge=low[j]>seen[i]
+    low[i]=Math.min(low[i],low[j])
+   }else low[i]=Math.min(low[i],seen[j])
+  }
+ }
+ for(const t of parts)if(!seen[t.i])visit(t.i,-1)
+ // Give a lone link first claim on scarce interior space. It may fit
+ // once the adjacent seams have been assigned flat keys.
+ if(d.join==='auto')for(const p of plan){
+  if(!p.flat||!p.bridge)continue
+  flatSides[p.i].delete(p.a.side);flatSides[p.j].delete(p.b.side)
+  try{
+   const trial={...fit,flatSides}
+   checkSupports(parts[p.i],d.thickness,trial)
+   checkSupports(parts[p.j],d.thickness,trial)
+   p.flat=false
+  }catch{
+   flatSides[p.i].add(p.a.side);flatSides[p.j].add(p.b.side)
+  }
+ }
+ const u=plan.filter(p=>!p.flat)
+ const prongRoom=u.reduce((h,p)=>Math.min(h,parts[p.i].h,parts[p.j].h),Infinity)-capSize(d)-1
+ return {...fit,flatSides,plan,uCount:u.length,flatCount:plan.length-u.length,prongRoom}
 }
+export const forKey=(d,flat)=>flat?{...d,flatProfile:true}:d
+export const keySummary=d=>[d.uCount&&d.uCount+' U-key'+(d.uCount===1?'':'s'),d.flatCount&&d.flatCount+' flat key'+(d.flatCount===1?'':'s')].filter(Boolean).join(' + ')
 export function fork(d){
  const w=d.thickness,round=x=>+x.toFixed(5)
- const gap=round(2*w+.2),width=round(gap+2*w),web=round(1.5*w)
- const height=round(Math.max(web+w,Math.min(3*w,d.forkLimit??Infinity)))
+ const keyStock=d.keyStock==='six'?6:typeof d.keyStock==='number'?d.keyStock:w
+ const leg=Math.min(w,keyStock),gap=round(2*w+.2),width=round(gap+2*leg)
+ // Alignment only. These proportions are shop defaults, not strength ratings.
+ // In shallow boxes share the usable height between bridge and engagement.
+ // Round a reduced bridge down to a half-mm stop, leaving any surplus in the legs.
+ const minWeb=Math.max(Math.min(3,w),.4*w)
+ const minLeg=Math.max(Math.min(3,leg),.4*leg)
+ const room=Math.max(minWeb+minLeg,d.forkLimit??Infinity)
+ const web=round(Math.max(minWeb,Math.min(room-minLeg,room>=3*w?1.5*w:Math.floor(room+1e-7)/2)))
+ const height=round(Math.min(Number.isFinite(d.prongRoom)?Math.max(room,d.prongRoom):room,web+3*leg))
  const prong=round(height-web)
- const keyStock=d.keyStock==='six'&&Math.abs(w-6.35)<1e-6?6:w
+ const minHeight=round(capSize(d)+1+minWeb+minLeg)
  const bits=d.sheetMode==='cnc'?[d.bit??6.35]:routerBits
  const match=d.slotFit!=='stock'&&bits.find(b=>b-keyStock>=.15-1e-6&&b-keyStock<=.4+1e-6)
  const slot=round(match||keyStock+.2),depth=round(web+.1),a=width/2,b=gap/2
  const quarter=Math.abs(keyStock-6.35)<1e-6&&bits.includes(6.35)
- return {w,keyStock,quarter,gap,width,height,web,prong,slot,depth,clearance:round(slot-keyStock),matched:!!match,outline:[[-a,0],[a,0],[a,height],[b,height],[b,web],[-b,web],[-b,height],[-a,height]]}
+ const common={w,leg,keyStock,quarter,web,slot,depth,clearance:round(slot-keyStock),matched:!!match}
+ if(d.flatProfile)return {...common,minHeight:round(capSize(d)+1+web),gap:0,width:round(2*w),height:web,prong:0,outline:[[-w,0],[w,0],[w,web],[-w,web]]}
+ return {...common,minHeight,gap,width,height,prong,outline:[[-a,0],[a,0],[a,height],[b,height],[b,web],[-b,web],[-b,height],[-a,height]]}
 }
 export const straight=d=>d?.method==='panel'&&d.join==='straight'
-export const capSize=d=>lid(d)==='miter'?d.thickness:cap
+// A 45° joint meets both inner faces only when cap and wall stock match.
+export const capSize=d=>lid(d)!=='miter'&&typeof d.capStock==='number'?d.capStock:d.thickness??3
+export const bevelConflict=d=>d.method==='panel'&&lid(d)==='overlay'&&d.bevel_enabled&&d.bevel_width>0&&d.bevel_height>=capSize(d)
 export const blockDepth=w=>w>=11?0:Math.max(4,11-w)
 // Shared by the mesh and the clearance checks, in tile-local XY.
 export function markRects(t){
@@ -50,13 +116,15 @@ export function marksInside(t,outline,inset=0){
  })
 }
 export function wallSet(t,d){
- const walls=panels(t,d.thickness,d.plate)
+ if(bevelConflict(d))throw Error('Bevel height must be less than cap thickness. Reduce the bevel or use thicker stock.')
+ const top=capSize(d)
+ const walls=panels(t,d.thickness,d.plate,lid(d)==='overlay'?top:0)
  if(openBack(d)&&d.numbers&&!marksInside(t,walls.map(s=>s.inner)))throw Error('Tile '+(t.i+1)+' lacks room for its underside number. Enlarge tile or disable numbers.')
- if(lid(d)!=='overlay')for(const s of walls)s.h+=cap
+ const inside=t.h-(openBack(d)?0:base)-top
  // Reserve backing-block height only where an actual block is required.
  const block=openBack(d)&&!uKey(d)&&t.sides.length&&blockDepth(d.thickness)>0
- const innerHeight=walls[0].h-(lid(d)==='overlay'?0:capSize(d))
- if(innerHeight<=0||block&&innerHeight<10)throw Error('Tile '+(t.i+1)+' needs more height for the cap or backing block.')
+ const pocket=openBack(d)&&!uKey(d)&&t.sides.length>0
+ if(inside<=0||block&&inside<10||pocket&&inside<=6.2)throw Error('Tile '+(t.i+1)+' needs more height for the cap or backing block.')
  return walls
 }
 export function stockVolume(t){
@@ -65,7 +133,7 @@ export function stockVolume(t){
   return s+x*v-y*u
  },0))*t.h/2
 }
-export function panels(t,thickness,plate=true){
+export function panels(t,thickness,plate=true,top=thickness){
  if(!Number.isFinite(thickness)||thickness<1||thickness>24)throw Error('Use 1 to 24 mm side stock.')
  const p=t.points
  const corners=p.map(([x,y],i)=>{
@@ -78,12 +146,12 @@ export function panels(t,thickness,plate=true){
  return corners.map(({length,angle,trim,inner},i)=>{
   const end=corners[(i+1)%t.n],short=length-trim-end.trim
   if(short<.1)throw Error('Tile '+(t.i+1)+' has a short edge. Reduce side thickness or change the layout.')
-  return {length,short,inner,left:angle,right:end.angle,h:t.h-(plate?base:0)-cap,profile:[[0,0],[length,0],[length-end.trim,thickness],[trim,thickness]]}
+  return {length,short,inner,left:angle,right:end.angle,h:t.h-(plate?base:0)-top,profile:[[0,0],[length,0],[length-end.trim,thickness],[trim,thickness]]}
  })
 }
 
 // Leave at least 11 mm of seat stock and avoid slivers below 4 mm.
-export function seatLocations(t,thickness,u=false,slot=thickness+.2){
+export function seatLocations(t,thickness,u=false,slot=thickness+.2,leg=thickness){
  const out=[]
  for(const s of t.sides){
   const j=t.joints?.[t.sides.indexOf(s)]
@@ -91,7 +159,7 @@ export function seatLocations(t,thickness,u=false,slot=thickness+.2){
   const nx=Math.cos(r),ny=Math.sin(r)
   const x=j?.x??nx*t.flat/2,y=j?.y??ny*t.flat/2
   const at=(depth,w)=>[x-depth*nx-w*ny,y-depth*ny+w*nx]
-  const half=u?slot/2:6,end=u?2*thickness+.2:thickness+blockDepth(thickness)
+  const half=u?slot/2:6,end=u?thickness+leg+.2:thickness+blockDepth(thickness)
   const corners=[at(thickness,-half),at(thickness,half),at(end,half),at(end,-half)]
   const side=t.points.findIndex(([a,b],i)=>{
    const [u,v]=t.points[(i+1)%t.n]
@@ -106,8 +174,17 @@ export function seatLocations(t,thickness,u=false,slot=thickness+.2){
 export const supports=(t,w)=>blockDepth(w)?seatLocations(t,w):[]
 export function checkSupports(t,thickness,d){
  const u=uKey(d)
- if(u&&t.sides.length&&t.h-capSize(d)+1e-5<fork(d).height+1)throw Error('U-keys hidden. Tile '+(t.i+1)+' needs at least '+(fork(d).height+capSize(d)+1).toFixed(3)+' mm height.')
- const blocks=u?seatLocations(t,thickness,true,fork(d).slot):supports(t,thickness)
+ const f=u?fork(d):null
+ const flat=d?.flatSides?.[t.i]
+ const height=u&&(flat?.size===t.sides.length||d.join==='flat'?f.web:f.height)
+ if(u&&t.sides.length&&t.h-capSize(d)+1e-5<height+1)throw Error('Tile '+(t.i+1)+' needs at least '+ +(height+capSize(d)+1).toFixed(5)+' mm height.')
+ const blocks=u?seatLocations(t,thickness,true,f.slot,f.leg).filter(p=>{
+  if(d.join!=='flat'&&!flat?.has(p.side))return true
+  // Even without a prong the full through-slot must stay within both miters.
+  const wall=panels(t,thickness,false)[p.side]
+  if(p.offset-f.slot/2<=wall.profile[3][0]||p.offset+f.slot/2>=wall.profile[2][0])throw Error('Tile '+(t.i+1)+' slot reaches a miter. Choose thinner key stock.')
+  return false
+ }):supports(t,thickness)
  const fail=()=>{throw Error('Tile '+(t.i+1)+' lacks space for a joint. Use a bottom plate or enlarge the tile.')}
  for(const [i,{corners,side}] of blocks.entries()){
   t.points.forEach(([a,b],j)=>{

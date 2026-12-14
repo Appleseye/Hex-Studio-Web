@@ -21,10 +21,20 @@ export function shopSize(mm,inch){
  if(!inch)return String(+mm.toFixed(2))
  const exact=levelInches(mm)
  if(!exact.includes('.'))return exact
- const tick=Math.round(mm*32/25.4)
- return tick?'~'+inches(tick*25.4/32):+mm.toFixed(3)+' mm'
+ const tick=Math.round(mm*16/25.4)
+ return tick?'~'+inches(tick*25.4/16):exact
 }
-export const stockSize=(mm,inch)=>inch&&!inches(mm).includes('.')?inches(mm)+' in':+mm.toFixed(5)+' mm'
+// Saw layouts share the same tape marks across the guide, drawings and
+// templates. Keep small details, measured stock and mating surfaces precise.
+export const sawInches=d=>d.inch&&d.method==='panel'&&d.sheetMode!=='cnc'
+export function paperInches(d,v,fit=false){
+ if(!sawInches(d))return levelInches(v)
+ const exact=levelInches(v)
+ if(!exact.includes('.'))return exact
+ if(fit||Math.abs(v)<25.4/8)return String(+(v/25.4).toFixed(3)||exact)
+ return shopSize(v,true)
+}
+export const stockSize=(mm,inch)=>inch?inches(mm)+' in':+mm.toFixed(5)+' mm'
 
 // Scale the underlying mm range from a zero-based inch grid. Native
 // ranges otherwise anchor their step at the metric lower bound.

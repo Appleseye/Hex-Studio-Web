@@ -48,9 +48,10 @@ function content(sheet,letter){
   if(tag==='text'){
    const chars=Array.from(label.replace(/\s+/g,' ').replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&'))
    if(!Number.isFinite(+a['font-size']))throw Error('Invalid PDF text size')
+   const font=a['font-family']==='Helvetica'?(a['font-weight']==='bold'?'B':'R'):'F'
    const size=num(a['font-size']),offset=({middle:.5,end:1}[a['text-anchor']]||0)*size*.6*chars.length
    const hex=chars.map(c=>{const n=c.codePointAt(0);return (n>=32&&n<=255?n:63).toString(16)}).join('')
-   out.push('BT /F',size,'Tf 1 0 0 -1',num(+a.x-offset),num(a.y),'Tm <'+hex+'> Tj ET Q')
+   out.push('BT /'+font,size,'Tf 1 0 0 -1',num(+a.x-offset),num(a.y),'Tm <'+hex+'> Tj ET Q')
    continue
   }
   if(tag==='path')out.push(linework(a.d))
@@ -84,11 +85,14 @@ export function drawingPDF(sheets,letter=false){
  object('<< /Type /Catalog /Pages 2 0 R >>')
  object('<< /Type /Pages /Count '+sheets.length+' /Kids ['+sheets.map((_,i)=>(4+i*2)+' 0 R').join(' ')+'] >>')
  object('<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>')
+ const sans=4+2*sheets.length
+ const extra=sheets.some(s=>s.includes('font-family="Helvetica"'))?' /R '+sans+' 0 R /B '+(sans+1)+' 0 R':''
  sheets.forEach((sheet,i)=>{
   const stream=zlibSync(strToU8(content(sheet,letter)))
-  object('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+(letter?'612 792':'841.89 595.28')+'] /Resources << /Font << /F 3 0 R >> >> /Contents '+(5+i*2)+' 0 R >>')
+  object('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+(letter?'612 792':'841.89 595.28')+'] /Resources << /Font << /F 3 0 R'+extra+' >> >> /Contents '+(5+i*2)+' 0 R >>')
   object('<< /Length '+stream.length+' /Filter /FlateDecode >>',stream)
  })
+ if(extra)for(const face of ['Helvetica','Helvetica-Bold'])object('<< /Type /Font /Subtype /Type1 /BaseFont /'+face+' /Encoding /WinAnsiEncoding >>')
  const start=size
  add('xref\n0 '+offsets.length+'\n0000000000 65535 f \n')
  for(const n of offsets.slice(1))add(String(n).padStart(10,'0')+' 00000 n \n')

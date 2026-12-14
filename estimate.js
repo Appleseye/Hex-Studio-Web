@@ -8,7 +8,7 @@ const area=p=>Math.abs(p.reduce((sum,[x,y],i)=>{
 },0))/2
 import {sheetPlan} from './sheets.js'
 export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edges})){
- d=fitFork(d,parts)
+ d=fitFork(d,parts,edges)
  const w=d.thickness??3,open=openBack(d),u=uKey(d),keys=edges.length
  const stock=new Map(),cuts=new Set(),stops=new Set(),caps=new Set()
  let volume=0,walls=0,blocks=0,blankArea=0
@@ -33,7 +33,7 @@ export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edge
   if(open)blocks+=checkSupports(t,w,d).length
  }
  const f=fork(d)
- if(u)volume+=keys*((f.width*f.height-f.gap*f.prong)*f.keyStock-2*f.slot*f.depth*w)
+ if(u)volume+=(d.uCount*(f.width*f.height-f.gap*f.prong)+d.flatCount*2*w*f.web)*f.keyStock-keys*2*f.slot*f.depth*w
  volume+=blocks*120*blockDepth(w)
 
  const total=plan.bins.length,oversize=plan.oversize.length>0
@@ -47,7 +47,7 @@ export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edge
  if(plan.wrap)stockLines.push(plan.splits.length?'Wrap splits on tiles '+plan.splits.join(', '):'Each wall run fits in one piece of stock.')
  const fixtures=['Side miter fence','Cap template','Assembly cradle']
  if(lid(d)==='miter')fixtures.push('45° top bevel')
- if(keys)fixtures.push('Slot stops',u?'U-key jig':straight(d)?'Key strip stop':'Butterfly template')
+ if(keys)fixtures.push('Slot stops',u?(d.uCount?'U-key jig':'Flat key stop'):straight(d)?'Key strip stop':'Butterfly template')
  const heights=new Set(parts.map(t=>round(t.h)))
  const mass=volume/1e9*650
  const tips=[]
@@ -65,6 +65,6 @@ export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edge
   plan.cnc?'Check sheet workholding, backside operations and final miters in CAM.':'Suggested setups · '+fixtures.join(' · '),
   ...tips,
   '4 × 8 ft sheets by thickness, rectangular blanks. Keys and any backing blocks included. Defects and trim can change yields.',
-  'Approximate weight at 650 kg/m³ before finish. Ignores bevels, engraving and non-U-key joints.'
+  'Approximate weight at 650 kg/m³ before finish. Ignores bevels, engraving and pocket joints.'
  ]
 }

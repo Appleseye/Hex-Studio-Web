@@ -81,11 +81,15 @@
     <label>Wall stock<select id="stock"><option value="">Custom thickness…</option><optgroup label="Inches"><option value="3.175">1/8 in</option><option value="6.35">1/4 in</option><option value="9.525">3/8 in</option><option value="12.7">1/2 in</option><option value="15.875">5/8 in</option><option value="19.05">3/4 in</option></optgroup><optgroup label="Millimeters"><option value="3">3 mm</option><option value="6">6 mm</option><option value="9">9 mm</option><option value="12">12 mm</option><option value="18">18 mm</option><option value="24">24 mm</option></optgroup></select></label>
     <label id="sideStock" hidden><span id="stockLabel">Side thickness (mm)</span> <input id="thickness" type="number" value="3" min="1" max="24" step="0.1"></label>
     <small id="stockHelp">Enter the actual thickness of your board.</small>
-    <label>Top joint<select id="lid"><option value="overlay">Full cap · 6 mm</option><option value="inset">Flush inset · 6 mm</option><option value="miter">45° miter · match wall</option></select></label>
-    <label>Tile connection<select id="join"><option value="u">U-key · open back</option><option value="straight">Straight key · glue required</option><option value="butterfly">Rounded butterfly</option></select></label>
+    <label>Top joint<select id="lid"><option value="overlay">Full cap</option><option value="inset">Flush inset</option><option value="miter">45° miter</option></select></label>
+    <label>Cap stock<select id="capStock"><option value="wall">Match wall stock</option></select></label>
+    <label class="row" id="capGaugeRow" hidden><span id="capGaugeLabel">Cap thickness (mm)</span><input id="capGauge" type="text" autocomplete="off"></label>
+    <small id="capHelp" hidden></small>
+    <label>Tile connection<select id="join"><option value="auto">Auto · U or flat per seam</option><option value="u">U-keys only</option><option value="flat">Flat keys only · glue</option><option value="straight">Straight key · pocket</option><option value="butterfly">Rounded butterfly</option></select></label>
     <div id="slotSettings" hidden>
-     <label id="keyStockRow" hidden>U-key stock<select id="keyStock"><option value="wall">Wall offcuts · 1/4 in</option><option value="six">Separate 6 mm stock</option></select></label>
-     <label>U-key slot width<select id="slotFit"><option value="auto">Auto · match a bit</option><option value="stock">Stock + 0.2 mm</option></select></label>
+     <label>Key stock<select id="keyStock"><option value="wall">Wall offcuts</option><option value="3.175">1/8 in · separate stock</option><option value="six">6 mm · separate stock</option><option value="6.35">1/4 in · separate stock</option><option value="custom">Measured thickness…</option></select></label>
+     <label class="row" id="keyGaugeRow" hidden><span id="keyGaugeLabel">Key thickness</span><input id="keyGauge" type="text" autocomplete="off"></label>
+     <label>Slot width<select id="slotFit"><option value="auto">Auto · match a bit</option><option value="stock">Stock + 0.2 mm</option></select></label>
      <small id="slotInfo"></small>
     </div>
     <label class="row"><span id="gapLabel">Saw kerf</span><input type="number" id="cutGap" step="any"></label>
@@ -93,7 +97,7 @@
     <label>Wall grain<select id="panelGrain"></select></label>
     <small id="wrapNote"></small>
     </div>
-    <label class="toggle" id="showKeyOption" hidden>Show installed U-keys<input id="showKeys" type="checkbox" checked></label>
+    <label class="toggle" id="showKeyOption" hidden>Show installed keys<input id="showKeys" type="checkbox" checked></label>
     <small id="stockInfo"></small>
     <label class="toggle">Underside numbers<input type="checkbox" id="numbers"></label>
     <p>Recess tile IDs to match the assembly map.</p>
@@ -107,6 +111,7 @@
     </div>
     <div id="budget" hidden><b></b><div></div><details><summary>Materials &amp; setups</summary><div id="breakdown"></div></details></div>
     <button class="primary" id="kit">Download STL kit</button>
+    <button id="guide">Download build guide PDF</button>
     <div id="fitBox" hidden><button id="testFit" aria-describedby="fitNote">Download test fit</button><small id="fitNote"></small></div>
     <div id="checks" role="status"></div>
     <p id="methodHelp"></p>

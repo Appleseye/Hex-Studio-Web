@@ -1,5 +1,5 @@
 import init from 'manifold-3d'
-import {markRects,fork,uKey,lid,capSize,straight,wallSet,blockDepth,openBack,panels,base as bottom,cap,supports,panelID} from './fabrication.js'
+import {markRects,fork,uKey,lid,capSize,straight,wallSet,blockDepth,openBack,panels,base as bottom,supports,panelID} from './fabrication.js'
 import {printPad,deepPrint,keyDepth,keyScale,samplePath,butterfly} from './joints.js'
 export const radius=1.8
 export const outline=samplePath(butterfly())

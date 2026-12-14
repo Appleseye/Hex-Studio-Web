@@ -39,7 +39,7 @@ Switch **mm / in** beside the assembled dimensions. Type a fraction like `2 1/2`
 
 ## Make a physical piece
 
-Choose a method in **Build**, then select **Export to real life**. Review the fit checks and download a versioned ZIP. Start with **00 - Start here** and the assembly drawing in **01 - Plan and assemble**. The kit also includes an underside map and the editable design.
+Choose a method in **Build**, then select **Export to real life → Download build guide PDF**. For panel work, the illustrated guide follows each sheet from rectangular blanks through finished profiles to tile assembly. Each full ZIP includes the guide and dimensioned drawings in **01 - Plan and assemble**, plus an underside map and the editable design.
 
 | Method | What you get |
 | --- | --- |
@@ -49,7 +49,7 @@ Choose a method in **Build**, then select **Export to real life**. Review the fi
 
 ![Vortex viewed from underneath, with the U-keys visible across adjacent walls and the panel settings open](docs/panel.jpg)
 
-*The same Vortex from below. All 84 U-keys share one profile. In Panel construction, turn off Bottom plate and switch to Underside. Toggle Show installed U-keys to reveal the slots.*
+*The same Vortex from below. All 84 U-keys share one profile. In Panel construction, turn off Bottom plate and switch to Underside. Choose Auto, U-keys only or Flat keys only. Toggle Show installed keys to reveal the slots.*
 
 **Before you build**, test one joint with your actual material. Keys align adjacent tiles and have no load rating. Support each tile independently. Verify tooling, clearance and workholding in CAM before machining. Hex Studio leaves toolpaths to your CAM software.
 

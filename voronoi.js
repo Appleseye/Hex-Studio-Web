@@ -57,14 +57,14 @@ function hit(x,y){
 }
 return {faces,index,position,nearby,hit}
 }
-export function connect(parts,width,{faces}){
+export function connect(parts,width,{faces},rim=null){
  const ids=new Map(parts.map(t=>[[t.q,t.r].join(),t.i])),edges=[],choices=[]
  for(const t of parts){
   t.sides=[];t.joints=[]
   const face=faces[index(t)]
   face.edges.forEach((e,s)=>{
    const j=ids.get([t.q+e.offset[0],t.r+e.offset[1]].join())
-   if(j>t.i&&e.len*width>=19)choices.push({t,j,e,s})
+   if(j>t.i&&e.len*width>=(rim?rim.slot:19))choices.push({t,j,e,s})
   })
  }
  for(const {t,j,e,s} of choices.sort((a,b)=>b.e.len-a.e.len)){
@@ -73,7 +73,16 @@ export function connect(parts,width,{faces}){
   // Test both halves against every other wall. Reserve a conservative
   // bounding circle around each 11 x 16 mm pad and the recessed number.
   if(!pair.every((p,i)=>{
-   const sign=i?-1:1,cx=x-p.x-sign*5.5*nx,cy=y-p.y-sign*5.5*ny
+   const sign=i?-1:1
+   // Open rim slots stop at the inner wall. Check both ends of the slot
+   // against the inset polygon. Auto can omit the legs on a crowded tile.
+   if(rim)return faces[index(p)].edges.every(w=>{
+    const dot=(w.nx*nx+w.ny*ny)*sign
+    if(dot>1-1e-9)return true
+    const reach=(x-p.x)*w.nx+(y-p.y)*w.ny-rim.w*dot+rim.slot/2*Math.abs(nx*w.ny-ny*w.nx)
+    return reach+rim.w+1e-5<w.d*width/2
+   })
+   const cx=x-p.x-sign*5.5*nx,cy=y-p.y-sign*5.5*ny
    if(Math.hypot(cx,cy)<22||p.joints.some(a=>Math.hypot(cx-a.cx,cy-a.cy)<21))return false
    return faces[index(p)].edges.every(w=>{
     const dot=(w.nx*nx+w.ny*ny)*sign
@@ -82,7 +91,7 @@ export function connect(parts,width,{faces}){
   }))continue
   pair.forEach((p,i)=>{
    const angle=Math.atan2(ny,nx)*180/Math.PI+i*180,sign=i?-1:1
-   p.joints.push({x:x-p.x,y:y-p.y,angle,cx:x-p.x-sign*5.5*nx,cy:y-p.y-sign*5.5*ny})
+   p.joints.push({x:x-p.x,y:y-p.y,angle,cx:x-p.x-sign*(rim?.w??5.5)*nx,cy:y-p.y-sign*(rim?.w??5.5)*ny})
    p.sides.push(i?faces[index(p)].offsets.findIndex(([a,b])=>p.q+a===t.q&&p.r+b===t.r):s)
   })
   edges.push([t.i,j,s])

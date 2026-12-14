@@ -1,4 +1,4 @@
-import {fitFork,checkSupports,wallSet} from './fabrication.js'
+import {fitFork,forKey,checkSupports,wallSet} from './fabrication.js'
 import {surfaceShader} from './surfaces.js'
 import {cutFrame} from './groups.js'
 import {bondLines,keyDepth} from './joints.js'
@@ -6,7 +6,7 @@ import {timber,finishUniforms} from './timber.js'
 import {sheetPlan} from './sheets.js'
 import {panelID,straight} from './fabrication.js'
 import {woods,lighting,vertical} from './wood.js'
-import {fork,uKey,seatLocations,lid,capSize,supports,openBack,base,cap,panels} from './fabrication.js'
+import {fork,uKey,lid,capSize,supports,openBack,base,panels} from './fabrication.js'
 import {navigation} from './navigation.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -234,7 +234,7 @@ export function createScene(host,select,hover,onOrbit){
   }
   if(!issues.length)return
   notice.classList.add('blocked')
-  notice.textContent='U-keys hidden · Check '+issues.length+' marked tile'+(issues.length===1?'':'s')
+  notice.textContent='Keys hidden · Check '+issues.length+' marked tile'+(issues.length===1?'':'s')
   for(const issue of issues){
    const pin=document.createElement('span')
    pin.textContent='! T'+String(issue.t.i+1).padStart(2,'0')
@@ -306,7 +306,7 @@ export function createScene(host,select,hover,onOrbit){
   const rig=d.wood?lighting[d.lightRig||'Studio']:null
   light.color.set(rig?.[0]??0xffeee0);light.intensity=rig?.[1]??3.05
   parts=data.parts
-  d=fitFork(d,parts)
+  d=fitFork(d,parts,data.edges)
   fitIssues(d)
   const previous=new Map(tiles.children.map(m=>[m.userData.signature,m]))
   tiles.clear()
@@ -409,15 +409,19 @@ export function createScene(host,select,hover,onOrbit){
   for(const child of connectors.children){child.dispose();child.geometry.dispose();child.material.dispose()}
   connectors.clear()
   if(uKey(d)&&data.edges.length&&tiles.children.every(m=>m.userData.detail)){
-   const f=fork(d),shape=new T.Shape(f.outline.map(p=>new T.Vector2(...p)))
-   const g=new T.ExtrudeGeometry(shape,{depth:f.keyStock,bevelEnabled:false})
-   g.translate(0,0,-f.keyStock/2);g.rotateX(Math.PI/2)
-   const keys=new T.InstancedMesh(g,new T.MeshStandardMaterial({color:0xe1ad68,roughness:.7}),data.edges.length)
-   data.edges.forEach(([i,j,s],k)=>{
-    const t=parts[i],p=seatLocations(t,f.w)[t.sides.indexOf(s)]
-    keys.setMatrixAt(k,new T.Matrix4().makeRotationZ(p.angle*Math.PI/180).setPosition(t.x+p.x,t.y+p.y,0))
-   })
-   connectors.add(keys)
+   for(const flat of [false,true]){
+    const group=d.plan.filter(p=>p.flat===flat)
+    if(!group.length)continue
+    const f=fork(forKey(d,flat)),shape=new T.Shape(f.outline.map(p=>new T.Vector2(...p)))
+    const g=new T.ExtrudeGeometry(shape,{depth:f.keyStock,bevelEnabled:false})
+    g.translate(0,0,-f.keyStock/2);g.rotateX(Math.PI/2)
+    const keys=new T.InstancedMesh(g,new T.MeshStandardMaterial({color:flat?0x71dacc:0xe1ad68,roughness:.7}),group.length)
+    group.forEach(({i,a:p},k)=>{
+     const t=parts[i]
+     keys.setMatrixAt(k,new T.Matrix4().makeRotationZ(p.angle*Math.PI/180).setPosition(t.x+p.x,t.y+p.y,0))
+    })
+    connectors.add(keys)
+   }
   }
   bounds.setFromObject(tiles)
   const center=bounds.getCenter(new T.Vector3()),r=Math.max(100,bounds.getSize(new T.Vector3()).length()*.55)

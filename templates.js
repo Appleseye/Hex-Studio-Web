@@ -1,11 +1,11 @@
-import {fitFork} from './fabrication.js'
+import {fitFork,forKey} from './fabrication.js'
 import {sheetFrame} from './drawings.js'
 import {bodyGroups,cutFrame} from './groups.js'
 import {drawingPDF} from './pdf.js'
 import {keyPart,partsForCAM} from './cam.js'
 import {samplePath,keyDepth} from './joints.js'
 import {openBack,lid,uKey,straight,blockDepth} from './fabrication.js'
-import {stockSize,shopSize} from './units.js'
+import {stockSize,paperInches,sawInches} from './units.js'
 import {vertical} from './wood.js'
 
 const rect=(w,h)=>[[0,0],[w,0],[w,h],[0,h]]
@@ -20,8 +20,8 @@ const shape=(p,c=ink)=>'<polygon points="'+p.map(([x,y])=>[round(x),round(y)].jo
 
 // Outside face up, cap edge up. A wall's flat template and saw setup
 // must both match before two instances can share a pattern.
-export function patternsFor(d,{parts,edges}){
- d=fitFork(d,parts)
+export function patternsFor(d,{parts,edges},inch=false){
+ d=fitFork(d,parts,edges)
  const groups=new Map()
  function add(id,kind,stock,outline,note,detail=[],setup=[]){
   const signature=JSON.stringify([kind,stock,outline,detail,setup],(_,v)=>typeof v==='number'?round(v):v)
@@ -37,7 +37,7 @@ export function patternsFor(d,{parts,edges}){
    const flip=p=>p.map(rotate).map(([x,y])=>[x,-y])
    const [body]=partsForCAM({...d,numbers:false},t)
    const detail=body.pockets.map(p=>flip(samplePath(p.path,Math.PI/80)))
-   const note='Underside up as in view 02 / '+(detail.length?'green pockets '+keyDepth(d)+' mm deep':'no pockets')+(d.numbers?' / see drawing for ID orientation':'')
+   const note='Underside up as in view 02 / '+(detail.length?'green pockets '+stockSize(keyDepth(d),inch)+' deep':'no pockets')+(d.numbers?' / see drawing for ID orientation':'')
    for(const {id} of copies)add('T'+id,'Solid blank',t.h,flip(body.path),note,detail)
   }
  }else for(const t of parts){
@@ -68,17 +68,21 @@ export function patternsFor(d,{parts,edges}){
     add('C'+id,'Cap',p.h,p.path.map(rotate),lid(d)==='miter'?'Outside up / 45 deg all around / keep outside long':p.face?'Outside up / green shows bevel limit':'Outside up / '+lid(d)+' / square edges',p.face?[p.face.map(rotate)]:[])
    }else if(p.name==='base'){
     const flip=poly=>poly.map(rotate).map(([x,y])=>[x,-y])
-    add('B'+id,'Base',p.h,flip(p.path),'Underside up / green pockets '+keyDepth(d)+' mm deep',p.pockets.map(q=>flip(samplePath(q.path))))
+    add('B'+id,'Base',p.h,flip(p.path),'Underside up / green pockets '+stockSize(keyDepth(d),inch)+' deep',p.pockets.map(q=>flip(samplePath(q.path))))
    }else{
-    add('P'+id+'-'+(p.pockets[0].seat.side+1),'Backing block',blockDepth(d.thickness),rect(12,10),'12 mm across rim / bond flush inside before cutting pocket')
+    add('P'+id+'-'+(p.pockets[0].seat.side+1),'Backing block',blockDepth(d.thickness),rect(12,10),stockSize(12,inch)+' across rim / bond flush inside before cutting pocket')
    }
   }
  }
  if(rim&&open&&!u){
-  for(let i=1;i<=2*edges.length;i++)add('Seat '+i,'Rim pocket guide',null,rim,'Underside up / align flat mouth with outer rim at green mark / depth '+keyDepth(d)+' mm')
+  for(let i=1;i<=2*edges.length;i++)add('Seat '+i,'Rim pocket guide',null,rim,'Underside up / align flat mouth with outer rim at green mark / depth '+stockSize(keyDepth(d),inch))
  }
  const key=keyPart(d)
- for(let i=1;i<=edges.length;i++)add('K'+i,u?'U-key':straight(d)?'Straight key':'Butterfly key',key.h,samplePath(key.path),'Test one joint on scrap before cutting the batch.')
+ for(let i=1;i<=edges.length;i++){
+  const flat=u&&d.plan[i-1].flat
+  const part=flat?keyPart(forKey(d,true)):key
+  add('K'+i,flat?'Flat key':u?'U-key':straight(d)?'Straight key':'Butterfly key',part.h,samplePath(part.path),flat?'Glue flush across both walls. See key schedule.':'Test one joint on scrap before cutting the batch.')
+ }
  // Group all wall operations together, using the finished outside height.
  const kind=g=>g.setup.length?'Wall':g.kind
  return [...groups.values()].sort((a,b)=>kind(a).localeCompare(kind(b))||
@@ -88,10 +92,10 @@ export function patternsFor(d,{parts,edges}){
 }
 
 const heading=(title,tag)=>label(14,17,tag,3.1,teal)+label(14,26,title,5)+line(14,30,202,30)
-const footer=label(14,253,'Print at 100% / Actual size. Turn off Fit. Check both axes before tracing.',3)+
+const footer=inch=>label(14,253,'Print at 100% / Actual size. Turn off Fit. Check both axes before tracing.',3)+
  label(14,261,'Black = finished outline. Keep kerf on waste side. Green = guide only.',3)+
- line(171,264,196.4,264)+line(171,263,171,265)+line(196.4,263,196.4,265)+label(175,261,'1 inch',3)+
- line(201,238.6,201,264)+line(200,238.6,202,238.6)+line(200,264,202,264)+label(176,237,'1 inch',3)
+ line(171,264,196.4,264)+line(171,263,171,265)+line(196.4,263,196.4,265)+label(175,261,inch?'1 inch':'25.4 mm',3)+
+ line(201,238.6,201,264)+line(200,238.6,202,238.6)+line(200,264,202,264)+label(176,237,inch?'1 inch':'25.4 mm',3)
 const dx=170,dy=178
 function layout(g){
  const xs=g.outline.map(p=>p[0]),ys=g.outline.map(p=>p[1])
@@ -100,7 +104,7 @@ function layout(g){
  return {l,b,w,h,nx,ny}
 }
 export function templates(d,data,inch,stem){
- const groups=patternsFor(d,data)
+ const groups=patternsFor(d,data,inch)
  const pages=[],rows=['pattern,kind,quantity,first_page,last_page,part_ids']
  const per=23,count=Math.ceil(groups.length/per)
  const name=(stem||'Hex Studio').replace(/[^a-zA-Z0-9 _-]/g,'-').slice(0,48)
@@ -110,8 +114,9 @@ export function templates(d,data,inch,stem){
   g.range=first===last?String(first):first+'-'+last
   rows.push([code(i+1),g.kind,g.ids.length,first,last,g.ids.join(' ')].join(','))
   const stock=g.stock?'Stock '+stockSize(g.stock,inch):'Transfer only'
-  const imperial=inch&&!g.kind.includes('key')&&!g.kind.includes('guide')
-  const size=[w,h].map(n=>shopSize(n,imperial)).join(' x ')+(imperial?' in':' mm')
+  const opts={...d,inch}
+  const fit=g.kind.includes('key')||!g.stock||g.kind==='Backing block'
+  const size=[w,h].map(n=>inch?paperInches(opts,n,fit):+n.toFixed(4)).join(' x ')+(inch?' in':' mm')
   const art=shape(g.outline)+g.detail.map(p=>shape(p,teal)).join('')
   for(let row=0;row<ny;row++)for(let col=0;col<nx;col++){
    const x=23+(nx*dx-w)/2-l-col*dx,y=53+(ny*dy+h)/2+b-row*dy
@@ -121,23 +126,23 @@ export function templates(d,data,inch,stem){
     label(14,44,g.note,3.1)+
     '<g data-clip="17 47 182 190"><g transform="translate('+x+' '+y+') scale(1 -1)">'+art+'</g></g>'+
     (multi?[23,193].map(X=>[53,142,231].map(Y=>cross(X,Y)).join('')).join('')+cross(108,53)+cross(108,231):'')+
-    label(14,245,multi?'Trim one margin and overlap matching crosses. Rows run top to bottom.':'Trace once per copy. Mark the part ID on the hidden face.',3,rust)+footer)
+    label(14,245,multi?'Trim one margin and overlap matching crosses. Rows run top to bottom.':'Trace once per copy. Mark the part ID on the hidden face.',3,rust)+footer(inch))
   }
  }
  const index=[]
  for(let i=0;i<count;i++){
   let page=heading('Pattern index   /   '+groups.length+' patterns',name+'   /   US LETTER   /   Index '+(i+1)+' of '+count)+
    label(14,38,'Print only the page ranges you need. Reuse each pattern for the quantity shown.')+
-   label(14,45,'~ marks approximate inch sizes. Use the outlines for fit. Check angles in the drawing set.')+
+   label(14,45,sawInches({...d,inch})?'~ marks the nearest 1/16 inch. Use the full-size outlines for fit.':'Use the outlines for fit. Check angles in the drawing set.')+
    ['ID','PATTERN','QTY','PAGES','PARTS / full list in CSV'].map((v,j)=>label([14,28,74,88,108][j],53,v,3.2,teal)).join('')
   for(const [j,g] of groups.slice(i*per,(i+1)*per).entries()){
    const y=63+j*8
    let ids=g.ids.join(' ')
-   if(g.kind.includes('key')&&g.ids.length>1)ids='K1 through K'+g.ids.length
+   if(g.kind.includes('key')&&g.ids.length>1&&g.ids.every((id,j)=>id==='K'+(j+1)))ids='K1 through K'+g.ids.length
    if(ids.length>48)ids='See CSV for '+g.ids.length+' placements'
    page+=line(14,y-5,202,y-5,'#c8d6da')+label(14,y,code(i*per+j+1))+label(28,y,g.kind)+label(74,y,g.ids.length)+label(88,y,g.range)+label(108,y,ids)
   }
-  index.push(page+footer)
+  index.push(page+footer(inch))
  }
- return {walls:groups.map((g,i)=>({...g,code:code(i+1)})).filter(g=>g.setup.length),pdf:drawingPDF(index.concat(pages),true),csv:rows.join('\n'),count:groups.length}
+ return {groups,walls:groups.map((g,i)=>({...g,code:code(i+1)})).filter(g=>g.setup.length),pdf:drawingPDF(index.concat(pages),true),csv:rows.join('\n'),count:groups.length}
 }

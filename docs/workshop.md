@@ -10,7 +10,9 @@ Open **Build** and select a manufacturing method. You can change the constructio
 
 ## Measurements
 
-Switch between **mm** and **in** beside the sculpture dimensions on any tab. Enter inches as decimals or fractions such as `2 1/2`. Saw drawings show exact fractions where available and mark approximate dimensions with ~ to the nearest 1/32 inch. Stock and joint callouts retain metric sizes where needed. Use the full-size template for fitting. Other drawings use fractions for exact 1/64-inch increments and decimals otherwise. In **Shape**, inch sliders snap to 1/16 inch by default. Select 1/8 inch or turn snapping off. Bevels use 1/64 inch when snapping is on.
+Switch between **mm** and **in** beside the sculpture dimensions on any tab. Enter inches as decimals or fractions such as `2 1/2`. In **Shape**, inch sliders snap to 1/16 inch by default. Select 1/8 inch or turn snapping off. Bevels use 1/64 inch when snapping is on.
+
+For saw-cut panels, the inch guide, drawings and templates preserve exact fractions and mark approximate tape measurements with **~** to the nearest 1/16 inch. Leave extra stock at rounded marks. Use the full-size outlines or cut-list values for final sizing. Keys, slots and stock thickness use finer precision so their fit stays visible. Rounding only changes the printed labels.
 
 Typed measurements bypass the slider grid. A regular hex can be sized by one edge or across flats (edge × √3). Octagons and squares share one edge length. The remaining uniform tilings use the common edge directly. Voronoi shows the mean of all drawn tile sides, which varies with the selection of cells.
 
@@ -18,13 +20,15 @@ The switch changes dimensional entries, drawing sets and dimensional CSV columns
 
 ## Kit contents
 
+Choose **Export to real life → Download build guide PDF** for a printable copy in the selected units. The same pages are in **01 - Plan and assemble → Build guide.pdf** in each full kit. For panels, match the blank quantities on each sheet to the pattern IDs on the following pages. Each unique part is shown before and after shaping. Use the full-size patterns and dimensioned drawings for fabrication.
+
 Extract the ZIP and open **00 - Start here**. **01** holds the plans and assembly map. **02** contains print plates, manual solid-stock templates, CAM geometry or panel cut lists. Both panel methods include **03 - Paper templates**, with CAM files in **04** for CNC panels. **90** holds the editable design and **99** holds optional references.
 
 Every kit includes a PDF drawing set, an underside map, assembly notes and an editable design. The drawing set starts with the assembled sculpture. Wall detail pages show up to four unique outside faces, with matching template numbers, quantities, angles and slot instructions. Matching panel outlines share a cap drawing and a schedule that lists each tile’s wall height and connections.
 
 ### Paper templates
 
-Print the template PDF on US Letter at **Actual size (100%)**. Verify both one-inch bars. Use the index to print one copy per pattern and the CSV to label every piece. For large parts, overlap matching crosses. Mark the finished edge, allow for kerf on the waste side and use the drawing set for miters and depth. Transfer IDs separately. Test a joint on scrap before repeating the cuts.
+Print the template PDF on US Letter at **Actual size (100%)**. Verify both calibration bars. Use the index to print one copy per pattern and the CSV to label every piece. For large parts, overlap matching crosses. Mark the finished edge, allow for kerf on the waste side and use the drawing set for miters and depth. Transfer IDs separately. Test a joint on scrap before repeating the cuts.
 
 ### File reference
 
@@ -32,6 +36,7 @@ Exported parts carry the sculpture name and revision, for example `Pearl-v003-ti
 
 | Inside the ZIP | How to use it |
 | --- | --- |
+| `Build guide.pdf` | Follow the illustrated assembly sequence. Print landscape, scaled to fit your paper. |
 | `Drawing set.pdf` | Open the complete A4 landscape set in a PDF reader. The assembly comes first. |
 | `tile-001.stl`, `tile-002.stl`, … | Print each numbered tile once, face down as supplied. |
 | `butterfly-key.stl` | Print the quantity in `PRINT.txt`. Included when the design has connections. |
@@ -74,17 +79,23 @@ Material controls gross mass only (wood 600, aluminum 2700, steel 7850 kg/m³). 
 
 ## Panel construction
 
-**Panel construction** uses a 6 mm cap or a mitered cap matching the wall thickness, with an optional 9 mm base. Set actual side thickness before exporting. Studio and the assembly drawing show vertical miter joints and horizontal plate seams. The panel sheet shows the side ring with the cap removed and a side elevation. The cuts CSV gives finished sizes without kerf or glue allowance. Short edges may require thinner stock or a revised layout.
+**Panel construction** uses the wall stock for caps by default. The optional bottom plate uses 9 mm stock. Set actual side thickness before exporting. Studio and the assembly drawing show vertical miter joints and horizontal plate seams. The panel sheet shows the side ring with the cap removed and a side elevation. The cuts CSV gives finished sizes without kerf or glue allowance. Short edges may require thinner stock or a revised layout.
 
 ### Stock and height increments
 
-For wood, select a Wall stock preset or enter the measured thickness directly below it (1–24 mm). In inches, enter fractions like `3/4` or `23/32`. New panel designs start at 12 mm. Panel and CNC width and height controls reach 600 mm. The full cap sits on the walls. The flush inset fits inside full-height walls. The 45° miter uses matching cap and wall stock with the outside edges long. Inset and miter use square exterior edges. Cap DXFs show the finished profiles.
+For wood, select a Wall stock preset or enter the measured thickness directly below it (1–24 mm). In inches, enter fractions like `3/4` or `23/32`. New panel designs start at 12 mm.
+
+Under **Build → Cap stock**, leave **Match wall stock** selected to cut both from the same sheet when space allows. For a full or inset cap, choose a different preset or enter a custom thickness. A 45° miter always matches the wall. Older designs keep their original 6 mm full or inset cap until you choose **Match wall stock**.
+
+Changing cap thickness preserves the finished tile height. A thicker full cap shortens the wall blanks. Inset walls stay full height. Both change the space available for keys. Use the cut lists, keys and templates from the same export.
+
+Panel and CNC width and height controls reach 600 mm. The full cap sits on the walls. The flush inset fits inside full-height walls. The 45° miter uses matching cap and wall stock with the outside edges long. Inset and miter use square exterior edges. Cap DXFs show the finished profiles.
 
 For panels, choose **Shape → Height distribution → Increment** to lock the spacing between heights. A 2–4 inch range at 1/4 inch yields nine available heights. The last full step stays within the maximum. Individual height overrides remain fixed. Choose **Stepped** to set a level count instead and distribute levels evenly across the whole range.
 
 ### Cut, label and assemble
 
-For open-back U-key saw kits, start with **Wall blanks**. Cut rectangles from shortest to tallest. Each row splits the total into plain and slotted walls. Label them before routing. Measure slot centers from the left with the outside face toward you and the cap up. The wall cards and Letter templates follow the same height order.
+For open-back saw kits using U-keys or flat keys, start with **Wall blanks**. Cut rectangles from shortest to tallest. Each row splits the total into plain and slotted walls. Label them before routing. Measure slot centers from the left with the outside face toward you and the cap up. The wall cards and Letter templates follow the same height order.
 
 For regular panels, cut caps and bases face up with **S01 along the bottom**. Mark that edge with tape. The schedule groups walls by height and joint pattern. Match the highlighted edge under each tile ID to place it on the assembly map. Voronoi keeps its numbered corners.
 
@@ -100,13 +111,17 @@ Under **Finish**, choose a wood, adjust stain strength and compare matte, satin 
 
 Each sheet has a map in the drawings. The combined placement CSV under sheet-layout lists all coordinates. Enable extra reference files to include the coordinate tables in the PDF too. CNC layouts also include a sheet DXF. Use the lower left as origin. The CNC sheet includes CUT_OUTSIDE profiles, rectangular wall and pad blanks, and applicable slots, bottom pockets and ID contours. Use either these nested positions or individual DXFs. Exclude overlapping REF layers. Plan tabs, clamping, tool compensation, slots and miters separately. Check supplier sizes, trim and defects separately.
 
-### Open backs and U-keys
+### Open backs and glue-in keys
 
-Turning off **Bottom plate** selects a U-key cut from the same stock as the walls. Enter measured thickness. Auto uses a common router bit for saw kits or the selected sheet bit for CNC when it leaves 0.15 to 0.40 mm total clearance. Otherwise the slot is stock plus 0.2 mm. A 6 mm offcut fits a nominal 1/4 inch (6.35 mm) slot with 0.35 mm total clearance. Test a pair on scrap before routing the batch.
+Turn off **Bottom plate** and choose **Tile connection**. **Auto** uses U-keys where the prongs fit. Crowded tiles get flat keys. Auto gives a seam that connects two otherwise separate sections priority for a U-key if the prongs fit. **Flat keys only** uses rectangular strips that span the two walls without projecting inside. **U-keys only** flags tight spots for you to adjust. Both profiles need glue and share one router setup.
 
-Switch to Underside and toggle **Show installed U-keys** to inspect the through slots. Insert prongs toward the cap with the bridge flush at the rim. Glue prevents withdrawal. The profile, slot sizes and clearances appear on the U-key assembly sheet. Wall-face DXFs are outside views. Use the STEP parts and panel schedule for the miters. U-keys require no blocks.
+Choose **Key stock** once for the whole job. Use wall offcuts, separate ⅛-inch, 6 mm or ¼-inch stock, or enter the measured thickness. Key stock sets the slot width and limits how far each leg projects into the tile. Auto uses a common router bit for saw kits or the selected sheet bit for CNC when it leaves 0.15 to 0.40 mm total clearance. Otherwise the slot is key stock plus 0.2 mm. A 6 mm key fits a nominal ¼-inch (6.35 mm) slot with 0.35 mm total clearance.
 
-Short tiles reduce the prong length across the kit while keeping the bridge unchanged. The minimum clear height under the cap is 2.5 stock thicknesses plus 1 mm. All U-keys share one profile. Only unresolved conflicts get red markers.
+Switch to Underside and toggle **Show installed keys**. Gold U-keys point toward the caps. Teal flat keys sit centered across the two walls. Dry fit, then glue flush with the rim. Neither profile needs backing blocks. Use the key schedule in Cut lists to match wall IDs. Mixed kits also include a placement sheet in the drawing set. **ONLY LINK** marks a seam whose removal splits the layout. Support both sides independently. Auto checks geometry only. It cannot predict holding strength.
+
+All connections use one slot width and depth. The shortest connected tile limits the shared base height. Only walls receiving U-keys limit the prongs, with 1 mm left clear below the caps. Taller designs can use prongs up to three times their width. In shallow designs the bridge gets shorter too. This changes the routing depth on **every** slotted wall. Use the wall and key patterns from the same ZIP. Keep the original ZIP for replacement parts.
+
+The sizing limits are design estimates. Test one pair in the actual material before routing the batch, particularly with a reduced bridge. Check that the bridge stays intact, both legs clear the cap and the rim sits flush. These are glued alignment pieces with no load rating. If a corner is crowded, try thinner key stock or a longer edge. If there is too little height, raise the low tiles or use a thinner cap.
 
 With true 1/4 inch stock, keep the offcuts full thickness and widen the slot symmetrically to 6.55 mm with a 1/4 inch bit. Alternatively, select separate 6 mm stock for the keys and Auto for a 1/4 inch slot. The opening still spans two full walls.
 
@@ -120,7 +135,7 @@ The first CNC export fetches the CAD engine (about 23 MB before compression). ST
 
 Use **CUT_OUTSIDE** for profiles, **CUT_OUTSIDE_BLANK** for rectangular blanks, **SLOT_THROUGH** for wall slots, and **POCKET_BOTTOM** or **ENGRAVE_BOTTOM** for the indicated depth in millimeters. Keep ID islands.
 
-Plan views use assembled XY. When flipping around X, mirror Y for the underside setup. Wall faces are viewed from outside with the cap up. Ignore **REF** layers. For open-backed pocket joints, machine the rim after bonding supports. U-key slot corners and number recesses may require smaller tools or secondary finishing. Verify tooling, actual stock, setup and fit in CAM before fabrication.
+Plan views use assembled XY. When flipping around X, mirror Y for the underside setup. Wall faces are viewed from outside with the cap up. Ignore **REF** layers. For open-backed pocket joints, machine the rim after bonding supports. Rim slot corners and number recesses may require smaller tools or secondary finishing. Verify tooling, actual stock, setup and fit in CAM before fabrication.
 
 The machining and panel exports are reference designs. They do not include machine code or certified tolerances.
 

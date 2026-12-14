@@ -1,4 +1,4 @@
-import {marksInside,markRects,openBack,seatLocations} from './fabrication.js'
+import {capSize,fork,marksInside,markRects,openBack,seatLocations,uKey,rimJoin} from './fabrication.js'
 import {sizes,densities,selectKey,printLength,deepPrint} from './joints.js'
 import {connect} from './voronoi.js'
 import {periodic} from './periodic.js'
@@ -109,7 +109,9 @@ export function testPair(d,{parts,edges}){
  }
  return pair
 }
-export function minWidth(layout){
+export function minWidth(layout,d){
+ // Panel slots and legs are checked against the actual polygon at export.
+ if(uKey(d))return ranges(d).width[0]
  if(layout==='mixed')return 110
  if(layout==='twelve')return 56
  if(layout==='grand')return 46
@@ -118,8 +120,14 @@ export function minWidth(layout){
 // File schema is shared by custom designs and presets. Never infer it from a study.
 const designFields=new Set([
  'schema_version','name','pattern','palette','fluted','numbers','bevel_enabled','tiles',...Object.keys(limits),
- 'increment','keyStock','slotFit','solidMode','printSize','printJoint','keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'
+ 'increment','capStock','keyStock','slotFit','solidMode','printSize','printJoint','keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'
 ])
+// Old saved files assumed a fixed 6 mm cap. Only migrate at the file/storage boundary.
+export function restoreDesign(input){
+ const d=validate(input)
+ if(d.method==='panel'&&input.capStock===undefined&&d.lid!=='miter')return {...d,capStock:6}
+ return d
+}
 export function validate(d){
  const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Check the .hex.json file.')}
  check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>designFields.has(k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
@@ -133,13 +141,14 @@ export function validate(d){
  check(d.printJoint===undefined||['standard','deep'].includes(d.printJoint))
  check(d.increment===undefined||Number.isFinite(d.increment)&&d.increment>=.1&&d.increment<=600&&d.levels===undefined&&d.step===0)
  check(d.levels===undefined||Number.isInteger(d.levels)&&d.levels>=2&&d.levels<=24&&d.step===0)
- check(d.keyStock===undefined||['wall','six'].includes(d.keyStock))
+ check(d.capStock===undefined||d.capStock==='wall'||Number.isFinite(d.capStock)&&d.capStock>=1&&d.capStock<=24)
+ check(d.keyStock===undefined||['wall','six'].includes(d.keyStock)||Number.isFinite(d.keyStock)&&d.keyStock>=1&&d.keyStock<=24)
  check(d.slotFit===undefined||['auto','stock'].includes(d.slotFit))
  check(d.sheetMode===undefined||['saw','cnc'].includes(d.sheetMode))
  check(d.wrap===undefined||typeof d.wrap==='boolean')
  for(const value of [d.kerf,d.bit])check(value===undefined||Number.isFinite(value)&&value>=.1&&value<=30)
- check(d.join===undefined||['straight','butterfly','u'].includes(d.join))
- check(d.method!=='panel'||d.join!=='u'||d.plate===false)
+ check(d.join===undefined||['straight','butterfly'].includes(d.join)||rimJoin(d.join))
+ check(d.method!=='panel'||!rimJoin(d.join)||d.plate===false)
  check(d.plate===undefined||typeof d.plate==="boolean")
  check(d.thickness===undefined||Number.isFinite(d.thickness)&&d.thickness>=1&&d.thickness<=24)
  if(d.layout==='voronoi'){
@@ -149,7 +158,7 @@ export function validate(d){
  check(typeof d.name==='string'&&d.name.trim()&&d.name.length<=80&&patterns.includes(d.pattern)&&typeof d.palette==='string'&&Object.hasOwn(palettes,d.palette))
  for(const [k,[a,b]] of Object.entries(ranges(d)))check(Number.isFinite(d[k])&&d[k]>=a&&d[k]<=b)
  for(const k of ['numbers','bevel_enabled','fluted'])check(typeof d[k]==='boolean')
- check(d.width>=minWidth(d.layout))
+ check(d.width>=minWidth(d.layout,d))
  check(d.minimum<=d.maximum&&Array.isArray(d.tiles)&&d.tiles.length<=127)
  const used=new Set()
  for(const t of d.tiles){
@@ -160,6 +169,7 @@ export function validate(d){
   if(d.layout==='weave')check((t.q-t.r)%2===0)
   check(!used.has(key(t)));used.add(key(t))
  }
+ if(d.method==='panel'&&d.capStock===undefined)d={...d,capStock:'wall'}
  if(d.method==='panel'&&d.thickness===undefined)d={...d,thickness:3}
  if(d.method==='panel'&&['miter','inset'].includes(d.lid)&&d.bevel_enabled)d={...d,bevel_enabled:false}
  // Accept older files but upgrade shallow sockets on the next print export.
@@ -227,12 +237,12 @@ export function resolve(d){
   const color=gradientPalette(d.palette)?blend(pal,fraction):pal[0]
   return {...t,...shape,x:X,y:Y,h,sides,i,color}
  })
- const links=d.layout==='voronoi'?connect(parts,width,periodic(d.layout,d)):edges
+ const links=d.layout==='voronoi'?connect(parts,width,periodic(d.layout,d),uKey(d)?fork(d):null):edges
  const joint=d.method==='cnc'?selectKey(d,parts):deepPrint(d)?{id:printLength(d,parts)}:undefined
  if(joint)for(const t of parts)t.resolvedKey=joint.id
  return {parts,edges:links,joint,layout:d.layout,seed:d.seed,irregularity:d.irregularity}
 }
 
 export function meshKey(d,t){
- return [d.keyStock,d.slotFit,d.sheetMode,d.bit,t.resolvedKey,d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
+ return [d.method==='panel'?capSize(d):'',d.forkLimit,d.keyStock,d.slotFit,d.sheetMode,d.bit,t.resolvedKey,d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
 }
