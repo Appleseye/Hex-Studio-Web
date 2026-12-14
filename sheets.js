@@ -157,6 +157,7 @@ const start='<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm
 const box=(x,y,w,h,fill)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="#324955" stroke-width=".55"/>`
 export function sheetFiles(plan,inch,includeTables=true,cam=null){
  const {bins,cnc,wrap,gap,margin}=plan,unit=inch?'in':'mm',dim=n=>inch?+(n/25.4).toFixed(4):+n.toFixed(3)
+ const csvSize=n=>+(inch?n/25.4:n).toFixed(6)
  const layout={method:'panel',sheetMode:cnc?'cnc':'saw',inch}
  const mark=(n,fit=false)=>inch?paperInches(layout,n,fit):shopSize(n,false)
  const pages=[],files={},table=['sheet,strip,id,kind,rotation_ccw_deg,'+['stock','x','y','width','height','strip_size'].map(k=>k+'_'+unit).join(',')]
@@ -195,8 +196,10 @@ export function sheetFiles(plan,inch,includeTables=true,cam=null){
     if(kind==='cap'||kind==='base'||shape.length>4)outline('REF_DETAIL_DO_NOT_CUT',pts)
    }
    dx.push(0,'TEXT',100,'AcDbEntity',8,'REF_LABEL_DO_NOT_CUT',100,'AcDbText',10,x+w*.1,20,y+h*.4,40,Math.min(9,h/4,w/id.length),1,id,100,'AcDbText')
-   const row=[strip,id+(p.turn?' L':''),dim(x),dim(y),dim(w),dim(h),dim(stripSize)]
-   rows.push(cnc?row:[...row.slice(0,2),... [x,y,w,h,stripSize].map((n,j)=>mark(n,j<2||kind==='key'||kind==='pad'))]);table.push([number,strip,id,kind,p.turn?90:p.degrees||0,dim(stock),...row.slice(2)].join(','))
+   const key=kind==='key'||kind==='pad'
+   rows.push([strip,id+(p.turn?' L':''),...[x,y,w,h,stripSize].map((n,j)=>
+    key&&j>=2?(inch?paperInches(layout,n,true):csvSize(n)):cnc?dim(n):mark(n,j<2))])
+   table.push([number,strip,id,kind,p.turn?90:p.degrees||0,...[stock,x,y,w,h,stripSize].map(csvSize)].join(','))
   }
   files[name+'.dxf']=[...dx,0,'ENDSEC',0,'EOF',''].join('\r\n')
   pages.push([name,map+text(40,586,'(0,0)    C = cap    B = base    T = tile / S = side    K = key   P = pad    |    '+(includeTables?'Coordinates follow.':'See layout CSV.'),14)+

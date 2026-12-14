@@ -1,5 +1,5 @@
 import {gallery,sample} from './gallery.js'
-import {bevelConflict,fitFork,rimJoin,keySummary} from './fabrication.js'
+import {bevelConflict,fitFork,rimJoin,keySummary,inchKeys} from './fabrication.js'
 import {surfaces as finishes} from './surfaces.js'
 import {printers,platePlan,margin,gap} from './plates.js'
 import {woods,stains,tone} from './wood.js'
@@ -747,14 +747,15 @@ function controls(){
   $('keyGaugeRow').hidden=!custom
   $('keyGaugeLabel').textContent='Key thickness ('+(inch?'in':'mm')+')'
   $('slotFit').value=d.slotFit||'auto'
+  $('slotFit').options[0].text='Auto · '+(inchKeys({thickness:d.thickness})?'inch':'metric')+' wall stock'
   const fit=fitFork(d,data.parts,data.edges),f=fork(fit)
   $('keyGauge').value=inch?inches(f.keyStock):f.keyStock
   const bit=stockSize(f.slot,inch)
-  const tool=f.matched?bit+' bit · one cutter width':f.quarter?stockSize(6.35,inch)+' bit · widen slot to '+bit:bit+' slot · widen with a smaller bit'
+  const tool=(f.matched?bit+' bit':bit+' slot with a smaller cutter')+' · '+stockSize(f.depth,inch)+' deep from rim'
   const low=data.parts.some(t=>t.sides.length&&t.h+1e-5<(fit.flatSides[t.i].size===t.sides.length?f.web+capSize(d)+1:f.minHeight))
   $('slotInfo').textContent=!data.edges.length?'Add a neighboring tile to size the key.':
    low?'Too little height below the cap. Check marked tiles.':
-   tool+' · '+stockSize(f.clearance,inch)+' total clearance. '+keySummary(fit)+
+   tool+(f.clearance?' · '+stockSize(f.clearance,inch)+' total slot clearance. ':'. Nominal fit · no added clearance. ')+keySummary(fit)+
    ' · '+stockSize(f.web,inch)+' high at rim'+(fit.uCount?' + '+stockSize(f.prong,inch)+' prongs.':'.')+(fit.flatCount?(fit.uCount?' Teal flat keys, gold U-keys. Glue flush.':' Glue flat keys flush.'):'')+
    (fit.uCount&&f.web<1.5*f.w-1e-6?' Shallow fit. Test the bridge on scrap.':' Test on scrap.')
  }
@@ -948,7 +949,7 @@ function exportSnapshot(){
  }
  const method=$('method').value
  const name=filename()+(method==='print'?'':method==='cnc'&&!isCNC(d)?'-solid':'-'+method),key='hexstudio:export:'+name.toLowerCase()
- const snapshot=(d.method==='panel'?'kit-9/':'kit-5/')+JSON.stringify(validate(d))+(inch?'in':'mm')+($('references').checked?'/refs':'')
+ const snapshot=(d.method==='panel'?'kit-10/':'kit-5/')+JSON.stringify(validate(d))+(inch?'in':'mm')+($('references').checked?'/refs':'')
  let last=revisions.get(key)
  try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
  const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1
@@ -990,7 +991,7 @@ $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('
  }
  begin();remember()
  if(next==='panel'&&!d.join&&d.thickness==null){
-  d.thickness=12;$('join').value='straight'
+  d.thickness=inch?12.7:12;$('join').value='straight'
  }
  if(next==='cnc'&&d.method!=='cnc'&&!d.solidMode)d.solidMode='manual'
  if(next==='cnc'&&d.method!=='cnc'&&!d.keySize)d.keySize=inch?'autoIn':'autoMM'
@@ -1063,6 +1064,7 @@ function review(){
   invalid=badBevel||marks.length>0||short.length>0||blocked.length>0||low.length>0
   if(f&&edges.length&&!invalid)lines.push(keySummary(fit)+' · one slot setup · '+stockSize(f.slot,inch)+' wide × '+stockSize(f.depth,inch)+' from rim.'+(fit.uCount&&f.web<1.5*f.w-1e-6?' Reduced bridge. Test a scrap joint before cutting the batch.':''))
   if(f&&edges.length&&!invalid){
+   if(!f.clearance)lines.push('Nominal fit. Test one pair on scrap. Choose Extra clearance if tight.')
    const spans=fit.plan.filter(p=>p.bridge)
    if(fit.flatCount)lines.push('Glue flat keys flush across both walls. Use the key schedule for placement.')
    if(spans.length)lines.push('Support these single links · '+spans.map(p=>'T'+(p.i+1)+'–T'+(p.j+1)).join(', ')+'. Support both sides independently.')

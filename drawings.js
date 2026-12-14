@@ -44,7 +44,7 @@ export function views({vertProperties:p,triVerts:idx,numProp},baseZ=0,markZ=base
  return {marks,visible,bounds,section,sectionBounds,top,base,inside,cut}
 }
 
-const length=(d,v)=>d.inch?paperInches(d,v,d.fitDimension):fmt(v)
+const length=(d,v)=>d.inch?paperInches(d,v,d.fitDimension):d.fitDimension&&uKey(d)?+v.toFixed(5):fmt(v)
 const stockSize=(v,d)=>sawInches(d)?paperInches(d,v,true)+' in':stockLabel(v,d.inch)
 const unit=d=>d.inch?'in':'mm'
 function dimension(d,a,b,y,label){
@@ -431,7 +431,7 @@ export function forkSheet(d,count){
  ${text(52,598,'2   Slot width '+stockSize(f.slot,d)+' through each wall. Center the slots on the same axis.',15)}
  ${text(52,631,d.flatProfile?'3   Center across both walls. Dry fit, then glue flush with the rim.':'3   Hold walls together. Fit one prong inside each tile. Dry fit before gluing.',15)}
  ${text(52,651,'Finished height '+stockSize(f.height,d)+'. '+(cutterNote(d)?'Sheet cutter exceeds the slot width.':'Keep the key stock at full thickness.'),12)}
- ${text(52,680,'Slot target '+stockSize(f.slot,d)+' wide x '+stockSize(f.depth,d)+' up from rim. '+stockSize(f.clearance,d)+' total side clearance. Allow '+stockSize(.1,d)+' above key base.',13)}
+ ${text(52,680,'Slot '+stockSize(f.slot,d)+' wide x '+stockSize(f.depth,d)+' up from rim. '+(f.clearance?stockSize(f.clearance,d)+' total slot clearance.':'Nominal fit. Test on scrap.')+(f.depth>f.web?' Allow '+stockSize(f.depth-f.web,d)+' above key base.':''),13)}
  </svg>`
 }
 
@@ -530,7 +530,7 @@ export function blankSheets(walls,d){
    text(40,578,centered&&same?'Mark the center '+length(d,runs[0].width/2)+' '+unit(d)+' from the left edge. Cap up, outside face toward you.':
     centered?'Mark the midpoint of each bottom edge. Check the wall cards.':'Use the center on each wall card. Some slots are off center.',13)+
    text(40,600,(f.matched?'Use a '+stockSize(f.slot,d)+' bit':'Cut '+stockSize(f.slot,d)+' wide')+'. Route '+stockSize(f.depth,d)+' up from the bottom, through the full thickness.',13)+
-   text(40,622,(f.keyStock===f.w?'Use wall offcuts for keys.':'Use '+stockSize(f.keyStock,d)+' key stock.')+' Allow '+stockSize(f.clearance,d)+' total play.',13)+
+   text(40,622,(f.keyStock===f.w?'Use wall offcuts for keys.':'Use '+stockSize(f.keyStock,d)+' key stock.')+(f.clearance?' Allow '+stockSize(f.clearance,d)+' total play.':' Nominal fit. Test on scrap.'),13)+
    text(40,644,'Check that the key sits flush with both rims before routing the batch.',13)+
    text(40,666,'Finish the miters to each pattern. Keep the outside face long.',13)+'</svg>')
  }

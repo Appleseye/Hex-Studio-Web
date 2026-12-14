@@ -249,10 +249,14 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    ].join('\n'))
   }
   if(stock){
-   const guide=methods[d.method]+' / millimeters. Reference geometry only. Confirm material, tooling, workholding and fit on a sample. No toolpaths.\n'+
+   const measure=v=>stockSize(v,inch)
+   const slotNote=u?'Cut through both walls from the rim, '+measure(f.slot)+' wide x '+measure(f.depth)+' deep. Use '+measure(f.keyStock)+' '+(f.keyStock===f.w?'wall offcuts':'separate stock')+' for all keys. Keep full thickness. '+
+    (f.matched?'Use a '+measure(f.slot)+' bit. ':'Use a smaller cutter to reach the slot width. ')+
+    (f.clearance?measure(f.clearance)+' total slot clearance.':'Nominal fit with no added clearance. Test on scrap.'):''
+   const guide=methods[d.method]+(panel&&inch?' / use the units shown.':' / millimeters.')+' Reference geometry only. Confirm material, tooling, workholding and fit on a sample. No toolpaths.\n'+
     (references?'Tile STLs are face down. ':'')+
     (cnc?'STEP solids are in tile-local coordinates, top up. Panel STEP files contain separate solids in assembled position. DXFs are 1:1 mm, viewed from above. Flip Y for underside setups. Use CUT_OUTSIDE for finished outlines. POCKET_BOTTOM and ENGRAVE_BOTTOM give depths in mm. Preserve engraving islands. REF layers are never operations. Confirm cutter radii and test on scrap.\n'+(panel?'Regular cap and base DXFs have S01 at the bottom. Wall faces are outside views, cap up. Cut end miters separately. Sheet DXFs cover flat work. Use nested OR individual flat profiles. '+(open&&!u&&edges.length?'Use the separate rim DXF after bonding. Rim pockets are absent from sheet DXFs. ':'')+' CUT_OUTSIDE_BLANK is for walls and pads. Finish miters separately. Verify shared cuts, slot corners and bit access in CAM. '+cutterNote(d)+'\n':''):profiles?'Whole-tile DXFs use assembled XY looking down from above. Regular cap DXFs follow the cut frame with S01 at the bottom. Flip Y for underside setups. STOCK is the envelope, FACE the finished top, BASE the underside boundary. Use one layer at a time.\n':!panel?'Manual solid stock. Use the dimensioned part drawings and underside map. Confirm pocket profiles on scrap.\n':'Use the saw layouts in the drawing set and the sheet placement schedule.\n')+
-    (!edges.length?'No connections.':u?'Cut through the entire wall from the rim, '+f.slot+' wide x '+f.depth+' deep. Use '+f.keyStock+' mm '+(f.keyStock===f.w?'wall offcuts':'separate stock')+' for all keys. Keep full thickness. '+(f.quarter?'Use a 1/4 in bit and widen the slot equally on both sides. ':f.matched?'Use a '+stockSize(f.slot,true)+' bit. ':'Use a smaller cutter and widen to fit. ')+f.clearance+' mm total side clearance.':keyNote(d)+' Cut key pockets '+keyDepth(d)+' mm deep from below with nominal 0.10 mm contour clearance.')+(d.numbers?' Recess IDs 0.6 mm.':'')+' Verify cutter compensation and corner radii.'+(edges.length?' Make '+edges.length+' keys.':'')+'\n'+
+    (!edges.length?'No connections.':u?slotNote:keyNote(d)+' Cut key pockets '+keyDepth(d)+' mm deep from below with nominal 0.10 mm contour clearance.')+(d.numbers?' Recess IDs 0.6 mm.':'')+' Verify cutter compensation and corner radii.'+(edges.length?' Make '+edges.length+' keys.':'')+'\n'+
     (panel?(profiles?'Use the cap DXF for the lid. ':'')+(style==='miter'?'Cut cap edges and wall tops at 45 degrees, outer faces long.':style==='inset'?'Fit the cap inside the side ring with its face flush.':'Seat the full cap on the ring.')+
      (!edges.length?'':u?' Cut the through-slots before bonding.':open?' Mark the cap underside before bonding. '+(blocksNeeded&&edges.length?'Bond blocks flush inside rim before cutting seats. See blocks.csv.':'Cut seats directly into walls.'):' Cut seats only on the underside of the '+base+' mm base. The wall ID locates the edge. Leave the walls plain.')+
      (!edges.length?'':u?' Make '+keySummary(d)+'. Match both wall IDs in key-schedule.csv. Hold walls touching. '+(d.uCount?'Insert U-keys with prongs toward caps. ':'')+(d.flatCount?'Center flat keys across both walls. ':'')+'Dry fit, then glue flush at the rim. Alignment only. Support tiles independently.':straight(d)?' Glue 16 x 8 x 6 mm straight keys into square-ended seats. No mechanical retention.':' Use rounded butterfly keys. The cut list gives rectangular blank dimensions. Trace the curved profile from the template.')+(edges.length?' Measure centers from the left outside corner, looking at the assembled tile with the cap up. See seats.csv and cuts.csv.':' See cuts.csv.')+(edges.length&&u&&profiles?' Wall-faces DXFs are outside views, cap up. See panel drawings for end miters. Key rows give blank sizes.':'') +'':'Use solid blanks. '+(d.bevel_enabled&&d.bevel_width?'Machine top bevel and underside in separate setups.':'Keep the top edges square.')+' Keys are for alignment only. Support each tile independently. No load rating.')+
@@ -302,7 +306,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    if(!files[filename])continue
    const [head,...rows]=new TextDecoder().decode(files[filename]).split('\n')
    const columns=head.split(',')
-   files[filename]=strToU8([head.replaceAll('_mm','_in'),...rows.map(row=>row.split(',').map((v,i)=>v&&columns[i]?.endsWith('_mm')?+(Number(v)/25.4).toFixed(5):v).join(','))].join('\n'))
+   files[filename]=strToU8([head.replaceAll('_mm','_in'),...rows.map(row=>row.split(',').map((v,i)=>v&&columns[i]?.endsWith('_mm')?+(Number(v)/25.4).toFixed(6):v).join(','))].join('\n'))
   }
   files['parts.csv']=strToU8(index.join('\n'))
   if(patterns){
@@ -365,8 +369,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
        '    Match part IDs in '+prefix+'Pattern index.csv. Copy each pattern as many times as listed.',
        '    Use the full-size outline. Do not add rounded dimensions.',
        '    Wall stock '+stockSize(d.thickness,inch)+' / Cap stock '+stockSize(cap,inch)+(cap===d.thickness?' (same stock).':' (separate stock).'),
-       ...(u&&edges.length?['    Mark both rims with a key offcut. Test on scrap. Widen the slots until the key slides',
-        '    in by hand and the key sits flush. Use this setup for the rest.']:[]),
+       ...(u&&edges.length?['    Dry fit both walls together. Check the rim sits flush before cutting the batch.']:[]),
       ]:[]),
       ...(manual?[
        '02  Paper templates / Print the required pages at Actual size on US Letter. Check both scale bars.',

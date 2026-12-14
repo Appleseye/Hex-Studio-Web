@@ -436,6 +436,11 @@ function tileBuild(d,t,ids){
   label(671,519,plural(t.n,'wall')+'   /   '+size(d,walls[0].h)+' high',17,navy,true,277)+
   label(671,546,'Overall height   '+size(d,t.h),16,grey,false,276)+label(671,573,'Stock   '+precise(d,d.thickness),16,grey)
 }
+function keySetup(d){
+ const f=fork(d)
+ return (f.matched?precise(d,f.slot)+' bit. ':'')+'Wall slots   '+precise(d,f.slot,f.depth)+' wide × deep from rim. '+
+  (f.clearance?precise(d,f.clearance)+' total side clearance. ':'Nominal fit. ')+'Test on scrap before cutting the batch.'
+}
 function seamSection(d,n){
  const configs=uKey(d)?[false,true].filter(flat=>flat?d.flatCount:d.uCount):[false]
  return configs.map((flat,i)=>{
@@ -488,6 +493,7 @@ export function guidePages(d,data,plan,patterns){
    const sets=batch(list,3)
    sets.forEach((rows,i)=>add('Profiles',title+(sets.length>1?'   /   '+(i+1)+' of '+sets.length:''),
     title==='Wall panels'?'Outside faces above end sections. Slots are width × depth from the bottom edge.':
+    title==='Connecting keys'&&uKey(d)?keySetup(d):
     'Quantities cover the entire build. Match each pattern ID to the template index for individual part numbers.',profileRows(d,rows)))
   }
   const families=parts[0].joints?[[{tile:parts[0]}]]:panelFamilies(parts)

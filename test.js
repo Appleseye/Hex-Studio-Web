@@ -548,7 +548,7 @@ for(const w of [1,3,6,11.7,12,18,24]){
  const {parts}=resolve(d),fitted=fitFork(d,parts),f=fork(fitted),keyMesh=build(fitted)
  closed(keyMesh)
  const near=(a,b)=>assert(Math.abs(a-b)<.00001*Math.max(1,b),a+' vs '+b)
- near(f.gap-2*w,.2);near(f.slot-w,w===6?.35:w===3?.175:w===11.7?.3:.2);near(f.depth-f.web,.1)
+ near(f.gap,2*w);near(f.slot-w,w===11.7?.3:0);near(f.depth,f.web)
  near(meshVolume(keyMesh),w*(f.width*f.height-f.gap*f.prong))
  const centers=parts.map(t=>{
   checkSupports(t,w,fitted)
@@ -569,37 +569,38 @@ for(const w of [1,3,6,11.7,12,18,24]){
   assert(strFromU8(files['cuts.csv']).split('\n').at(-1).endsWith(',,0'))
   assert(!files['blocks.csv']&&files['u-key.stl']&&files['profiles/u-key.dxf'])
   assert(files['drawings/001-u-key-assembly.svg'])
-  assert(strFromU8(files['seats.csv']).includes('18.1,u-key'))
+  assert(strFromU8(files['seats.csv']).includes('18,u-key'))
   assert.equal(Object.keys(files).filter(n=>n.startsWith('wall-faces/')).length,12)
  }
 }
-for(const [thickness,slot] of [[6,6.35],[6.35,6.55],[5.75,6],[12.7,12.9],[18.8,19.05]]){
+for(const [thickness,slot] of [[6,6],[6.35,6.35],[5.75,6],[12.7,12.7],[18.8,18.8],[15.875,15.875],[19.05,19.05]]){
  const d={thickness}
  assert.equal(fork(d).slot,slot)
  assert.equal(fork({...d,slotFit:'stock'}).slot,+(thickness+.2).toFixed(5))
- assert.equal(fork({...d,sheetMode:'cnc',bit:4}).slot,+(thickness+.2).toFixed(5))
+ assert.equal(fork({...d,sheetMode:'cnc',bit:4}).slot,slot)
+ assert.equal(fork({...d,sheetMode:'cnc',bit:4}).matched,false)
 }
 {
  const d={...studies.Vortex,method:'panel',thickness:6.35,plate:false,join:'u',lid:'miter',width:150,tiles:[{q:0,r:0,height:25.4},{q:1,r:0,height:100}]}
  const {parts}=resolve(d),fitted=fitFork(d,parts),f=fork(fitted)
- assert.equal(f.height,18.05);assert.equal(f.prong,9.05);assert.equal(f.web,9)
- assert.equal(f.slot,6.55)
+ assert.equal(f.height,17.4625);assert.equal(f.prong,7.9375);assert.equal(f.web,9.525)
+ assert.equal(f.slot,6.35)
  for(const t of parts)checkSupports(t,d.thickness,fitted)
  assert(Math.abs(meshVolume(build(fitted))-f.w*(f.width*f.height-f.gap*f.prong))<.01)
  await globalThis.onmessage({data:{d,mode:'kit',references:true}})
  assert(!result.error,result.error)
  const kit=readKit(result.file)
- assert(strFromU8(kit['cuts.csv']).includes('u-key,25.6,12.9,18.05'))
- assert(strFromU8(kit['seats.csv']).includes('u-key,6.55'))
+ assert(strFromU8(kit['cuts.csv']).includes('u-key,25.4,12.7,17.4625'))
+ assert(strFromU8(kit['seats.csv']).includes('u-key,6.35'))
  const thin={...fitted,keyStock:'six'},k=fork(thin)
  assert.equal(k.slot,6.35);assert.equal(k.keyStock,6)
- assert.equal(k.width,24.9);assert.equal(k.gap,f.gap)
+ assert.equal(k.width,24.7);assert.equal(k.gap,f.gap)
  assert.equal(keyPart(thin).h,6)
  assert(Math.abs(meshVolume(build(thin))-6*(k.width*k.height-k.gap*k.prong))<.01)
  await globalThis.onmessage({data:{d:{...d,keyStock:'six'},mode:'kit',references:true}})
  assert(!result.error,result.error)
  const alt=readKit(result.file)
- assert(strFromU8(alt['cuts.csv']).includes('u-key,24.9,12.9,18.05,0,0,6,'))
+ assert(strFromU8(alt['cuts.csv']).includes('u-key,24.7,12.7,17.4625,0,0,6,'))
  assert(strFromU8(alt['seats.csv']).includes('u-key,6.35'))
  assert(strFromU8(alt['BUILD.txt']).includes('6 mm separate stock'))
 }
@@ -607,7 +608,9 @@ for(const [thickness,slot] of [[6,6.35],[6.35,6.55],[5.75,6],[12.7,12.9],[18.8,1
  const doc={...sample('square'),method:'panel',width:101.6,plate:false,join:'u',thickness:12.7,lid:'miter',
   tiles:[{q:0,r:0,height:25.4},{q:1,r:0,height:101.6}]}
  const {parts}=resolve(validate(doc)),fit=fitFork(doc,parts),f=fork(fit)
- assert.equal(f.height,11.7);assert.equal(f.web,5.5);assert.equal(f.prong,6.2)
+ assert.equal(f.height,11.509375);assert.equal(f.web,6.35);assert.equal(f.prong,5.159375)
+ const extra=fork({...fit,slotFit:'stock'})
+ assert.deepEqual([extra.height,extra.web,extra.prong,extra.gap,extra.depth,extra.slot],[11.7,5.5,6.2,25.6,5.6,12.9])
  const tall=fitFork(doc,parts.map(t=>({...t,h:101.6})))
  assert.equal(fork(tall).prong,38.1)
  assert.notEqual(meshKey(tall,parts[1]),meshKey(fit,parts[1]))
@@ -616,14 +619,14 @@ for(const [thickness,slot] of [[6,6.35],[6.35,6.55],[5.75,6],[12.7,12.9],[18.8,1
  const tooLow={...parts[0],h:f.minHeight-.1}
  assert.throws(()=>checkSupports(tooLow,doc.thickness,fitFork(doc,[tooLow])))
  const slim=validate({...doc,keyStock:6}),sf=fitFork(slim,parts),k=fork(sf)
- assert.equal(k.gap,25.6);assert.equal(k.width,37.6);assert.equal(k.slot,6.35)
+ assert.equal(k.gap,25.4);assert.equal(k.width,37.4);assert.equal(k.slot,6.35)
  for(const sheetMode of ['saw','cnc']){
   await globalThis.onmessage({data:{d:{...slim,sheetMode},mode:'kit',references:true}})
   assert(!result.error,result.error)
   const kit=readKit(result.file)
-  assert(strFromU8(kit['seats.csv']).includes('5.6,u-key,6.35'))
-  assert(strFromU8(kit['cuts.csv']).includes('u-key,37.6,25.6,11.7,0,0,6,'))
-  assert(strFromU8(kit['drawings/001-u-key-assembly.svg']).includes('Prongs 6 x 6.2'))
+  assert(strFromU8(kit['seats.csv']).includes('6.35,u-key,6.35'))
+  assert(strFromU8(kit['cuts.csv']).includes('u-key,37.4,25.4,11.1125,0,0,6,'))
+  assert(strFromU8(kit['drawings/001-u-key-assembly.svg']).includes('Prongs 6 x 4.7625'))
  }
  for(const layout of [undefined,'square','triangle','mixed','strip','weave',...Object.keys(families),'voronoi']){
   const sampleDoc={...gallery(layout)[0],width:101.6,method:'panel',thickness:12.7,plate:false,join:'u',lid:'miter',keyStock:6}
@@ -641,6 +644,54 @@ for(const [thickness,slot] of [[6,6.35],[6.35,6.55],[5.75,6],[12.7,12.9],[18.8,1
  assert.throws(()=>validate({...tri,method:'print'}))
 }
 console.log('U-key alignment, adaptive bridge, stock, slot volume and exports passed')
+// One shared geometry drives the two profiles, wall slots and both paper units.
+for(const inch of [true,false]){
+ const thickness=inch?12.7:12
+ const d=validate({...sample('mixed'),width:50.8/(Math.SQRT2-1),method:'panel',plate:false,
+  thickness,lid:'overlay',minimum:25.4,maximum:101.6,join:'auto',phase:40,step:1})
+ const data=resolve(d),fit=fitFork(d,data.parts,data.edges),k=fork(fit)
+ assert.deepEqual([fit.flatCount,fit.uCount],[16,12])
+ assert.deepEqual([k.slot,k.depth,k.width,k.height,k.gap,k.prong],inch?[12.7,6.35,50.8,34.925,25.4,28.575]:[12,6,48,37,24,31])
+ assert.equal(k.web,k.depth)
+ assert.deepEqual(fork({...fit,inch:!inch}),k)
+ const plan=sheetPlan(d,data),groups=patternsFor(d,data,inch)
+ const layout=sheetFiles(plan,inch)
+ const records=layout.files['sheet-layout.csv'].split('\n').map(row=>row.split(','))
+ for(const p of fit.plan){
+  const expected=p.flat?[2*thickness,k.web]:[k.width,k.height]
+  const row=records.find(r=>r[2]===p.id)
+  assert.deepEqual(row.slice(8,10).map(Number),expected.map(v=>inch?+(v/25.4).toFixed(6):v))
+  const blank=plan.stockBlanks.find(b=>b.id===p.id)
+  assert.deepEqual([blank.w,blank.h],expected)
+  const pattern=groups.find(g=>g.ids.includes(p.id))
+  const spans=[0,1].map(i=>Math.max(...pattern.outline.map(q=>q[i]))-Math.min(...pattern.outline.map(q=>q[i])))
+  assert.deepEqual(spans,expected)
+ }
+ const guide=guidePages({...d,inch},data,plan).find(p=>p.title==='Connecting keys').svg
+ assert(layout.pages.some(([,svg])=>svg.includes(inch?'>1 3/8<':'>37<')))
+ for(const text of inch?['1/2 in bit','1 × 1/4 in','2 × 1 3/8 in','1 × 1 1/8 in']:['12 mm bit','24 × 6 mm','48 × 37 mm','24 × 31 mm'])assert(guide.includes(text),text)
+ for(const wall of groups.filter(g=>g.kind==='Slotted wall')){
+  const [,a,b,c]=wall.outline
+  assert(Math.abs(c[0]-b[0]-k.slot)<1e-6)
+  assert(Math.abs(b[1]-a[1]-k.depth)<1e-6)
+ }
+}
+for(const slotFit of ['inch','metric','auto','stock']){
+ for(const thickness of [1,3,3.175,5.9,6,6.35,9,11.7,12,12.7,15.875,18,19.05,24]){
+  for(const room of [2,5,8,11.7,15,22,32,70,105]){
+   const k=fork({thickness,slotFit,forkLimit:room})
+   assert(k.slot>=thickness&&k.slot-thickness<=.400001)
+   assert(k.gap>=2*thickness-1e-6&&k.web<=k.depth&&k.depth<k.height)
+   assert(Math.abs(k.prong+k.web-k.height)<1e-6)
+   if(room>=k.minHeight-thickness-1)assert(k.height<=room+1e-6)
+  }
+ }
+}
+assert.equal(fork({thickness:6,slotFit:'inch'}).slot,6.35)
+assert.equal(fork({thickness:6,slotFit:'metric'}).slot,6)
+assert.equal(fork({thickness:6.36,slotFit:'inch'}).slot,6.36)
+assert(!fork({thickness:6.36,slotFit:'inch'}).matched)
+console.log('Inch and metric key blanks, slot geometry, templates and build guides passed')
 {
  const doc={...sample('mixed'),width:50.8/(Math.SQRT2-1),method:'panel',plate:false,thickness:12.7,
   lid:'overlay',minimum:25.4,maximum:101.6,join:'auto'}
@@ -912,7 +963,7 @@ assert(workshopSummary.includes(' lb')&&workshopSummary.includes('15 pieces'))
 assert(!/hands-on|labor benchmark| h included/.test(workshopSummary))
 assert(strFromU8(imperialKit['cuts.csv']).includes('thickness_in'))
 assert(strFromU8(imperialKit['drawings/tile-001-panels.svg']).includes('Side stock 1/2 in'))
-assert(strFromU8(imperialKit['seats.csv']).includes('0.75394'))
+assert(strFromU8(imperialKit['seats.csv']).includes(',0.75,u-key,0.5,'))
 console.log('Workshop summary, inch drawings and unchanged machine geometry passed')
 import {sheetPlan,sheetFiles} from './sheets.js'
 for(const grain of ['vertical','horizontal','mixed'])for(const sheetMode of ['saw','cnc'])for(const wrap of [true,false]){

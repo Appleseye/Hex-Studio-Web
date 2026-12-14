@@ -143,7 +143,7 @@ export function validate(d){
  check(d.levels===undefined||Number.isInteger(d.levels)&&d.levels>=2&&d.levels<=24&&d.step===0)
  check(d.capStock===undefined||d.capStock==='wall'||Number.isFinite(d.capStock)&&d.capStock>=1&&d.capStock<=24)
  check(d.keyStock===undefined||['wall','six'].includes(d.keyStock)||Number.isFinite(d.keyStock)&&d.keyStock>=1&&d.keyStock<=24)
- check(d.slotFit===undefined||['auto','stock'].includes(d.slotFit))
+ check(d.slotFit===undefined||['auto','inch','metric','stock'].includes(d.slotFit))
  check(d.sheetMode===undefined||['saw','cnc'].includes(d.sheetMode))
  check(d.wrap===undefined||typeof d.wrap==='boolean')
  for(const value of [d.kerf,d.bit])check(value===undefined||Number.isFinite(value)&&value>=.1&&value<=30)

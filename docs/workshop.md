@@ -115,7 +115,11 @@ Each sheet has a map in the drawings. The combined placement CSV under sheet-lay
 
 Turn off **Bottom plate** and choose **Tile connection**. **Auto** uses U-keys where the prongs fit. Crowded tiles get flat keys. Auto gives a seam that connects two otherwise separate sections priority for a U-key if the prongs fit. **Flat keys only** uses rectangular strips that span the two walls without projecting inside. **U-keys only** flags tight spots for you to adjust. Both profiles need glue and share one router setup.
 
-Choose **Key stock** once for the whole job. Use wall offcuts, separate ⅛-inch, 6 mm or ¼-inch stock, or enter the measured thickness. Key stock sets the slot width and limits how far each leg projects into the tile. Auto uses a common router bit for saw kits or the selected sheet bit for CNC when it leaves 0.15 to 0.40 mm total clearance. Otherwise the slot is key stock plus 0.2 mm. A 6 mm key fits a nominal ¼-inch (6.35 mm) slot with 0.35 mm total clearance.
+Choose **Key stock** once for the whole job. Use wall offcuts, separate ⅛-inch, 6 mm or ¼-inch stock, or enter the measured thickness. The stock sets the slot width and limits how far each leg projects into the tile.
+
+**Key sizing** defaults to inch tooling for fractional inch wall stock and metric tooling for other thicknesses. Choose **Inch bits & fractions** or **Metric bits & stops** to override it for measured boards. Switching the display units leaves the cut sizes unchanged. Bridge heights and prong lengths use fractional inch or millimeter stops, with finer steps where space is tight.
+
+With ½-inch offcuts the nominal slot is ½ inch wide. With 12 mm offcuts it is 12 mm wide. A bit up to 0.4 mm wider can accommodate slightly undersized stock. Otherwise the slot follows the measured thickness. The U opening spans both walls. Check the slot, opening and flush fit on scrap before cutting the batch. CNC sheet cutters too wide for a slot require a separate tool.
 
 Switch to Underside and toggle **Show installed keys**. Gold U-keys point toward the caps. Teal flat keys sit centered across the two walls. Dry fit, then glue flush with the rim. Neither profile needs backing blocks. Use the key schedule in Cut lists to match wall IDs. Mixed kits also include a placement sheet in the drawing set. **ONLY LINK** marks a seam whose removal splits the layout. Support both sides independently. Auto checks geometry only. It cannot predict holding strength.
 
@@ -123,7 +127,7 @@ All connections use one slot width and depth. The shortest connected tile limits
 
 The sizing limits are design estimates. Test one pair in the actual material before routing the batch, particularly with a reduced bridge. Check that the bridge stays intact, both legs clear the cap and the rim sits flush. These are glued alignment pieces with no load rating. If a corner is crowded, try thinner key stock or a longer edge. If there is too little height, raise the low tiles or use a thinner cap.
 
-With true 1/4 inch stock, keep the offcuts full thickness and widen the slot symmetrically to 6.55 mm with a 1/4 inch bit. Alternatively, select separate 6 mm stock for the keys and Auto for a 1/4 inch slot. The opening still spans two full walls.
+If the nominal fit binds, **Extra clearance** uses the original bridge sizing with 0.2 mm added to the slot width and U opening and 0.1 mm to the slot depth. Regenerate the entire kit together. For parts already cut to an earlier design, use the original ZIP.
 
 ### Straight and butterfly keys
 

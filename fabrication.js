@@ -5,9 +5,24 @@ export const lid=d=>d.method==='panel'?d.lid||'overlay':'overlay'
 // All three open-rim profiles share one slot setup.
 export const rimJoin=join=>['u','flat','auto'].includes(join)
 export const uKey=d=>d?.method==='panel'&&d.plate===false&&rimJoin(d.join)
-// Use an available cutter width only for a modest sliding allowance.
-// The opening always spans the two walls, even with thinner key stock.
-const routerBits=[3.175,4,4.7625,5,6,6.35,8,9.525,10,12,12.7,16,19.05]
+// Pick the shop grid from the actual wall stock or the saved override.
+// Display units are independent, including when reprinting a drawing.
+const inchBits=[2,3,4,5,6,7,8,10,12,14,16].map(n=>n*25.4/16)
+const metricBits=[3,4,5,6,8,9,10,12,14,15,16,18,20,22,24]
+export const inchKeys=d=>d.slotFit==='inch'||d.slotFit!=='metric'&&Math.abs(d.thickness*64/25.4-Math.round(d.thickness*64/25.4))<1e-5
+// Prefer simple stops. Finer ticks and finally the exact dimension preserve
+// the minimum section on shallow parts without cutting into the cap.
+function stop(target,lo,hi,step,down=false){
+ for(const pitch of [step,step/2,step/4,step/8]){
+  const first=Math.ceil((lo-1e-7)/pitch),last=Math.floor((hi+1e-7)/pitch)
+  if(first<=last){
+   const value=pitch*(down?last:Math.max(first,Math.min(last,Math.round(target/pitch))))
+   // Avoid losing a large share of the engagement on small keys.
+   if(!down||value>=.8*target||pitch===step/8)return value
+  }
+ }
+ return Math.min(hi,Math.max(lo,target))
+}
 // Keep one slot setup per kit and leave 1 mm below the lowest connected cap.
 export function fitFork(d,parts,edges){
  if(!uKey(d))return d
@@ -68,24 +83,30 @@ export function fitFork(d,parts,edges){
 export const forKey=(d,flat)=>flat?{...d,flatProfile:true}:d
 export const keySummary=d=>[d.uCount&&d.uCount+' U-key'+(d.uCount===1?'':'s'),d.flatCount&&d.flatCount+' flat key'+(d.flatCount===1?'':'s')].filter(Boolean).join(' + ')
 export function fork(d){
- const w=d.thickness,round=x=>+x.toFixed(5)
+ const w=d.thickness,round=x=>+x.toFixed(8)
  const keyStock=d.keyStock==='six'?6:typeof d.keyStock==='number'?d.keyStock:w
- const leg=Math.min(w,keyStock),gap=round(2*w+.2),width=round(gap+2*leg)
+ const inch=inchKeys(d),loose=d.slotFit==='stock'
+ const leg=Math.min(w,keyStock),gap=round(2*w+(loose ? .2 : 0)),width=round(gap+2*leg)
  // Alignment only. These proportions are shop defaults, not strength ratings.
  // In shallow boxes share the usable height between bridge and engagement.
- // Round a reduced bridge down to a half-mm stop, leaving any surplus in the legs.
  const minWeb=Math.max(Math.min(3,w),.4*w)
  const minLeg=Math.max(Math.min(3,leg),.4*leg)
  const room=Math.max(minWeb+minLeg,d.forkLimit??Infinity)
- const web=round(Math.max(minWeb,Math.min(room-minLeg,room>=3*w?1.5*w:Math.floor(room+1e-7)/2)))
- const height=round(Math.min(Number.isFinite(d.prongRoom)?Math.max(room,d.prongRoom):room,web+3*leg))
- const prong=round(height-web)
+ const target=Math.min(1.5*w,room/2)
+ const web=round(loose?Math.max(minWeb,Math.min(room-minLeg,room>=3*w?1.5*w:Math.floor(room+1e-7)/2)):
+  stop(target,minWeb,Math.min(room-minLeg,1.5*w),inch?25.4/16:1))
+ const available=Math.min((Number.isFinite(d.prongRoom)?Math.max(room,d.prongRoom):room)-web,3*leg)
+ const prong=round(loose?available:stop(available,minLeg,available,inch?25.4/8:1,true))
+ const height=round(web+prong)
  const minHeight=round(capSize(d)+1+minWeb+minLeg)
- const bits=d.sheetMode==='cnc'?[d.bit??6.35]:routerBits
- const match=d.slotFit!=='stock'&&bits.find(b=>b-keyStock>=.15-1e-6&&b-keyStock<=.4+1e-6)
- const slot=round(match||keyStock+.2),depth=round(web+.1),a=width/2,b=gap/2
- const quarter=Math.abs(keyStock-6.35)<1e-6&&bits.includes(6.35)
- const common={w,leg,keyStock,quarter,web,slot,depth,clearance:round(slot-keyStock),matched:!!match}
+ // A cutter can match the stock exactly or leave a small allowance.
+ // Never choose a narrower slot to force a measured board onto the grid.
+ const bits=inch?inchBits:metricBits
+ const match=bits.find(b=>b>=keyStock-1e-8&&b<=keyStock+.4+1e-8)
+ const slot=Math.max(keyStock,round(loose?keyStock+.2:match??keyStock))
+ const depth=round(web+(loose ? .1 : 0)),a=width/2,b=gap/2
+ const matched=d.sheetMode==='cnc'?Math.abs((d.bit??6.35)-slot)<1e-6:bits.some(b=>Math.abs(b-slot)<1e-6)
+ const common={w,leg,keyStock,web,slot,depth,clearance:round(slot-keyStock),matched}
  if(d.flatProfile)return {...common,minHeight:round(capSize(d)+1+web),gap:0,width:round(2*w),height:web,prong:0,outline:[[-w,0],[w,0],[w,web],[-w,web]]}
  return {...common,minHeight,gap,width,height,prong,outline:[[-a,0],[a,0],[a,height],[b,height],[b,web],[-b,web],[-b,height],[-a,height]]}
 }
