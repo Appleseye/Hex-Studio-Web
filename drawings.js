@@ -2,7 +2,8 @@ import {tabSpec} from './assembly.js'
 import {cutFrame} from './groups.js'
 import {cutterNote} from './cam.js'
 import {paperInches,sawInches,stockSize as stockLabel} from './units.js'
-import {bondLines,deepPrint,keyDepth,keyScale} from './joints.js'
+import {bondLines,deepPrint,keyDepth,keyScale,samplePath} from './joints.js'
+import {keyProfile,slotProfile} from './fabrication.js'
 import {fork,uKey,seatLocations,capSize,straight,blockDepth,lid,wallSet,openBack,supports,methods,panelID,panels,base as bottom} from './fabrication.js'
 const fmt=n=>Number(n.toFixed(2))
 const text=(x,y,s,size=12,anchor='start')=>`<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}">${s}</text>`
@@ -171,7 +172,7 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
  ]:['Envelope   '+size+ ' '+unit(d),'Straight extrusion   '+length(d,bounds[2][1])+' thick','Waist   '+length(d,2*Math.abs(outer.find(([x],i)=>x<0&&outer[(i+1)%outer.length][0]>0)[1]))+' wide','Plan fillets   R'+length(d,1.8*keyScale(d))+' nominal','Check fit before making the batch']
  let detail=''
  if(!t&&deepPrint(d))notes.splice(2,2,'Snug profile / +'+stockSize(.05,d)+' per side','Socket clearance / '+stockSize(.05,d)+' per side')
- if(!t&&straight(d))notes.splice(1,4,'Strip   '+[16,8,6].map(v=>length(d,v)).join(' x '),'Seat   '+length(d,8.1)+' x '+length(d,8.2),'Depth   '+length(d,keyDepth(d))+' / square ends','Glue required / test fit')
+ if(!t&&straight(d))notes.splice(1,4,'Strip   '+[16,8,6].map(v=>length(d,v)).join(' x '),'Seat   '+length(d,8.1)+' x '+length(d,8.2),'Depth   '+length(d,keyDepth(d))+(d.sheetMode==='cnc'?' / key R'+length(d,1.8):' / square ends'),'Glue required / test fit')
  if(t&&d.bevel_enabled&&d.bevel_width){
   const [min,max]=span(bevelWidths(d,t))
   const exact={...d,fitDimension:true}
@@ -427,7 +428,7 @@ export function forkSheet(d,count){
  d={...d,fitDimension:true}
  const stock=stockSize(fork(d).keyStock,d)
  const f=fork(d),s=Math.min(330/f.width,236/f.height),w=f.w*s,g=f.gap*s/2,a=f.width*s/2
- const outline=(x,y)=>path('M'+f.outline.map(([u,v])=>[x+s*u,y-s*v]).join('L')+'L'+[x-a,y],'#007e86',2)
+ const outline=(x,y)=>path('M'+samplePath(keyProfile(f)).map(([u,v])=>[x+s*u,y-s*v]).join('L')+'L'+[x-a,y],'#007e86',2)
  const wall=(x,y,height)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+height+'" fill="#e1e9ed" stroke="#233648"/>'
  return `<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">
  <rect width="1000" height="707" fill="white"/>
@@ -518,11 +519,12 @@ export function wallRuns(walls){
 export function blankSheets(walls,d){
  const runs=wallRuns(walls),pages=[],f=fork(d)
  const total=walls.reduce((n,g)=>n+g.ids.length,0)
- const centered=walls.filter(g=>g.kind==='Slotted wall').every(g=>Math.abs(g.outline[1][0]+g.outline[4][0]-g.outline.at(-2)[0])<1e-6)
+ const centered=walls.filter(g=>g.kind==='Slotted wall').every(g=>Math.abs(g.outline[1][0]+g.outline.at(-4)[0]-g.outline.at(-2)[0])<1e-6)
  const same=runs.every(r=>Math.abs(r.width-runs[0].width)<1e-6)
  const slotted=walls.reduce((n,g)=>n+(g.kind==='Slotted wall'?g.ids.length:0),0)
- const sketch=path('M700 548V649H772V592H812V649H884V548H700','#233648',1.6)+
-  path('M792 579V663','#007e86',1.4)+path('M772 649V592H812V649','#ac482d',2)+
+ const slotLine='M'+samplePath(slotProfile(0,f)).map(([x,y])=>[772+40*x/f.slot,649-57*y/f.depth].join(' ')).join('L')
+ const sketch=path('M700 548V649H772M812 649H884V548H700','#233648',1.6)+
+  path('M792 579V663','#007e86',1.4)+path(slotLine,'#ac482d',2)+
   path('M772 571H812M772 566V580M812 566V580M899 592H911M905 592V649M899 649H911','#ac482d',1.2)+
   text(792,564,stockSize(f.slot,d),12,'middle')+text(915,624,stockSize(f.depth,d),Math.min(11,77/(String(f.depth).length+3)))+
   text(792,680,'BOTTOM EDGE   /   OUTSIDE FACE',11,'middle')
@@ -534,15 +536,15 @@ export function blankSheets(walls,d){
    '<rect width="1000" height="707" fill="white"/>'+text(40,47,'WALL BLANKS   /   SHORTEST FIRST',21)+
    text(960,46,total+' WALLS TOTAL   /   '+unit(d).toUpperCase()+'   /   '+(start/15+1)+' OF '+Math.ceil(runs.length/15),14,'end')+
    path('M40 66H960M40 523H960')+
-   text(40,94,'1   Cut rectangles from '+stockSize(d.thickness,d)+' stock. Measure the outside face. CUT is the total of PLAIN and SLOT.',14)+
-   text(40,119,'2   Label each blank before routing. Use the pattern index for wall IDs and the wall cards for end angles.',14)+
+   text(40,94,d.sheetMode==='cnc'?'1   Check outside dimensions in the nested STEP. CUT is the total of PLAIN and SLOT.':'1   Cut rectangles from '+stockSize(d.thickness,d)+' stock. Measure the outside face. CUT is the total of PLAIN and SLOT.',14)+
+   text(40,119,d.sheetMode==='cnc'?'2   Match wall IDs to edge-operations.csv. Keep each part secured through the last cut.':'2   Label each blank before routing. Use the pattern index for wall IDs and the wall cards for end angles.',14)+
    table.map((row,i)=>path('M40 '+(165+i*23)+'H960','#ced7db',.8)+row.map((v,j)=>text([40,171,302,393,466,544,630][j],158+i*23,v,i?15:13)).join('')).join('')+
    sketch+text(40,553,'3   CUT '+slotted+' SLOTS   /   LEAVE '+(total-slotted)+' WALLS PLAIN',16)+
    text(40,578,centered&&same?'Mark the center '+length(d,runs[0].width/2)+' '+unit(d)+' from the left edge. Cap up, outside face toward you.':
     centered?'Mark the midpoint of each bottom edge. Check the wall cards.':'Use the center on each wall card. Some slots are off center.',13)+
-   text(40,600,(f.matched?'Use a '+stockSize(f.slot,d)+' bit':'Cut '+stockSize(f.slot,d)+' wide')+'. Cut '+stockSize(f.depth,d)+' up from the bottom, through the full thickness.',13)+
+   text(40,600,(f.relief?'Detail cutter '+stockSize(f.detailBit,d)+' or smaller':f.matched?'Use a '+stockSize(f.slot,d)+' bit':'Cut '+stockSize(f.slot,d)+' wide')+'. Cut '+stockSize(f.depth,d)+' up from the bottom, through the full thickness.',13)+
    text(40,622,(f.keyStock===f.w?'Use wall offcuts for keys.':'Use '+stockSize(f.keyStock,d)+' key stock.')+(f.clearance?' Allow '+stockSize(f.clearance,d)+' total play.':' Nominal fit. Test on scrap.'),13)+
-   text(40,644,'Square both inside corners. Check one key sits flush with both rims before the batch.',13)+
+   text(40,644,f.relief?'T-bone radii '+stockSize(f.relief,d)+'. Depth ends at the flat between the arcs.':'Square both inside corners. Check one key sits flush with both rims before the batch.',13)+
    text(40,666,'Finish the miters to each pattern. Keep the outside face long.',13)+'</svg>')
  }
  return pages
@@ -556,7 +558,7 @@ export function wallSheets(walls,d){
   const x=119-w*scale/2,y=135+h*scale/2
   const outline=path('M'+[...p,p[0]].map(([a,b])=>[x+a*scale,y-b*scale]).join('L'),'#233648',1.7)
   const slot=g.kind==='Slotted wall'?fork(d):null
-  const center=slot?(p[1][0]+p[4][0])/2:seat
+  const center=slot?(p[1][0]+p.at(-4)[0])/2:seat
   const marker=center==null?'':path('M'+(x+center*scale)+' '+(y+8)+'v-'+(16+(slot?.depth||0)*scale),'#007e86',1.4)
   const setup=[
    'Stock '+stockSize(g.stock,d)+' / grain '+grain,
@@ -565,7 +567,7 @@ export function wallSheets(walls,d){
    drop?'Top 45 deg / outside long':'Top edge square',
    ...(center==null?['Leave rim plain.']:[
     Math.abs(center-w/2)<1e-6?'Center on rim midpoint.':'Center '+stockSize(center,d)+' from left.',
-    ...(slot?['Slot through / '+stockSize(slot.slot,d)+' wide',stockSize(slot.depth,d)+' up from bottom']:
+    ...(slot?['Slot through / '+stockSize(slot.slot,d)+' wide',stockSize(slot.depth,d)+' up from bottom',...(slot.relief?['T-bone R '+stockSize(slot.relief,d)]:[])]:
      [(straight(d)?'Straight':'Butterfly')+' pocket / '+stockSize(keyDepth(d),d)+' deep',blockDepth(d.thickness)?'Bond block first.':'Cut from rim.'])
    ])
   ]
@@ -650,7 +652,7 @@ export function panelSchedule(family,rows,d,patterns=[]){
   const idSet=new Set(rows.flatMap(({tile})=>Array.from({length:t.n},(_,i)=>panelID(tile.i+1,i+1))))
   const refs=patterns.filter(g=>g.ids.some(id=>idSet.has(id))).map(g=>g.code)
   const slot=allSlots?f:null
-  const p=[[0,0],...(slot?[[width/2-slot.slot/2,0],[width/2-slot.slot/2,slot.depth],[width/2+slot.slot/2,slot.depth],[width/2+slot.slot/2,0]]:[]),[width,0],[width,h],[0,h],[0,0]]
+  const p=[[0,0],...(slot?samplePath(slotProfile(width/2-slot.slot/2,slot)):[]),[width,0],[width,h],[0,h],[0,0]]
   const info=[
    t.n+' walls per tile, '+total+' walls in all',
    'Cut width '+length(d,width)+' '+unit(d)+' on outside face',

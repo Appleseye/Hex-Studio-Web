@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Triptych · Hex Studio CNC</title>
+<style>
+@font-face{font-family:grotesk;src:url(##FONT##)}
+*{box-sizing:border-box}body{margin:0;display:flex;flex-direction:column;height:100dvh;min-height:520px;color:#f6f1e7;background:#101618;font:16px grotesk,Arial,sans-serif}
+header,footer,nav,.bar,.mode{display:flex;align-items:center;gap:10px}
+header{border-bottom:1px solid #394040;padding:18px 3vw;justify-content:space-between}
+b{font-size:20px;letter-spacing:-.5px}
+header span{color:#b3bdb9;border-left:1px solid #4a5657;margin-left:10px;padding-left:19px}
+button{background:transparent;font:600 14px grotesk,sans-serif;color:#d1d6ce;border:1px solid transparent;padding:10px 15px;border-radius:8px;cursor:pointer;white-space:nowrap}
+button:hover,button:focus-visible{border-color:#84948b}
+button[aria-pressed=true]{background:#d9ac77;color:#171f20}.mode{gap:2px;background:#202829;border-radius:11px;padding:4px}.mode button[aria-pressed=true]{background:#435552;color:white}
+main{min-height:0;flex:1;display:grid;grid-template-columns:1fr 324px}
+#stage{position:relative;min-width:0;background:radial-gradient(ellipse at 47% 47%,#344544 0%,#253030 36%,#161f22 83%);overflow:hidden}
+canvas{display:block;touch-action:none;position:absolute;inset:0}.hint{position:absolute;bottom:21px;left:25px;color:#bbcac3;font-size:13px;pointer-events:none}
+#home{position:absolute;bottom:14px;right:17px;border:1px solid #576563;background:#192424aa}
+a{color:#efc390;font-weight:600;text-underline-offset:4px;font-size:14px}aside{display:flex;flex-direction:column;padding:38px 27px;overflow:auto;border-left:1px solid #34403f;background:#151d1e;gap:18px}
+small,#idx{font:600 12px/1.4 monospace;letter-spacing:1.5px;color:#dbac75}h1{margin:0;font-size:32px;line-height:1.06;letter-spacing:-1.3px}p{margin:0;color:#bec9c5;line-height:1.55;font-size:15px}
+#facts div{padding:13px 0;border-top:1px solid #394341;display:flex;justify-content:space-between;font-size:14px;color:#bcc9c3}strong{color:#fff1de}
+#slide{display:grid;grid-template-columns:1fr auto;gap:10px;font-size:15px}
+#slide[hidden]{display:none}input{width:100%;grid-column:1/-1;accent-color:#f3b56b;cursor:ew-resize}
+#foot{font-size:13px;color:#93a49e;margin-top:auto;border-left:2px solid #997b56;padding-left:12px}nav{padding:15px 3vw;gap:5px;border-top:1px solid #394040;overflow:auto}nav button{padding:11px 18px}
+#brand{display:flex;align-items:center;gap:10px}
+@media(max-width:820px){main{grid-template-columns:100%;grid-template-rows:minmax(220px,1fr) auto}aside{padding:14px 20px;gap:8px;max-height:36vh;border-top:1px solid #425050}
+header span,#foot,#idx,#facts{display:none}h1{font-size:23px}p{font-size:14px}.hint{font-size:11px;left:12px}nav button,button{padding:8px;font-size:13px}
+header{padding:9px}
+header b{font-size:16px}
+#brand{gap:5px}nav{padding:6px;display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+nav button{padding:8px 1px}.mode button{font-size:12px}}
+@media(max-width:370px){header b{display:none}.hint{font-size:10px}.mode button{padding:8px 5px}}
+</style>
+<header>
+<div id="brand">
+<svg width="33" height="34" viewBox="0 0 34 34">
+<path fill="#ffd2a0" d="M1 11 9 2H25L33 11 25 21H9Z"/>
+<path fill="#b47348" d="M1 13 8 22V32L1 24Z"/>
+<path fill="#d99764" d="M10 23H24V33H10Z"/>
+<path fill="#8c553a" d="M26 22 33 13V24L26 32Z"/>
+</svg>
+<b>Hex Studio</b>
+<span>Triptych &nbsp; / &nbsp; CNC panels</span>
+</div>
+<div class="mode">
+<button id="Miter">Mitered cap</button>
+<button id="Bevel">Beveled cap</button>
+</div>
+</header>
+<main>
+<div id="stage">
+<div class="hint">Drag to orbit &nbsp; · &nbsp; Scroll or pinch to zoom</div>
+<button id="home">Reset view</button>
+</div>
+<aside>
+<small id="idx">
+</small>
+<h1 id="title" aria-live="polite">
+</h1>
+<p id="desc">
+</p>
+<div id="facts">
+</div>
+<label id="slide">
+<span id="verb">
+</span>
+<strong id="num">
+</strong>
+<input id="progress" type="range" min="0" max="100" step="1">
+</label>
+<a id="guide" target="_blank" rel="noopener">Open build guide (PDF)</a>
+<p id="foot">
+
+</p>
+</aside>
+</main>
+<nav id="nav" aria-label="Model views">
+</nav>
+<script type="application/json" id="parts">##DATA##</script>
+<script type="module" src="viewer.js">
+</script>
+</html>

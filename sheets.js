@@ -1,3 +1,6 @@
+import {cncPlan,setupFor} from './machining.js'
+import {keyProfile,slotProfile} from './fabrication.js'
+import {samplePath} from './joints.js'
 import {shopLayout} from './keyRuns.js'
 import {fitFork,base,forKey,inchKeys} from './fabrication.js'
 import {cutFrame} from './groups.js'
@@ -27,6 +30,8 @@ function blanks(d,{parts,edges}){
   const plate=(name,stock,kind,points)=>{
    const path=points.map(rotate)
    list.push({...blank(name+id,stock,kind,path),degrees,c,s,
+    back:kind==='cap'&&(lid(d)==='miter'||openBack(d)&&d.numbers),
+    front:kind==='cap'&&lid(d)==='overlay'&&!!(d.bevel_enabled&&d.bevel_width),
     origin:path[0].map((_,i)=>Math.min(...path.map(p=>p[i])))})
   }
   plate('C',capSize(d),'cap',lid(d)==='inset'?sides.map(s=>s.inner):t.points)
@@ -38,15 +43,16 @@ function blanks(d,{parts,edges}){
   sides.forEach((s,i)=>{
    const slot=slots.find(b=>b.side===i),p=rect(s.length,s.h)
    if(slot){
-    const {depth,slot:width}=fork(d),a=slot.offset-width/2,b=a+width
-    p.splice(1,0,[a,0],[a,depth],[b,depth],[b,0])
+    const f=fork(d),path=slotProfile(slot.offset-f.slot/2,f)
+    p.splice(1,0,...(f.relief?samplePath(path):path))
    }
    const turn=vertical(d,t.i)
    list.push({...blank(panelID(id,i+1),w,'wall',turn?p.map(([x,y])=>[s.h-y,x]):p,id),turn})
   })
  }
  for(let i=0;i<edges.length;i++){
-  const p=u?fork(forKey(d,d.plan[i].flat)).outline:rect(16,straight(d)?8:8.13)
+  const f=u&&fork(forKey(d,d.plan[i].flat))
+  const p=u?(f.relief?samplePath(keyProfile(f)):f.outline):rect(16,straight(d)?8:8.13)
   const key=blank('K'+(i+1),u?fork(d).keyStock:straight(d)?6:6.2,'key',p)
   if(u||straight(d))key.repeatKey=u?(d.plan[i].flat?'flat':'u'):'straight'
   list.push(key)
@@ -140,7 +146,8 @@ function stockBounds(items,margin,{W,H,lumber}){
 }
 export function sheetPlan(d,data){
  const limits=boardLimits(d),{W,H,lumber}=limits
- const cnc=d.sheetMode==='cnc',gap=cnc?d.bit??6.35:d.kerf??3,margin=cnc?gap+5:0
+ const cnc=d.sheetMode==='cnc',machining=cnc?cncPlan(d,data.parts):null
+ const gap=cnc?machining.gap:d.kerf??3,margin=cnc?Math.max(machining.bit,gap/2)+5:0
  const wrap=cnc&&d.wrap!==false,groups=new Map(),bins=[],splits=[],oversize=[]
  const stockBlanks=blanks(d,data),cutBlanks=cnc?stockBlanks:stockBlanks.map(rough)
  for(const p of cutBlanks){
@@ -222,7 +229,7 @@ export function sheetPlan(d,data){
  }
  const neededWidth=Math.max(0,...cutBlanks.map(p=>p.h+2*margin))
  const neededLength=Math.max(0,...cutBlanks.map(p=>p.w+2*margin))
- return {limits,neededWidth,neededLength,stockBlanks,cutBlanks,grain:d.grain,cnc,gap,margin,wrap,bins,splits,oversize}
+ return {machining,limits,neededWidth,neededLength,stockBlanks,cutBlanks,grain:d.grain,cnc,gap,margin,wrap,bins,splits,oversize}
 }
 
 // Absolute, retained-side tape marks. The gap already exists in the packed
@@ -252,7 +259,7 @@ export function sheetFiles(plan,inch,includeTables=true,cam=null){
  for(const {number,items,stock,across,boardW:W,boardH:H} of bins){
   const name='sheet-'+String(number).padStart(3,'0')
 
-  const header=start+text(40,47,(plan.limits?.lumber?'BOARD ':'SHEET ')+number+' / '+bins.length+'     '+(cnc?'CNC':'SAW')+'   /   '+stockSize(stock,inch)+' stock',21)+text(960,46,(inch?mark(W,true):dim(W))+' x '+(inch?mark(H,true):dim(H))+' '+unit+'   /   '+(cnc?'BIT ':'KERF ')+(inch&&!cnc?mark(gap,true)+' in':stockSize(gap,inch)),15,'end')
+  const header=start+text(40,47,(plan.limits?.lumber?'BOARD ':'SHEET ')+number+' / '+bins.length+'     '+(cnc?'CNC':'SAW')+'   /   '+stockSize(stock,inch)+' stock',21)+text(960,46,(inch?mark(W,true):dim(W))+' x '+(inch?mark(H,true):dim(H))+' '+unit+'   /   '+(cnc?'GAP ':'KERF ')+(inch&&!cnc?mark(gap,true)+' in':stockSize(gap,inch)),15,'end')
   const scale=Math.min(920/W,460/H),X=x=>500+(x-W/2)*scale,Y=y=>328+(H/2-y)*scale
   let map=header+text(40,79,'FACE UP    /    GRAIN  ---->    /    '+(wrap?'Ordered walls':'Reference corner at lower left')+'    /    '+(plan.grain||'vertical')+' wall grain',14)+box(X(0),Y(H),W*scale,H*scale,'#f0f2f3')
   const dx=[0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015',9,'$INSUNITS',70,4,0,'ENDSEC',0,'SECTION',2,'ENTITIES']
@@ -288,7 +295,7 @@ export function sheetFiles(plan,inch,includeTables=true,cam=null){
     const rotate=p.origin?([u,v,b])=>[p.c*u-p.s*v,p.s*u+p.c*v,b]:q=>q
     const left=p.origin?p.origin[0]:part.wall?0:Math.min(...part.path.map(q=>q[0]))
     // Arc extrema can lie between DXF vertices. Center a butterfly in its reserved blank.
-    const bottom=p.origin?p.origin[1]:part.wall?0:kind==='key'&&part.path.some(q=>q[2])?-h/2:Math.min(...part.path.map(q=>q[1]))
+    const bottom=p.origin?p.origin[1]:part.wall?0:kind==='key'&&!['flat','u'].includes(p.repeatKey)&&part.path.some(q=>q[2])?-h/2:Math.min(...part.path.map(q=>q[1]))
     contours(part,(layer,polygon)=>{
      const placed=polygon.map(rotate).map(([u,v,b])=>p.turn?[x+w-v,y+u,b]:[x+u-left,y+v-bottom,b])
      polyline(dx,layer,placed)
@@ -306,9 +313,9 @@ export function sheetFiles(plan,inch,includeTables=true,cam=null){
   }
   files[name+'.dxf']=[...dx,0,'ENDSEC',0,'EOF',''].join('\r\n')
   pages.push([name,map+text(40,586,'(0,0)    C = cap    B = base    T = tile / S = side    K = key   P = pad    |    '+(includeTables?'Coordinates follow.':'See layout CSV.'),14)+
-   text(40,614,cnc?'Edge reserve '+dim(margin)+' '+unit+'. One bit gap for shared straight passes. Verify workholding and compensation.':'Rough blank dimensions follow the sheet axes. Gaps between blanks include kerf.',13)+
-   text(40,641,cnc?'Top view. Underside operations need a flipped setup. Finish miters separately.':'White rectangles include trim. Color shows the final profile. Keep the lower left as the datum.',13)+
-   text(40,668,cnc?'DXF uses native file units. CUT_OUTSIDE profiles and wall blanks. REF layers are guides only. Check setups before CAM.':runs?'K x qty = one strip starting at that key. Use the build guide for width and stop. Verify actual kerf.':'Check the strip widths and kerf on your stock before cutting.',13)+'</svg>'])
+   text(40,614,cnc?'Edge reserve '+dim(margin)+' '+unit+'. Independent profiles. Verify cutter reach, holder clearance and part retention.':'Rough blank dimensions follow the sheet axes. Gaps between blanks include kerf.',13)+
+   text(40,641,cnc?'Face A placement map. '+(setupFor({items}).flip?'Bevel on A. Flip about X to finish on B.':'Finish on face '+setupFor({items}).face+'.')+' See 04 - CAM / finish.':'White rectangles include trim. Color shows the final profile. Keep the lower left as the datum.',13)+
+   text(40,668,cnc?'Use the nested STEP for finished surfaces. DXF coordinates in mm. Never cut REF lines as profiles.':runs?'K x qty = one strip starting at that key. Use the build guide for width and stop. Verify actual kerf.':'Check the strip widths and kerf on your stock before cutting.',13)+'</svg>'])
   if(!includeTables)continue
   for(let offset=0;offset<rows.length;offset+=32){
    let svg=header+text(40,84,(cnc?'BLANK':'ROUGH BLANK')+' SCHEDULE   /   '+unit.toUpperCase()+'   /   X right, Y up from sheet lower left   /   '+(across?'Vertical strips':'Horizontal strips'),14)

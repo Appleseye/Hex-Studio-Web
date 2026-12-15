@@ -29,7 +29,15 @@ for(const shape of layouts){
   }
   assert.equal(plan.cutBlanks.length,all.size)
   const shop=shopLayout(plan),ids=[]
-  if(plan.cnc)assert.equal(shop,plan)
+  if(plan.cnc){
+   assert.equal(shop,plan)
+   assert.equal(plan.machining.edges.length,4*data.parts.reduce((n,t)=>n+t.n,0))
+   for(const e of plan.machining.edges){
+    assert(all.has(e.id)&&e.side==='B'&&e.angle>0&&e.angle<90)
+    assert(Math.abs(e.run-e.depth*Math.tan(e.angle*Math.PI/180))<1e-6)
+   }
+   assert.equal(plan.machining.variable,shape==='voronoi')
+  }
   for(const bin of shop.bins)for(const p of bin.items){
    if(!p.run){ids.push(p.id);continue}
    const r=p.run

@@ -41,6 +41,12 @@ for(const file of ['style.css','app.js']){
 }
 writeFileSync('dist/index.html',html)
 
+// Build the example independently so its models load only on the CNC page.
+await build({entryPoints:['cnc-viewer.js'],outfile:'dist/cnc/viewer.js',format:'esm',bundle:true,minify:true})
+await import('./cnc-example.js')
+const example='dist/cnc/index.html'
+writeFileSync(example,readFileSync(example,'utf8').replace('src="viewer.js"', 'src="'+publish('cnc/viewer.js').slice(4)+'"'))
+
 const review=process.argv.includes('--review')
 if(review||process.argv.includes('--offline')){
  let path=process.argv[process.argv.indexOf('--offline')+1]||'../V6/Hex Studio V6.html',version

@@ -10,8 +10,9 @@ import {cutFrame} from './groups.js'
 import {platePlan,plateSTL,margin,gap} from './plates.js'
 import {kitPath} from './folders.js'
 import {templates} from './templates.js'
-import {isCNC,partsForCAM,camDXF,keyPart,cutterNote} from './cam.js'
+import {isCNC,partsForCAM,camDXF,keyPart} from './cam.js'
 import {keyDepth,keySize} from './joints.js'
+import {finishSheets,cncNotes} from './machining.js'
 import {sheetFiles,sheetPlan} from './sheets.js'
 import {estimate} from './estimate.js'
 import {fork,uKey,seatLocations,straight,capSize,lid,blockDepth,wallSet,panelID,openBack,checkSupports,panels,methods} from './fabrication.js'
@@ -196,7 +197,10 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
     const items=partsForCAM(d,t,meshes[i])
     await saveCAD(name,items)
     for(const item of items){
-     if(item.name?.startsWith('block-'))continue
+     if(item.name?.startsWith('block-')){
+      sheetParts.set('P'+(i+1)+'-'+(item.pockets[0].seat.side+1),item)
+      continue
+     }
      sheetParts?.set(item.wall?item.name:(item.name==='cap'?'C':'B')+(i+1),item)
      const path=item.wall?'wall-faces/'+item.name:'profiles/'+name+(panel?'-'+item.name:'')
      files[path+'.dxf']=strToU8(camDXF(item,panel&&!item.wall?cutFrame(t).rotate:null))
@@ -282,17 +286,26 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   }
   if(stock){
    const slotNote=u?'Cut through both walls from the rim, '+measure(f.slot)+' wide x '+measure(f.depth)+' deep. Use '+measure(f.keyStock)+' '+(f.keyStock===f.w?'wall offcuts':'separate stock')+' for all keys. Keep full thickness. '+
-    (f.matched?'Use a '+measure(f.slot)+' bit. ':'Use a smaller cutter to reach the slot width. ')+
+    (f.relief?'Use a '+measure(f.detailBit)+' detail cutter or smaller for T-bones. ':f.matched?'Use a '+measure(f.slot)+' bit. ':'Use a smaller cutter to reach the slot width. ')+
     (f.clearance?measure(f.clearance)+' total slot clearance.':'Nominal fit with no added clearance. Test on scrap.'):''
    const guide=methods[d.method]+(inch?' / inches.':' / millimeters.')+' Reference geometry only. Confirm material, tooling, workholding and fit on a sample. No toolpaths.\n'+
     (references?'Tile STLs are face down. ':'')+
-    (cnc?'STEP solids are in tile-local coordinates, top up. Panel STEP files contain separate solids in assembled position. DXFs are 1:1 mm, viewed from above. Flip Y for underside setups. Use CUT_OUTSIDE for finished outlines. POCKET_BOTTOM and ENGRAVE_BOTTOM give depths in mm. Preserve engraving islands. REF layers are never operations. Confirm cutter radii and test on scrap.\n'+(panel?'Regular cap and base DXFs have S01 at the bottom. Wall faces are outside views, cap up. Cut end miters separately. Sheet DXFs cover flat work. Use nested OR individual flat profiles. '+(open&&!u&&edges.length?'Use the separate rim DXF after bonding. Rim pockets are absent from sheet DXFs. ':'')+' CUT_OUTSIDE_BLANK is for walls and pads. Finish miters separately. Verify shared cuts, slot corners and bit access in CAM. '+cutterNote(d)+'\n':''):profiles?'Whole-tile DXFs use assembled XY looking down from above. Regular cap DXFs follow the cut frame with S01 at the bottom. Flip Y for underside setups. STOCK is the envelope, FACE the finished top, BASE the underside boundary. Use one layer at a time.\n':!panel?'Manual solid stock. Use the dimensioned part drawings and underside map. Confirm pocket profiles on scrap.\n':'Use the build guide for strip cuts. Keep grouped keys together. Sheet CSV key coordinates locate finished blanks inside each shared parent.\n')+
+    (cnc&&panel?[
+     '04 - CAM / finish   |   millimeters   |   one origin per setup',
+     'Start with setups.csv. Load all numbered STEP groups for the same sheet together at their saved coordinates. These solids define the finished parts in release position. Stock bottom Z0, lower left XY0 as viewed from the working face.',
+     'A = outside, matching the placement map. B = inside. For a flip register about the long X centerline. X stays fixed, new Y = stock width minus A Y. Use the stock size in setups.csv. Recheck registration before finishing.',
+     'Use part-positions.csv to match IDs to each setup. The setup DXF and edge-operations.csv locate features. REF lines mark long points, never tool centers. Do not run an outside contour on a miter line. SLOT_THROUGH is the area to clear from the open rim. Preserve engraving islands.',
+     'Verify stock, cutter sweep, flute reach, holder and fixture clearance in CAM. Leave the board intact through any flip. Rough with allowance, machine details and finish slopes before release. A full-depth miter can free a part. Secure each piece individually including keys. Tabs require later trimming.',
+     ...cncNotes(d,plan,measure),
+     'The other STEP files show assembly positions. Individual profiles and sheet-layout DXFs are alternatives for flat work only. Do not duplicate cuts.'+(open&&!u&&edges.length?' Use the rim DXF after bonding.':''),
+     'Simulate and dry-fit a sample before repeating.'
+    ].join('\n')+'\n':cnc?'STEP solids are in tile-local coordinates, top up. DXFs are 1:1 mm, viewed from above. Flip Y for underside setups. Use CUT_OUTSIDE for finished outlines. POCKET_BOTTOM and ENGRAVE_BOTTOM give depths in mm. Preserve engraving islands. REF layers are never operations. Confirm cutter radii and test on scrap.\n':profiles?'Whole-tile DXFs use assembled XY looking down from above. Regular cap DXFs follow the cut frame with S01 at the bottom. Flip Y for underside setups. STOCK is the envelope, FACE the finished top, BASE the underside boundary. Use one layer at a time.\n':!panel?'Manual solid stock. Use the dimensioned part drawings and underside map. Confirm pocket profiles on scrap.\n':'Use the build guide for strip cuts. Keep grouped keys together. Sheet CSV key coordinates locate finished blanks inside each shared parent.\n')+
     (!edges.length?'No connections.':u?slotNote:(panel?'':keySize(d).map(measure).join(' x ')+' (length x stock). ')+'Cut key pockets '+measure(keyDepth(d))+' deep from below with nominal '+measure(.1)+' contour clearance.')+(d.numbers?' Recess IDs '+measure(.6)+'.':'')+' Verify cutter compensation and corner radii.'+(edges.length?' Make '+edges.length+' keys.':'')+'\n'+
-    (panel?(profiles?'Use the cap DXF for the lid. ':'')+(style==='miter'?'Cut cap edges and wall tops at 45 degrees, outer faces long.':style==='inset'?'Fit the cap inside the side ring with its face flush.':'Seat the full cap on the ring.')+
+    (panel?(profiles&&!cnc?'Use the cap DXF for the lid. ':'')+(style==='miter'?'Cut cap edges and wall tops at 45 degrees, outer faces long.':style==='inset'?'Fit the cap inside the side ring with its face flush.':'Seat the full cap on the ring.')+
      (!edges.length?'':u?' Cut the through-slots before bonding.':open?' Mark the cap underside before bonding. '+(blocksNeeded&&edges.length?'Bond blocks flush inside rim before cutting seats. See blocks.csv.':'Cut seats directly into walls.'):' Cut seats only on the underside of the '+measure(base)+' base. The wall ID locates the edge. Leave the walls plain.')+
-     (!edges.length?'':u?' Make '+keySummary(d)+'. Match both wall IDs in key-schedule.csv. Hold walls touching. '+(d.uCount?'Insert U-keys with prongs toward caps. ':'')+(d.flatCount?'Center flat keys across both walls. ':'')+'Dry fit, then glue flush at the rim. Alignment only. Support tiles independently.':straight(d)?' Glue '+[16,8,6].map(measure).join(' x ')+' straight keys into square-ended seats. No mechanical retention.':' Use rounded butterfly keys. The cut list gives rectangular blank dimensions. Trace the curved profile from the template.')+(edges.length?' Measure centers from the left outside corner, looking at the assembled tile with the cap up. See seats.csv and cuts.csv.':' See cuts.csv.')+(edges.length&&u&&profiles?' Wall-faces DXFs are outside views, cap up. See panel drawings for end miters. Key rows give blank sizes.':'') +'':'Use solid blanks. '+(d.bevel_enabled&&d.bevel_width?'Machine top bevel and underside in separate setups.':'Keep the top edges square.')+' Keys are for alignment only. Support each tile independently. No load rating.')+
+     (!edges.length?'':u?' Make '+keySummary(d)+'. Match both wall IDs in key-schedule.csv. Hold walls touching. '+(d.uCount?'Insert U-keys with prongs toward caps. ':'')+(d.flatCount?'Center flat keys across both walls. ':'')+'Dry fit, then glue flush at the rim. Alignment only. Support tiles independently.':straight(d)?' Glue '+[16,8,6].map(measure).join(' x ')+(cnc?' rounded straight keys into matching seats.':' straight keys into square-ended seats.')+' No mechanical retention.':' Use rounded butterfly keys. The cut list gives rectangular blank dimensions. Trace the curved profile from the template.')+(edges.length?' Measure centers from the left outside corner, looking at the assembled tile with the cap up. See seats.csv and cuts.csv.':' See cuts.csv.')+(edges.length&&u&&profiles?' Wall-faces DXFs are outside views, cap up. See panel drawings for end miters. Key rows give blank sizes.':'') +'':'Use solid blanks. '+(d.bevel_enabled&&d.bevel_width?'Machine top bevel and underside in separate setups.':'Keep the top edges square.')+' Keys are for alignment only. Support each tile independently. No load rating.')+
     (files['bevels.csv']?' See bevels.csv for varying widths.':'')
-   files['BUILD.txt']=strToU8(guide+(panel?'\n'+(references?'Reference tile STLs show the bonded result. Import the components of ONE tile together at their saved coordinates, face down, to see the separate pieces. Do not make both sets. ':'')+(d.layout==='voronoi'?'Join the numbered cap vertices in order. ':'Regular cap and base cuts are face up with S01 along the bottom. Mark S01 with tape before moving the part. Match the highlighted edge on the tile schedule when placing it. ')+panelID(parts[0].i+1,1)+' means tile '+(parts[0].i+1)+', side 1. Vertical corner seams are tight miters. '+(open?'The back stays open.':'The base sits under the walls.')+' Seam lines are joints, never extra cuts. Mark the inside face and cap direction before bonding.':'')+(!cnc&&profiles&&panel&&d.layout==='voronoi'?'\nLABEL text below each DXF end profile is for reference only. Cut STOCK only.':''))
+   files['BUILD.txt']=strToU8(guide+(panel?'\n'+(references?'Reference tile STLs show the bonded result. Import the components of ONE tile together at their saved coordinates, face down, to see the separate pieces. Do not make both sets. ':'')+(d.layout==='voronoi'?'Join the numbered cap vertices in order. ':'On the outside placement map, regular caps and bases have S01 along the bottom. Mark S01 with tape before moving the part. Match the highlighted edge on the tile schedule when placing it. ')+panelID(parts[0].i+1,1)+' means tile '+(parts[0].i+1)+', side 1. Vertical corner seams are tight miters. '+(open?'The back stays open.':'The base sits under the walls.')+' Seam lines are joints, never extra cuts. Mark the inside face and cap direction before bonding.':'')+(!cnc&&profiles&&panel&&d.layout==='voronoi'?'\nLABEL text below each DXF end profile is for reference only. Cut STOCK only.':''))
   }
   if(panel){
    const seats=['tile,reference_side,center_from_left_mm,'+(open?'depth_from_rim_mm':'depth_from_base_underside_mm')+',key'+(u?',slot_width_mm':'')+',cut_in']
@@ -351,6 +364,12 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
     pages.push('<img alt="Wall details" src="drawings/'+name+'.svg">')
    }
    const layout=sheetFiles(plan,inch,references,sheetParts)
+   if(cnc){
+    const finished=await finishSheets(plan,sheetParts,step.writeSTEP,(n,i,count)=>{
+     if(typeof self!=='undefined')postMessage({mode:'progress',id,progress:'Nesting board '+n+' / '+plan.bins.length+' · '+i+' of '+count})
+    })
+    for(const [name,contents] of Object.entries(finished))files['finish/'+name]=typeof contents==='string'?strToU8(contents):contents
+   }
    for(const [name,svg] of layout.pages){
     sheets.push(svg)
     files['drawings/'+name+'.svg']=strToU8(svg)
@@ -406,13 +425,13 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
        '    Match the tile IDs in the pattern index. Trace the outside and green pockets underside up,',
        '    as in drawing view 02. The bevel goes on the opposite face. Use the drawing for depth and IDs.'
       ]:[]),
-      ...(cnc?[(panel?'04':'02')+'  CAM / Choose STEP solids or DXF profiles. Check units and setups.']:[]),
+      ...(cnc?[panel?'04  CAM / finish / Start with '+prefix+'setups.csv and the nested STEP files.':'02  CAM / Choose STEP solids or DXF profiles. Check units and setups.']:[]),
       ...(!stock?['02  Print plates / One STL per bed. 03 holds individual spare parts.']:[]),
       '90  Edit in Studio / Reopen the design file to make changes.',
       ...(aids&&panel?['05  Printable shop aids / Open Jig bench.html in your browser. See Read first for quantities.']:[]),
       ...(references?['99  Reference / Optional files and offline drawing gallery.']:[]),'','BUILD NOTES',''
      ]
-     s=intro.join('\n')+s.replace(/(bevels|cuts|seats|blocks|key-schedule)\.csv/g,k=>kitPath(k,prefix,d.method,cnc))
+     s=intro.join('\n')+s.replace(/(part-positions|edge-operations)\.csv/g,k=>prefix+k).replace(/(bevels|cuts|seats|blocks|key-schedule)\.csv/g,k=>kitPath(k,prefix,d.method,cnc))
     }
     data=strToU8(s)
    }

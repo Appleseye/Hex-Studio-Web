@@ -105,11 +105,13 @@
     <label class="toggle" id="plateOption" hidden>Bottom plate<input id="plate" type="checkbox" checked></label>
     <small id="baseHelp"></small>
     <h3>Cutting</h3>
-    <label id="panelMode" hidden>Cutting method<select id="sheetMode"><option value="saw">Saw · strip cuts</option><option value="cnc">CNC · shared cuts</option></select></label>
+    <label id="panelMode" hidden>Cutting method<select id="sheetMode"><option value="saw">Saw · strip cuts</option><option value="cnc">CNC · profiles &amp; miters</option></select></label>
     <label class="row"><span id="gapLabel">Saw kerf</span><input type="number" id="cutGap" step="any"></label>
+    <label class="row" hidden><span id="cncGapLabel">Minimum part gap</span><input type="text" id="cncGap" placeholder="Auto"></label>
     <label class="toggle" id="wrapLabel">Keep walls in order<input id="wrap" type="checkbox" checked></label>
     <label>Wall grain<select id="panelGrain"></select></label>
     <small id="wrapNote"></small>
+    <a id="cncExample" hidden target="_blank" rel="noopener" href="https://appleseye.github.io/Hex-Studio-Web/cnc/">Explore a CNC example in 3D ↗</a>
     <h3>Joinery</h3>
     <label>Top joint<select id="lid"><option value="overlay">Full cap</option><option value="inset">Flush inset</option><option value="miter">45° miter</option></select></label>
     <label>Tile connection<select id="join"><option value="auto">Auto · U or flat per seam</option><option value="u">U-keys only</option><option value="flat">Flat keys only · glue</option><option value="straight">Straight key · pocket</option><option value="butterfly">Rounded butterfly</option></select></label>

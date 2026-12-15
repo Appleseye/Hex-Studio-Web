@@ -45,7 +45,7 @@ Choose a method in **Build**, then select **Export to real life → Download bui
 | --- | --- |
 | [3D print](docs/workshop.md#3d-printing) | Arranged plates, individual STLs and a plate list. **Download test fit** gives you two short wall sections with the same separate key or built-in tab as your design. |
 | [Solid stock](docs/workshop.md#solid-stock) | Full-size Letter templates for manual work, or STEP solids and layered DXFs for CNC. |
-| [Panel construction](docs/workshop.md#panel-construction) | Wall and cap drawings, cut lists, full-size patterns and lumber or sheet layouts with kerf or cutter spacing. CNC kits add STEP parts and nested DXFs. |
+| [Panel construction](docs/workshop.md#panel-construction) | Wall and cap drawings, cut lists, full-size patterns and lumber or sheet layouts with kerf or cutter spacing. CNC kits include nested STEP solids with finished miters, face-specific DXFs and a setup sheet. |
 
 For panel designs, enter the usable board dimensions in **Build**. In export review, choose **Inspect jigs in 3D** to see how the printable guides sit on the wood. **Include printable jigs** adds the available STLs and an offline viewer to the ZIP.
 
@@ -54,6 +54,8 @@ For panel designs, enter the usable board dimensions in **Build**. In export rev
 *The same Vortex from below. All 84 U-keys share one profile. In Panel construction, switch to Underside to inspect the empty slots or pockets. Use the button there to show the matching keys. Teal marks flat keys and gold marks U-keys or pocket keys. This preview leaves the cut list unchanged.*
 
 **Before you build**, test one joint with your actual material. Keys align adjacent tiles and have no load rating. Support each tile independently. Verify tooling, clearance and workholding in CAM before machining. Hex Studio leaves toolpaths to your CAM software.
+
+[Explore a CNC panel kit in 3D](https://appleseye.github.io/Hex-Studio-Web/cnc/). Turn the board over, lift the cap and slide a key into its slots. Both sample guides come from the same exports as the models.
 
 [Read the workshop guide](docs/workshop.md) for print setup, paper template calibration, joinery and [CNC handoff](docs/workshop.md#cnc-handoff).
 

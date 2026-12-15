@@ -981,6 +981,17 @@ for(const [method,sheetMode,solidMode] of [['print','saw'],['cnc','saw'],['cnc',
  assert.equal(has('.step'),method==='cnc'&&solidMode!=='manual'||sheetMode==='cnc')
  assert.equal(has('.dxf'),method==='cnc'&&solidMode!=='manual'||sheetMode==='cnc')
  if(sheetMode==='cnc'){
+  const prefix='finish/Sample-v005-'
+  const setup=strFromU8(files[prefix+'setups.csv']),ops=strFromU8(files[prefix+'edge-operations.csv'])
+  assert(setup.includes(',B,no,B,15,1'))
+  assert.equal(ops.trim().split('\n').length,1+2*6*4)
+  assert(ops.includes(',30,60')&&ops.includes(',45,90'))
+  const nested=strFromU8(files[prefix+'sheet-001-B-finish.step'])
+  assert.equal(nested.split('MANIFOLD_SOLID_BREP(').length-1,15)
+  const finish=strFromU8(files[prefix+'sheet-001-B-finish.dxf'])
+  assert.equal(finish.split('SLOT_THROUGH').length-1,2)
+  assert(finish.includes('REF_MITER_60DEG')&&finish.includes('REF_MITER_90DEG'))
+  assert(finish.includes('ENGRAVE_0.6MM')&&finish.includes('\r\n42\r\n1\r\n'))
   const sheet=strFromU8(files['sheet-layout/Sample-v005-sheet-001.dxf'])
   assert.equal(sheet.split('SLOT_THROUGH').length-1,2)
   assert.equal(sheet.split('CUT_OUTSIDE_BLANK').length-1,12)
@@ -1380,7 +1391,7 @@ async function exportCustom(settings,name){
    if(doc.join==='u')assert(txt.includes('Heavy lines mark slotted walls'))
    for(const [i,g] of patternsFor(doc,data).entries())if(g.stock){
     const code='P'+String(i+1).padStart(3,'0')
-    assert(src.some(s=>(s.includes('FINISHED')||g.kind==='Cap'&&s.includes('trimmed blank before bevels'))&&s.includes('>'+code+'<')))
+    assert(src.some(s=>(s.includes('FINISHED')||g.kind==='Cap'&&s.includes(doc.sheetMode==='cnc'?'Use the STEP model for sloped edges':'trimmed blank before bevels'))&&s.includes('>'+code+'<')))
    }
   }
   out['guide'+inch]=src.map(s=>s.replace('>'+name+'<','>TITLE<'))
@@ -1412,6 +1423,32 @@ for(const mode of [
  for(const file of Object.keys(a))assert.deepEqual(a[file],b[file],mode.method+' '+file)
 }
 console.log('Custom export comparison passed across six manufacturing configurations')
+{
+ const d={...workshop,sheetMode:'cnc',lid:'overlay',bevel_enabled:true,bevel_width:1.5,bevel_height:1.5,cncGap:32}
+ const data=resolve(d),plan=sheetPlan(d,data)
+ assert.equal(plan.gap,32)
+ await globalThis.onmessage({data:{d,mode:'kit',stem:'TwoFace-v001'}})
+ assert(!result.error,result.error)
+ const files=readKit(result.file),file=name=>strFromU8(files['finish/TwoFace-v001-'+name])
+ const meta=file('setups.csv').trim().split('\n')[1].split(',')
+ assert.equal(meta.slice(4,7).join(','),'A,yes,B')
+ const positions=file('part-positions.csv').trim().split('\n').slice(1).map(r=>r.split(','))
+ assert.equal(positions.length,30)
+ for(const [i,x] of positions.entries())if(x[1]==='A'){
+  const y=positions[i+1]
+  assert.equal(x[2],y[2])
+  assert.equal(x[4],y[4])
+  assert(Math.abs(+x[5]+ +y[5]+ +x[7]-Number(meta[3]))<1e-5)
+ }
+ const a=file('sheet-001-A-bevel.dxf'),b=file('sheet-001-B-finish.dxf')
+ assert(a.includes('REF_BEVEL_90DEG')&&!a.includes('SLOT_THROUGH')&&!a.includes('PROFILE_OUTSIDE'))
+ assert(b.includes('REF_MITER_60DEG')&&b.includes('PROFILE_OUTSIDE')&&!b.includes('REF_BEVEL_90DEG'))
+ const rows=file('edge-operations.csv').trim().split('\n').slice(1).map(line=>line.split(','))
+ assert.equal(rows.filter(r=>r[1]==='A').length,12)
+ assert.equal(rows.filter(r=>r[1]==='B').length,24)
+ assert(guidePages(d,data,plan).some(p=>p.svg.includes('Flip about X')))
+ console.log('Registered bevel and miter setups passed')
+}
 
 // Cross-check actual pointer positions and mating seats independently of the drawing code.
 import {connectionGroups,markingConflicts} from './model.js'

@@ -4,10 +4,11 @@ import init from 'manifold-3d'
 import {filamentModel} from './filament.js'
 import {tabSpec} from './assembly.js'
 import {markRects,fork,uKey,lid,capSize,straight,wallSet,blockDepth,openBack,panels,base as bottom,supports,panelID} from './fabrication.js'
-import {printPad,deepPrint,keyDepth,keyScale,samplePath,butterfly} from './joints.js'
+import {printPad,deepPrint,keyDepth,keyScale,samplePath,butterfly,stripKey} from './joints.js'
+import {slotProfile,keyProfile} from './fabrication.js'
 export const radius=1.8
 export const outline=samplePath(butterfly())
-export const keyShape=d=>uKey(d)?fork(d).outline:straight(d)?[[-8,-4],[8,-4],[8,4],[-8,4]]:(d?.method==='cnc'||d?.method==='panel')?samplePath(butterfly(keyScale(d)),Math.PI/80):deepPrint(d)&&keyScale(d)!==1?samplePath(butterfly(keyScale(d))):outline
+export const keyShape=d=>uKey(d)?samplePath(keyProfile(fork(d)),Math.PI/80):straight(d)?samplePath(stripKey(d),Math.PI/80):(d?.method==='cnc'||d?.method==='panel')?samplePath(butterfly(keyScale(d)),Math.PI/80):deepPrint(d)&&keyScale(d)!==1?samplePath(butterfly(keyScale(d))):outline
 export async function kernel(){
  const m=await init(globalThis.embeddedWasm?{wasmBinary:globalThis.embeddedWasm,locateFile:name=>name}:{});m.setup()
  const {Manifold:M,CrossSection:C}=m
@@ -69,7 +70,14 @@ export async function kernel(){
     if(roof+reach-2.4>h-bh)pad=keep(pad.intersect(cube([reach+1,2*half+2,h-bh],[a-reach-.5,-half-1,0])))
    }
    const u=uKey(d),f=u?fork(d):null
-   const pocket=u?cube([d.thickness+.2,f.slot,f.depth+.02],[a-d.thickness-.1,-f.slot/2,-.02]):keep(keep((stock&&!straight(d)?section(samplePath(butterfly(keyScale(d),.1),Math.PI/80)):keep(wing.offset(.1,'Miter'))).extrude(keyDepth(d)+.02)).translate([a,0,-.02]))
+   function rimSlot(){
+    if(!f.relief)return cube([d.thickness+.2,f.slot,f.depth+.02],[a-d.thickness-.1,-f.slot/2,-.02])
+    const face=slotProfile(-f.slot/2,f)
+    face[0][1]=face.at(-1)[1]=-.02
+    const tool=keep(section(samplePath(face,Math.PI/80).reverse()).extrude(d.thickness+.2))
+    return keep(rot(keep(tool.rotate([90,0,0])),90).translate([a-d.thickness-.1,0,0]))
+   }
+   const pocket=u?rimSlot():keep(keep((stock?section(samplePath(straight(d)?stripKey(d,.1):butterfly(keyScale(d),.1),Math.PI/80)):keep(wing.offset(.1,'Miter'))).extrude(keyDepth(d)+.02)).translate([a,0,-.02]))
    // The hollow half is a vertical socket. The projecting half is clipped
    // by a ramp so every printed layer starts at the tile wall.
    let tab,slot=pocket

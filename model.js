@@ -166,7 +166,7 @@ export function miniPrint(d){
 // File schema is shared by custom designs and presets. Never infer it from a study.
 const designFields=new Set([
  'schema_version','name','pattern','palette','fluted','numbers','bevel_enabled','tiles','integrated',...Object.keys(limits),
- 'stockForm','boardWidth','boardLength','increment','capStock','keyStock','slotFit','solidMode','printSize','printJoint','keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'
+ 'stockForm','boardWidth','boardLength','increment','capStock','keyStock','slotFit','solidMode','printSize','printJoint','keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','cncGap','bit','kerf','wrap','lid','join','method','thickness','layout','plate'
 ])
 // Old saved files assumed a fixed 6 mm cap. Only migrate at the file/storage boundary.
 export function restoreDesign(input){
@@ -197,6 +197,7 @@ export function validate(d){
  for(const value of [d.boardWidth,d.boardLength])check(value===undefined||Number.isFinite(value)&&value>0&&value<=1e5)
  check(d.sheetMode===undefined||['saw','cnc'].includes(d.sheetMode))
  check(d.wrap===undefined||typeof d.wrap==='boolean')
+ check(d.cncGap===undefined||Number.isFinite(d.cncGap)&&d.cncGap>=0&&d.cncGap<=300)
  for(const value of [d.kerf,d.bit])check(value===undefined||Number.isFinite(value)&&value>=.1&&value<=30)
  check(d.join===undefined||['straight','butterfly'].includes(d.join)||rimJoin(d.join))
  check(d.method!=='panel'||!rimJoin(d.join)||d.plate===false)

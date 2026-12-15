@@ -1,9 +1,10 @@
 import {fork,uKey,lid,straight,wallSet,openBack,seatLocations,capSize,checkSupports,panelID} from './fabrication.js'
-import {butterfly,keyScale,keyDepth} from './joints.js'
+import {butterfly,keyScale,keyDepth,stripKey} from './joints.js'
+import {slotProfile,keyProfile} from './fabrication.js'
 export const isCNC=d=>d.method==='cnc'&&d.solidMode!=='manual'||(d.method==='panel'&&d.sheetMode==='cnc')
 const rect=(x,y)=>[[-x,-y],[x,-y],[x,y],[-x,y]]
 export function keyPart(d){
- const path=uKey(d)?fork(d).outline:straight(d)?rect(8,4):butterfly(keyScale(d))
+ const path=uKey(d)?keyProfile(fork(d)):straight(d)?stripKey(d):butterfly(keyScale(d))
  return {path,h:uKey(d)?fork(d).keyStock:straight(d)?6:keyDepth(d)}
 }
 export function cutterNote(d){
@@ -51,9 +52,9 @@ export function partsForCAM(d,t,mesh){
  if(base!==cap)parts.push(base)
  if(d.numbers)base.marks=marks(mesh,base.z+.6)
  const seats=seatLocations(t,d.thickness||1),u=uKey(d)
- const wing=straight(d)?rect(8.1,4.1):butterfly(keyScale(d),.1)
+ const wing=straight(d)?stripKey(d,.1):butterfly(keyScale(d),.1)
  // Clip the symmetric cutter at its waist for a closed, single-side DXF.
- const half=straight(d)?[[-8.1,-4.1],[0,-4.1],[0,4.1],[-8.1,4.1]]:
+ const half=straight(d)?[[0,4.1],...(wing.length===8?wing.slice(5):[wing[3]]),wing[0],[0,-4.1]]:
   [[0,2.5*keyScale(d)+.1],...wing.slice(12),...wing.slice(0,4),[0,-2.5*keyScale(d)-.1]]
  const pockets=seats.map(seat=>({seat,full:placed(wing,seat),path:placed(half,seat),depth:keyDepth(d)}))
  if(!open)base.pockets=pockets
@@ -65,9 +66,10 @@ export function partsForCAM(d,t,mesh){
    const seat=seats.find(p=>p.side===i)
    if(open&&seat){
     if(u){
-     const {slot,depth}=fork(d),a=seat.offset-slot/2,b=a+slot
+     const f=fork(d),{slot,depth}=f,a=seat.offset-slot/2
      part.slot={path:placed([[-d.thickness-.1,-slot/2],[.1,-slot/2],[.1,slot/2],[-d.thickness-.1,slot/2]],seat),depth}
-     part.slotFace=[[a,0],[b,0],[b,depth],[a,depth]]
+     part.slotFace=slotProfile(a,f)
+     if(f.relief)part.slot.relief={seat,profile:slotProfile(-slot/2,f),thickness:d.thickness}
     }else part.pockets=pockets.filter(p=>p.seat===seat)
    }
    part.wall=s

@@ -15,7 +15,8 @@ import {miniPrint,markingConflicts,connectionGroups,edgeFactor,testPair,heightLe
 import {createScene} from './scene.js'
 import {sizes,densities,keyDepth} from './joints.js'
 import {stockSize,levelInches,inches,parseInches,inchGrid,snapGrid} from './units.js'
-import {cutterNote,isCNC} from './cam.js'
+import {cncNotes} from './machining.js'
+import {isCNC} from './cam.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
 let inch=false,snap=16,metricSnap=0
@@ -369,7 +370,7 @@ function thumbnail(doc){
  return canvas.toDataURL()
 }
 // Presets inherit current manufacturing choices. Existing drafts retain their own settings.
-const buildFields=["stockForm","boardWidth","boardLength","method","material","solidMode","bed_x","bed_y","bed_z","printJoint","integrated","keySize","plate","thickness","capStock","lid","join","wood","stain","strength","sheen","lightRig","grain","sheetMode","slotFit","keyStock","kerf","bit","wrap"]
+const buildFields=["stockForm","boardWidth","boardLength","method","material","solidMode","bed_x","bed_y","bed_z","printJoint","integrated","keySize","plate","thickness","capStock","lid","join","wood","stain","strength","sheen","lightRig","grain","sheetMode","slotFit","keyStock","kerf","bit","cncGap","wrap"]
 function presetWithBuild(preset){
  const next={...preset,step:0}
  for(const field of buildFields)if(d[field]!==undefined)next[field]=d[field]
@@ -779,6 +780,11 @@ for(const id of ['boardWidth','boardLength'])$(id).onchange=e=>{
 }
 $('sheetMode').onchange=e=>changeDesign('sheetMode',e.target.value)
 $('wrap').onchange=e=>changeDesign('wrap',e.target.checked)
+$('cncGap').onchange=e=>{
+ const val=e.target.value.trim()?mm(inch?parseInches(e.target.value):+e.target.value):0
+ if(!Number.isFinite(val)||val<0||val>300){message(labelMM('Choose between 0 mm and 300 mm'));controls();return}
+ changeDesign('cncGap',val)
+}
 $('cutGap').onchange=e=>{
  const val=mm(inch?parseInches(e.target.value):+e.target.value)
  if(!Number.isFinite(val)||val<.1||val>30){message(labelMM('Choose between 0.1 mm and 30 mm'));controls();return}
@@ -813,7 +819,7 @@ function controls(){
   const fit=fitFork(d,data.parts,data.edges),f=fork(fit)
   $('keyGauge').value=inch?inches(f.keyStock):f.keyStock
   const bit=stockSize(f.slot,inch)
-  const tool=(f.matched?bit+' bit':bit+' slot with a smaller cutter')+' · '+stockSize(f.depth,inch)+' deep from rim'
+  const tool=(f.relief?bit+' slot · '+stockSize(f.detailBit,inch)+' detail cutter':f.matched?bit+' bit':bit+' slot with a smaller cutter')+' · '+stockSize(f.depth,inch)+' deep from rim'
   const low=data.parts.some(t=>t.sides.length&&t.h+1e-5<(fit.flatSides[t.i].size===t.sides.length?f.web+capSize(d)+1:f.minHeight))
   $('slotInfo').textContent=!data.edges.length?'Add a neighboring tile to size the key.':
    low?'Too little height below the cap. Check marked tiles.':
@@ -834,8 +840,12 @@ function controls(){
  $('sheetMode').value=d.sheetMode||'saw'
  $('wrapLabel').hidden=!cnc
  $('wrap').checked=d.wrap!==false
- $('wrapNote').textContent=cnc?'Grain runs left to right. Shared cuts need one tool diameter. Check splits at export.':'Grain runs left to right. Change wood and stain in Finish.'
- $('gapLabel').textContent=(cnc?'Bit diameter':'Saw kerf')+(inch?' (in)':' (mm)')
+ $('wrapNote').textContent=cnc?'Grain runs left to right. Allow room for angled tools. Increase the minimum gap if your cutter or holder needs it.':'Grain runs left to right. Change wood and stain in Finish.'
+ $('cncGap').parentElement.hidden=!cnc
+ $('cncExample').hidden=!cnc
+ $('cncGapLabel').textContent='Minimum part gap'+(inch?' (in)':' (mm)')
+ $('cncGap').value=d.cncGap?(inch?inches:display)(d.cncGap):''
+ $('gapLabel').textContent=(cnc?'Straight bit diameter':'Saw kerf')+(inch?' (in)':' (mm)')
  for(const id of ['cutGap','thickness'])$(id).type=inch?'text':'number'
  $('cutGap').value=(inch?inches:display)(cnc?d.bit??6.35:d.kerf??3)
  highlight('species','wood',d.wood)
@@ -1053,7 +1063,7 @@ function exportSnapshot(){
  }
  const method=$('method').value
  const name=filename()+(method==='print'?'':method==='cnc'&&!isCNC(d)?'-solid':'-'+method),key='hexstudio:export:'+name.toLowerCase()
- const snapshot=(d.method==='panel'?'kit-22/':'kit-9/')+JSON.stringify(validate(d))+(inch?'in':'mm')+($('references').checked?'/refs':'')+(d.method==='panel'&&$('aids').checked?'/aids':'')
+ const snapshot=(d.method==='panel'?'kit-23/':'kit-9/')+JSON.stringify(validate(d))+(inch?'in':'mm')+($('references').checked?'/refs':'')+(d.method==='panel'&&$('aids').checked?'/aids':'')
  let last=revisions.get(key)
  try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
  const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1
@@ -1166,7 +1176,7 @@ function review(){
   $('testFit').textContent=pending?.fit?'Building test fit…':'Download test fit'
   $('fitNote').textContent=data.joint.error||(pair?builtIn?'Two wall sections with a built-in tab and matching socket. No loose key.':'Two wall sections and one matching key, '+stockSize(data.joint.id+.1,inch)+' long × '+stockSize(keyDepth({resolvedKey:data.joint.id}),inch)+' deep. Test before printing the kit.':'Draw two tiles sharing a keyed edge to test the fit.')
  }
- $('kitContents').textContent=(print?'Ready-to-slice plates and individual STLs':panel?'Cut lists, stock layouts and 1:1 Letter templates'+(d.sheetMode==='cnc'?' with STEP parts and CNC DXFs':''):isCNC(d)?'STEP solids and CNC DXFs':'Solid stock dimensions and 1:1 Letter templates')+', illustrated guide, PDF drawings, underside map, instructions and editable design.'
+ $('kitContents').textContent=(print?'Ready-to-slice plates and individual STLs':panel?'Cut lists, stock layouts and 1:1 Letter templates'+(d.sheetMode==='cnc'?' with nested STEP solids, face setups and CNC DXFs':''):isCNC(d)?'STEP solids and CNC DXFs':'Solid stock dimensions and 1:1 Letter templates')+', illustrated guide, PDF drawings, underside map, instructions and editable design.'
  if(!pending)$('kit').textContent=print?'Download STL kit':panel?'Download panel kit':isCNC(d)?'Download CNC kit':'Download solid stock kit'
  if(!panel)$('methodHelp').textContent=print?builtIn?'Print face down. Inspect the ramp in your slicer and test before printing the set.':'Print face down. For older 6.2 mm pockets, reprint from the original ZIP.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
  const {parts,edges}=data
@@ -1249,8 +1259,8 @@ function review(){
  $('aidBox').hidden=!panel
  $('budget').hidden=!panel||invalid||!parts.length
  if(!$('budget').hidden){
-  if(edges.length&&cutterNote(d))lines.push(cutterNote(d))
   const plan=sheetPlan(d,data)
+  if(plan.cnc&&!plan.oversize.length)lines.push(...cncNotes(fitFork(d,parts,edges),plan,v=>stockSize(v,inch)))
   if(plan.oversize.length){
    invalid=true
    const minDim=n=>stockSize(Math.ceil(n*(inch?64/25.4:10)-1e-6)/(inch?64/25.4:10),inch)

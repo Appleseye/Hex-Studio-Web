@@ -47,10 +47,7 @@ export function patternsFor(d,{parts,edges},inch=false){
    if(p.wall){
     const {length:w,h,left,right}=p.wall
     const face=rect(w,h)
-    if(p.slotFace){
-     const [a,b,c,e]=p.slotFace
-     face.splice(1,0,a,e,c,b)
-    }
+    if(p.slotFace)face.splice(1,0,...samplePath(p.slotFace))
     const grain=vertical(d,t.i)?'up':'across'
     const seat=p.pockets?.[0]
     const note='Outside up / cap at top / grain '+grain+' / ends L '+angle(left)+' R '+angle(right)+' deg from square'+(p.drop?' / top 45 deg':'')
@@ -125,7 +122,7 @@ function registration(g){
   for(const sign of [-1,1])art+=line(x+sign*.32,y,x+sign*a,y,rust)+line(x,y+sign*.32,x,y+sign*a,rust)
  })
  if(g.kind==='Slotted wall'){
-  const x=(p[1][0]+p[4][0])/2
+  const x=(p[1][0]+p.at(-4)[0])/2
   for(let y=-3;y<p[2][1]+2;y+=2)art+=line(x,y,x,y+1,teal)
  }
  return art

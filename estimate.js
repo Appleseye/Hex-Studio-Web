@@ -36,12 +36,13 @@ export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edge
  }
  const f=fork(d)
  if(u)volume+=(d.uCount*(f.width*f.height-f.gap*f.prong)+d.flatCount*2*w*f.web)*f.keyStock-keys*2*f.slot*f.depth*w
+ if(u&&f.relief)volume-=Math.PI*f.relief**2*(d.uCount*f.keyStock+keys*2*w)
  volume+=blocks*120*blockDepth(w)
 
  const noun=plan.limits?.lumber?'board':'sheet'
  const total=plan.bins.length,oversize=plan.oversize.length>0
 
- const stockLines=[(plan.cnc?'CNC bit ':'Saw kerf ')+stockSize(plan.gap,inch)+' · '+(d.grain||'vertical')+' grain']
+ const stockLines=[(plan.cnc?'CNC part gap ':'Saw kerf ')+stockSize(plan.gap,inch)+' · '+(d.grain||'vertical')+' grain']
  for(const bin of plan.bins)stockLines.push((bin.lumber?'Board ':'Sheet ')+bin.number+' · '+[bin.boardW,bin.boardH,bin.stock].map(v=>stockSize(v,inch)).join(' × '))
  if(d.wood)stockLines.push(d.wood+' · '+(d.stain||'Natural')+(d.stain&&d.stain!=='Natural'?' '+(d.strength??75)+'%':'')+' · '+(d.sheen||'Satin')+' preview')
  for(const [g,list] of stock){

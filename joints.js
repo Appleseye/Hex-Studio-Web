@@ -91,6 +91,13 @@ export function selectKey(d,parts){
 }
 
 const corners=[[-8,-5],[-2.2,-2.5],[2.2,-2.5],[8,-5],[8,5],[2.2,2.5],[-2.2,2.5],[-8,5]]
+// Preserve the straight key envelope while matching a round pocket cutter.
+export function stripKey(d,extra=0){
+ const x=8+extra,y=4+extra
+ if(d.sheetMode!=='cnc')return [[-x,-y],[x,-y],[x,y],[-x,y]]
+ const r=1.8+extra,b=Math.tan(Math.PI/8)
+ return [[-x+r,-y],[x-r,-y,b],[x,-y+r],[x,y-r,b],[x-r,y],[-x+r,y,b],[-x,y-r],[-x,-y+r,b]]
+}
 // Each vertex stores a DXF bulge for the arc to the next vertex.
 // A positive offset enlarges convex radii and reduces concave radii.
 export function butterfly(scale=1,offset=0){

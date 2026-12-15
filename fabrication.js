@@ -82,6 +82,17 @@ export function fitFork(d,parts,edges){
 }
 export const forKey=(d,flat)=>flat?{...d,flatProfile:true}:d
 export const keySummary=d=>[d.uCount&&d.uCount+' U-key'+(d.uCount===1?'':'s'),d.flatCount&&d.flatCount+' flat key'+(d.flatCount===1?'':'s')].filter(Boolean).join(' + ')
+// T-bones relieve the closed end only. Keep the two walls and both U legs
+// full width. Each semicircle has a little room for cutter compensation.
+export function slotProfile(left,f){
+ const {depth:y,slot:w,relief:r}=f,x=left+w
+ return [[left,0],...(r?[[left,y,-1],[left+2*r,y],[x-2*r,y,-1]]:[[left,y]]),[x,y],[x,0]]
+}
+export function keyProfile(f){
+ if(!f.relief||!f.gap)return f.outline
+ const notch=slotProfile(-f.gap/2,{slot:f.gap,depth:f.prong,relief:f.relief})
+ return [...f.outline.slice(0,3),...notch.map(([x,y,b])=>[-x,f.height-y,b||0]),f.outline.at(-1)]
+}
 export function fork(d){
  const w=d.thickness,round=x=>+x.toFixed(8)
  const keyStock=d.keyStock==='six'?6:typeof d.keyStock==='number'?d.keyStock:w
@@ -107,6 +118,14 @@ export function fork(d){
  const depth=round(web+(loose ? .1 : 0)),a=width/2,b=gap/2
  const matched=d.sheetMode==='cnc'?Math.abs((d.bit??6.35)-slot)<1e-6:bits.some(b=>Math.abs(b-slot)<1e-6)
  const common={w,leg,keyStock,web,slot,depth,clearance:round(slot-keyStock),matched}
+ if(uKey(d)&&d.sheetMode==='cnc'){
+  // Leave a land between both reliefs, at least 2/3 of the bridge, and
+  // half a millimeter under the shortest cap. Same tool for the entire kit.
+  const limit=Math.min(slot*.44,gap*.44,web*.63,((d.forkLimit??Infinity)+.5-depth)/.525)
+  const tools=inch?[3.175,2.38125,1.5875]:[3,2,1.5]
+  common.detailBit=[Math.min(d.bit??6.35,tools[0]),...tools].find(v=>v<=limit+1e-7&&v<=(d.bit??6.35))||0
+  common.relief=common.detailBit*.525
+ }
  if(d.flatProfile)return {...common,minHeight:round(capSize(d)+1+web),gap:0,width:round(2*w),height:web,prong:0,outline:[[-w,0],[w,0],[w,web],[-w,web]]}
  return {...common,minHeight,gap,width,height,prong,outline:[[-a,0],[a,0],[a,height],[b,height],[b,web],[-b,web],[-b,height],[-a,height]]}
 }

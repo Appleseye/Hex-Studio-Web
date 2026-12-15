@@ -169,13 +169,13 @@ The [Woodsmith guide to small parts](https://www.woodsmith.com/article/working-w
 
 **Markers** register against two square edges. Print with lips up and flip onto the work. Use the rough blank for cap markers and trimmed blanks for wall slots and key notches. Punch through the tapered holes. Verify a test piece, then reuse the same marker for the listed pattern IDs. Keep these tools away from the saw and router.
 
-CNC profiles stay at finished dimensions. CNC layouts reserve a bit diameter plus 5 mm at each edge and one diameter between blanks for shared straight passes.
+CNC profiles stay at finished dimensions. The automatic part gap reserves at least the straight cutter diameter plus 2 mm. For regular layouts it also allows twice the largest bevel run plus 2 mm. Use **Minimum part gap** to increase spacing for actual tooling. Variable-angle layouts assume surface milling. Check the complete tool and holder envelope in CAM.
 
 Keep walls in order to preserve face grain across consecutive sides. Vertical walls have their cap edge on the left. Mixed alternates direction by tile. Split runs are listed in the workshop summary.
 
 Under **Finish**, choose a wood, adjust stain strength and compare matte, satin or gloss under Studio, Warm or Raking light. Lights stay fixed as you orbit, so shadows remain on the same faces while reflections shift with your viewing angle. Preview species and stains are illustrative and do not change the reference density.
 
-Each sheet has a map in the drawings. The combined placement CSV under sheet-layout lists all coordinates. Enable extra reference files to include the coordinate tables in the PDF too. CNC layouts also include a sheet DXF. Use the lower left as origin. The CNC sheet includes CUT_OUTSIDE profiles, rectangular wall and pad blanks, and applicable slots, bottom pockets and ID contours. Use either these nested positions or individual DXFs. Exclude overlapping REF layers. Plan tabs, clamping, tool compensation, slots and miters separately. Check supplier sizes, trim and defects separately.
+Each sheet has a placement map in the drawing set. The combined sheet-layout CSV lists the face A coordinates. Enable extra references for coordinate tables in the PDF. For CNC, use the matching release setup under **04 - CAM / finish**. Check supplier sizes, trim and defects separately.
 
 ### Open backs and glue-in keys
 
@@ -202,6 +202,19 @@ If the nominal fit binds, **Extra clearance** uses the original bridge sizing wi
 Straight keys are 16 × 8 × 6 mm glued strips with 0.1 mm clearance per side in square-ended seats. They align tiles during glue-up and rely on the bond for retention. Rounded butterflies remain available. For straight and butterfly keys, open walls 11 mm or thicker take pockets directly. Thinner walls get backing blocks at least 4 mm deep. Test the actual stock and adhesive on a joint first.
 
 ## CNC handoff
+
+### Panel kits
+
+Open **04 - CAM / finish**. The build guide shows a section through two edges. Use **setups.csv** to find the stock, working face, flip and STEP file count per board. Import every STEP group for that board together at its saved origin. These are finished solids in cutting position, including the sloped faces. **part-positions.csv** locates every ID on each face and lists its STEP group. File coordinates are millimeters even for inch drawings.
+
+1. **Register the board.** XY zero is the lower left of the working face, Z zero is the stock bottom. Face A follows the outside placement map. Face B puts the inside of the walls up. On a two-face board, machine the decorative bevels on A first and keep the board intact. Roll about the long X axis with repeatable registration. X stays fixed and B Y equals the actual setup width minus A Y. The B files already include this change.
+2. **Check the nest.** Verify cutter sweep, clamps, reach, tip geometry and stock thickness. Plan independent retention through the final pass for every piece, including narrow keys. Tabs need cleanup. Leave material while roughing. Clear slots, pockets and engraving before any pass that can release a part.
+3. **Finish angles.** Read **edge-operations.csv** for long-point endpoints, depth, run, angle off square and the corresponding full included V angle. A hexagon wall end is 30° off square and its matching V is 60° included. A 45° cap joint takes 90° included. Use the STEP surface to program unmatched angles or varying Voronoi faces. A through miter can also be the release pass. **REF** lines are references only.
+4. **Test a joint.** Open-back Auto, U and flat joints can be machined in the nest. Where there is room, paired T-bone arcs clear the closed corners of the slots and U-key openings. Depth is to the flat land. Check the detail cutter in the guide. A warning identifies joints without room for relief. Straight pocket keys have rounded corners in CNC kits. Open-back pocket joints require a separate rim setup after bonding. Choose Auto to avoid that setup. Check bit access for fine lettering and butterfly seats. Dry-fit before repeating.
+
+Use the setup DXFs alongside the nested solids. The sheet-layout and individual DXFs below are alternate references for flat work. Avoid duplicating cuts. See [Autodesk's chamfer setup](https://help.autodesk.com/view/fusion360/ENU/?contextId=2D-CHAMFER-STEPS) and [Vectric's corner relief guide](https://docs.vectric.com/docs/Spark/V1.0/ENU/Help/page/create-fillets/index.html).
+
+### Individual parts
 
 The first CNC export fetches the CAD engine (about 23 MB before compression). STEP generation runs locally. Each tile uses its own origin, top up. Open a panel tile as separate solids in place. The single key model is repeated as indicated in BUILD.txt. STEP uses planar faces and analytic circular arcs. The studio preview and optional STL approximate curves with chords.
 

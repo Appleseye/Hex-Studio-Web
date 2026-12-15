@@ -1,5 +1,7 @@
+import {setupFor} from './machining.js'
 import {keyRuns,shopLayout} from './keyRuns.js'
 import {markerLines} from './markerLines.js'
+import {keyProfile,slotProfile} from './fabrication.js'
 import {beltRidges,reliefOutline} from './belt.js'
 import {shopPlan} from './aids.js'
 import {sawMarks} from './sheets.js'
@@ -160,7 +162,7 @@ function exploded(d,t){
    if(seat){
     const loc=(v,height)=>point([a[0]+dx*v-(outside?0:dy*d.thickness),a[1]+dy*v+(outside?0:dx*d.thickness)],height)
     const l=seat.offset-slot.slot/2,r=l+slot.slot
-    edge.push(loc(l,z0),loc(l,z0+slot.depth),loc(r,z0+slot.depth),loc(r,z0))
+    edge.push(...samplePath(slotProfile(l,slot)).map(([x,y])=>loc(x,z0+y)))
    }
    edge.push(point(right,z0),point(right,h),point(left,h))
    return poly(edge,outside?color[1]:color[2])
@@ -229,6 +231,38 @@ function indexParts(groups,plan){
  })
  return {sheets,patterns,ids}
 }
+function cncPage(d,plan){
+ const {edges,variable,gap}=plan.machining
+ const flips=plan.bins.filter(bin=>setupFor(bin).flip).map(bin=>pad(bin.number))
+ const section=(x,e,title)=>{
+  const v=2*e.angle,run=e.run,k=Math.min(73/run,72/e.depth),h=k*e.depth,r=k*run
+  const y=308,l=x+174
+  const points=[[x,y-h],[l-r,y-h],[l,y],[x,y]]
+  const side=e.side==='B'?'Inside':'Outside'
+  return mono(x,176,title+'   /   '+e.id,14,accent)+
+   poly(points,tones[0][0])+grain(points,tones[0][3])+
+   poly([[l-r,y-h],[l+r,y-h],[l,y]],'#e3eef2',navy,1)+
+   line([l-r,y-h],[l,y],accent,3)+line([l,y-h-15],[l,y],grey,1,true)+
+   label(x,211,side+' up   /   '+e.side,15,grey,false,150)+
+   label(x+264,256,round(e.angle)+'° off square',18,navy,true,169)+
+   label(x+264,282,round(v)+'° included',16,grey,false,169)+
+   label(x,340,'Drop '+precise(d,e.depth)+'   /   run '+precise(d,run),16,navy,true,435)
+ }
+ const end=edges.find(e=>e.kind==='left'),cap=edges.find(e=>e.kind.startsWith('edge-'))
+ const another=cap||edges.find(e=>e.kind==='right')
+ const rows=[
+  ['01   Register',flips.length?'Bevel A on '+flips.length+' board'+(flips.length===1?'':'s')+'. Keep stock intact. Flip about X. New Y = stock width minus Y.':'One working face per board. Check setups.csv. B shows the inside of walls and underside of caps or bases.'],
+  ['02   Rough', 'Confirm stock and retain every part through release. Rough with allowance. Leave the long points intact.'],
+  ['03   Detail',uKey(d)&&d.plan?.length?'Clear slots through the walls. Check the first key and paired slots before repeating.':'Machine any face details while the stock is intact. Preserve the islands in the recessed IDs.'],
+  ['04   Finish',variable?'Angles vary. Follow the STEP surfaces with a 3D finish strategy. Check each edge in CAM.':'Match the sloped faces in STEP. Verify angle, tip offset, cutting reach and holder clearance in CAM.'],
+  ['05   Release','A full-depth slope can free a piece. Check retention on small parts. Dry-fit before bonding.']
+ ]
+ return section(45,end,'WALL END')+section(517,another,cap?cap.side==='B'?'CAP MITER':'TOP BEVEL':'OPPOSITE END')+
+  line([45,360],[954,360])+
+  rows.map(([a,b],i)=>label(45,393+i*44,a,17,navy,true,131)+label(196,393+i*44,b,16,navy,false,755)).join('')+
+  label(45,615,openBack(d)&&!uKey(d)&&d.tiles.length>1?'Rim pockets need a separate setup after bonding. See the rim DXF.':
+   'Part gap '+precise(d,gap)+'. Confirm the swept tool clears neighbors. REF lines locate edges, never cutter centers.',16,accent,true,907)
+}
 function board(d,plan,bin){
  const {items,stock,number}=bin
  const k=Math.min(408/bin.boardW,206/bin.boardH)
@@ -243,10 +277,10 @@ function board(d,plan,bin){
  // Show the actual blank rectangles, preserving the sheet grain axis and kerf.
  for(const p of items){
   const x=X+p.x*k,y=Y-(p.y+p.h)*k
-  pic+=poly(move(rect(p.w*k,p.h*k),x,y),rowColors[p.kind],ink,.47)
+  pic+=poly(plan.cnc?p.shape.map(([a,b])=>[x+a*k,y+(p.h-b)*k]):move(rect(p.w*k,p.h*k),x,y),rowColors[p.kind],ink,.47)
  }
- pic+=mono(44,578,'GRAIN',14,grey)+go(99,573,86)+label(216,578,(plan.cnc?'Cutter spacing  ':'Kerf  ')+precise(d,plan.gap),16,navy,true)+
-  label(44,609,'Face up   /   '+(plan.grain||'vertical')+' wall grain   /   '+(bin.lumber?'Board ':'Sheet ')+number+' of '+plan.bins.length,15,grey)
+ pic+=mono(44,578,'GRAIN',14,grey)+go(99,573,86)+label(216,578,(plan.cnc?'Part gap  ':'Kerf  ')+precise(d,plan.gap),16,navy,true)+
+  label(44,609,(plan.cnc?'Face A':'Face up')+'   /   '+(plan.grain||'vertical')+' wall grain   /   '+(bin.lumber?'Board ':'Sheet ')+number+' of '+plan.bins.length,15,grey)
  return pic
 }
 // The drawing and labels share the packed stock axes, including grain turns.
@@ -412,10 +446,10 @@ function wallProfiles(d,rows,bevel,shared=false){
    label(434,y+pitch/2-13,desc,15,navy,true,205)
   const notes=[]
   if(slot){
-   const [[left],[,depth],[right]]=outline.slice(1,4),center=(left+right)/2
+   const left=outline[1][0],depth=outline[2][1],right=outline.at(-4)[0],center=(left+right)/2
    const [x,bottom]=at([center,0]),[,z]=at([center,depth])
    art+=line([x,bottom+6],[x,z-9],accent,1,true)
-   for(let j=1;j<=3;j++)art+=line(face[j],face[j+1],accent,2.3)
+   for(let j=1;j<face.length-4;j++)art+=line(face[j],face[j+1],accent,2.3)
    notes.push('Slot   '+precise(d,right-left,depth),Math.abs(center-w/2)<1e-5?'Center on the wall midpoint':'Center   '+precise(d,center)+' from left')
   }else if(seat!=null){
    const [x,z]=at([seat,0])
@@ -550,7 +584,7 @@ function profile(d,g,y){
   const f=fork(d)
   info.push('Opening   '+precise(d,f.gap,f.prong)+' wide × deep','Bridge   '+precise(d,f.web))
  }else if(kind==='Flat key'||kind==='Straight key'){
-  info.push('Rectangular section','No notch   /   full stock thickness')
+  info.push(kind==='Straight key'&&d.sheetMode==='cnc'?'Corner radius   '+precise(d,1.8):'Rectangular section','No notch   /   full stock thickness')
  }else if(kind==='Backing block'){
   info.push('Flush with inside rim','Pocket shared with wall')
  }else info.push('Profile   /   '+g.code,'Waist centered on seam')
@@ -840,22 +874,23 @@ function firstJoint(d,rows){
  const x=744-w*k/2,y=348
  const view=([a,b])=>[x+(a+w/2)*k,y-b*k]
  const sw=f.slot,depth=f.depth,K=Math.min(103/sw,84/depth),mid=230,l=mid-sw*K/2,r=mid+sw*K/2
- const wall=[[57,211],[418,211],[418,339],[r,339],[r,339-depth*K],[l,339-depth*K],[l,339],[57,339]]
+ const wall=[[57,211],[418,211],[418,339],...samplePath(slotProfile(0,f)).map(([a,b])=>[r-a*K,339-b*K]),[57,339]]
  let art=mono(45,173,'01   /   TWO WALL OFFCUTS',14,accent)+poly(wall,tones[0][0])+grain(wall,tones[0][3])+
-  line([mid,194],[mid,354],grey,1,true)+line(wall[4],wall[5],accent,2)+
+  line([mid,194],[mid,354],grey,1,true)+wall.slice(4,-2).map((v,i)=>line(v,wall[5+i],accent,2)).join('')+
   dimension([l,370],[r,370],precise(d,sw))+
   label(46,404,'Slot   '+precise(d,sw,depth)+' wide × deep',18,navy,true,414)+
-  label(46,431,'From the open rim, through each wall. Keep the walls square.',16,grey,false,413)+
+  label(46,431,'From the open rim, through the full thickness.',16,grey,false,413)+
   label(46,457,'Test with the actual '+precise(d,f.keyStock)+' key stock before milling the batch.',16,grey,false,413)+
   line([480,157],[480,468])
  if(u){
   art+=mono(505,173,'02   /   '+u.code+'   /   U-KEY',14,accent)+
-   poly(move(rect(w*k,H*k),x,y-H*k),'#f8eede',grey)+poly(f.outline.map(view),tones[2][0])
-  for(const i of [3,4,5])art+=line(view(f.outline[i]),view(f.outline[i+1]),accent,2.5)
+   poly(move(rect(w*k,H*k),x,y-H*k),'#f8eede',grey)+poly(samplePath(keyProfile(f)).map(view),tones[2][0])
+  const contour=samplePath(keyProfile(f)).map(view)
+  for(let i=3;i<contour.length-2;i++)art+=line(contour[i],contour[i+1],accent,2.5)
   art+=dimension([x+f.leg*k,374],[x+(f.leg+f.gap)*k,374],precise(d,f.gap))+
-   label(505,404,'Legs   '+precise(d,f.leg)+' each   /   bridge   '+precise(d,f.web),18,navy,true,444)+
-   label(505,431,'Mark '+precise(d,f.leg)+' from each side. Leave '+precise(d,f.web)+' at the closed edge.',16,navy,false,448)+
-   label(505,457,'Remove the center to '+precise(d,f.prong)+' deep. Preserve both inside corners.',16,grey,false,448)
+   label(505,404,'Opening   '+precise(d,f.gap)+' wide',18,navy,true,444)+
+   label(505,431,'Leg width '+precise(d,f.leg)+'. Leave '+precise(d,f.web)+' at the closed edge.',16,navy,false,448)+
+   label(505,457,'Opening depth   '+precise(d,f.prong)+(f.relief?' to the flat between reliefs.':'   /   Keep corners square.'),16,grey,false,448)
  }else{
   const flat=fork(forKey(d,true))
   art+=mono(505,173,'02   /   FLAT KEY',14,accent)+jointView(flat,[724,293,278,178],0)+
@@ -866,7 +901,7 @@ function firstJoint(d,rows){
  art+=line([45,483],[953,483])+mono(45,511,'03   /   ACCEPT THE SETUP',14,accent)+
   label(45,540,'Both rims touch the bench. The joint closes without forcing, splitting or rocking.',18,navy,true,899)+
   label(45,567,'If tight, check the actual slot against the stock and check for rounded inside corners. Adjust the setup on scrap.',16,grey,false,899)+
-  label(45,595,d.sheetMode==='cnc'?'Check the inside radii in CAM. A round end mill leaves material at a square internal corner. Plan a second operation.':
+  label(45,595,f.relief?'T-bones included. Use a '+precise(d,f.detailBit)+' detail cutter or smaller. Keep the flat land at the stated depth.':d.sheetMode==='cnc'?'No space for corner relief. Square the internal corners in a second operation or change stock.':
    'For square corners, clamp to a backer. Saw the cheeks to the line and pare the waste to a scored shoulder.',16,grey,false,899)
  return art
 }
@@ -1116,7 +1151,7 @@ function tileBuild(d,t,ids){
 }
 function keySetup(d){
  const f=fork(d)
- return (f.matched?precise(d,f.slot)+' bit. ':'')+'Wall slots   '+precise(d,f.slot,f.depth)+' wide × deep from rim. '+
+ return (f.relief?precise(d,f.detailBit)+' detail cutter. ':f.matched?precise(d,f.slot)+' bit. ':'')+'Wall slots   '+precise(d,f.slot,f.depth)+' wide × deep from rim. '+
   (f.clearance?precise(d,f.clearance)+' total side clearance.':'Nominal fit.')
 }
 function tabSection(d){
@@ -1335,7 +1370,8 @@ export function guidePages(d,data,plan,patterns){
     boardReference(d,bin,ids,add,runs.filter(r=>r.sheet===bin.number))
    }
   }
-  markerPages(d,jigs,add)
+  if(plan.cnc)add('Stock','CNC   /   Finish on the board','Section examples. See 04 - CAM / finish for board setups, finished solids and angles by edge.',cncPage(d,plan))
+  else markerPages(d,jigs,add)
   runPages(d,runs,add)
   const rank=g=>g.kind==='Cap'?0:g.kind==='Base'?1:g.kind.includes('key')?2:g.setup.length?4:3
   rows.sort((a,b)=>rank(a)-rank(b)||round(a.h)-round(b.h)||round(a.w)-round(b.w)||a.code.localeCompare(b.code))
@@ -1358,7 +1394,7 @@ export function guidePages(d,data,plan,patterns){
    const total=[...counts].sort(([a],[b])=>a.localeCompare(b)).map(([kind,n])=>n+' '+(kind==='Wall with seat'?'with rim pocket':kind.replace(' wall','').toLowerCase())).join(' / ')
    sets.forEach((rows,i)=>{
     const sub=wall?total+' overall. Outside length × height. Angles off square.'+(counts.has('Slotted wall')?' Slots (W × D) before miters.':''):
-     cap?'Outside up. Marks reference the trimmed blank before bevels. Use the rough blank for printed markers.':
+     cap&&plan.cnc?'Outside view. Check dimensions on the finished parts. Use the STEP model for sloped edges.':cap?'Outside up. Marks reference the trimmed blank before bevels. Use the rough blank for printed markers.':
      title==='Caps'?'Outside face up. Corner coordinates on the matching cap drawing.':
      title==='Bases'?'Underside up. Pocket locations follow the numbered templates.':
      title==='Connecting keys'&&uKey(d)?keySetup(d):'Quantities for the full assembly. Pattern IDs match the Letter templates.'

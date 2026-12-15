@@ -50,7 +50,11 @@ function blank({path,h,z=0,drop,bottom,bevel,face}){
 function solid(part){
  const s=blank(part),tools=[]
  for(const p of part.pockets||[])tools.push(prism(p.full,-.1,p.depth+.1))
- if(part.slot)tools.push(prism(part.slot.path,-.1,part.slot.depth+.1))
+ if(part.slot?.relief){
+  const {seat,profile,thickness}=part.slot.relief
+  const p=profile.map(([x,y,b])=>[x,y||-.02,b])
+  tools.push(prism(p,-thickness-.1,thickness+.2).rotate(90,[0,0,0],[1,0,0]).rotate(90+seat.angle).translate(seat.x,seat.y,0))
+ }else if(part.slot)tools.push(prism(part.slot.path,-.1,part.slot.depth+.1))
  if(part.marks){
   const holes=part.marks.filter(p=>p.reduce((v,[x,y],i)=>v+x*p[(i+1)%p.length][1]-y*p[(i+1)%p.length][0],0)>0)
   for(const mark of part.marks)if(!holes.includes(mark))tools.push(prism(mark,part.z-.1,.7,holes.filter(h=>inside(mark,h[0]))))
@@ -68,8 +72,16 @@ export async function writeSTEP(parts){
  try{
   let volume=0
   for(const part of parts){
-   const body=solid(part)
+   let body=solid(part)
+   for(const [op,...args] of part.moves||[])body=body[op](...args)
    bodies.push(body)
+   if(part.envelope){
+    const [x,y,w,h,t]=part.envelope,bb=body.boundingBox
+    const [lo,hi]=bb.bounds
+    bb.delete()
+    if([x,y,0].some((v,k)=>lo[k]<v-.001||hi[k]>[x+w,y+h,t][k]+.001)||Math.abs(lo[2])>.001||Math.abs(hi[2]-t)>.001)
+     throw Error('Check CNC placement of '+part.id+' on its stock.')
+   }
    const audit=new oc.BRepCheck_Analyzer(body.wrapped,true,false,false)
    try{if(!audit.IsValid())throw Error('Invalid STEP topology')}
    finally{audit.delete()}
