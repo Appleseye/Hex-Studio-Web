@@ -148,7 +148,11 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
     ctx.fillStyle='#b51f3aeb';ctx.fill(hex)
     erasing.addPath(hex,{e:u,f:-v})
    }else if(selected?.has(key(t)))outlines.addPath(hex,{e:u,f:-v})
-   ctx.fillStyle=!brush?.has(key(t))&&parseInt(t.color.slice(3,5),16)>144?'#241319':'white'
+   const light=[1,3,5].reduce((sum,j,i)=>{
+    const v=parseInt(t.color.slice(j,j+2),16)/255
+    return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+   },0)
+   ctx.fillStyle=!brush?.has(key(t))&&light>.179?'#090607':'white'
    if(unit>=21)ctx.fillText(t.i+1,0,0,unit*(hex===small?.35:.8))
    if(t.height!=null&&unit>=16)ctx.fillRect(-2,unit*(t.n===3?.15:hex===small?.2:.3),4,4)
    ctx.restore()

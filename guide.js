@@ -1,15 +1,17 @@
+import {keyRuns} from './keyRuns.js'
+import {shopPlan} from './aids.js'
+import {sawMarks} from './sheets.js'
+import {jointView,finishedView,tones,navy,ink,accent,grey,pale} from './partViews.js'
 // Printable fabrication sequence. Pattern numbers follow the template index.
 import {backToFront} from './drawings.js'
 import {sequence,tabSpec} from './assembly.js'
 export {sequence}
 import {base,capSize,fitFork,forKey,fork,lid,openBack,seatLocations,straight,uKey,wallSet,panelID,blockDepth} from './fabrication.js'
-import {panelFamilies} from './groups.js'
+import {panelFamilies,cutFrame} from './groups.js'
 import {patternsFor} from './templates.js'
-import {paperInches,sawInches} from './units.js'
-import {sheetWidth,sheetHeight} from './sheets.js'
+import {paperInches,sawInches,roughMark,inches} from './units.js'
 import {butterfly,keyScale,samplePath,keyDepth} from './joints.js'
 
-const navy='#282923',ink='#533a32',accent='#9b451e',grey='#595751',pale='#ddd6cb'
 const round=x=>+x.toFixed(3)
 const xy=p=>p.map(round).join(',')
 const esc=s=>String(s).replace(/[\x00-\x1f]/g,' ').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
@@ -32,8 +34,11 @@ function fit(points,cx,cy,w,h){
 function arrow(x,y,len=36){
  return line([x,y],[x,y+len-3],accent,2.7)+poly([[x-6,y+len-9],[x+6,y+len-9],[x,y+len]],accent,accent)
 }
-const tones=[['#ffdda2','#c57a46','#94502e','#eec18a'],['#efb879','#ac5a34','#79402d','#db9558'],['#d99764','#94452c','#663627','#bf7348']]
-function grain(p,c){
+function grain(p,c,vertical=false){
+ if(vertical){
+  // Rotate both the grain strokes and their clipping polygon.
+  return '<g transform="rotate(90)">'+grain(p.map(([x,y])=>[y,-x]),c)+'</g>'
+ }
  const [[l,r],[b,u]]=bounds(p)
  if(r-l<30||u-b<19)return ''
  let out=''
@@ -109,7 +114,7 @@ function frame(title,art,i,n,method,approx){
  return '<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" stroke-linejoin="round">'+
   box(0,0,1000,707,'#ffffff')+poly(move(hex,54,39),accent,accent)+line([45,34],[54,39],'#ffffff',1.5)+line([54,39],[63,34],'#ffffff',1.5)+line([54,39],[54,49],'#ffffff',1.5)+
   label(72,45,'Hex Studio',18,navy,true)+mono(214,44,method,13,grey)+mono(955,44,pad(i+1)+'  /  '+pad(n),15,accent,'end')+
-  art+line([44,640],[956,640])+box(44,639,912*(i+1)/n,3,accent)+label(44,673,title,15,grey,true,595)+mono(956,673,approx?'~ NEAREST 1/16 IN   /   USE FULL-SIZE PATTERNS FOR FIT':'ASSEMBLY GUIDE    /    NOT TO SCALE',12,grey,'end')+'</svg>'
+  art+line([44,640],[956,640])+box(44,639,912*(i+1)/n,3,accent)+label(44,673,title,15,grey,true,595)+mono(956,673,approx?'~ APPROXIMATE   /   USE FULL-SIZE PATTERNS FOR FIT':'ASSEMBLY GUIDE    /    NOT TO SCALE',12,grey,'end')+'</svg>'
 }
 
 // The cap floats above its actual wall ring. Each side gets its own miter,
@@ -180,13 +185,23 @@ function exploded(d,t){
 const unit=d=>d.inch?'in':'mm'
 const measure=(d,dims,fit)=>dims.map(v=>d.inch?paperInches(d,v,fit):String(+v.toFixed(4))).join(' × ')+' '+unit(d)
 const size=(d,...dims)=>measure(d,dims,false)
+// Layout marks use bench precision. Preserve actual fit dimensions on
+// openings and stock, and leave CAM coordinates untouched.
+function bench(d,...dims){
+ if(d.inch||d.sheetMode==='cnc')return size(d,...dims)
+ return dims.map(v=>{
+  const mark=Math.round(v*10)/10
+  return (Math.abs(mark-v)>.00001?'~':'')+mark
+ }).join(' × ')+' mm'
+}
+const roughSize=(d,...dims)=>dims.map(v=>roughMark(v,d.inch)).join(' × ')+' '+unit(d)
 const precise=(d,...dims)=>measure(d,dims,true)
 const plural=(n,s)=>n+' '+s+(n===1?'':'s')
 const code=i=>'P'+String(i+1).padStart(3,'0')
 const go=(x,y,w=35)=>line([x,y],[x+w-2,y],accent,2)+poly([[x+w-9,y-5],[x+w,y],[x+w-9,y+5]],accent,accent)
 const heading=(title,sub)=>label(43,99,title,34,navy,true,902)+label(45,133,sub,17,grey,false,902)
-const kindName={cap:'Cap',wall:'Wall',base:'Base',pad:'Backing block',key:'Key'}
-const rowColors={cap:'#be7c46',wall:'#ffdc9f',base:'#d6ab8d',pad:'#ad9375',key:'#8d4c33'}
+const kindName={cap:'Cap',base:'Base',key:'Key',pad:'Backing block',wall:'Wall'}
+const rowColors={cap:tones[1][0],wall:tones[0][0],base:tones[1][3],pad:tones[1][1],key:tones[2][1]}
 const lotName=g=>g.kind==='Cap'?g.outline.length+'-sided cap':g.kind
 function indexParts(groups,plan){
  const ids=new Map()
@@ -204,78 +219,283 @@ function indexParts(groups,plan){
    const item=cuts.get(k)
    item.patterns.add(g.code)
    item.qty++
-   g.w=w;g.h=h
+   g.w=p.turn?(p.netH??p.h):(p.netW??p.w);g.h=p.turn?(p.netW??p.w):(p.netH??p.h)
   }
-  const sorted=[...cuts.values()].sort((a,b)=>a.kind.localeCompare(b.kind)||a.h-b.h||a.w-b.w)
+  const sorted=[...cuts.values()].sort((a,b)=>Object.keys(kindName).indexOf(a.kind)-Object.keys(kindName).indexOf(b.kind)||a.h-b.h||a.w-b.w)
   return {...bin,cuts:sorted}
  })
  return {sheets,patterns,ids}
 }
 function board(d,plan,bin){
  const {items,stock,number}=bin
- const k=412/sheetWidth
- const face=move([[0,0],[412,0],[412,-206],[0,-206]],43,536)
- const raw=[[45,256],[205,256],[249,184],[89,184]]
- let pic=solid(move(raw,0,8),raw,tones[0])+
-  mono(268,196,'RAW STOCK',14,accent)+label(268,223,size(d,sheetWidth,sheetHeight),20,navy,true,192)+
+ const k=Math.min(408/bin.boardW,206/bin.boardH)
+ const w=bin.boardW*k,h=bin.boardH*k,X=249-w/2,Y=431+h/2
+ const face=move([[0,0],[w,0],[w,-h],[0,-h]],X,Y)
+ const raw={kind:'Blank',stock,outline:rect(bin.boardW,bin.boardH),detail:[],setup:[]}
+ let pic=finishedView(raw,[146,220,163,90])+
+  mono(268,196,'RAW STOCK',14,accent)+label(268,223,precise(d,bin.boardW,bin.boardH),20,navy,true,192)+
   label(268,249,precise(d,stock)+' thick',17,grey)+
   arrow(146,278,35)+mono(268,305,plural(items.length,'blank').toUpperCase(),15,accent)+
   solid(move(face,0,8),face,['#fcf2df','#b97845','#c98756','#eddbbe'])
  // Show the actual blank rectangles, preserving the sheet grain axis and kerf.
  for(const p of items){
-  const x=43+p.x*k,y=536-(p.y+p.h)*k
+  const x=X+p.x*k,y=Y-(p.y+p.h)*k
   pic+=poly(move(rect(p.w*k,p.h*k),x,y),rowColors[p.kind],ink,.47)
  }
  pic+=mono(44,578,'GRAIN',14,grey)+go(99,573,86)+label(216,578,(plan.cnc?'Cutter spacing  ':'Kerf  ')+precise(d,plan.gap),16,navy,true)+
-  label(44,609,'Face up   /   '+(plan.grain||'vertical')+' wall grain   /   Sheet '+number+' of '+plan.bins.length,15,grey)
+  label(44,609,'Face up   /   '+(plan.grain||'vertical')+' wall grain   /   '+(bin.lumber?'Board ':'Sheet ')+number+' of '+plan.bins.length,15,grey)
  return pic
 }
+// The drawing and labels share the packed stock axes, including grain turns.
+// Each row describes a set of identical rectangles, never a cutting sequence.
+function dimension(a,b,text){
+ const [x,y]=a,[u,v]=b,vertical=x===u
+ const tick=([i,j])=>line([i-4,j+4],[i+4,j-4],accent,1.4)
+ return line(a,b,accent,1)+tick(a)+tick(b)+mono(vertical?x-10:(x+u)/2,vertical?(y+v)/2+4:y-8,text,14,accent,vertical?'end':'middle')
+}
+// A 1/32 inch (or 0.1 mm) tick can lose less than one tick from a
+// rough blank, even with off-grid kerfs. Each blank has >= 3 mm trim.
+function tape(d,value){
+ const tick=d.inch?25.4/32:.1
+ const v=Math.floor(value/tick+1e-7)*tick
+ return (Math.abs(value-v)>.00001?'~':'')+(d.inch?inches(v):+v.toFixed(1))
+}
+function boardReference(d,bin,ids,add,runs){
+ const strips=sawMarks(bin),vertical=bin.across
+ const from=vertical?'left':'bottom',along=vertical?'bottom':'left'
+ const axis=vertical?'Vertical':'Horizontal'
+ const sheet=(bin.lumber?'Board ':'Sheet ')+pad(bin.number)+'   /   '
+ const sets=batch(strips,11)
+ const k=Math.min(354/bin.boardW,322/bin.boardH),w=bin.boardW*k,h=bin.boardH*k
+ const X=301-w/2,Y=386+h/2
+ const kerf='Kerf   '+precise(d,d.kerf??3)
+ const section=i=>'R'+pad(i)
+ const part=p=>bin.lumber?p.id:ids.get(p.id).code
+ const page=(i,a)=>a.length>1?'   ·   '+(i+1)+' of '+a.length:''
+ sets.forEach((rows,i)=>{
+  let art=mono(45,171,'FACE UP   /   GRAIN',14,accent)+go(226,166,77)+
+   label(330,171,precise(d,bin.stock)+' stock',15,grey,false,166)+
+   poly(move(rect(w,h),X,Y-h),'#f5f1ea',grey)
+  const shown=new Set(rows.map(r=>r.id))
+  for(const p of bin.items){
+   const x=X+p.x*k,y=Y-(p.y+p.h)*k,a=p.w*k,b=p.h*k
+   const code=part(p),active=shown.has(p.strip)
+   art+=poly(move(rect(a,b),x,y),active?rowColors[p.kind]:'#e4e1dc',ink,.7)
+   const fs=Math.min(14,a/Math.max(2.85,code.length*.64),b*.7)
+   if(active&&fs>=8)art+=mono(x+a/2,y+b/2+fs*.33,code,fs,['key','pad'].includes(p.kind)?'#ffffff':navy,'middle')
+  }
+  for(const [j,r] of rows.entries()){
+   const x=X+r.end*k,y=Y-r.end*k
+   art+=vertical?line([x,Y-h-5],[x,Y+5],accent,1.6):line([X-5,y],[X+w+5,y],accent,1.6)
+   const offset=(j-(rows.length-1)/2)
+   if(vertical){
+    const a=X+w/2+offset*Math.max(36,w/rows.length)
+    art+=line([x,Y-h-5],[a,Y-h-19],accent,.8)+mono(a,Y-h-23,section(r.id),13,accent,'middle')
+   }else{
+    const b=Y-h/2-offset*Math.max(18,h/rows.length)
+    art+=line([X+w+5,y],[X+w+14,b],accent,.8)+mono(X+w+17,b+4,section(r.id),13,accent)
+   }
+  }
+  art+=box(X-3,Y-3,6,6,ink)+mono(X-8,Y+14,'0',14,navy,'end')+
+   dimension([X,Y+35],[X+w,Y+35],precise(d,bin.boardW))+dimension([X-19,Y-h],[X-19,Y],precise(d,bin.boardH))
+  art+=mono(538,171,'STRIP',14)+mono(626,171,'MARK  /  '+unit(d).toUpperCase(),14,accent)+mono(739,171,'WIDTH',14)+mono(840,171,'PATTERNS',14)
+  rows.forEach((r,j)=>{
+   const y=207+j*34,parts=[...new Set(r.cuts.map(part))]
+   art+=line([538,y-21],[950,y-21])+mono(538,y,section(r.id),15,navy)+label(626,y,tape(d,r.end),18,accent,true,105)+
+    label(739,y,roughMark(r.width,d.inch),16,navy,false,96)+label(840,y,parts.length>3?parts.length+' patterns':parts.join(' '),14,grey,false,111)
+  })
+  art+=label(45,615,kerf+' included. Keep the '+from+' side of each mark.',16,navy,true,466)+
+   label(538,615,'~ marks use a little of the spare trim.',15,grey,false,417)
+  add('Stock',sheet+'Blank layout'+page(i,sets),axis+' strips. Mark every line from the '+from+' edge. The dark square is zero.',art)
+ })
+ runPages(d,runs,add)
+ // Reuse a mark list only when every blank, pattern and position agrees.
+ const groups=new Map()
+ for(const s of strips){
+  const signature=JSON.stringify([s.width,s.cuts.map(p=>[part(p),p.end,p.width,p.length])])
+  if(!groups.has(signature))groups.set(signature,{...s,refs:[]})
+  groups.get(signature).refs.push(section(s.id))
+ }
+ const cards=[]
+ for(const s of groups.values())for(const refs of batch(s.refs,5)){
+  const chunks=batch(s.cuts,11)
+  chunks.forEach((cuts,i)=>cards.push({...s,refs,rows:cuts,offset:i*11}))
+ }
+ const pages=batch(cards,3)
+ pages.forEach((cards,i)=>{
+  let art=''
+  cards.forEach((s,j)=>{
+   const x=45+j*309,span=vertical?bin.boardH:bin.boardW
+   const a=x+6,b=233,scale=269/span
+   art+=mono(x,171,s.refs.join('  '),15,accent)+label(x,198,roughSize(d,s.width,span)+'   /   width × length',16,navy,true,283)+
+    box(a,b-19,269,19,'#efebe5')
+   for(const p of s.cuts){
+    const start=a+p.start*scale,end=a+p.end*scale
+    const h=19*p.width/s.width
+    art+=box(start,b-h,end-start,h,s.rows.includes(p)?rowColors[p.kind]:'#dad6cd')+
+     line([end,b-21],[end,b+4],s.rows.includes(p)?accent:grey,1)
+   }
+   art+=line([a,b-23],[a,b+4],ink,2)+mono(a-3,b+15,'0',13,navy)+
+    mono(x,274,bin.lumber?'ID':'PART',13)+mono(x+65,274,'MARK  /  '+unit(d).toUpperCase(),13,accent)+mono(x+171,274,'ROUGH W × L',13)
+   s.rows.forEach((p,r)=>{
+    const y=301+r*27
+    art+=line([x,y-18],[x+282,y-18])+mono(x,y,part(p),part(p).length>5?11:15,navy)+label(x+65,y,tape(d,p.end),17,accent,true,100)+
+     label(x+171,y,[p.width,p.length].map(n=>roughMark(n,d.inch)).join(' × '),15,navy,false,111)
+   })
+   if(s.offset||s.rows.length<s.cuts.length)art+=mono(x,594,'Marks '+(s.offset+1)+'-'+(s.offset+s.rows.length)+' of '+s.cuts.length,13)
+  })
+  art+=label(45,618,kerf+' included. Keep the zero side.',15,navy,true,334)+
+   label(395,618,'For narrower blanks, keep the '+from+' edge of the strip and trim to W.',15,grey,false,557)
+  add('Stock',sheet+'Crosscut marks'+page(i,pages),'Measure each strip from its original '+along+' end (0). Marks run '+(vertical?'bottom to top':'left to right')+' on the layout.',art)
+ })
+}
 function cutRows(d,rows){
- return mono(494,184,'BLANK',14)+mono(642,184,'WIDTH × HEIGHT',14)+mono(948,184,'QTY',14,grey,'end')+
+ return mono(494,184,'BLANK',14)+mono(642,184,d.sheetMode==='cnc'?'WIDTH × HEIGHT':'ROUGH W × H',14)+mono(948,184,'QTY',14,grey,'end')+
  rows.map(({kind,w,h,patterns,qty},i)=>{
   const y=201+i*51
   const refs=[...patterns].sort()
   return line([494,y],[951,y])+box(495,y+11,12,12,rowColors[kind])+label(516,y+23,kindName[kind],16,navy,true,120)+
-   label(642,y+23,measure(d,[w,h],kind==='key'||kind==='pad'),16,navy,false,247)+mono(948,y+23,qty,17,navy,'end')+
+   label(642,y+23,d.sheetMode==='cnc'?precise(d,w,h):roughSize(d,w,h),16,navy,false,247)+mono(948,y+23,qty,17,navy,'end')+
    mono(516,y+42,refs.length<=8?refs.join('  '):refs.length+' profiles   /   See pattern index',13,grey)
  }).join('')
 }
-// Finished face and horizontal section on the same row. A slot remains
-// visible in elevation while the end cuts read in plan.
-function profile(d,g,y){
- const {w,h,stock,outline,kind,setup,detail}=g
- const wall=setup.length>0,slot=kind==='Slotted wall',key=kind.includes('key')
- const [[left,right],[low,high]]=bounds(outline)
- const k=Math.min(124/w,(wall?75:kind==='Cap'&&lid(d)==='miter'?77:86)/h)
- const at=([x,z])=>[435+(x-(left+right)/2)*k,y-(z-(low+high)/2)*k-3]
- const face=outline.map(at)
- const avg=(left+right)/2
- let art=blank(rect(w,h),239,y-3,w*k+6,h*k+6,6)+go(319,y,31)
- const bodyColor=key?tones[2]:tones[1]
- const front=wall?face.map(([x,z])=>[x,z-9]):face
- // Bevel boundaries, pocket locations and slots are derived from the same patterns as the templates.
- art+=poly(front,bodyColor[0])+grain(front,bodyColor[3])
- const info=[]
- if(wall){
-  const [a,b,grainDirection,seat,drop]=setup
-  const trim=angle=>stock*Math.tan(Math.PI*angle/180)
-  const l=trim(a),r=trim(b),s=Math.min(122/w,17/stock)
-  const end=[[0,0],[w,0],[w-r,stock],[l,stock]].map(([x,z])=>[435+(x-w/2)*s,y+55-z*s])
-  art+=poly(end,tones[0][0])
-  const ang=v=>+v.toFixed(2)+'°'
-  info.push('Ends   '+(Math.abs(a-b)<.0001?ang(a)+' both':ang(a)+' L   /   '+ang(b)+' R')+' off square')
-  info.push('Inside   '+size(d,w-l-r)+'    /    Grain '+grainDirection)
-  if(drop)info.push('Top miter   45°')
+// A wall pattern is the finished part. Its square blank is already on the
+// stock page. Use an outside elevation and an independent top section.
+function wallProfiles(d,rows){
+ const pitch=Math.min(203,423/rows.length)
+ let art=mono(45,173,'PATTERN',14)+mono(202,173,'FINISHED FACE',14)+mono(447,173,'END MITERS',14)+mono(675,173,'DETAILS',14)
+ rows.forEach((g,i)=>{
+  const y=189+(i+.5)*pitch
+  const {outline,w,h,stock,setup}=g,[a,b,grainDir,seat,drop]=setup
+  const f=fit(outline.map(([x,z])=>[x,-z]),285,y-12,165,pitch-63)
+  const at=([x,z])=>f([x,-z]),face=outline.map(at)
+  const slot=g.kind==='Slotted wall'
+  const ends=[[0,0],[w,0],[w-stock*Math.tan(b*Math.PI/180),stock],[stock*Math.tan(a*Math.PI/180),stock]]
+  const plan=fit(ends,519,y-10,167,52)
+  const angle=v=>+v.toFixed(2)+'°'
+  const desc=Math.abs(a-b)<1e-6?angle(a)+' both ends':angle(a)+' L   /   '+angle(b)+' R'
+  art+=line([45,y-pitch/2],[953,y-pitch/2])+mono(45,y-36,g.code,17,accent)+
+   label(45,y-9,g.kind,18,navy,true,138)+label(45,y+17,'Qty   '+g.ids.length,17,navy,true)+
+   label(45,y+43,precise(d,stock)+' stock',15,grey,false,138)+
+   poly(face,slot?tones[1][0]:tones[0][0])+grain(face,slot?tones[1][3]:tones[0][3],grainDir==='up')+
+   label(194,y+pitch/2-13,bench(d,w,h),16,navy,true,209)+
+   poly(ends.map(([x,z])=>plan([x,stock-z])),tones[0][0])+
+   label(434,y+pitch/2-13,desc,15,navy,true,205)
+  const notes=[]
   if(slot){
-   const f=fork(d),center=outline[1][0]+f.slot/2
-   info.push('Slot   '+precise(d,f.slot,f.depth)+' from bottom')
-   info.push(Math.abs(center-avg)<.0001?'Centered on outside face':'Center   '+precise(d,center)+' from left')
+   const [[left],[,depth],[right]]=outline.slice(1,4),center=(left+right)/2
+   const [x,bottom]=at([center,0]),[,z]=at([center,depth])
+   art+=line([x,bottom+6],[x,z-9],accent,1,true)
+   for(let j=1;j<=3;j++)art+=line(face[j],face[j+1],accent,2.3)
+   notes.push('Slot   '+precise(d,right-left,depth),Math.abs(center-w/2)<1e-5?'Centered on bottom edge':'Center   '+precise(d,center)+' from left')
   }else if(seat!=null){
-   info.push('Seat center   '+precise(d,seat)+' from left')
-   const x=at([seat,0])[0],z=at([seat,0])[1]-9
-   art+=line([x,z],[x,z-Math.min(12,h*k*.7)],ink,2)
+   const [x,z]=at([seat,0])
+   art+=line([x,z],[x,z-Math.min(17,h*f.k*.6)],accent,2.4)
+   notes.push('Rim pocket after glue-up','Center   '+precise(d,seat)+' from left')
+  }else notes.push('Plain bottom edge')
+  notes.push('Inside length   '+bench(d,ends[2][0]-ends[3][0]),'Grain   '+grainDir)
+  if(drop)notes.push('Top miter   45°')
+  notes.forEach((v,j)=>art+=label(675,y+5+(j-(notes.length-1)/2)*23,v,16,j?grey:navy,!j,280))
+ })
+ return art
+}
+
+// The cap and its template share the same outside polygon, including inset
+// lids. Mirror the first quadrant only for regular even-sided footprints.
+function capProfiles(d,rows){
+ const pitch=rows.length===1?429:220
+ let art=''
+ rows.forEach((g,i)=>{
+  const y=182+(i+.5)*pitch,big=rows.length===1
+  const {w,h,outline,stock,detail}=g,n=outline.length
+  const [[l],[b]]=bounds(outline)
+  const points=outline.map(([x,z])=>[x-l,z-b])
+  const k=Math.min((big?325:200)/w,(big?278:155)/h),X=(big?284:247)-w*k/2,Y=y+h*k/2
+  const at=([x,z])=>[X+x*k,Y-z*k]
+  const left=big?533:487
+  art+=line([45,y-pitch/2],[951,y-pitch/2])+poly(rect(w,h).map(at),'#f7f1e7',grey,.85)+
+   poly(points.map(at),tones[0][0])+grain(points.map(at),tones[0][3])
+  if(detail.length)art+=poly(detail[0].map(([x,z])=>at([x-l,z-b])),tones[1][0],ink,.8)
+  for(const p of points){
+   const [x,z]=at(p)
+   art+=box(x-2.6,z-2.6,5.2,5.2,ink)
   }
- }else if(kind==='Cap'){
+  const texts=[]
+  if(n===6){
+   const inset=points[0][0],half=points[2][1]
+   const [u,v]=at([inset,h]),[a,c]=at([0,half])
+   art+=line([u,v],[u,v-24],accent,.8,true)+line([X,v],[X,v-24],accent,.8,true)+
+    dimension([X,v-16],[u,v-16],'A')+line([a-24,c],[a,c],accent,.8,true)+
+    line([a-24,Y],[a,Y],accent,.8,true)+dimension([a-16,c],[a-16,Y],'B')
+   const tick=Math.round(inset*32/25.4)*25.4/32
+   const mark=sawInches(d)&&Math.abs(tick-inset)>.00006&&tick>0?'~'+inches(tick)+' in':bench(d,inset)
+   texts.push('A    '+mark+' from each end, top and bottom','B    '+bench(d,half)+' up each side   /   midpoint')
+   const [mx,my]=at([w/2,h/2])
+   art+=line(at([0,h/2]),at([w,h/2]),ink,1,true)+line(at([w/2,0]),at([w/2,h]),ink,1,true)
+   for(const j of [0,1])art+=line(at(points[j]),at(points[j+3]),accent,1.4)
+   if(big){
+    const arc=Array.from({length:10},(_,i)=>[mx+Math.sin(i*Math.PI/54)*40,my-Math.cos(i*Math.PI/54)*40])
+    arc.slice(1).forEach((p,i)=>art+=line(arc[i],p,accent,1.1))
+    art+=mono(mx+14,my-48,'30°',13,ink,'middle')+box(mx-3,my-3,6,6,ink)+mono(mx-22,my+15,'O',14,ink,'middle')
+    const side=bench(d,w/2)
+    texts.push(side.includes('~')?'Center layout   /   Set the flats '+bench(d,h)+' apart.':'Center layout   /   Radius '+side+' to all tips.',
+     'Through O, mark 30° either side of vertical.',
+     side.includes('~')?'Take the radius from O to one flat intersection.':'Mark four corners on those lines at that radius.',
+     'Swing the same radius to both sides of O.')
+   }else {
+    art+=box(mx-2,my-2,4,4,ink)
+    texts.push('From center, 30° off vertical locates four corners.',
+     'Swing that radius to the horizontal centerline.')
+   }
+  }else if(n===3){
+   texts.push('Apex at the midpoint of the top edge','Base spans the full bottom edge')
+  }else if(n===4)texts.push('Square blank   /   no corner cuts')
+  else if(n===8){
+   const inset=points[0][0],[u,v]=at([inset,h])
+   art+=dimension([X,v-16],[u,v-16],'A')+dimension([X-17,v],[X-17,v+inset*k],'A')
+   texts.push('A    '+bench(d,inset)+' along both edges at each corner','Four equal 45° corner cuts')
+  }
+  else {
+   const corner=points.filter(([x,z])=>x<=w/2+1e-5&&z>=h/2-1e-5).sort((a,b)=>b[1]-a[1])
+   corner.forEach(([x,z],j)=>{
+    const name=String.fromCharCode(65+j),[u,v]=at([x,z])
+    art+=mono(u-9,v-6,name,14,accent,'middle')
+    texts.push(name+'    '+(x<1e-5?'Left edge   /   '+bench(d,h-z)+' down':h-z<1e-5?'Top edge   /   '+bench(d,x)+' from left':bench(d,x)+' from left   /   '+bench(d,h-z)+' down'))
+   })
+   texts.push('Mirror marks across both centerlines')
+  }
+  const info=lid(d)==='miter'?'45° perimeter miter   /   outside face long':lid(d)==='inset'?'Flush inset   /   square edges':detail.length?'Bevel   '+precise(d,d.bevel_width,d.bevel_height)+' wide × high':'Full cap   /   square edges'
+  const step=big?(n===6?32:37):23,top=y-(texts.length+3)*step/2+5
+  art+=mono(left,top,g.code,16,accent)+mono(left+58,top,'/   '+plural(g.ids.length,'cap'),16,accent)+
+   label(left,top+step,(n===6?'Tip span × flats   ':'Blank   ')+bench(d,w,h),big?22:17,navy,true,397)+
+   label(left,top+2*step,precise(d,stock)+' stock   /   '+n+' sides at   '+bench(d,Math.hypot(points[1][0]-points[0][0],points[1][1]-points[0][1])),16,grey,false,404)
+  texts.forEach((text,j)=>art+=label(left,top+(3+j)*step,text,big?17:16,n===6&&j===2?accent:navy,n!==6||j<3,413))
+  art+=label(left,top+(texts.length+3)*step,info,16,grey,false,405)
+  if(big){
+   art+=mono(X+w*k/2,Y+24,'S01',14,grey,'middle')
+   if(lid(d)==='miter'||detail.length){
+    const miter=lid(d)==='miter',rise=miter?stock:d.bevel_height,run=miter?stock:d.bevel_width
+    const z=top+(texts.length+3)*step+25,scale=Math.min(40/stock,68/run)
+    const edge=miter?[[0,0],[87,0],[87-stock*scale,stock*scale],[0,stock*scale]]:[[0,0],[87-run*scale,0],[87,rise*scale],[87,stock*scale],[0,stock*scale]]
+    art+=poly(move(edge,left,z),tones[0][0])+line(...move(edge.slice(1,3),left,z),accent,2)+
+     mono(left+108,z+24,'EDGE SECTION',13,grey)+finishedView(g,[left+319,z+17,107,63])
+   }
+  }
+ })
+ return art
+}
+function profile(d,g,y){
+ const {w,h,outline,kind,detail}=g
+ const key=kind.includes('key')
+ const [[left,right],[low,high]]=bounds(outline)
+ const k=Math.min(124/w,(kind==='Cap'&&lid(d)==='miter'?77:86)/h)
+ const at=([x,z])=>[435+(x-(left+right)/2)*k,y-(z-(low+high)/2)*k-3]
+ const block={kind:'Blank',stock:g.stock,detail:[],setup:[],outline:rect(w,h)}
+ let art=finishedView(block,[239,y-3,135,103])+go(319,y,31)
+ const bodyColor=tones[1],front=outline.map(at)
+ art+=key?finishedView(g,[435,y-3,135,103]):poly(front,bodyColor[0])+grain(front,bodyColor[3])
+ const info=[]
+ if(kind==='Cap'){
   info.push(({miter:'45° perimeter miter',overlay:'Full cap',inset:'Inset cap'})[lid(d)])
   if(detail.length){
    const center=detail[0].map(at)
@@ -308,7 +528,7 @@ function profile(d,g,y){
  return art+info.map((v,i)=>label(550,y-(info.length-1)*11+i*22+5,v,16,i?grey:navy,!i,kind==='Cap'&&detail.length?330:399)).join('')
 }
 function profileRows(d,rows){
- return mono(45,170,'PATTERN',14)+mono(181,170,'BLANK',14)+mono(377,170,'FINISHED',14)+mono(550,170,'PROFILE DETAILS',14)+
+ return mono(45,170,'PATTERN',14)+mono(181,170,d.method==='panel'&&d.sheetMode!=='cnc'?'TRIM TO':'BLANK',14)+mono(377,170,'FINISHED',14)+mono(550,170,'PROFILE DETAILS',14)+
  rows.map((g,i)=>{
   const y=258+i*147
   return line([45,y-71],[951,y-71])+mono(45,y-39,g.code,16,accent)+label(45,y-12,lotName(g),17,navy,true,118)+
@@ -336,6 +556,12 @@ function mapArt(d,parts,seams,step,area,front=false){
   const shape=poly(pts,color,live?accent:seen?ink:'#c8d4df',live?2.5:1)+
     (seen?mono(x,y+.31*mark,i+1,mark,live?accent:navy,'middle'):'')
   out+=shape
+  if(live&&d.method==='panel'&&!t.joints){
+   // Place a short edge tick just inside S01 without covering a central key.
+   const [a,b]=pts
+   const tick=k=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k].map((v,j)=>v*.87+.13*(j?y:x))
+   out+=line(tick(.12),tick(.36),ink,3)
+  }
  }
  if(!front&&!parts[0].tabs)for(const k of step.keys){
   const {x,y,a,flat}=seams[k],[u,v]=f([x,y])
@@ -370,20 +596,50 @@ function placement(d,parts,seams,step,index){
  }
  return mapArt(d,parts,seams,step,[333,399,545,407])+line([625,195],[625,610])+right+
   label(658,548,'Underside up',19,accent,true)+label(658,575,index?'Pale tiles are already in place.':'Outlined tiles form the first group.',15,grey)+
-  label(658,599,'Symbols mark the new connections.',15,grey)
+  label(658,599,d.method==='panel'&&!parts[0].joints?'Dark tick = S01. Keys sit on seams.':'Symbols mark the new connections.',15,grey)
 }
 
 
-function assemblyRows(d,parts,ids){
+function assemblyRows(d,parts,ids,diagram){
  const builds=new Map()
  for(const t of parts){
   const id=t.i+1,cap=ids.get('C'+id).code,baseID=ids.get('B'+id)?.code
-  const wallIDs=t.points.map((_,i)=>ids.get(panelID(id,i+1)).code)
+  const patterns=t.points.map((_,i)=>ids.get(panelID(id,i+1)))
+  const wallIDs=patterns.map(g=>g.code)
   const key=JSON.stringify([cap,baseID,wallIDs,t.h])
-  if(!builds.has(key))builds.set(key,{cap,baseID,wallIDs,h:t.h,tiles:[],t})
+  if(!builds.has(key))builds.set(key,{cap,baseID,wallIDs,patterns,h:t.h,tiles:[],t})
   builds.get(key).tiles.push(tileID(t.i))
  }
- return [...builds.values()].flatMap(row=>batch(row.tiles,6).flatMap(tiles=>batch(row.wallIDs,10).map((walls,i)=>({...row,tiles,walls,start:i*10}))))
+ return [...builds.values()].flatMap(row=>batch(row.tiles,6).flatMap(tiles=>batch(row.wallIDs,diagram?row.wallIDs.length:10).map((walls,i)=>({...row,tiles,walls,start:i*10}))))
+}
+// The same S01-down top view as the cap and ring template. Short bars
+// identify the walls with through-slots even on a black-and-white print.
+function slotSchedule(d,rows){
+ const pitch=Math.min(134,428/rows.length)
+ let art=mono(46,175,'TOP VIEW',14)+mono(164,175,'TILE IDs',14)+mono(365,175,'HEIGHT',14)+mono(466,175,'CAP',14)+mono(561,175,'WALL PATTERN   /   SIDES',14)
+ for(const [i,{tiles,h,cap,patterns,t}] of rows.entries()){
+  const y=187+pitch*(i+.5),{rotate}=cutFrame(t)
+  const points=t.points.map(rotate).map(([x,z])=>[x,-z])
+  const ring=points.map(fit(points,86,y,79,pitch-24))
+  art+=line([45,y-pitch/2],[955,y-pitch/2])+poly(ring,'#fcf1db',ink,1.4)
+  const codes=new Map()
+  patterns.forEach((g,j)=>{
+   if(!codes.has(g.code))codes.set(g.code,{name:g.kind==='Slotted wall'?'Slotted':'Plain',sides:[]})
+   codes.get(g.code).sides.push('S'+pad(j+1))
+   if(g.kind!=='Slotted wall')return
+   const a=ring[j],b=ring[(j+1)%ring.length],at=u=>a.map((v,k)=>v*(1-u)+b[k]*u)
+   art+=line(at(.12),at(.88),accent,5)
+  })
+  const ids=batch(tiles,3)
+  ids.forEach((group,j)=>art+=mono(164,y+5+(j-(ids.length-1)/2)*20,group.join('  '),15,navy))
+  art+=label(365,y+5,size(d,h),16,navy,true,90)+mono(466,y+5,cap,15,navy)
+  ;[...codes].sort((a,b)=>a[0].localeCompare(b[0])).forEach(([code,{name,sides}],j)=>{
+   const z=y+5+(j-(codes.size-1)/2)*23,col=name==='Slotted'?accent:navy
+   const desc=sides.length===t.n?'All '+t.n+' sides':sides.length>6?sides.map(s=>+s.slice(1)).join(', '):sides.join(' ')
+   art+=mono(561,z,code,15,col)+label(625,z,name,16,col,true)+mono(709,z,desc,Math.min(15,398/desc.length),col)
+  })
+ }
+ return art
 }
 function schedule(d,rows){
  return mono(46,178,'TILE IDs',14)+mono(320,178,'HEIGHT',14)+mono(425,178,openBack(d)?'CAP':'CAP / BASE',14)+mono(572,178,'WALL PATTERNS BY SIDE',14)+
@@ -401,18 +657,114 @@ function schedule(d,rows){
     mono(425,y+29,cap+(baseID?' / '+baseID:''),15,navy)+mono(572,y+29,text,Math.min(14,619/text.length),navy)
  }).join('')
 }
+// The sheet, run marker and booklet all use the same unrounded packing.
+function runCard(d,run,y){
+ const [w,h]=run.wood,V=run.vertical,L=V?h:w,W=V?w:h
+ const k=Math.min(453/L,96/W),x=265-L*k/2,b=y+54+W*k/2
+ const point=([u,v])=>[x+k*(V?v:u),b-k*(V?w-u:v)]
+ let art=poly(rect(w,h).map(point),'#f8e3bf')
+ for(const [i,p] of run.blanks.entries()){
+  const pos=V?p.dy:p.dx
+  if(i)art+=box(x+(pos-run.gap)*k,b-W*k,run.gap*k,W*k,'#fff')
+  art+=poly(p.outline.map(point),tones[2][0],ink,.8)
+  if(L*k/run.blanks.length>23)for(const pt of p.marks){
+   const [u,v]=point(pt)
+   art+=box(u-1.9,v-1.9,3.8,3.8,accent)
+  }
+ }
+ const first=run.blanks[0]
+ return art+box(x-3,b-(V?W*k:0)-3,6,6,ink)+mono(522,y+22,'SHEET '+pad(run.sheet)+'   /   R'+pad(run.strip)+'   /   '+run.code,14,accent)+
+  label(522,y+50,'Qty '+run.blanks.length+'    /    starts at '+first.id+'    /    '+precise(d,w,h),18,navy,true,430)+
+  label(522,y+77,(V?'Bottom to top':'Left to right')+'   /   '+tape(d,run.start)+' to '+tape(d,run.end)+' '+unit(d)+' from strip zero',15,grey,false,429)
+}
+function runPages(d,runs,add){
+ const sets=batch(runs,3)
+ sets.forEach((set,i)=>{
+  let art=mono(45,172,'ROUGH RUN    /    BLACK SQUARE = ORIGIN',14,accent)+mono(522,172,'SHEET AXES    /    WIDTH × HEIGHT',14,accent)+
+   set.map((run,k)=>line([45,186+118*k],[954,186+118*k])+runCard(d,run,187+118*k)).join('')+
+   line([45,542],[954,542])+label(45,569,'Set zero at the lower left of each run on the sheet. White gaps include the kerf. Keep the run intact for layout.',16,navy,true,905)+
+   label(45,594,'Leave '+precise(d,d.inch?25.4/32:1)+' at the left and bottom of each rough blank. Check the first finished outline against its pattern.',15,grey,false,907)+
+   label(45,616,'Remove markers before cutting. Separate at the rough marks, then trim. The single key marker fits trimmed blanks only.',15,grey,false,905)
+  if(set.length===1){
+   const r=set[0],p=r.blanks[0]
+   const f=fit(p.outline.map(([x,y])=>[x,-y]),260,419,284,152)
+   const at=([x,y])=>f([x,-y])
+   const [a,b]=p.marks.slice(0,2).map(at)
+   art+=line([45,309],[954,309])+poly([[a[0],a[1]],[b[0],a[1]],b,[a[0],b[1]]],'#f8e3bf')+poly(p.outline.map(at),tones[2][0])
+   for(const [x,y] of p.marks.map(at))art+=box(x-3,y-3,6,6,accent)
+   art+=mono(523,361,'FIRST ARTICLE    /    '+r.code,14,accent)+label(523,399,'Mark opposite corners',20,navy,true)+
+    label(523,431,p.marks.length===4?'The inner pair locates the bottom of the notch.':'Use a square to complete the rectangle.',16,grey,false,420)+
+    label(523,459,'Finished blank   '+precise(d,p.marks[1][0]-p.marks[0][0],p.marks[1][1]-p.marks[0][1]),16,navy,true,410)
+  }
+  add('Stock','Key strips'+(sets.length>1?'   /   '+(i+1)+' of '+sets.length:''),'Before crosscutting, mark the grouped keys below. Use the strip schedule for the remaining blanks.',art)
+ })
+}
+function foldPage(d,t,shoe){
+ const n=t.n,w=374/n,step=Math.PI/n,cs=Math.cos(step),sn=Math.sin(step)
+ let art=mono(45,177,'01   /   KEEP THE OUTSIDE EDGES TOGETHER',14,accent)
+ const height=Math.min(98,w*.93)
+ for(let i=0;i<n;i++){
+  const x=52+i*w
+  art+=poly(move(rect(w,height),x,205),tones[i%2][0])+mono(x+w/2,205+height/2+5,'S'+pad(i+1),Math.min(14,w/2.2),navy,'middle')
+ }
+ for(const dy of [.16,.83])art+=box(47,200+dy*height,384,8,'#8ebfb2')
+ art+=label(46,340,'Across the outside faces',18,navy,true)+
+  label(46,364,'Line up the open rims. Tape the dry row across the seams.',15,grey,false,409)+
+  mono(45,410,'02   /   OPEN MITERS    ·    SECTION',14,accent)
+ for(let i=0;i<3;i++){
+  const mit=Math.min(27,21*Math.tan(step)),x=57+i*120
+  art+=poly([[x,487],[x+mit,466],[x+120-mit,466],[x+120,487]],tones[i%2][0])
+  if(i)art+=line([x,484],[x+mit,464],accent,3)
+ }
+ art+=box(55,488,364,5,'#8ebfb2')+label(46,537,'Turn the row over',18,navy,true)+
+  label(46,563,'Apply glue to the end miters, including the closing joint.',15,grey,false,417)+
+  label(46,587,'Fold in sequence. Close the final seam and check both rims.',15,grey,false,421)+
+  line([477,162],[477,606])+mono(507,177,'03   /   CLOSURE    ·    TOP VIEW',14,accent)
+ const R=Math.min(107,145/(1+(shoe?shoe.belt.radius*2*sn/shoe.edge:0))),A=R*cs,pt=(a,x,y)=>[728+x*Math.cos(a)-y*Math.sin(a),336+x*Math.sin(a)+y*Math.cos(a)]
+ const len=wallSet(t,d)[0].length,k=2*R*sn/len,T=d.thickness*k
+ const radius=shoe?shoe.belt.radius*k:0
+ const path=[]
+ let ring=''
+ for(let i=0;i<n;i++){
+  const a=-Math.PI/2-step+2*i*step
+  const l=R*sn
+  ring+=poly([[A,-l],[A,l],[A-T,l-T*Math.tan(step)],[A-T,-l+T*Math.tan(step)]].map(([x,y])=>pt(a+step,x,y)),tones[i%2][0])
+  if(shoe){
+   const arc=[]
+   for(let j=0;j<=16;j++){
+    const b=(j/8-1)*step
+    arc.push(pt(a,R+radius*Math.cos(b),radius*Math.sin(b)))
+   }
+   const arm=k*shoe.arm
+   const end=(s,r)=>pt(a,R-arm*sn+r*cs,s*(arm*cs+r*sn))
+   art+=poly([end(-1,0),end(-1,radius),...arc,end(1,radius),end(1,0),pt(a,R,0)],'#74b3a7',ink,.8)
+   const q=pt(a,R,0),hole=8*k
+   art+=poly(Array.from({length:20},(_,i)=>[q[0]+hole*Math.cos(i*Math.PI/10),q[1]+hole*Math.sin(i*Math.PI/10)]),'#ffffff','#ffffff',.2)
+   path.push(...arc)
+  }
+ }
+ art+=ring
+ if(shoe)art+=poly(path,'none',accent,2.5)
+ art+=label(506,526,shoe?'Optional belt   /   '+n+' matching shoes':'Check the cap against the dry ring',18,navy,true,446)+
+  label(506,551,shoe?(d.inch?'3/8 in':'10 mm')+' web    /    allow '+precise(d,shoe.belt.buy)+' including tail. Dry-test buckle fit.':'Keep S01 visible. Tape the closing seam.',15,grey,false,446)+
+  label(506,575,shoe?'Center the buckle on a flat. Take up slack evenly.':'Check for twist before committing the cap.',15,grey,false,446)+
+  label(506,599,shoe?'Keep the seams clear. Release before withdrawing shoes.':'Keep tape clear of the cap joint.',15,grey,false,446)
+ return art
+}
 function tileBuild(d,t,ids){
  const id=t.i+1,walls=wallSet(t,d)
  const s=ids.get('C'+id),z=ids.get('B'+id)
  const dress=lid(d)==='overlay'?'Full cap above the walls':lid(d)==='inset'?'Inset flush with the rim':'45° cap and wall miters'
  const key=!t.sides.length?(z?'Base '+z.code:'Open back'):z?'Base '+z.code+'   /   pockets underneath':uKey(d)?'Open back   /   slots at bottom':blockDepth(d.thickness)?'Backing blocks flush with rim':'Open back   /   seats at bottom'
- const top=t.points.map(([x,y])=>[x,-y]),f=fit(top,690,316,307,225)
+ const {rotate}=cutFrame(t)
+ const view=p=>{const [x,y]=rotate(p);return [x,-y]}
+ const top=t.points.map(view),f=fit(top,690,316,307,225)
  const center=f([0,0])
- const ring=poly(top.map(f),tones[0][0])+poly(walls.map(w=>f([w.inner[0],-w.inner[1]])),'#ffffff')+
+ const ring=poly(top.map(f),tones[0][0])+poly(walls.map(w=>f(view(w.inner))),'#ffffff')+
  walls.map(({inner:[x,y]},i)=>{
   const a=f(top[i]),b=f(top[(i+1)%t.n])
   const m=[(a[0]+b[0])/2,(a[1]+b[1])/2],angle=Math.atan2(m[1]-center[1],m[0]-center[0])
-  return line(a,f([x,-y]),ink,1)+(t.joints&&i?'':mono(m[0]+Math.cos(angle)*24,m[1]+Math.sin(angle)*20+5,'S'+pad(i+1),14,navy,'middle'))
+  return line(a,f(view([x,y])),ink,1)+(t.joints&&i?'':mono(m[0]+Math.cos(angle)*24,m[1]+Math.sin(angle)*20+5,'S'+pad(i+1),14,navy,'middle'))
  }).join('')
  return exploded(d,t)+ring+mono(45,171,'COMPONENTS   /   '+tileID(t.i),14,accent)+mono(509,171,'WALL RING   /   TOP VIEW',14,accent)+
   line([463,174],[463,604])+label(46,572,s.code+'   /   '+dress,18,navy,true,403)+
@@ -424,7 +776,7 @@ function tileBuild(d,t,ids){
 function keySetup(d){
  const f=fork(d)
  return (f.matched?precise(d,f.slot)+' bit. ':'')+'Wall slots   '+precise(d,f.slot,f.depth)+' wide × deep from rim. '+
-  (f.clearance?precise(d,f.clearance)+' total side clearance. ':'Nominal fit. ')+'Test on scrap before cutting the batch.'
+  (f.clearance?precise(d,f.clearance)+' total side clearance.':'Nominal fit.')
 }
 function tabSection(d){
  const {reach,root,slope}=tabSpec
@@ -441,30 +793,36 @@ function tabSection(d){
   label(564,536,'Seat both rims flush',20,navy,true)+label(564,568,'The tab slides into the open socket.',16,grey)+
   label(104,622,'Section through a seam   /   Tab reach '+precise(d,reach)+'   /   Socket depth '+precise(d,keyDepth(d)),15,grey)
 }
-function seamSection(d,n){
- const configs=uKey(d)?[false,true].filter(flat=>flat?d.flatCount:d.uCount):[false]
- return configs.map((flat,i)=>{
-  const x=271+i*460,b=482
-  const f=uKey(d)?fork(forKey(d,flat)):null
-  let art=''
-  if(f){
-   const k=Math.min(290/f.width,169/f.height),w=f.w*k
-   for(const j of [-1,0])art+=poly(move(rect(w,208-f.depth*k),x+j*w,b-208),tones[j?0:1][0])
-   art+=poly(f.outline.map(([a,h])=>[x+a*k,b-h*k]),tones[2][1])
+// Show the open rim from below. Both views use the same slot and key dimensions.
+function panelSeats(d,rows){
+ const pair=rows.length>1,y=pair?481:352,h=pair?105:195
+ let out=line([45,y],[952,y])
+ rows.forEach((g,i)=>{
+  const x=45+i*463,k=pair?1:1.7,cy=y+35+h/2
+  if(uKey(d)){
+   const f=fork(forKey(d,g.kind==='Flat key'))
+   out+=mono(x,y+23,g.code+'   /   UNDERSIDE',14,accent)+mono(x+205*k,y+23,'SEATED',14,accent)+
+    jointView(f,[x+71*k,cy,131*k,h],f.height+f.w*2+f.slot*.8)+go(x+147*k,cy,29*k)+
+    jointView(f,[x+252*k,cy,143*k,h])+
+    label(x+336*k,cy-6,g.kind==='U-key'?'Bridge flush':'Flush',16,navy,true,106*k)+
+    label(x+336*k,cy+17,g.kind==='U-key'?'Legs inside':'Across seam',15,grey,false,111*k)
   }else{
-   const p=straight(d)?rect(16,8):samplePath(butterfly(keyScale(d)))
-   for(const j of [-1,0])art+=poly(move(rect(131,193),x+j*131,273),tones[j?0:1][0])
-   art+=blank(p,x,370,164,118,1,keyColors)
+   out+=mono(x,y+23,'INSTALLED   /   UNDERSIDE',14,accent)
+   for(const j of [-1,0])out+=poly(move(rect(95,h),x+135+j*95,cy-h/2),tones[j?0:1][0])
+   out+=blank(g.outline,x+135,cy,133,h*.8,1,keyColors)+
+    label(x+258,cy-8,g.code+'   /   '+g.kind,18,navy,true,215)+label(x+258,cy+20,'Pocket depth   '+precise(d,keyDepth(d)),16,grey,false,222)
   }
-  const name=f?flat?'Flat key':'U-key':straight(d)?'Straight key':'Butterfly key'
-  const qty=f?flat?d.flatCount:d.uCount:n
-  const txt=f?flat?'Across the paired wall slots':'Prongs inside adjacent walls':'Waist centered over the seam'
-  return art+label(x-165,219,name+'   × '+qty,24,navy,true)+label(x-165,536,straight(d)?'Centered across paired pockets':txt,18,navy,true)+
-   label(x-165,566,f?'Flush with the underside of both walls':'Flush with both pocket openings',16,grey)
- }).join('')+line([500,186],[500,591])+(configs.length===2?'':label(557,229,'Joint dimensions',22,navy,true)+
-   (uKey(d)?['Wall stock   '+precise(d,d.thickness),'Slot width   '+precise(d,fork(d).slot),'Depth from rim   '+precise(d,fork(d).depth),'Key stock   '+precise(d,fork(d).keyStock)]:
-   ['Pocket depth   '+precise(d,keyDepth(d)),straight(d)?'Bond the straight key in both seats.':'Wide ends seat on opposite sides.'])
-    .map((v,i)=>label(557,289+i*44,v,18,navy,false,375)).join(''))
+ })
+ return out
+}
+function seamSection(d,n){
+ const x=271
+ let art=''
+ for(const j of [-1,0])art+=poly(move(rect(131,193),x+j*131,273),tones[j?0:1][0])
+ return art+blank(samplePath(butterfly(keyScale(d))),x,370,164,118,1,keyColors)+
+  label(x-165,219,'Butterfly key   × '+n,24,navy,true)+label(x-165,536,'Waist centered over the seam',18,navy,true)+
+  label(x-165,566,'Flush with both pocket openings',16,grey)+line([500,186],[500,591])+label(557,229,'Joint dimensions',22,navy,true)+
+  label(557,289,'Pocket depth   '+precise(d,keyDepth(d)),18,navy,false,375)+label(557,333,'Wide ends seat on opposite sides.',18,grey)
 }
 export function guidePages(d,data,plan,patterns){
  const {parts,edges}=data
@@ -478,35 +836,57 @@ export function guidePages(d,data,plan,patterns){
  const add=(stage,title,sub,art)=>pages.push({title,stage,art:heading(title,sub)+art})
  if(panel){
   const {sheets,patterns:rows,ids}=indexParts(patterns||patternsFor(d,data),plan)
+  const runs=keyRuns(plan,patterns||patternsFor(d,data),d.inch)
+  const jigs=shopPlan(d,data,[]).list
   for(const bin of sheets){
    const pages=batch(bin.cuts,8)
-   pages.forEach((cuts,i)=>add('Stock','Sheet '+pad(bin.number)+'   /   Blank sizes'+(pages.length>1?'   ·   '+(i+1)+' of '+pages.length:''),
-    sawInches(d)?'Allow extra stock at rounded marks. Fit to the full-size patterns. Wall sizes are outside length × height.':'Rectangular blanks before shaping. Wall sizes are outside length × height. P numbers refer to the full-size patterns.',
+   pages.forEach((cuts,i)=>add('Stock',(bin.lumber?'Board ':'Sheet ')+pad(bin.number)+'   /   Blank sizes'+(pages.length>1?'   ·   '+(i+1)+' of '+pages.length:''),
+    plan.cnc?'Board map and bounding sizes. Use the CNC profiles for the cuts.':'Lay out the rough blanks. Keep adjacent key runs together for marking. Sizes include trim.',
     board(d,plan,bin)+cutRows(d,cuts)))
+   if(!plan.cnc){
+    boardReference(d,bin,ids,add,runs.filter(r=>r.sheet===bin.number))
+   }
   }
+  const rank=g=>g.kind==='Cap'?0:g.kind==='Base'?1:g.kind.includes('key')?2:g.setup.length?4:3
+  rows.sort((a,b)=>rank(a)-rank(b)||round(a.h)-round(b.h)||round(a.w)-round(b.w)||a.code.localeCompare(b.code))
   const byType=new Map()
   for(const g of rows){
-   const key=g.setup.length?'Wall panels':g.kind.includes('key')?'Connecting keys':g.kind==='Backing block'?'Backing blocks':openBack(d)?'Caps':'Caps and bases'
+   const key=g.kind==='Cap'?'Caps':g.setup.length?'Wall panels':g.kind.includes('key')?'Connecting keys':g.kind==='Backing block'?'Backing blocks':'Bases'
    if(!byType.has(key))byType.set(key,[])
    byType.get(key).push(g)
   }
   for(const [title,list] of byType){
-   const sets=batch(list,3)
-   sets.forEach((rows,i)=>add('Profiles',title+(sets.length>1?'   /   '+(i+1)+' of '+sets.length:''),
-    title==='Wall panels'?'Outside faces above end sections. Slots are width × depth from the bottom edge.':
-    title==='Connecting keys'&&uKey(d)?keySetup(d):
-    'Quantities cover the entire build. Match each pattern ID to the template index for individual part numbers.',profileRows(d,rows)))
+   const wall=title==='Wall panels',cap=title==='Caps'&&!parts[0].joints
+   const keys=title==='Connecting keys'
+   const sets=batch(list,cap||keys?2:3)
+   const counts=new Map()
+   if(wall)for(const g of list)counts.set(g.kind,(counts.get(g.kind)||0)+g.ids.length)
+   const total=[...counts].sort(([a],[b])=>a.localeCompare(b)).map(([kind,n])=>n+' '+(kind==='Wall with seat'?'with rim pocket':kind.replace(' wall','').toLowerCase())).join(' / ')
+   sets.forEach((rows,i)=>{
+    const sub=wall?total+' overall. Outside length × height. Angles off square.'+(counts.has('Slotted wall')?' Slots (W × D) before miters.':''):
+     cap?'Outside face up. Marks reference the trimmed blank before bevels. Keep extra width for tip layout.':
+     title==='Caps'?'Outside face up. Corner coordinates on the matching cap drawing.':
+     title==='Bases'?'Underside up. Pocket locations follow the numbered templates.':
+     title==='Connecting keys'&&uKey(d)?keySetup(d):'Quantities for the full assembly. Pattern IDs match the Letter templates.'
+    add('Profiles',title+(sets.length>1?'   /   '+(i+1)+' of '+sets.length:''),sub,
+     wall?wallProfiles(d,rows):cap?capProfiles(d,rows):profileRows(d,rows)+(keys?panelSeats(d,rows):''))
+   })
   }
   const families=parts[0].joints?[[{tile:parts[0]}]]:panelFamilies(parts)
   for(const family of families){
    const t=family[0].tile
+   if(!t.joints){
+    const shoe=jigs.find(j=>j.belt&&j.refs.includes(tileID(t.i)))
+    add('Tile assembly','Fold-up   /   '+plural(t.n,'side'),'Rehearse one set dry. Keep the first verified wall as a reference for the batch.',foldPage(d,t,shoe))
+   }
    add('Tile assembly','Tile assembly   /   '+plural(t.n,'side'),t.joints?'Typical assembly. Individual wall lengths and corner angles follow the numbered tile drawings.':
-    plural(family.length,'tile')+' with this footprint. The schedule gives the wall patterns and heights for each tile.',
+    plural(family.length,'tile')+' with this footprint. Mark S01 at the front. Match it to the tick on the layout after assembly.',
     tileBuild(d,t,ids))
   }
-  const lists=batch(assemblyRows(d,parts,ids),11)
+  const diagram=uKey(d)&&!parts[0].joints&&edges.length>0
+  const lists=batch(assemblyRows(d,parts,ids,diagram),diagram?6:11)
   lists.forEach((rows,i)=>add('Tile assembly','Tile schedule'+(lists.length>1?'   /   '+(i+1)+' of '+lists.length:''),
-    'P identifies the pattern. S identifies the wall position in the top view. Sequential lists begin at the side shown.',schedule(d,rows)))
+    diagram?'Heavy lines mark slotted walls. S01 is at the bottom. Side numbers run counterclockwise.':'P = pattern. S = wall position in the top view. Heights include the cap and any base.',diagram?slotSchedule(d,rows):schedule(d,rows)))
  }else{
   if(print){
    const sorted=[...parts].sort((a,b)=>a.h-b.h)
@@ -526,7 +906,7 @@ export function guidePages(d,data,plan,patterns){
  }
  if(edges.length){
   if(builtIn)add('Assembly','Built-in butterfly tabs','Assemble on a flat surface with the finished faces up. Start with the first tile in the following layout.',tabSection(d))
-  else add('Assembly','Key placement',uKey(d)?'Section through adjacent walls. The key bridges both slots at the open rim.':'Underside view of adjacent tiles. One key per shared pocket.',seamSection(d,edges.length))
+  else if(!panel)add('Assembly','Key placement','Underside view of adjacent tiles. One key per shared pocket.',seamSection(d,edges.length))
   steps.forEach((step,i)=>add('Assembly','Layout   /   '+(i+1)+' of '+steps.length,
    (builtIn?'Top view. ':'Underside view. ')+(d.numbers?'IDs correspond to the underside numbers.':'IDs are for placement only.')+' All bottom edges share one plane.',
    placement(d,parts,seams,step,i)))

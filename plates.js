@@ -33,6 +33,12 @@ function pose(points,angle){
  return {c,s,width,height,offsetX,offsetY,rows}
 }
 function poses(points,W,H){
+ // No rotation can fit an outline longer than the bed diagonal.
+ const diagonal=Math.hypot(W-gap,H-gap)+1e-6
+ for(const axis of [0,1]){
+  const values=points.map(p=>p[axis])
+  if(Math.max(...values)-Math.min(...values)>diagonal)return []
+ }
  const [x,y]=points[0],[u,v]=points[1],edge=-Math.atan2(v-y,u-x)
  const options=[],seen=new Set()
  // Try the original pose and an edge-aligned one first. For oversized

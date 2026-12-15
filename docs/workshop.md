@@ -10,7 +10,9 @@ Open **Build** and select a manufacturing method. You can change the constructio
 
 ## Measurements
 
-Switch between **mm** and **in** beside the sculpture dimensions on any tab. Enter inches as decimals or fractions such as `2 1/2`. In **Shape**, inch sliders snap to 1/16 inch by default. Select 1/8 inch or turn snapping off. Bevels use 1/64 inch when snapping is on.
+Switch between **mm** and **in** beside the sculpture dimensions on any tab. Enter inches as decimals or fractions such as `2 1/2`. In **Shape**, inch sliders snap to 1/16 inch by default. Select 1/8 inch or turn snapping off. Bevels use 1/64 inch when snapping is on. In millimeters, **Slider snap** offers 0.1, 0.5, 1, 2, 5 and 10 mm. Metric snapping starts off. With it enabled bevels use 0.1 mm. Typed dimensions remain independent of snapping.
+
+**Finish** separates surface appearance from gradient and solid colors. Matte, smooth and textured PEI, polished stone, brushed metal and chrome affect the studio view only. In **Build**, expand **Underside numbers** to turn off the recessed IDs when needed.
 
 For saw-cut panels, the inch guide, drawings and templates preserve exact fractions and mark approximate tape measurements with **~** to the nearest 1/16 inch. Leave extra stock at rounded marks. Use the full-size outlines or cut-list values for final sizing. Keys, slots and stock thickness use finer precision so their fit stays visible. Rounding only changes the printed labels.
 
@@ -20,7 +22,7 @@ The switch changes dimensional entries, drawing sets and dimensional CSV columns
 
 ## Kit contents
 
-Choose **Export to real life → Download build guide PDF** for a printable copy in the selected units. The same pages are in **01 - Plan and assemble → Build guide.pdf** in each full kit. For panels, match the blank quantities on each sheet to the pattern IDs on the following pages. Each unique part is shown before and after shaping. Use the full-size patterns and dimensioned drawings for fabrication.
+Choose **Export to real life → Download build guide PDF** for a printable copy in the selected units. The same pages are in **01 - Plan and assemble → Build guide.pdf** in each full kit. For panels, match the blank quantities on each sheet to the pattern IDs on the following pages. Wall rows show the finished outside face beside an end section. Only slotted patterns show a notch. Use the full-size patterns and dimensioned drawings for fabrication.
 
 Extract the ZIP and open **00 - Start here**. **01** holds the plans and assembly map. **02** contains print plates, manual solid-stock templates, CAM geometry or panel cut lists. Both panel methods include **03 - Paper templates**, with CAM files in **04** for CNC panels. **90** holds the editable design and **99** holds optional references.
 
@@ -59,13 +61,15 @@ On shared sheets the ID target marks where to engrave one number per blank. Hold
 
 ### Miniatures
 
-Choose **Shape → Make miniature** to reduce the footprint, heights, wavelength and bevels together. Undo restores the previous design. Drag individual sliders for more control. Hexagons go down to 28 mm across flats, Voronoi seed spacing to 24 mm and heights to 12 mm. The minimum varies with the tiling. Seed spacing controls the distance between unperturbed seeds. Individual Voronoi cells vary in size.
+Choose **Shape → Make miniature** to scale the footprint, heights, wavelength and bevels together. Undo restores the previous design. Studio checks whole-millimeter sizes for connected tiles with enough room for walls, joints and enabled numbers. You can also drag or type a value. If the parts no longer fit, use **Find a miniature size** or adjust the indicated dimension. For Voronoi, seed spacing sets the distance between unperturbed seeds. Individual cells vary in size.
 
-Compact prints use one 8.1 × 6 mm butterfly key, smaller flanges and smaller recessed IDs. The 2.4 mm face and wall thickness stay unchanged. Crowded Voronoi seams may have no key. Increase spacing or reduce irregularity if a group disconnects. Check the fit before printing a full set. These dimensions have been checked digitally only.
+Compact prints use smaller flanges and recessed IDs. The 2.4 mm face and wall thickness stay unchanged. Crowded Voronoi seams may have no joint. Increase spacing or reduce irregularity if a group disconnects. These dimensions have been checked digitally only.
 
 ### Built-in butterfly tabs
 
-For miniature tabletop prints, try **Shape → Make miniature**, then **Build → Built-in butterfly tabs**. The switch starts off and appears only when the design uses compact joints. Enlarging the design can switch it back to loose keys. A sloped tab grows from one wall while the opposite wall prints with a matching socket. The plate planner includes the projecting tabs. The tab and its socket use a different fit from the loose keys.
+**Build → Butterfly joints** is available at any print size. **Auto** chooses built-in tabs for compact joints and separate keys for standard joints. Choose **Separate keys only** to keep loose keys at every size, including the 8.1 × 6 mm miniature key. Each kit uses one connection style. Older miniature files keep their original choice.
+
+A sloped tab grows from one wall while the opposite wall prints with a matching socket. The plate planner includes projecting tabs. The tab and its socket use a different fit from the loose keys.
 
 Print the two-wall test first and check the ramp in your slicer. Turn both pieces finished face up. Set the tabbed piece on a flat surface and lower the socket straight over the tab until both rims sit flat. The tab resists sideways separation but allows vertical removal. Keep the assembly supported.
 
@@ -123,7 +127,35 @@ With extra reference files enabled, the root tile STL represents the bonded tile
 
 ### Sheet layouts and grain
 
-Panel export review and the workshop summary in the ZIP give piece counts, estimated mass, stock requirements and setup notes. Sheet counts use rectangular blanks grouped by thickness on 4 × 8 ft sheets with a user-set kerf or bit diameter. Saw layouts use strip cuts. CNC layouts reserve a bit diameter plus 5 mm at each edge and one diameter between blanks for shared straight passes.
+In **Build → Stock format**, select **Lumber** and enter the actual width across the grain and the usable length along it. The starting size is 7 1/4 × 72 in (184.15 × 1828.8 mm). Allow for defects, end trimming and workholding before entering the measurements. All boards use these dimensions, with separate layouts for each thickness. **Sheet goods** instead uses up to a 4 × 8 ft sheet and shows the required portion.
+
+Grain runs left to right on the map. If one blank exceeds the available stock, export review lists the affected parts and minimum dimensions for the selected grain direction. A second board can accommodate more parts, but it cannot make a single cap wider. Review the counts, estimated mass and stock requirements before cutting.
+
+Saw layouts use strip cuts with the selected kerf between rough blanks. For inch stock each blank dimension rounds up to the next sixteenth with another 1/8 inch to trim. Metric blanks round up to whole millimeters plus 3 mm. The drawing set shows the trim in white. When the stock and display units differ, rough marks with **~** round down within the trim allowance so the last cut still fits. The CSV retains the exact layout. The **Blank layout** page uses the board axes, with width along the grain. Vertical-grain walls are rotated on the board. The R labels match the strip diagrams on **Crosscut marks**. Measure every mark from the indicated zero edge, with kerf beyond the mark. Use the marks directly. They already include previous kerfs. Marks rounded down to 1/32 inch or 0.1 mm spend some of the rough trim. The profile pages show the final outside sizes in part orientation. On the build guide, ~ marks approximate dimensions. Metric bench marks round to 0.1 mm and hexagon quarter points use the nearest 1/32 inch in the inch guide. Use the template or exact coordinates for fit. The layout CSV includes both rough and trimmed sizes in board orientation.
+
+**Cap layout** uses the trimmed rectangle. For a regular hexagon, mark the quarter points on both long edges and the midpoints of the two short edges. Refer to the outside outline before adding any bevel. On other regular shapes, the profile page shows the corresponding marks. Voronoi caps have individual coordinates in the dimensioned drawings.
+
+**Wall alignment** uses S01 at the bottom in the top view. On regular open-back tiles with through-slots the heavy edges on the tile schedule identify the slotted walls. The four small views beside each Letter pattern are for orientation only. The upper pair shows the tracing face and an isometric view. The lower pair looks from the top and bottom edges respectively. Keep the large outline at actual size. For irregular cells use their numbered drawings.
+
+### Printable shop aids
+
+Select **Panel construction → Export to real life → Inspect jigs in 3D**. Drag to rotate the STL. **On wood** shows its registration faces and **Exploded** separates it from the sample. Enable **Include printable jigs** to save the offline Jig bench and matching STLs in folder 05. The printer preset limits the available tools. All are prototypes. Verify an actual print against the full-size pattern before repeating a setup.
+
+**Corner shoes** check regular polygon angles. The recessed polygon and count identify a full set for one tile. H marks wall contact height, E the shortest outside edge for that set. Both follow the selected units. A taller wall can use the same shoes. Check the upper rim separately. Reuse each set for the next tile with the same angle, sufficient height and edge length. On slotted walls, check the pad clearance shown in Jig bench. Use the bench version on a protected flat surface, or use raised shoes at every corner. Leave the entire miter over the open gap. Use separate clamping, protect the bench from drips and check for stray glue before it sets. Support the assembly while withdrawing each shoe straight out.
+
+**Belt and fold-up**. In Jig bench choose **Ring** to inspect the full belt path. For a dry run, align the walls, tape the outside joints, turn the row and fold it closed. Keep the cap separate while checking the miters. The [WOOD box glue-up example](https://www.woodmagazine.com/glues/small-box-glue-up-made-easy) shows this hinge method. Reopen flat to reach the end miters for glue. For an optional external band, use matching shoes with lips. Center a slim adjuster over a flat. The listed length allows for the curved backs and a spare tail. Confirm actual web width, tail, buckle footprint and slip by hand. The viewer shows a nominal web path and omits buckle hardware. Use light tension only. Check the upper rim separately.
+
+**Wall rocker**. This is a separate dry experiment. Print one on end as supplied. Seat the measured wall on the flat, keep the outer toe free and support the wall by hand while tipping it between stops. The Ring slider moves all the cradles together for inspection. Real cradles move independently. The balance estimate assumes a uniform jig and an unslotted trapezoidal wall, with wall to jig bulk density ratios from 0.5 to 2. Infill, slots, tape, glue, the actual fit and the belt all change stability. Reject any setup that rocks unintentionally or binds. Use the fold-up for glue.
+
+**Key strips**. The marks refer to one contiguous group on a saw sheet. Keep it together for layout. Orient as drawn, with the marker against the left and bottom edges of the run. The opposed points are finished corners, with two extra marks at the roots of a U. Check the first profile against the pattern. Remove the marker and use the separate rough cut lines. Do not step a short marker along a longer strip.
+
+**Stop setup** references a finished-size rectangular blank. The gauge covers the waste corner. Its sloped edge marks the finished boundary, with kerf on the waste side. Use a marked sample to check the crosscut sled and stop with power disconnected. Remove the printed gauge before cutting. Keep the rip fence out of a crosscut. See [CCOHS table saw guidance](https://www.ccohs.ca/oshanswers/safety_haz/woodwork/tbl_saw.html).
+
+**Miter check** spans the wall at the open rim. Register the tabs on the outside face, match one long point and compare the two slopes and opposite tip with the first wall. Check a complete dry assembly before repeating the batch.
+
+**Markers** register against two square edges. Print with lips up and flip onto the work. Use the rough blank for cap markers and trimmed blanks for wall slots and key notches. Punch through the tapered holes. Verify a test piece, then reuse the same marker for the listed pattern IDs. Keep these tools away from the saw and router.
+
+CNC profiles stay at finished dimensions. CNC layouts reserve a bit diameter plus 5 mm at each edge and one diameter between blanks for shared straight passes.
 
 Keep walls in order to preserve face grain across consecutive sides. Vertical walls have their cap edge on the left. Mixed alternates direction by tile. Split runs are listed in the workshop summary.
 

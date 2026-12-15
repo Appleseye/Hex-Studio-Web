@@ -31,7 +31,7 @@ The numbers under a tiling describe the polygons meeting at one corner. For exam
 
 **Inspect scale** — The dimensions below the design name show assembled width, depth and height in your selected units. In **Background**, turn on the floor or either vertical grid. Fine lines are 10 mm apart, with a bold line every 50 mm.
 
-Switch **mm / in** beside the assembled dimensions. Type a fraction like `2 1/2` or adjust inch snapping in **Shape**.
+Switch **mm / in** beside the assembled dimensions. Type a fraction like `2 1/2` or adjust metric or inch snapping in **Shape**.
 
 **Navigate** — Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan. Choose Touchpad or Mouse in Help if automatic detection gets it wrong. On touchscreens, use two fingers to pan and pinch. Press **F** to fit, **Esc** to leave fullscreen and **Ctrl/Cmd + Z** to undo.
 
@@ -39,13 +39,15 @@ Switch **mm / in** beside the assembled dimensions. Type a fraction like `2 1/2`
 
 ## Make a physical piece
 
-Choose a method in **Build**, then select **Export to real life → Download build guide PDF**. For panel work, the illustrated guide follows each sheet from rectangular blanks through finished profiles to tile assembly. Each full ZIP includes the guide and dimensioned drawings in **01 - Plan and assemble**, plus an underside map and the editable design.
+Choose a method in **Build**, then select **Export to real life → Download build guide PDF**. For panel work, the illustrated guide follows each board or sheet from rectangular blanks through finished profiles to tile assembly. Each full ZIP includes the guide and dimensioned drawings in **01 - Plan and assemble**, plus an underside map and the editable design.
 
 | Method | What you get |
 | --- | --- |
-| [3D print](docs/workshop.md#3d-printing) | Arranged plates for your printer, individual STL files and a plate list. **Download test fit** gives you two short wall sections and a key to try first. |
+| [3D print](docs/workshop.md#3d-printing) | Arranged plates, individual STLs and a plate list. **Download test fit** gives you two short wall sections with the same separate key or built-in tab as your design. |
 | [Solid stock](docs/workshop.md#solid-stock) | Full-size Letter templates for manual work, or STEP solids and layered DXFs for CNC. |
-| [Panel construction](docs/workshop.md#panel-construction) | Wall and cap drawings, cut lists, full-size patterns and plywood layouts with kerf or cutter spacing. CNC kits add STEP parts and nested DXFs. |
+| [Panel construction](docs/workshop.md#panel-construction) | Wall and cap drawings, cut lists, full-size patterns and lumber or sheet layouts with kerf or cutter spacing. CNC kits add STEP parts and nested DXFs. |
+
+For panel designs, enter the usable board dimensions in **Build**. In export review, choose **Inspect jigs in 3D** to see how the printable guides sit on the wood. **Include printable jigs** adds the available STLs and an offline viewer to the ZIP.
 
 ![Vortex viewed from underneath, with the U-keys visible across adjacent walls and the panel settings open](docs/panel.jpg)
 

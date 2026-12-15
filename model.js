@@ -1,5 +1,5 @@
 import {capSize,fork,marksInside,markRects,openBack,seatLocations,uKey,rimJoin} from './fabrication.js'
-import {sizes,densities,selectKey,printLength,deepPrint,printPad} from './joints.js'
+import {sizes,densities,selectKey,printLength,deepPrint,printPad,printIssue,panelPocketIssue} from './joints.js'
 import {connect} from './voronoi.js'
 import {assignTabs} from './assembly.js'
 import {periodic} from './periodic.js'
@@ -23,8 +23,9 @@ export const palettes={
  Jade:['#438876'],Cobalt:['#4566aa'],Ochre:['#d89c42'],Coral:['#e77d66']
 }
 export const patterns=['Spiral','Ripple','Dunes','Tide','Gradient','Crown','Staircase','Sculpted','Level']
-export const ranges=d=>['panel','cnc'].includes(d.method)?{...limits,width:[44,600],minimum:[24,600],maximum:[24,600],wavelength:[44,6000],step:[0,100]}:
- {...limits,width:[minWidth(d.layout,d),d.layout==='mixed'?180:120],minimum:[12,180],maximum:[12,180],wavelength:[16,1200]}
+// Changing fabrication method must preserve the drawing. Check joint and
+// material constraints at the actual tile sizes, independently of the editor.
+export const ranges=()=>({...limits,width:[1,Math.SQRT2*limits.bed_x[1]],minimum:[1,limits.bed_z[1]],maximum:[1,limits.bed_z[1]],wavelength:[1,6000],step:[0,100]})
 export const limits={width:[44,120],minimum:[24,180],maximum:[24,180],angle:[-180,180],phase:[-180,180],step:[0,20],wavelength:[44,1200],bevel_width:[0,2],bevel_height:[.2,2],bed_x:[100,1000],bed_y:[100,1000],bed_z:[100,1000],crown_q:[-200,200],crown_r:[-200,200]}
 
 export const ratio=Math.SQRT2-1
@@ -76,10 +77,20 @@ export function markingConflicts(d,parts){
  if(!d.numbers||openBack(d))return [] // open cap is checked against the inner wall in wallSet
  return parts.filter(t=>{
   if(t.resolvedKey===8){
-   const {roof,reach}=printPad(.5)
-   // At the ceiling the support ramps can still cover a low tile's ID.
-   const inset=Math.max(2.4,reach-Math.max(0,t.h-2.4-roof))
-   return !marksInside(t,t.points,inset+.1)
+   if(!marksInside(t,t.points,2.5))return true
+   const {roof,reach,half}=printPad(.5)
+   // Only sockets have a ramp inside the cavity. Test an ID segment
+   // against the ramp at the bottom of the engraving, in seat coordinates.
+   const inset=reach-Math.max(0,t.h-2.42-roof)
+   if(inset<=2.4||!t.sides.length)return false
+   const marks=markRects(t)
+   return seatLocations(t,1).some(({x,y,angle},i)=>{
+    if(t.tabs?.includes(t.sides[i]))return false
+    const r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r)
+    return marks.some(([a,b,w,h])=>
+     (x-a)*c+(y-b)*s<=inset+.1+(w*Math.abs(c)+h*Math.abs(s))/2&&
+     Math.abs((x-a)*s-(y-b)*c)<=half+.1+(w*Math.abs(s)+h*Math.abs(c))/2)
+   })
   }
   if(!marksInside(t,t.points,deepPrint(d)?2.4:0))return true
   if(d.method!=='panel')return false
@@ -118,10 +129,7 @@ export function testPair(d,{parts,edges}){
  return pair
 }
 export function minWidth(layout,d){
- // Panel slots and legs are checked against the actual polygon at export.
- if(uKey(d))return 44
- if(deepPrint(d))return !layout?28:layout==='square'?22:layout==='mixed'?54:layout==='voronoi'?24:layout==='grand'?22:38
- return standardWidth(layout)
+ return ranges(d).width[0]
 }
 function standardWidth(layout){
  if(layout==='mixed')return 110
@@ -133,15 +141,16 @@ function standardWidth(layout){
 // Try the lowest usable pitch, then increase it to clear IDs and join islands.
 export function miniPrint(d){
  if(!deepPrint(d)||!d.tiles.length)return null
- const start=minWidth(d.layout,d)
- for(let width=start;width<=d.width+1e-6;width+=1){
-  const factor=width/d.width
+ const start=Math.ceil(4.8/Math.min(...d.tiles.map(t=>profile(d.layout,t,1,d).flat)))
+ const limit=Math.max(start,standardWidth(d.layout),d.layout==='voronoi'?84:0)
+ for(let width=start;width<=limit;width+=1){
+  const factor=Math.min(1,width/d.width)
   const scale=(v,min)=>Math.max(min,+(factor*v).toFixed(4))
   // Lift the whole height field if needed so valleys don't collapse together.
-  const lift=Math.max(0,12-factor*Math.min(d.minimum,...d.tiles.map(t=>t.height??Infinity)))
-  const height=v=>Math.min(180,+(factor*v+lift).toFixed(4))
-  const doc={...d,width,printSize:'auto',minimum:height(d.minimum),maximum:height(d.maximum),
-   wavelength:scale(d.wavelength,16),step:scale(d.step,0),
+  const lift=Math.max(0,printPad(.5).roof+2.4-factor*Math.min(d.minimum,...d.tiles.map(t=>t.height??Infinity)))
+  const height=v=>Math.min(limits.bed_z[1],+(factor*v+lift).toFixed(4))
+  const doc={...d,width,integrated:d.integrated!==false,printSize:'auto',minimum:height(d.minimum),maximum:height(d.maximum),
+   wavelength:scale(d.wavelength,1),step:scale(d.step,0),
    bevel_width:scale(d.bevel_width,0),bevel_height:scale(d.bevel_height,.2),
    tiles:d.tiles.map(t=>t.height==null?t:{...t,height:height(t.height)})}
   if(d.increment)doc.increment=scale(d.increment,.1)
@@ -150,18 +159,20 @@ export function miniPrint(d){
    if(d.layout!=='voronoi')break
    continue
   }
-  if(!markingConflicts(doc,data.parts).length)return doc
+  if(!data.joint.error&&!markingConflicts(doc,data.parts).length)return doc
  }
  return null
 }
 // File schema is shared by custom designs and presets. Never infer it from a study.
 const designFields=new Set([
  'schema_version','name','pattern','palette','fluted','numbers','bevel_enabled','tiles','integrated',...Object.keys(limits),
- 'increment','capStock','keyStock','slotFit','solidMode','printSize','printJoint','keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'
+ 'stockForm','boardWidth','boardLength','increment','capStock','keyStock','slotFit','solidMode','printSize','printJoint','keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'
 ])
 // Old saved files assumed a fixed 6 mm cap. Only migrate at the file/storage boundary.
 export function restoreDesign(input){
- const d=validate(input)
+ const d=validate(input?.method==='panel'&&input.stockForm===undefined?{...input,stockForm:'board'}:input)
+ // Existing miniature kits without a preference used separate keys.
+ if(deepPrint(d)&&input.integrated===undefined&&resolve(d).joint.id===8)return {...d,integrated:false}
  if(d.method==='panel'&&input.capStock===undefined&&d.lid!=='miter')return {...d,capStock:6}
  return d
 }
@@ -182,6 +193,8 @@ export function validate(d){
  check(d.capStock===undefined||d.capStock==='wall'||Number.isFinite(d.capStock)&&d.capStock>=1&&d.capStock<=24)
  check(d.keyStock===undefined||['wall','six'].includes(d.keyStock)||Number.isFinite(d.keyStock)&&d.keyStock>=1&&d.keyStock<=24)
  check(d.slotFit===undefined||['auto','inch','metric','stock'].includes(d.slotFit))
+ check(d.stockForm===undefined||['board','sheet'].includes(d.stockForm))
+ for(const value of [d.boardWidth,d.boardLength])check(value===undefined||Number.isFinite(value)&&value>0&&value<=1e5)
  check(d.sheetMode===undefined||['saw','cnc'].includes(d.sheetMode))
  check(d.wrap===undefined||typeof d.wrap==='boolean')
  for(const value of [d.kerf,d.bit])check(value===undefined||Number.isFinite(value)&&value>=.1&&value<=30)
@@ -212,6 +225,7 @@ export function validate(d){
  if(d.method==='panel'&&['miter','inset'].includes(d.lid)&&d.bevel_enabled)d={...d,bevel_enabled:false}
  // Accept older files but upgrade shallow sockets on the next print export.
  if(d.method!=='panel'&&d.method!=='cnc'&&d.printJoint!=='deep')d={...d,printJoint:'deep'}
+ if(deepPrint(d)&&d.integrated===undefined)d={...d,integrated:true}
  return d.fluted?{...d,fluted:false}:d
 }
 export const dirs=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]]
@@ -279,12 +293,19 @@ export function resolve(d){
  const compact=deepPrint(d)&&(small||d.printSize==='compact')
  const links=d.layout==='voronoi'?connect(parts,width,periodic(d.layout,d),uKey(d)?fork(d):null,compact):edges
  const joint=d.method==='cnc'?selectKey(d,parts):deepPrint(d)?{id:compact?8:printLength(d,parts)}:undefined
+ const stockIssue=!deepPrint(d)&&parts.find(t=>d.bevel_enabled&&d.bevel_width&&(t.h<=d.bevel_height||t.flat<=2*d.bevel_width))
+ const buildIssue=stockIssue?'Tile '+(stockIssue.i+1)+' is too small for this bevel. Reduce the bevel in Shape.':
+  d.method==='panel'?panelPocketIssue(d,parts):d.method==='cnc'&&d.numbers&&parts.some(t=>t.h<=.6+(d.bevel_enabled?d.bevel_height:0))?'Increase height for the recessed numbers.':undefined
  if(joint)for(const t of parts)t.resolvedKey=joint.id
- if(compact&&d.integrated&&!joint.error){
+ if(deepPrint(d)){
+  const issue=printIssue(d,parts,joint.id)
+  if(issue)joint.error=issue
+ }
+ if(compact&&d.integrated!==false&&!joint.error&&links.length){
   assignTabs(parts,links)
   joint.integrated=true
  }
- return {parts,edges:links,joint,layout:d.layout,seed:d.seed,irregularity:d.irregularity}
+ return {parts,edges:links,joint,buildIssue,layout:d.layout,seed:d.seed,irregularity:d.irregularity}
 }
 
 export function meshKey(d,t){

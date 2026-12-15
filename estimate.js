@@ -13,7 +13,7 @@ export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edge
  const stock=new Map(),cuts=new Set(),stops=new Set(),caps=new Set()
  let volume=0,walls=0,blocks=0,blankArea=0
  // Use precisely the same grain orientations, stock and allowances as the sheet maps.
- for(const {stock:g,w:x,h:y} of plan.stockBlanks){
+ for(const {stock:g,w:x,h:y} of plan.cutBlanks){
   if(!stock.has(g))stock.set(g,[])
   stock.get(g).push([x,y]);blankArea+=x*y
  }
@@ -36,18 +36,17 @@ export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edge
  if(u)volume+=(d.uCount*(f.width*f.height-f.gap*f.prong)+d.flatCount*2*w*f.web)*f.keyStock-keys*2*f.slot*f.depth*w
  volume+=blocks*120*blockDepth(w)
 
+ const noun=plan.limits?.lumber?'board':'sheet'
  const total=plan.bins.length,oversize=plan.oversize.length>0
 
  const stockLines=[(plan.cnc?'CNC bit ':'Saw kerf ')+stockSize(plan.gap,inch)+' · '+(d.grain||'vertical')+' grain']
+ for(const bin of plan.bins)stockLines.push('Board '+bin.number+' · '+[bin.boardW,bin.boardH,bin.stock].map(v=>stockSize(v,inch)).join(' × '))
  if(d.wood)stockLines.push(d.wood+' · '+(d.stain||'Natural')+(d.stain&&d.stain!=='Natural'?' '+(d.strength??75)+'%':'')+' · '+(d.sheen||'Satin')+' preview')
  for(const [g,list] of stock){
   const n=plan.bins.filter(b=>b.stock===g).length
-  stockLines.push(stockSize(g,inch)+'   ·   '+list.length+' blanks   ·   '+(n?n+' sheet'+(n===1?'':'s'):'oversize'))
+  stockLines.push(stockSize(g,inch)+'   ·   '+list.length+' blanks   ·   '+(n?n+' '+noun+(n===1?'':'s'):'oversize'))
  }
  if(plan.wrap)stockLines.push(plan.splits.length?'Wrap splits on tiles '+plan.splits.join(', '):'Each wall run fits in one piece of stock.')
- const fixtures=['Side miter fence','Cap template','Assembly cradle']
- if(lid(d)==='miter')fixtures.push('45° top bevel')
- if(keys)fixtures.push('Slot stops',u?(d.uCount?'U-key jig':'Flat key stop'):straight(d)?'Key strip stop':'Butterfly template')
  const heights=new Set(parts.map(t=>round(t.h)))
  const mass=volume/1e9*650
  const tips=[]
@@ -57,14 +56,14 @@ export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edge
  if(blocks)tips.push('U-keys remove the backing blocks if there is room.')
  return [
   (walls+parts.length*(open?1:2)+keys+blocks)+' pieces   ·   ~'+(mass*(inch?2.20462:1)).toFixed(1)+(inch?' lb':' kg'),
-  (oversize?'Oversize stock needed':total+(total===1?' sheet':' sheets'))+'   ·   '+(blankArea/(inch?92903.04:1e6)).toFixed(1)+(inch?' ft²':' m²')+' of blanks',
+  (oversize?'Oversize stock needed':total+' '+noun+(total===1?'':'s'))+'   ·   '+(blankArea/(inch?92903.04:1e6)).toFixed(1)+(inch?' ft²':' m²')+' of blanks',
   walls+' walls · '+parts.length+' caps'+(open?'':' · '+parts.length+' bases')+' · '+keys+' keys'+(blocks?' · '+blocks+' blocks':''),
   cuts.size+' unique wall cuts · '+caps.size+' cap patterns · '+keys*2+' seats',
   ...stockLines,
   heights.size+' finished height'+(heights.size===1?'':'s')+' · '+stops.size+' seat center offset'+(stops.size===1?'':'s'),
-  plan.cnc?'Check sheet workholding, backside operations and final miters in CAM.':'Suggested setups · '+fixtures.join(' · '),
+  plan.cnc?'Check sheet workholding, backside operations and final miters in CAM.':'Group matching wall blanks before cutting slots and miters.',
   ...tips,
-  '4 × 8 ft sheets by thickness, rectangular blanks. Keys and any backing blocks included. Defects and trim can change yields.',
+  (plan.limits?.lumber?'Boards listed length × width × thickness. Grain follows length. ':'Boards sized to the layout, grain left to right. Allow for defects and workholding. ')+(plan.cnc?'Cutter spacing included.':'Rough blank sizes include trim. Kerf is separate.'),
   'Approximate weight at 650 kg/m³ before finish. Ignores bevels, engraving and pocket joints.'
  ]
 }

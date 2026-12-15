@@ -14,7 +14,7 @@ import {key,profile,meshKey} from './model.js'
 
 // Match the CAD profile while the worker computes pockets and engravings.
 export function previewGeometry(d,h,t=profile(d.layout,{q:0},d.width)){
- const width=d.bevel_enabled?d.bevel_width:0
+ const width=d.bevel_enabled&&d.bevel_width<t.flat/2&&d.bevel_height<h?d.bevel_width:0
  const shoulder=width?h-d.bevel_height:h
  const ring=(inset,z)=>t.points.map(([x,y])=>[x*(1-2*inset/t.flat),y*(1-2*inset/t.flat),z])
  const base=ring(0,0),rim=ring(0,shoulder),top=ring(width,h),points=[]
@@ -25,7 +25,7 @@ export function previewGeometry(d,h,t=profile(d.layout,{q:0},d.width)){
   const j=(i+1)%t.n
   band(base,rim,i,j)
   if(width)band(rim,top,i,j)
-  if(d.method==='cnc'||(d.method==='panel'&&!openBack(d))){
+  if(d.method==='cnc'||(d.method==='panel'&&!openBack(d))||t.flat<=2*wall||back<=0){
    points.push(0,0,h,...top[i],...top[j],0,0,0,...base[j],...base[i]);continue
   }
   band(lip,base,i,j)
@@ -66,7 +66,7 @@ function woodCoordinates(g,t,d,placements){
    const blank=side?side.blank:z<base&&baseBlank?baseBlank:capBlank
    if(blank){
     const [along,height]=side?[a-side.offset,z-(openBack(d)?0:base)]:rotate([x,y]).map((v,i)=>v-blank.origin[i])
-    uv[k*2]=blank.x+(blank.turn?blank.w-height:along)+blank.sheet*319
+    uv[k*2]=blank.x+(blank.turn?(blank.netW??blank.w)-height:along)+blank.sheet*319
     uv[k*2+1]=blank.y+(blank.turn?along:height)+blank.sheet*173
     continue
    }
@@ -145,7 +145,7 @@ export function createScene(host,select,hover,onOrbit){
   delta.sub(anchor.unproject(cam))
   cam.position.add(delta);orbit.target.add(delta);orbit.update();queue()
  })
- const tiles=new T.Group(),surface={value:0}
+ const tiles=new T.Group(),surface={value:0,center:{value:new T.Vector3()},radius:{value:1}}
  // Fixed studio key. A soft bounce under the bench keeps connectors visible.
  const light=new T.DirectionalLight(0xffeee0,3.05)
  light.castShadow=true
@@ -359,7 +359,7 @@ export function createScene(host,select,hover,onOrbit){
      else if(nz>0&&nz<1)light=1+.18*Math.sin(Math.PI*nz)
      for(let v=j;v<j+3;v++){
       const shade=light*(Math.abs(nz)<.1?.64+.36*pos.getZ(v)/t.h:1)
-      if(!d.wood&&(d.method??'print')==='print'&&nz<-.99&&Math.abs(z-t.h+1.8)<.01&&parseInt(t.color.slice(3,5),16)<105){
+      if(!d.wood&&light===.035&&parseInt(t.color.slice(3,5),16)<120){
        const c=new T.Color(t.color)
        color.set([.9/c.r,.74/c.g,.55/c.b],v*3)
       }else color.fill(shade,v*3,v*3+3)
@@ -370,7 +370,7 @@ export function createScene(host,select,hover,onOrbit){
    if(d.wood)woodCoordinates(g,t,d,placements)
    const material=studioMaterial(t,d.width,neighbors[t.i],true,{...d},surface)
    const m=new T.Mesh(g,material)
-     if(d.method==='panel'){
+     if(d.method==='panel'&&t.h>capSize(d)+(openBack(d)?0:base)){
       const z0=openBack(d)?0:base,z1=t.h-capSize(d)
       const segments=[],style=lid(d)
       if(style==='inset')try{
@@ -425,6 +425,8 @@ export function createScene(host,select,hover,onOrbit){
   }
   bounds.setFromObject(tiles)
   const center=bounds.getCenter(new T.Vector3()),r=Math.max(100,bounds.getSize(new T.Vector3()).length()*.55)
+  surface.center.value.copy(center)
+  surface.radius.value=Math.max(1,bounds.getSize(new T.Vector3()).length()*.57)
   const {left,back,sx,sy}=gridBounds(parts)
   origin.set(left,back,0)
   const sz=Math.max(24,...parts.map(t=>t.h))

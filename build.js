@@ -2,7 +2,7 @@ import {build} from 'esbuild'
 import {dirname,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
-import {rmSync,cpSync,readFileSync,writeFileSync} from 'node:fs'
+import {rmSync,cpSync,readFileSync,writeFileSync,existsSync,mkdirSync} from 'node:fs'
 rmSync('dist/engine.scad',{force:true})
 cpSync('site','dist',{recursive:true})
 const libs=['three','manifold-3d','fflate','lucide','replicad','replicad-opencascadejs','@fontsource-variable/space-grotesk']
@@ -12,7 +12,9 @@ cpSync('node_modules/@fontsource-variable/space-grotesk/files/space-grotesk-lati
 cpSync('node_modules/manifold-3d/manifold.wasm','dist/manifold.wasm')
 cpSync('node_modules/replicad-opencascadejs/dist/replicad_single.wasm','dist/replicad_single.wasm')
 await build({entryPoints:['step.js'],outdir:'dist',format:'esm',bundle:true,minify:true,external:['node:*']})
-await build({entryPoints:['app.js','worker.js'],outdir:'dist',format:'esm',bundle:true,minify:true,external:['node:*','./step.js']})
+const bench=await build({entryPoints:['inspect.js'],bundle:true,format:'esm',write:false,minify:true})
+const define={JIG_SOURCE:JSON.stringify('/*\n'+readFileSync('node_modules/three/LICENSE','utf8')+'\n*/\n'+bench.outputFiles[0].text)}
+await build({define,entryPoints:['app.js','worker.js'],outdir:'dist',format:'esm',bundle:true,minify:true,external:['node:*','./step.js']})
 // Static hosting caches each URL independently, including dynamic imports.
 function publish(file){
  const bytes=readFileSync('dist/'+file)
@@ -39,15 +41,29 @@ for(const file of ['style.css','app.js']){
 }
 writeFileSync('dist/index.html',html)
 
-if(process.argv.includes('--offline')){
+const review=process.argv.includes('--review')
+if(review||process.argv.includes('--offline')){
+ let path=process.argv[process.argv.indexOf('--offline')+1]||'../V6/Hex Studio V6.html',version
+ if(review){
+  const dir='../V6/Local reviews'
+  mkdirSync(dir,{recursive:true})
+  let n=0
+  do{
+   version='V6.'+String(++n).padStart(3,'0')
+   path=dir+'/Hex Studio - Local review '+version+'.html'
+  }while(existsSync(path))
+ }
  const data=(name,type)=>'data:'+type+';base64,'+readFileSync('dist/'+name).toString('base64')
  const embed=src=>'decodeWasm("'+readFileSync('dist/'+src).toString('base64')+'")'
- const decode='const decodeWasm=s=>{if(Uint8Array.fromBase64)return Uint8Array.fromBase64(s);const v=atob(s),a=new Uint8Array(v.length);for(let i=0;i<a.length;i++)a[i]=v.charCodeAt(i);return a};'
- const inline=await build({entryPoints:['worker.js'],format:'esm',bundle:true,minify:true,external:['node:*'],write:false})
+ const decode='const decodeWasm=s=>{const v=atob(s),a=new Uint8Array(v.length);for(let i=0;i<a.length;i++)a[i]=v.charCodeAt(i);return a};'
+ const inline=await build({define,entryPoints:['worker.js'],format:'esm',bundle:true,minify:true,external:['node:*'],write:false})
  const worker=decode+'globalThis.stepWasm=()=>'+embed('replicad_single.wasm')+';globalThis.embeddedWasm='+embed('manifold.wasm')+';'+inline.outputFiles[0].text.replaceAll('import.meta.url','self.location.href')
  const page=readFileSync('site/index.html','utf8')
+  .replace('<title>Hex Studio · V6</title>',title=>review?'<title>Local review '+version+' · Hex Studio</title>':title)
+  .replace('<span class="version">V6</span>',badge=>review?'<span class="localReview">Local review<b>'+version+'</b></span>':badge)
   .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+readFileSync('site/style.css','utf8').replace('display.woff2',data('display.woff2','font/woff2'))+'</style>')
   .replaceAll('mark.svg',data('mark.svg','image/svg+xml'))
   .replace('<script type="module" src="app.js"></script>',()=>'<script type="module">globalThis.offlineWorker=URL.createObjectURL(new Blob(['+JSON.stringify(worker).replaceAll("<","\\u003c")+'],{type:"text/javascript"}));globalThis.thumbs='+JSON.stringify(Object.fromEntries(['Vortex','Caldera','Drift'].map(n=>[n,data(n.toLowerCase()+'.jpg','image/jpeg')])))+';globalThis.credits="'+data('licenses.txt','text/plain')+'";'+readFileSync('dist/app.js','utf8')+'</script>')
- writeFileSync(process.argv[process.argv.indexOf('--offline')+1]||'../V6/Hex Studio V6.html',page)
+ writeFileSync(path,page,review?{flag:'wx'}:{})
+ console.log(path)
 }

@@ -1,3 +1,5 @@
+import {shoePath} from './belt.js'
+import {jigMarks} from './jigMarks.js'
 import init from 'manifold-3d'
 import {filamentModel} from './filament.js'
 import {tabSpec} from './assembly.js'
@@ -157,6 +159,49 @@ export async function kernel(){
    }
    return keep(M.union(pieces)).getMesh()
   }finally{for(const s of owned.reverse())s.delete()}
+ }
+ build.aid=spec=>{
+  const {type,path,targets,height,lip,rotate,feet,lift=0}=spec
+  const refs=[],keep=o=>(refs.push(o),o)
+  const box=(x,y,w,h)=>keep(keep(M.cube([w,h,lip])).translate([x,y,height]))
+  try{
+   const shoe=type==='corner'||type==='raised'
+   const slab=(p,h)=>{
+    const area=p.reduce((sum,[x,y],i)=>{const [u,v]=p[(i+1)%p.length];return sum+x*v-y*u},0)
+    return keep(keep(new C([area<0?[...p].reverse():p])).extrude(h))
+   }
+   let body=slab(path,height+lift)
+   if(spec.belt){
+    // A flat bottom land and 1:1 ramps print without a projecting shelf.
+    // Only the central bearing arc gets lips, leaving buckle room on flats.
+    const {lip,channel}=spec.belt,H=height+lift
+    const lower=(H-channel)/2,upper=H-lower
+    const bandSlice=(extra,z,h)=>keep(slab(shoePath(spec.count,5,extra),h).translate([0,0,z]))
+    const bottom=bandSlice(lip,0,lower-lip),top=bandSlice(lip,upper+lip,H-upper-lip)
+    const ramp=(base,z)=>keep(M.hull([base,bandSlice(0,z,.01)]))
+    body=keep(M.union([body,ramp(bottom,lower-.01),ramp(top,upper)]))
+   }
+   // Conical entrances are on the bed face. The smaller bore meets the wood.
+   const holes=targets.map(([x,y])=>keep(keep(M.cylinder(height+lift+.2,shoe?8.05:1.08,shoe?8.05:.46,32)).translate([x,y,-.1])))
+   if(shoe&&spec.angle<=90)holes.push(keep(keep(M.cube([spec.arm+1,12,height+lift+.2])).translate([0,-6,-.1])))
+   if(holes.length)body=keep(body.subtract(keep(M.union(holes))))
+   if(feet)body=keep(M.union([body,...feet.map(p=>slab(p,lift))]))
+   if(shoe){
+    const strokes=keep(new C(jigMarks(spec),'NonZero'))
+    const die=keep(keep(strokes.extrude(.7)).translate([0,0,height+lift-.6]))
+    body=keep(body.subtract(die))
+   }else if(!spec.rock){
+    const [w,h]=spec.guide?[spec.guide[0][0]-1,spec.guide.at(-1)[1]-1]:path[2]
+    const fences=spec.fences||[[-3,2,3,h-2],[2,-3,w-2,3]]
+    body=keep(M.union([body,...fences.map(f=>box(...f))]))
+    body=keep(body.mirror([1,0,0]))
+   }
+   if(rotate)body=keep(body.rotate([0,0,90]))
+   const pieces=body.decompose()
+   pieces.forEach(keep)
+   if(pieces.length!==1||body.volume()<=0)throw Error('Check printed aid geometry.')
+   return body.getMesh()
+  }finally{for(const ref of refs.reverse())ref.delete()}
  }
  build.filament=filamentModel(m)
  return build

@@ -24,6 +24,12 @@ export function shopSize(mm,inch){
  const tick=Math.round(mm*16/25.4)
  return tick?'~'+inches(tick*25.4/16):exact
 }
+// A rough mark can spend a little of the reserved trim, but rounding
+// upward across a whole strip could put the last cut beyond the board.
+export function roughMark(mm,inch){
+ const step=inch?25.4/16:.1,v=Math.floor(mm/step+1e-7)*step
+ return (Math.abs(v-mm)>.00001?'~':'')+(inch?inches(v):+v.toFixed(1))
+}
 // Saw layouts share the same tape marks across the guide, drawings and
 // templates. Keep small details, measured stock and mating surfaces precise.
 export const sawInches=d=>d.inch&&d.method==='panel'&&d.sheetMode!=='cnc'
@@ -39,7 +45,9 @@ export const stockSize=(mm,inch)=>inch?inches(mm)+' in':+mm.toFixed(5)+' mm'
 // Scale the underlying mm range from a zero-based inch grid. Native
 // ranges otherwise anchor their step at the metric lower bound.
 export function inchGrid(lo,hi,denominator){
- const step=25.4/denominator
+ return snapGrid(lo,hi,25.4/denominator)
+}
+export function snapGrid(lo,hi,step){
  const at=i=>+(i*step).toFixed(8)
  return {min:at(Math.ceil(lo/step-1e-9)),max:at(Math.floor(hi/step+1e-9)),step:at(1)}
 }

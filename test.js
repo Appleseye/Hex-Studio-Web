@@ -57,7 +57,10 @@ assert.throws(()=>validate({...stepped,levels:2.5}))
  assert.throws(()=>validate({...d,levels:7}))
  assert.throws(()=>validate({...d,step:1}))
 }
+import {checkAids} from './test-aids.js'
+import './test-boards.js'
 const build=await kernel()
+checkAids(build)
 function closed(mesh){
  const {triVerts:idx,vertProperties:p}=mesh
  assert(p.length&&idx.length)
@@ -145,8 +148,8 @@ for(const layout of ['mixed','square']){
   }
  }
 }
-assert.throws(()=>validate({...sample('mixed'),width:53}))
-assert.throws(()=>validate({...sample('mixed'),method:'cnc',width:109}))
+assert.equal(validate({...sample('mixed'),width:53}).width,53)
+assert.equal(validate({...sample('mixed'),method:'cnc',width:109}).width,109)
 console.log('Mixed and square mesh, seam and drawing checks passed')
 
 import {families,periodic} from './periodic.js'
@@ -322,7 +325,7 @@ console.log(comparisons+' isometric samples checked against Studio. Rotated part
 // Exercise the actual ZIP writer. Count each placement exactly once, even
 // when a body needs multiple rows of IDs or no connectors are present.
 import {unzipSync,strFromU8} from 'fflate'
-import {patternsFor,templates} from './templates.js'
+import {patternsFor,templates,paperCopies} from './templates.js'
 function readKit(bytes){
  const raw=unzipSync(bytes)
  if(!Object.keys(raw).some(k=>k.includes('/')))return raw
@@ -375,14 +378,27 @@ await import('./worker.js')
  assert.equal(material(1000).grams,1.24)
  for(const layout of [undefined,'mixed','square','triangle','strip','weave',...Object.keys(families),'voronoi']){
   for(const doc of gallery(layout)){
-   const d=validate(miniPrint({...doc,method:'print',bed_x:256,bed_y:256}))
+   const d=validate(miniPrint({...doc,method:'print',integrated:false,bed_x:256,bed_y:256}))
    const data=resolve(d),{parts,joint}=data
    assert.equal(joint.id,8)
    assert.equal(connectionGroups(data),1)
    assert.deepEqual(markingConflicts(d,parts),[])
    assert.throws(()=>validate({...d,width:minWidth(layout,d)-.1}))
-   assert.throws(()=>validate({...d,minimum:11.9}))
-   assert.throws(()=>validate({...d,method:'panel'}))
+   assert.throws(()=>validate({...d,minimum:0}))
+   assert.match(resolve(validate({...d,width:1})).joint.error,/walls/)
+   assert.match(resolve(validate({...d,minimum:6,maximum:6})).joint.error,/height/)
+   assert.equal(resolve({...d,integrated:undefined}).joint.integrated,true)
+   assert(!joint.integrated&&!joint.error)
+   const auto=validate(miniPrint(doc)),autoData=resolve(auto)
+   assert.equal(autoData.joint.integrated,true)
+   assert.equal(connectionGroups(autoData),1)
+   assert.deepEqual(markingConflicts(auto,autoData.parts),[])
+   assert.equal(restoreDesign(auto).integrated,true)
+   assert.equal(restoreDesign({...d,integrated:undefined}).integrated,false)
+   const tiny=validate({...auto,width:1,minimum:1,maximum:1})
+   assert(resolve(tiny).joint.error)
+   assert(!resolve(validate(miniPrint(tiny))).joint.error)
+   for(const method of ['panel','cnc'])assert.equal(validate({...d,method}).width,d.width)
    assert.equal(resolve({...d,printSize:'original'}).joint.id,8)
    const plan=platePlan(d,data)
    assert(!plan.large.length)
@@ -396,9 +412,9 @@ await import('./worker.js')
    assert(mesh.vertProperties.some((v,i)=>i%3===2&&Math.abs(v-6)<.001))
   }
  }
- const d=miniPrint({...gallery('voronoi')[0],bed_x:256,bed_y:256})
- const low=miniPrint({...gallery('voronoi')[0],width:96,minimum:24,maximum:32})
- assert.equal(low.maximum-low.minimum,(32-24)*low.width/96)
+ const d=miniPrint({...gallery('voronoi')[0],integrated:false,bed_x:256,bed_y:256})
+ const low=miniPrint({...gallery('voronoi')[0],integrated:false,width:96,minimum:24,maximum:32})
+ assert(Math.abs(low.maximum-low.minimum-(32-24)*low.width/96)<.0001)
  const data=resolve(d)
  await globalThis.onmessage({data:{d,mode:'filament'}})
  assert(!result.error,result.error)
@@ -423,6 +439,10 @@ await import('./worker.js')
 }
 {
  const source=gallery('voronoi')[0]
+ const oversize=validate({...source,width:1200,maximum:500,bed_x:256,bed_y:256})
+ assert(platePlan(oversize,resolve(oversize)).large.length)
+ await globalThis.onmessage({data:{mode:'kit',d:{...source,width:1}}})
+ assert.match(result.error,/walls/)
  assert.throws(()=>validate({...source,integrated:'yes'}))
  for(const method of ['print','cnc','panel']){
   const regular=validate({...source,method,integrated:true})
@@ -756,7 +776,7 @@ for(const [thickness,slot] of [[6,6],[6.35,6.35],[5.75,6],[12.7,12.7],[18.8,18.8
  const small=resolve(validate(tri)).parts.find(t=>t.sides.length===3)
  checkSupports(small,6.35,fitFork(tri,[small]))
  assert.equal(resolve(validate({...tri,method:'print'})).joint.id,8)
- assert.throws(()=>validate({...tri,method:'print',width:37.9}))
+ assert.equal(validate({...tri,method:'print',width:37.9}).width,37.9)
 }
 console.log('U-key alignment, adaptive bridge, stock, slot volume and exports passed')
 // One shared geometry drives the two profiles, wall slots and both paper units.
@@ -783,7 +803,7 @@ for(const inch of [true,false]){
   assert.deepEqual(spans,expected)
  }
  const guide=guidePages({...d,inch},data,plan).find(p=>p.title==='Connecting keys').svg
- assert(layout.pages.some(([,svg])=>svg.includes(inch?'>1 3/8<':'>37<')))
+ assert(layout.pages.some(([,svg])=>svg.includes(inch?'>1 1/2<':'>40<')))
  for(const text of inch?['1/2 in bit','1 × 1/4 in','2 × 1 3/8 in','1 × 1 1/8 in']:['12 mm bit','24 × 6 mm','48 × 37 mm','24 × 31 mm'])assert(guide.includes(text),text)
  for(const wall of groups.filter(g=>g.kind==='Slotted wall')){
   const [,a,b,c]=wall.outline
@@ -858,7 +878,12 @@ console.log('Inch and metric key blanks, slot geometry, templates and build guid
  assert.equal(capSize({...saved,lid:'miter'}),12.7)
  assert.notEqual(meshKey(linked,resolve(linked).parts[0]),meshKey(saved,resolve(saved).parts[0]))
  for(const value of [0,25,null,'6',true])assert.throws(()=>validate({...old,capStock:value}))
- for(const d of [linked,saved,{...linked,lid:'inset',capStock:4.9,bevel_enabled:false}]){
+ assert.equal(saved.stockForm,'board')
+ const lumber=sheetPlan(saved,resolve(saved))
+ assert.equal(lumber.oversize.length,0)
+ assert.deepEqual(new Set(lumber.bins.map(b=>b.stock)),new Set([6,12.7]))
+ assert.equal(lumber.bins.flatMap(b=>b.items).length,129)
+ for(const d of [linked,saved,{...linked,lid:'inset',capStock:4.9,bevel_enabled:false}].map(d=>({...d,stockForm:'sheet'}))){
   const data=resolve(d),top=capSize(d)
   const stock=sheetPlan(d,data)
   assert.equal(stock.bins.length,top===12.7?1:2)
@@ -925,7 +950,7 @@ for(const [method,sheetMode,solidMode] of [['print','saw'],['cnc','saw'],['cnc',
  assert.equal(has('BUILD.txt'),!print)
  if(panel&&sheetMode==='saw')assert(!/DXF|STL/i.test(strFromU8(files['Sample-v005-BUILD.txt'])))
 }
-import {shopSize,levelInches,inches,parseInches,inchGrid,paperInches} from './units.js'
+import {shopSize,levelInches,inches,parseInches,inchGrid,snapGrid,paperInches,roughMark} from './units.js'
 import {writeSTEP} from './step.js'
 import {keyPart,partsForCAM,camDXF} from './cam.js'
 import {sizes,keyDepth} from './joints.js'
@@ -940,6 +965,10 @@ assert.equal(levelInches(59.2667),'2 1/3')
 assert.equal(shopSize(93.1333,true),'3 2/3')
 {
  const saw={method:'panel',inch:true,sheetMode:'saw'}
+ assert.equal(roughMark(147.6375,false),'~147.6')
+ assert.equal(roughMark(37,true),'~1 7/16')
+ assert.equal(roughMark(12.7,true),'1/2')
+ assert.deepEqual(snapGrid(1.1,9.9,.5),{min:1.5,max:9.5,step:.5})
  assert.equal(paperInches(saw,37.7),'~1 1/2')
  assert.equal(paperInches(saw,25.4*1.53125),'1 17/32')
  assert.equal(paperInches(saw,25.4*1.515625),'1 33/64')
@@ -1041,10 +1070,11 @@ for(const plate of [false,true]){
  const data=resolve(d),plan=sheetPlan(d,data)
  const caps=patternsFor(d,data).filter(g=>g.kind==='Cap')
  assert.equal(caps.length,3)
+ assert(!templates(d,data,true).csv.includes('Ring guide'))
  for(const p of plan.bins.flatMap(b=>b.items).filter(p=>p.origin)){
   const tile=data.parts[Number(p.id.slice(1))-1]
   assert(Math.abs(p.shape[0][1])+Math.abs(p.shape[1][1])<1e-5)
-  if(tile.n===4)assert(Math.abs(p.w-101.6)+Math.abs(p.h-101.6)<1e-5)
+  if(tile.n===4)assert(Math.abs(p.netW-101.6)+Math.abs(p.netH-101.6)<1e-5)
   const frame=cutFrame(tile)
   tile.points.forEach((q,i)=>frame.rotate(q).forEach((v,j)=>assert(Math.abs(v-p.origin[j]-p.shape[i][j])<1e-5)))
  }
@@ -1081,7 +1111,7 @@ assert(strFromU8(imperialKit['cuts.csv']).includes('thickness_in'))
 assert(strFromU8(imperialKit['drawings/tile-001-panels.svg']).includes('Side stock 1/2 in'))
 assert(strFromU8(imperialKit['seats.csv']).includes(',0.75,u-key,0.5,'))
 console.log('Workshop summary, inch drawings and unchanged machine geometry passed')
-import {sheetPlan,sheetFiles} from './sheets.js'
+import {sheetPlan,sheetFiles,sawMarks} from './sheets.js'
 for(const grain of ['vertical','horizontal','mixed'])for(const sheetMode of ['saw','cnc'])for(const wrap of [true,false]){
  const d={...workshop,...{layout:undefined},grain,sheetMode,wrap,wood:'Ash',stain:'Honey',width:260,kerf:3.175,bit:6.35}
  const data=resolve(d),plan=sheetPlan(d,data)
@@ -1090,6 +1120,17 @@ for(const grain of ['vertical','horizontal','mixed'])for(const sheetMode of ['sa
  const ids=new Set()
  for(const bin of plan.bins)for(const [i,p] of bin.items.entries()){
   assert(!ids.has(p.id));ids.add(p.id)
+  assert(bin.boardW<=2438.4&&bin.boardH<=1219.2)
+  assert(p.x+p.w+plan.margin<=bin.boardW+.00001&&p.y+p.h+plan.margin<=bin.boardH+.00001)
+  if(plan.cnc)assert.equal(p.netW,undefined)
+  else {
+   assert(p.w-p.netW>=2.9999&&p.h-p.netH>=2.9999)
+   const prev=bin.items[i-1]
+   const along=bin.across?'y':'x',off=bin.across?'x':'y',span=bin.across?'h':'w'
+   const same=prev&&prev.strip===p.strip
+   assert(Math.abs(p[along]-(same?prev[along]+prev[span]+plan.gap:0))<1e-5)
+   assert(Math.abs(p[off]-(prev?prev[off]+(same?0:prev.stripSize+plan.gap):0))<1e-5)
+  }
   assert(p.x>=plan.margin&&p.y>=plan.margin&&p.x+p.w<=2438.4-plan.margin+.00001&&p.y+p.h<=1219.2-plan.margin+.00001)
   for(const q of bin.items.slice(0,i)){
    assert(Math.max(p.x-q.x-q.w,q.x-p.x-p.w,p.y-q.y-q.h,q.y-p.y-p.h)>=plan.gap-.00001)
@@ -1135,11 +1176,78 @@ for(let i=1;i<=resolve(vd).parts[0].n;i++){
 
 // Custom geometry must work without loading any example designs.
 import {drawingPDF} from './pdf.js'
+import {patternViews,jointView} from './partViews.js'
 import {sequence,guidePages} from './guide.js'
 import {build as bundle} from 'esbuild'
 const graph=await bundle({entryPoints:['worker.js','step.js'],bundle:true,packages:'external',format:'esm',write:false,metafile:true,outdir:'dist'})
 for(const path of Object.keys(graph.metafile.inputs))assert(!/gallery\.js|\.hex\.json/.test(path),path)
 assert.throws(()=>validate({...studies.Vortex,extraStudyField:1}))
+// A hand-drawn trio has twelve plain walls and six slotted walls.
+{
+ const d=validate({...gallery()[0],name:'Trio',method:'panel',join:'auto',lid:'overlay',plate:false,thickness:6.35,capStock:'wall',kerf:3.175,width:101.6,minimum:50.8,maximum:101.6,pattern:'Level',tiles:[{q:0,r:0},{q:1,r:0},{q:0,r:1}]})
+ const data=resolve(d),plan=sheetPlan(d,data)
+ const guide=guidePages({...d,inch:true},data,plan)
+ const sheet=name=>guide.find(p=>p.title===name).svg
+ assert(sheet('Caps').includes('1 5/32 in from each end'))
+ assert.match(sheet('Caps'),/2 in up each side/)
+ assert.match(sheet('Caps'),/30° either side of vertical/)
+ const layout=sheet('Sheet 01   /   Blank layout'),marks=sheet('Sheet 01   /   Crosscut marks')
+ for(const mark of ['4 3/4','6 3/4','8 3/4'])assert(layout.includes('>'+mark+'<'))
+ for(const mark of ['4 1/8','8 3/8','12 5/8','14','15 3/8','16 3/4','22 15/16'])assert(marks.includes('>'+mark+'<'))
+ assert(sheet('Connecting keys').includes('SEATED'))
+ for(const g of patternsFor(d,data)){
+  const copies=paperCopies(g,30,30)
+  assert.equal(copies.length,Math.min(g.ids.length,16))
+  assert.equal(paperCopies(g,190,200).length,1)
+  const svg=patternViews(g)
+  assert(!/NaN|undefined|Infinity/.test(svg))
+  const occupied=new Set()
+  for(const [,poly] of svg.matchAll(/<polygon points="([^"]+)"/g)){
+   for(const point of poly.split(' ')){
+    const [x,y]=point.split(',').map(Number)
+    assert(x>=150&&x<=201&&y>=12&&y<=44)
+    occupied.add([x>175.5,y>28].join('/'))
+   }
+  }
+  assert.equal(occupied.size,4)
+  assert.deepEqual([...svg.matchAll(/>(FACE|ISO|TOP|BOTTOM)</g)].map(m=>m[1]),['FACE','ISO','TOP','BOTTOM'])
+  if(g.kind==='Slotted wall'){
+   // The bottom projection sees the slot floor between two lands.
+   const counts=svg.split('</text>').slice(0,4).map(v=>v.split('<polygon ').length-1)
+   assert.equal(counts[0],1)
+   assert.equal(counts[2],1)
+   assert.equal(counts[3],3)
+  }
+ }
+ const key=fork(fitFork(d,data.parts,data.edges))
+ for(const lift of [0,key.height*2]){
+  const svg=jointView(key,[50,50,90,90],lift)
+  // One continuous notched face on the visible wall in both views.
+  assert([...svg.matchAll(/<polygon points="([^"]+)"/g)].some(m=>m[1].split(' ').length===8))
+ }
+ for(const across of [true,false])for(const gap of [3.175,2.86]){
+  const bin=sheetPlan({...d,kerf:gap},data).bins[0]
+  // Transpose an actual job to check both packing axes with the same rip list.
+  const rows=sawMarks(across===bin.across?bin:{...bin,across,items:bin.items.map(p=>({...p,x:p.y,y:p.x,w:p.h,h:p.w}))})
+  assert.equal(rows.flatMap(r=>r.cuts).length,bin.items.length)
+  const check=(list,limit)=>{
+   let start=0
+   for(const v of list){
+    assert(Math.abs(v.start-start)<1e-5 && v.end<=limit+1e-6)
+    assert(Math.abs(v.end-start-(v.length??v.width))<1e-5)
+    start=v.end+gap
+   }
+  }
+  check(rows,bin.across?bin.boardW:bin.boardH)
+  for(const r of rows)check(r.cuts,bin.across?bin.boardH:bin.boardW)
+ }
+ assert(sheet('Wall panels').replace(/\s+/g,' ').includes('12 plain / 6 slotted'))
+ assert.equal((sheet('Tile schedule').match(/stroke-width="5"/g)||[]).length,6)
+ assert(sheet('Tile schedule').includes('S05 S06'))
+ const wall=sheet('Wall panels').split('>P004<')[1]
+ assert.equal(wall.match(/<polygon points="([^"]+)"/)[1].split(' ').length,8)
+ assert(!guide.some(p=>/Strip order|Dry-fit the wall ring|rough blanks to parts/.test(p.title)))
+}
 const layouts=[undefined,'mixed','square','triangle','strip','weave',...Object.keys(families),'voronoi']
 let checked=0
 for(const layout of layouts)for(const doc of gallery(layout)){
@@ -1202,9 +1310,12 @@ async function exportCustom(settings,name){
   assert(!(inch?/\bmm\b/i:/\d in\b/i).test(txt))
   if(doc.method==='panel'){
    assert(src[0].includes('Blank sizes'))
+   assert.equal(src.some(s=>s.includes('Blank layout')),doc.sheetMode!=='cnc')
+   assert(!/Strip order|Set two stops|From rough blanks to parts|Dry-fit the wall ring/.test(txt))
+   if(doc.join==='u')assert(txt.includes('Heavy lines mark slotted walls'))
    for(const [i,g] of patternsFor(doc,data).entries())if(g.stock){
     const code='P'+String(i+1).padStart(3,'0')
-    assert(src.some(s=>s.includes('FINISHED')&&s.includes('>'+code+'<')))
+    assert(src.some(s=>(s.includes('FINISHED')||g.kind==='Cap'&&s.includes('trimmed blank before bevels'))&&s.includes('>'+code+'<')))
    }
   }
   out['guide'+inch]=src.map(s=>s.replace('>'+name+'<','>TITLE<'))
