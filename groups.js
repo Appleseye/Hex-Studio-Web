@@ -35,11 +35,13 @@ export function bodyGroups(parts){
  for(const t of parts){
   let found=false
   for(const {part:a,copies} of groups){
+   // Integrated joints need the same tab/socket handedness after rotation.
+   if(!!a.tabs!==!!t.tabs||a.tabs?.length!==t.tabs?.length)continue
    if(t.n!==a.n||t.h!==a.h||t.flat!==a.flat||t.sides.length!==a.sides.length)continue
    // Irregular footprints may have offset pockets. Only identical local
    // polygons AND pocket transforms can share a sheet.
    if(t.joints||a.joints){
-    const shape=p=>JSON.stringify([p.points,p.joints])
+    const shape=p=>JSON.stringify([p.points,p.joints,p.tabs])
     if(shape(t)!==shape(a))continue
     copies.push({id:t.i+1,angle:0})
     found=true
@@ -48,6 +50,7 @@ export function bodyGroups(parts){
    let best=Infinity
    for(let k=0;k<t.n;k++){
     if(!a.sides.every(i=>t.sides.includes((i+k)%t.n)))continue
+    if(a.tabs&&!a.tabs.every(i=>t.tabs.includes((i+k)%t.n)))continue
     const angle=((t.start-a.start+360*k/t.n)%360+360)%360
     const rad=angle*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad)
     if(!a.points.every(([x,y],i)=>{

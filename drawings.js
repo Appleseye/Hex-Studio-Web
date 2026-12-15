@@ -1,3 +1,4 @@
+import {tabSpec} from './assembly.js'
 import {cutFrame} from './groups.js'
 import {cutterNote} from './cam.js'
 import {paperInches,sawInches,stockSize as stockLabel} from './units.js'
@@ -200,6 +201,16 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
   notes.splice(2,notes.length-2,detail?'Bevel   see enlarged detail':d.method==='panel'?'Top joint   '+style:'Bevel   none',
    'No connections on this tile','ID recess   '+(d.numbers?(d.method==='panel'?stockSize(.6,d):length(d,.6))+' deep':'none'))
  }
+ if(t?.tabs&&t.sides.length){
+  const i=notes.findIndex(line=>line.startsWith('Key seats'))
+  const sockets=t.sides.length-t.tabs.length
+  const counts=t.tabs.length+' tab'+(t.tabs.length===1?'':'s')+' / '+sockets+' socket'+(sockets===1?'':'s')
+  notes[i]=detail||!sockets?counts:counts+' / depth '+precise(keyDepth(d))
+  if(detail){
+   notes[i+1]=sockets?'Pocket depth   '+precise(keyDepth(d)):'Tab reach   '+precise(tabSpec.reach)
+   notes[i+2]=sockets?'Side clearance   '+precise(tabSpec.clearance):'Ramped root   '+precise(tabSpec.root)
+  }
+ }
  const batch=!!copies
  const target=batch&&d.numbers?`<circle r="9" fill="#fff" stroke="#ac482d" stroke-dasharray="2 2"/>${text(0,3,'ID',10,'middle')}`:''
  const lower=batch? -54:0
@@ -210,7 +221,7 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
  ${text(958,51,'QTY '+qty+'    /    '+unit(d).toUpperCase()+'    /    DO NOT SCALE',14,'end')}
  ${path('M20 71H980M20 '+(423+lower/2)+'H980M20 '+(652+lower)+'H980M500 71V'+(652+lower),grey,1)}
  <g transform="translate(0 ${lower/5})">
- ${panel(d,'01   FACE   /   RED LINE MARKS CUT A-A',254,254,bounds,[[ring,ink,1],[faceJoints,'#007e86',1.4],[top,detail?'#007e86':ink,detail?.65:1.5],[[data.sectionBounds[0].map(x=>[x,data.cut])],red,.95]])}
+ ${panel(d,'01   FACE   /   RED LINE MARKS CUT A-A',254,254,bounds,[...(t?.tabs?.length?[[base.filter(pair=>pair.some(([x,y])=>outer.some(([a,b],i)=>{const [u,v]=outer[(i+1)%outer.length];return (x-a)*(v-b)-(y-b)*(u-a)>.0001}))),grey,.85]]:[]),[ring,ink,1],[faceJoints,'#007e86',1.4],[top,detail?'#007e86':ink,detail?.65:1.5],[[data.sectionBounds[0].map(x=>[x,data.cut])],red,.95]])}
  ${panel(d,'02   UNDERSIDE   /   FLIPPED ABOUT X',730,254,back,[[mirror(inside),grey,1],[mirror(base),ink,1.6]],false,target)}
  </g>
  <g transform="translate(250 ${423+lower/2}) scale(${batch?.87:1}) translate(-250 -423)">
@@ -221,7 +232,7 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
  ${detail}
  ${notes.map((s,i)=>text(532,483+i*29,s,Math.min(14,(detail?375:680)/s.length))).join('')}
  </g>
- ${batch?copyStrip(copies,d.numbers):text(39,674,t&&d.method==='panel'?'Example assembly for tile '+(t.i+1)+'. Use the panel schedule or cut list for each tile, including wall heights and joints.':'REFERENCE ONLY    /    Verify tolerances, tool access and internal corner radii before machining.',13)}
+ ${batch?copyStrip(copies,d.numbers):text(39,674,t&&d.method==='panel'?'Example assembly for tile '+(t.i+1)+'. Use the panel schedule or cut list for each tile, including wall heights and joints.':t?.tabs?'BUILT-IN TABS    /    Envelope includes tabs. Assemble upright in guide order. Test the fit before printing the set.':'REFERENCE ONLY    /    Verify tolerances, tool access and internal corner radii before machining.',13)}
  </svg>`
  return {svg,dxf:profileDXF(stock,t?views(original):data)}
 }
@@ -330,7 +341,7 @@ export function assembly(d,parts,keys,bodies){
   extension.push([[side*x,bottom+3],[side*x,y+34]],[[right+3,side*y],[x+34,side*y]])
  }
  const count=(n,one,many=one+'S')=>n+' '+(n===1?one:many)
- const summary=[count(parts.length,'TILE'),d.method==='panel'?count(bodies??parts.length,'OUTLINE'):count(bodies??parts.length,'BODY TYPE'),count(keys,'KEY')].join(' / ')
+ const summary=[count(parts.length,'TILE'),d.method==='panel'?count(bodies??parts.length,'OUTLINE'):count(bodies??parts.length,'BODY TYPE'),count(keys,parts[0]?.tabs?'TAB':'KEY')].join(' / ')
  const name=Array.from(String(d.name||'Untitled').replace(/[\x00-\x1f]/g,' ')).slice(0,36).join('').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
  return `<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648">
  <rect width="1000" height="707" fill="white"/><rect x="20" y="20" width="960" height="667" stroke="#233648" fill="none"/>
@@ -351,7 +362,7 @@ export function assembly(d,parts,keys,bodies){
  ${[width,depth,height].map((n,i)=>text(555+i*118,566,length(d,n),Math.min(20,180/String(length(d,n)).length))).join('')}
  ${d.method==='panel'?text(555,639,sawInches(d)?'~ nearest 1/16 in. Use full-size patterns for fit.':'See the full-size templates for fit.',13):''}
  ${text(555,612,summary,14)}
- ${text(42,669,d.method==='panel'?'Side miters / '+stockSize(cap,d)+' '+style+' cap / '+(openBack(d)?'open rim':stockSize(bottom,d)+' base')+' / '+(!keys?'No connections':uKey(d)?'Keys from below':straight(d)?'glued straight keys':'butterfly keys')+' / See panel sheets.':!keys?'No connections. Use the underside map for orientation.':'Matching bodies share a sheet. Use one of each tile. Use the underside map when fitting keys.',13)}
+ ${text(42,669,d.method==='panel'?'Side miters / '+stockSize(cap,d)+' '+style+' cap / '+(openBack(d)?'open rim':stockSize(bottom,d)+' base')+' / '+(!keys?'No connections':uKey(d)?'Keys from below':straight(d)?'glued straight keys':'butterfly keys')+' / See panel sheets.':!keys?'No connections. Use the underside map for orientation.':parts[0]?.tabs?'Built-in tabs. Install upright in the order shown in the Build guide.':'Matching bodies share a sheet. Use one of each tile. Use the underside map when fitting keys.',13)}
  </svg>`
 }
 

@@ -57,13 +57,33 @@ On shared sheets the ID target marks where to engrave one number per blank. Hold
 
 *Arcade from below. Each pair of opposing pockets takes one butterfly key.*
 
+### Miniatures
+
+Choose **Shape → Make miniature** to reduce the footprint, heights, wavelength and bevels together. Undo restores the previous design. Drag individual sliders for more control. Hexagons go down to 28 mm across flats, Voronoi seed spacing to 24 mm and heights to 12 mm. The minimum varies with the tiling. Seed spacing controls the distance between unperturbed seeds. Individual Voronoi cells vary in size.
+
+Compact prints use one 8.1 × 6 mm butterfly key, smaller flanges and smaller recessed IDs. The 2.4 mm face and wall thickness stay unchanged. Crowded Voronoi seams may have no key. Increase spacing or reduce irregularity if a group disconnects. Check the fit before printing a full set. These dimensions have been checked digitally only.
+
+### Built-in butterfly tabs
+
+For miniature tabletop prints, try **Shape → Make miniature**, then **Build → Built-in butterfly tabs**. The switch starts off and appears only when the design uses compact joints. Enlarging the design can switch it back to loose keys. A sloped tab grows from one wall while the opposite wall prints with a matching socket. The plate planner includes the projecting tabs. The tab and its socket use a different fit from the loose keys.
+
+Print the two-wall test first and check the ramp in your slicer. Turn both pieces finished face up. Set the tabbed piece on a flat surface and lower the socket straight over the tab until both rims sit flat. The tab resists sideways separation but allows vertical removal. Keep the assembly supported.
+
+Follow the **Build guide** in order. Each tile drops over all its installed neighbors. Remove tiles in reverse order. Editing the layout can change which tile owns a tab, so use the saved design from the same kit for reprints.
+
 ### Test one connection
 
-In **3D print → Export review**, choose **Download test fit** to print two cropped hex walls and a key on a single plate. Auto selects one 16.1, 20.1, 24.1, 28.1 or 32.1 mm key length across the kit, checking the shared edges and space for larger flanges. Depth stays 11.6 mm with 0.05 mm nominal side clearance. Choose Original deep for existing 16.1 mm sockets. These are alignment joints. Support the whole sculpture independently. The test pieces are separate from the full build.
+Studio automatically sizes one butterfly key for the entire print. **Build** shows the dimensions. Older designs keep their saved key size for reprints until you change the geometry. Standard key lengths are 16.1, 20.1, 24.1, 28.1 or 32.1 mm at 11.6 mm deep. Loose keys have 0.05 mm nominal side clearance.
+
+In **3D print → Export review**, choose **Download test fit** for two cropped walls with either a matching loose key or an integrated tab and socket. The test pieces are separate from the full build.
 
 > **Test the fit first.** Slice the compact test plate before committing to a full set. Bring the walls flush together and press the key into the underside pockets. Check for cracks, sideways play and retention when turned over. The original hex joint was tested in PLA. The newer layouts have digital checks only. Export review does not certify strength or wall mounting.
 
 ### Print the kit
+
+Expand **PLA** under the printer to see estimated grams and meters per plate, including keys. The estimate samples cross sections of the generated models, retaining the solid skins and perimeters and applying sparse infill only to the remaining core. The ZIP includes the same figures in the print notes. The test plate and duplicate spare files are excluded.
+
+Both estimates assume 1.75 mm generic PLA at 1.24 g/cm³, 0.20 mm layers and 15% tile infill. **Standard** uses two walls, five top and three bottom layers and 15% key infill. **Reinforced** uses four walls, six top and bottom layers and solid keys. These estimates do not configure the slicer. Check sliced usage for your profile, supports, brims and purge.
 
 Open **Export to real life** and select the Bambu Lab A1, A1 mini or your custom rectangular build volume. The planner compares three layouts, prioritizing fewer plates and then lower combined stack heights. It reserves 6 mm at the edges and 4 mm between parts. Import each **02 - Print plates** STL once as one object at 100% scale. Slice by layer and check your printer profile, brims and purge lines. **03 - Individual parts** is for reprints. Disconnected groups and oversized parts block the kit download. Voronoi skips seams without room for both key supports.
 

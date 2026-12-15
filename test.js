@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import {screenCell} from './grid.js'
 import {gridBounds,previewGeometry} from './scene.js'
-import {edgeFactor,testPair,xy,key as tileKey,meshKey} from './model.js'
+import {edgeFactor,testPair,xy,key as tileKey,meshKey,miniPrint,minWidth} from './model.js'
+import {material,report} from './filament.js'
+import {printEnvelope,tabSpec} from './assembly.js'
 for(const study of Object.values(studies)){
  for(const tile of study.tiles){
   for(const unit of [18.5,48,112]){
@@ -18,7 +20,7 @@ import {views,drawing,assembly} from './drawings.js'
 function checkDrawing(mesh,t,d){
  const {top,base,section,bounds}=views(mesh)
  assert(top.length&&base.length&&section.length)
- assert(Math.abs(bounds[2][1]-(t?.h??11.6))<.001)
+ assert(Math.abs(bounds[2][1]-(t?.h??keyDepth(d)))<.001)
  const {svg,dxf}=drawing('test',mesh,t?.points||build.keyPath(d),1,d,t)
  assert(!/NaN|undefined|Infinity/.test(svg+dxf))
  if(!t)assert(svg.includes('Socket clearance / 0.05 mm per side'))
@@ -143,7 +145,8 @@ for(const layout of ['mixed','square']){
   }
  }
 }
-assert.throws(()=>validate({...sample('mixed'),width:109}))
+assert.throws(()=>validate({...sample('mixed'),width:53}))
+assert.throws(()=>validate({...sample('mixed'),method:'cnc',width:109}))
 console.log('Mixed and square mesh, seam and drawing checks passed')
 
 import {families,periodic} from './periodic.js'
@@ -337,7 +340,8 @@ import {platePlan,margin,gap} from './plates.js'
 // Independent separation check on projected convex polygons.
 function checkPlate(d,data,bin){
  const shapes=bin.items.map(({id,c,s,x,y})=>{
-  const points=id?data.parts[id-1].points:[[8.05,4.12],[8.05,-4.12],[-8.05,-4.12],[-8.05,4.12]]
+  const scale=data.joint.id/16,xKey=8*scale+.05,yKey=4.07*scale+.06
+  const points=id?printEnvelope(data.parts[id-1]):[[xKey,yKey],[xKey,-yKey],[-xKey,-yKey],[-xKey,yKey]]
   return points.map(([a,b])=>[x+c*a+s*b,y+s*a-c*b])
  })
  for(const [i,p] of shapes.entries()){
@@ -365,6 +369,116 @@ globalThis.onmessage=null
 let result
 globalThis.postMessage=data=>result=data
 await import('./worker.js')
+{
+ const feed=material(Math.PI*.875**2*1000)
+ assert(Math.abs(feed.meters-1)<1e-9)
+ assert.equal(material(1000).grams,1.24)
+ for(const layout of [undefined,'mixed','square','triangle','strip','weave',...Object.keys(families),'voronoi']){
+  for(const doc of gallery(layout)){
+   const d=validate(miniPrint({...doc,method:'print',bed_x:256,bed_y:256}))
+   const data=resolve(d),{parts,joint}=data
+   assert.equal(joint.id,8)
+   assert.equal(connectionGroups(data),1)
+   assert.deepEqual(markingConflicts(d,parts),[])
+   assert.throws(()=>validate({...d,width:minWidth(layout,d)-.1}))
+   assert.throws(()=>validate({...d,minimum:11.9}))
+   assert.throws(()=>validate({...d,method:'panel'}))
+   assert.equal(resolve({...d,printSize:'original'}).joint.id,8)
+   const plan=platePlan(d,data)
+   assert(!plan.large.length)
+   if(layout==='voronoi'||!layout)assert.equal(plan.bins.length,1)
+   for(const bin of plan.bins)checkPlate(d,data,bin)
+   const t=parts.reduce((a,b)=>a.sides.length>b.sides.length?a:b)
+   const mesh=build(d,{...t,h:12}),stats=build.filament(mesh)
+   closed(mesh)
+   assert(Math.abs(stats.full-meshVolume(mesh))<.01)
+   assert(stats.values[0]>0&&stats.values[0]<=stats.values[1]&&stats.values[1]<=stats.full)
+   assert(mesh.vertProperties.some((v,i)=>i%3===2&&Math.abs(v-6)<.001))
+  }
+ }
+ const d=miniPrint({...gallery('voronoi')[0],bed_x:256,bed_y:256})
+ const low=miniPrint({...gallery('voronoi')[0],width:96,minimum:24,maximum:32})
+ assert.equal(low.maximum-low.minimum,(32-24)*low.width/96)
+ const data=resolve(d)
+ await globalThis.onmessage({data:{d,mode:'filament'}})
+ assert(!result.error,result.error)
+ const plans=result.filament
+ for(const p of plans){
+  assert(p.keys>0&&p.bodies>0)
+  assert(Math.abs(p.plates.reduce((a,b)=>a+b,0)-p.total)<1e-6)
+ }
+ await globalThis.onmessage({data:{d,mode:'kit',references:true}})
+ assert(!result.error,result.error)
+ const kit=readKit(result.file),notes=strFromU8(kit['PRINT.txt'])
+ assert(notes.includes(report(plans))&&notes.includes('8.1 mm long, 6 mm deep'))
+ assert.deepEqual(kit['butterfly-key.stl'],binary(build({...d,resolvedKey:8})))
+ assert(!kit['plate-02.stl'])
+ const pair=testPair(d,data),test=build.fitPlate(d,pair)
+ closed(test)
+ await globalThis.onmessage({data:{d,mode:'fit'}})
+ assert(!result.error,result.error)
+ assert.deepEqual(readKit(result.file)['joint-test.stl'],binary(test))
+ assert(strFromU8(readKit(result.file)['PRINT.txt']).includes('Test plate PLA estimate'))
+ console.log('Compact joints, miniatures, plate fit, PLA estimates and test coupons passed')
+}
+{
+ const source=gallery('voronoi')[0]
+ assert.throws(()=>validate({...source,integrated:'yes'}))
+ for(const method of ['print','cnc','panel']){
+  const regular=validate({...source,method,integrated:true})
+  assert(!resolve(regular).parts.some(t=>t.tabs))
+ }
+ for(const layout of [undefined,'mixed','square','triangle','strip','weave',...Object.keys(families),'voronoi']){
+  const d=validate({...miniPrint(gallery(layout)[0]),integrated:true,bed_x:256,bed_y:256})
+  const data=resolve(d),{parts,edges}=data,ordinary=resolve({...d,integrated:false})
+  const order=sequence(data).flatMap(step=>step.added)
+  assert.equal(parts.reduce((sum,t)=>sum+t.tabs.length,0),edges.length)
+  for(const t of parts){
+   assert.equal(t.install,1+order.indexOf(t.i))
+   assert.notEqual(meshKey(d,t),meshKey(d,ordinary.parts[t.i]))
+  }
+  for(const [i,j,s] of edges){
+   const a=parts[i],b=parts[j],p=seatLocations(a,1)[a.sides.indexOf(s)]
+   const k=seatLocations(b,1).findIndex(q=>Math.hypot(a.x+p.x-b.x-q.x,a.y+p.y-b.y-q.y)<1e-5)
+   assert(k>=0)
+   assert.equal(a.tabs.includes(s),a.install<b.install)
+   assert.equal(b.tabs.includes(b.sides[k]),b.install<a.install)
+  }
+  const first=parts[order[0]],last=parts[order.at(-1)]
+  assert.equal(first.tabs.length,first.sides.length)
+  assert.equal(last.tabs.length,0)
+  for(const t of [first,last]){
+   const mesh=build(d,t),p=mesh.vertProperties
+   closed(mesh)
+   for(const [i,{x,y,angle}] of seatLocations(t,1).entries()){
+    const a=angle*Math.PI/180
+    let reach=0
+    for(let k=0;k<p.length;k+=3){
+     const u=(p[k]-x)*Math.cos(a)+(p[k+1]-y)*Math.sin(a)
+     if(u<=.0001)continue
+     reach=Math.max(reach,u)
+     assert(p[k+2]+u*tabSpec.slope<=tabSpec.root+.0001)
+    }
+    assert(Math.abs(reach-(t.tabs.includes(t.sides[i])?tabSpec.reach:0))<.0001)
+   }
+  }
+  const plan=platePlan(d,data)
+  assert.equal(plan.bins.flatMap(b=>b.items).length,parts.length)
+  for(const bin of plan.bins){assert(bin.items.every(it=>it.id));checkPlate(d,data,bin)}
+ }
+ const d={...miniPrint(source),integrated:true}
+ await globalThis.onmessage({data:{mode:'kit',d,references:true}})
+ assert(!result.error,result.error)
+ const kit=readKit(result.file)
+ assert(!Object.keys(kit).some(s=>s.includes('butterfly-key')))
+ assert(strFromU8(kit['PRINT.txt']).includes('Built-in tabs'))
+ assert(strFromU8(kit['drawings/000-assembly.svg']).includes('TAB'))
+ assert(strFromU8(kit['drawings/tile-001.svg']).includes('socket'))
+ await globalThis.onmessage({data:{mode:'fit',d}})
+ assert(!result.error,result.error)
+ assert(strFromU8(readKit(result.file)['PRINT.txt']).includes('No loose key'))
+ console.log('Built-in tab directions, ramp, assembly order, packing and exports passed')
+}
 {
  const d=sample('mixed')
  d.width=50.8/edgeFactor(d)
@@ -641,7 +755,8 @@ for(const [thickness,slot] of [[6,6],[6.35,6.35],[5.75,6],[12.7,12.7],[18.8,18.8
  const tri={...sample('triangle'),method:'panel',thickness:6.35,width:50.8,plate:false,join:'u',keyStock:'six'}
  const small=resolve(validate(tri)).parts.find(t=>t.sides.length===3)
  checkSupports(small,6.35,fitFork(tri,[small]))
- assert.throws(()=>validate({...tri,method:'print'}))
+ assert.equal(resolve(validate({...tri,method:'print'})).joint.id,8)
+ assert.throws(()=>validate({...tri,method:'print',width:37.9}))
 }
 console.log('U-key alignment, adaptive bridge, stock, slot volume and exports passed')
 // One shared geometry drives the two profiles, wall slots and both paper units.
@@ -813,7 +928,7 @@ for(const [method,sheetMode,solidMode] of [['print','saw'],['cnc','saw'],['cnc',
 import {shopSize,levelInches,inches,parseInches,inchGrid,paperInches} from './units.js'
 import {writeSTEP} from './step.js'
 import {keyPart,partsForCAM,camDXF} from './cam.js'
-import {sizes} from './joints.js'
+import {sizes,keyDepth} from './joints.js'
 for(const n of [8,16,64])for(const [lo,hi] of [[44,600],[44/Math.sqrt(3),120/Math.sqrt(3)],[24,180],[110,120],[.2,2]]){
  const grid=inchGrid(lo,hi,n)
  assert(grid.min>=lo&&grid.max<=hi)
@@ -934,11 +1049,12 @@ for(const plate of [false,true]){
   tile.points.forEach((q,i)=>frame.rotate(q).forEach((v,j)=>assert(Math.abs(v-p.origin[j]-p.shape[i][j])<1e-5)))
  }
 }
-for(const [width,size] of [[64,16],[80,20],[101.6,24],[112,28]]){
- const d={...gallery('rhombi')[1],method:'print',width,minimum:24,maximum:24,bevel_enabled:true,bevel_height:2,bevel_width:2}
+for(const [width,size] of [[38,8],[64,16],[84,20],[101.6,24],[112,28]]){
+ const d=validate({...gallery(width===64?'square':'rhombi')[1],method:'print',width,minimum:24,maximum:24,bevel_enabled:true,bevel_height:2,bevel_width:2})
  const data=resolve(d)
  assert.equal(data.joint.id,size)
- assert.equal(resolve({...d,printSize:'original'}).joint.id,16)
+ const original=resolve({...d,printSize:'original'}).joint
+ assert.equal(original.id,size===8?8:16)
  const design={...d,resolvedKey:size}
  const key=build(design)
  closed(key);checkDrawing(key,null,design)
@@ -1155,7 +1271,10 @@ function checkPlacement(doc){
   mates++
  }
 }
-for(const layout of layouts)for(const doc of gallery(layout))checkPlacement(doc)
+for(const layout of layouts)for(const doc of gallery(layout)){
+ checkPlacement(doc)
+ checkPlacement(miniPrint(doc))
+}
 for(const sample of gallery('voronoi')){
  const doc={...sample,method:'panel',plate:false,join:'auto',keyStock:3.175,thickness:3}
  const {parts,edges}=resolve(doc)

@@ -5,11 +5,11 @@ export const sizes={
  i12:[12.7,4.7625],i19:[19.05,6.35],i25:[25.4,7.9375],i38:[38.1,9.525],i51:[50.8,12.7],i76:[76.2,19.05],i101:[101.6,25.4]
 }
 export const keySize=d=>sizes[d?.method==='cnc'?d.resolvedKey||d.keySize:'legacy']||sizes.legacy
-// The 14 mm flange supports the full pocket at every legal print height.
+// The miniature socket has a lower shoulder and matching shorter key.
 export const deepPrint=d=>d?.method!=='panel'&&d?.method!=='cnc'
-export const keyDepth=d=>deepPrint(d)?11.6:keySize(d)[1]
+export const keyDepth=d=>deepPrint(d)?d?.resolvedKey===8?6:11.6:keySize(d)[1]
 export const keyScale=d=>deepPrint(d)?(d?.resolvedKey||16)/16:keySize(d)[0]/16
-export const printPad=scale=>({reach:8*scale+3,half:4.1*scale+2.7})
+export const printPad=scale=>scale===.5?{reach:5.8,half:3.8,radius:1.8,roof:8}:{reach:8*scale+3,half:4.1*scale+2.7,radius:4.5,roof:14}
 // A single matching size per kit. The edge fraction is a design heuristic,
 // never a load rating. Check the whole support, not just the socket.
 export function printLength(d,parts){

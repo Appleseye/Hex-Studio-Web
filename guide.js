@@ -1,5 +1,7 @@
 // Printable fabrication sequence. Pattern numbers follow the template index.
 import {backToFront} from './drawings.js'
+import {sequence,tabSpec} from './assembly.js'
+export {sequence}
 import {base,capSize,fitFork,forKey,fork,lid,openBack,seatLocations,straight,uKey,wallSet,panelID,blockDepth} from './fabrication.js'
 import {panelFamilies} from './groups.js'
 import {patternsFor} from './templates.js'
@@ -315,30 +317,6 @@ function profileRows(d,rows){
  }).join('')
 }
 
-// Grow one connected cluster. The center is a starting suggestion only.
-// Assign a key to the step where its second tile appears.
-export function sequence({parts,edges}){
- const done=new Set(),steps=[],adj=parts.map(()=>[])
- for(const [k,[i,j]] of edges.entries()){adj[i].push([j,k]);adj[j].push([i,k])}
- const near=parts.map(t=>Math.hypot(t.x,t.y)),score=parts.map(()=>0)
- while(done.size<parts.length){
-  const size=done.size?Math.min(6,parts.length-done.size):Math.min(parts.length,3)
-  const added=[],keys=[]
-  for(let n=0;n<size;n++){
-   let i=-1
-   for(const t of parts){
-    const j=t.i
-    if(done.has(j))continue
-    if(i<0||score[j]>score[i]||score[j]===score[i]&&near[j]<near[i])i=j
-   }
-   if(done.size&&!score[i])throw Error('Join the separate groups before opening the guide.')
-   for(const [j,k] of adj[i])if(done.has(j))keys.push(k);else score[j]++
-   done.add(i);added.push(i)
-  }
-  steps.push({added,keys,done:new Set(done)})
- }
- return steps
-}
 function keyLocations(d,{parts,edges}){
  const seats=parts.map(t=>seatLocations(t,d.thickness||1))
  return edges.map(([i,j,s],k)=>{
@@ -347,7 +325,7 @@ function keyLocations(d,{parts,edges}){
  })
 }
 function mapArt(d,parts,seams,step,area,front=false){
- const sign=front?-1:1,points=t=>move(t.points,t.x,t.y).map(([x,y])=>[x,y*sign])
+ const sign=front||parts[0].tabs?-1:1,points=t=>move(t.points,t.x,t.y).map(([x,y])=>[x,y*sign])
  const f=fit(parts.flatMap(points),...area)
  let out=''
  for(const t of parts){
@@ -359,7 +337,7 @@ function mapArt(d,parts,seams,step,area,front=false){
     (seen?mono(x,y+.31*mark,i+1,mark,live?accent:navy,'middle'):'')
   out+=shape
  }
- if(!front)for(const k of step.keys){
+ if(!front&&!parts[0].tabs)for(const k of step.keys){
   const {x,y,a,flat}=seams[k],[u,v]=f([x,y])
   // Symbols are independent of cutter size. An outline identifies a flat key.
   const r=Math.max(3,Math.min(13,f.k*seams[k].size*.13))
@@ -371,6 +349,13 @@ function mapArt(d,parts,seams,step,area,front=false){
 }
 
 function placement(d,parts,seams,step,index){
+ if(parts[0].tabs)return mapArt(d,parts,seams,step,[333,399,545,407])+line([625,195],[625,610])+
+  label(658,204,'Lower in this order',20,navy,true)+step.added.map((i,j)=>{
+   const t=parts[i],y=251+42*j
+   return mono(658,y,pad(t.install),15,grey)+label(701,y,tileID(i),19,accent,true)+label(776,y,size(d,+t.h.toFixed(2))+' tall',16,grey,false,170)
+  }).join('')+label(658,523,'Finished face up',18,navy,true)+
+  label(658,551,'Amber tiles go in now.',15,grey)+label(658,575,'Pale tan tiles stay in place.',15,grey)+
+  label(658,599,'Lift in reverse order to disassemble.',15,grey)
  const sorted=step.keys.slice().sort((a,b)=>a-b)
  const row=(y,title,items)=>{
   const rows=batch(items,6)
@@ -441,6 +426,21 @@ function keySetup(d){
  return (f.matched?precise(d,f.slot)+' bit. ':'')+'Wall slots   '+precise(d,f.slot,f.depth)+' wide × deep from rim. '+
   (f.clearance?precise(d,f.clearance)+' total side clearance. ':'Nominal fit. ')+'Test on scrap before cutting the batch.'
 }
+function tabSection(d){
+ const {reach,root,slope}=tabSpec
+ // Side section, with the socket tile above the tab and then fully seated.
+ const pair=(x,drop)=>{
+  const y=486,k=13,b=y-drop,w=128,h=165
+  const left=[[x-w,y],[x-w,y-h],[x,y-h],[x,y-root*k],[x+reach*k,y-(root-slope*reach)*k],[x+reach*k,y]]
+  const right=[[x,b-6*k],[x,b-h],[x+w,b-h],[x+w,b],[x+4.2*k,b],[x+4.2*k,b-6*k]]
+  return line([x-162,y+1],[x+162,y+1],grey,1.6)+poly(left,tones[0][0])+poly(right,tones[2][0])+
+   (drop?arrow(x+94,b+9,drop-17):'')
+ }
+ return pair(270,96)+pair(730,0)+line([500,188],[500,603])+
+  label(104,536,'Lower the socket tile',20,navy,true)+label(104,568,'Keep the tabbed tile flat on its rim.',16,grey)+
+  label(564,536,'Seat both rims flush',20,navy,true)+label(564,568,'The tab slides into the open socket.',16,grey)+
+  label(104,622,'Section through a seam   /   Tab reach '+precise(d,reach)+'   /   Socket depth '+precise(d,keyDepth(d)),15,grey)
+}
 function seamSection(d,n){
  const configs=uKey(d)?[false,true].filter(flat=>flat?d.flatCount:d.uCount):[false]
  return configs.map((flat,i)=>{
@@ -473,6 +473,7 @@ export function guidePages(d,data,plan,patterns){
  const panel=d.method==='panel',print=!panel&&d.method!=='cnc'
  const method=(panel?'PANELS':print?'3D PRINT':'SOLID STOCK')+'   /   '+(d.inch?'INCHES':'MILLIMETERS')
  const pages=[],steps=sequence(data),seams=keyLocations(d,data)
+ const builtIn=!!parts[0].tabs,connections=plural(edges.length,builtIn?'built-in tab':'key')
  const name=String(d.name||'Untitled').replace(/[\x00-\x1f]/g,' ').slice(0,38)
  const add=(stage,title,sub,art)=>pages.push({title,stage,art:heading(title,sub)+art})
  if(panel){
@@ -510,7 +511,7 @@ export function guidePages(d,data,plan,patterns){
   if(print){
    const sorted=[...parts].sort((a,b)=>a.h-b.h)
    const examples=[...new Set([sorted[0],sorted[Math.floor(parts.length/2)],sorted.at(-1)])]
-   add('Parts',plural(plan.bins.length,'print plate'),plural(parts.length,'tile')+' and '+plural(edges.length,'key')+' total. Plate contents are listed in Start here.',
+   add('Parts',plural(plan.bins.length,'print plate'),plural(parts.length,'tile')+' and '+connections+' total. Plate contents are listed in Start here.',
     examples.map((t,i)=>{
      const x=495+(i-(examples.length-1)/2)*302
      return sculpture(d,[t],[x,320,232,224])+mono(x,489,tileID(t.i),19,accent,'middle')+mono(x,518,size(d,t.h)+' tall',15,grey,'middle')
@@ -524,15 +525,16 @@ export function guidePages(d,data,plan,patterns){
   }
  }
  if(edges.length){
-  add('Assembly','Key placement',uKey(d)?'Section through adjacent walls. The key bridges both slots at the open rim.':'Underside view of adjacent tiles. One key per shared pocket.',seamSection(d,edges.length))
+  if(builtIn)add('Assembly','Built-in butterfly tabs','Assemble on a flat surface with the finished faces up. Start with the first tile in the following layout.',tabSection(d))
+  else add('Assembly','Key placement',uKey(d)?'Section through adjacent walls. The key bridges both slots at the open rim.':'Underside view of adjacent tiles. One key per shared pocket.',seamSection(d,edges.length))
   steps.forEach((step,i)=>add('Assembly','Layout   /   '+(i+1)+' of '+steps.length,
-   'Underside view. '+(d.numbers?'IDs correspond to the underside numbers.':'IDs are for placement only.')+' All bottom edges share one plane.',
+   (builtIn?'Top view. ':'Underside view. ')+(d.numbers?'IDs correspond to the underside numbers.':'IDs are for placement only.')+' All bottom edges share one plane.',
    placement(d,parts,seams,step,i)))
  }
  const [[l,r],[b,u]]=bounds(parts.flatMap(t=>move(t.points,t.x,t.y)))
- add('Assembly','Completed sculpture',plural(parts.length,'tile')+'    /    '+plural(edges.length,'key')+'    /    '+size(d,r-l,u-b,Math.max(...parts.map(t=>t.h)))+' overall',
+ add('Assembly','Completed sculpture',plural(parts.length,'tile')+'    /    '+connections+'    /    '+size(d,r-l,u-b,Math.max(...parts.map(t=>t.h)))+' overall',
    mapArt(d,parts,seams,null,[264,371,406,360],true)+sculpture(d,parts,[728,366,427,370])+
    mono(46,590,'TOP VIEW   /   TILE IDs',14)+mono(525,590,'ASSEMBLED',14)+
-   (edges.length?label(46,622,'Support each tile independently. Keys are for alignment only.',15,grey):''))
+   (edges.length?label(46,622,'Support each tile independently. '+(builtIn?'Tabs':'Keys')+' are for alignment only.',15,grey):''))
  return pages.map(({art,title,stage},i)=>({title,svg:frame(name,art,i,pages.length,method+'   /   '+stage.toUpperCase(),sawInches(d))}))
 }

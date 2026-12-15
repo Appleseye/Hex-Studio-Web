@@ -1,4 +1,5 @@
 import {guidePages} from './guide.js'
+import {filamentPlan,assumptions,usage,report} from './filament.js'
 import {fitFork,forKey,keySummary,base} from './fabrication.js'
 import {keySchedules} from './drawings.js'
 import {stockSize} from './units.js'
@@ -46,6 +47,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
  try{
   d=validate(d)
   const {parts,edges,joint}=resolve(d)
+  const builtIn=joint?.integrated
   if(joint?.error)throw Error(joint.error)
   const conflicts=mode==='fit'?[]:markingConflicts(d,parts)
   if(conflicts.length)throw Error('No space for underside numbers on tiles '+conflicts.join(', ')+'. Disable numbers or enlarge the tiles.')
@@ -59,7 +61,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
   const open=openBack(d),style=lid(d),cap=capSize(d),blocksNeeded=open&&!u&&blockDepth(d.thickness)>0
   if(style!=='overlay')d={...d,bevel_enabled:false}
   if(open)for(const t of parts){panels(t,d.thickness,false);checkSupports(t,d.thickness,d)}
-  const planning=mode==='kit'||mode==='guide'
+  const planning=mode==='kit'||mode==='guide'||mode==='filament'
   if(planning&&!parts.length)throw Error('Draw at least one tile before exporting.')
   if(planning&&connectionGroups({parts,edges})>1)throw Error('Connect all tiles before exporting.')
   const plan=planning&&panel?sheetPlan(d,{parts,edges}):null
@@ -79,8 +81,16 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    const pair=testPair(d,{parts,edges})
    if(!pair)throw Error('Choose a print design with two connected tiles that fit the printer.')
    const files={}
-   files[prefix+'joint-test.stl']=binary(build.fitPlate(d,pair))
-   files[prefix+'PRINT.txt']=strToU8('Print the complete plate at 100% in mm. Two cropped hex walls and one '+(d.resolvedKey+.1)+' x '+keyDepth(d)+' mm key (length x depth). Use the same slicer settings as the full kit.\nBring the pocket openings together and press the key in flat by hand. Stop if it binds or the plastic whitens. Check for rocking and loose fit.\nThese standardized samples test the joint only. Print every tile in the full kit.')
+   const samples=[]
+   files[prefix+'joint-test.stl']=binary(build.fitPlate(d,pair,samples))
+   let materialNote=''
+   try{
+    const key=builtIn?null:build.filament(samples.pop(),false)
+    const items=builtIn?[{id:1},{id:2}]:[{id:1},{id:2},{id:0}]
+    const plan=filamentPlan([{items}],samples.map(mesh=>build.filament(mesh)),key)
+    materialNote='\n\nTest plate PLA estimate · '+report(plan)+'\n'+assumptions(builtIn)
+   }catch(error){console.warn('Test plate estimate unavailable',error)}
+   files[prefix+'PRINT.txt']=strToU8(builtIn?'Print both pieces face down as supplied at 100% in mm. No loose key. Check the ramp in your slicer.\nFlip both pieces upright. Rest the tabbed wall on its open rim with the tab at the table. Lower the slotted wall straight down over the tab. Both rims should sit flat. Stop if it binds or whitens. Check sideways play. Lift the socket straight up to separate.'+materialNote:'Print the complete plate at 100% in mm. Two cropped hex walls and one '+(d.resolvedKey+.1)+' x '+keyDepth(d)+' mm key (length x depth). Use the same slicer settings as the full kit.\nBring the pocket openings together and press the key in flat by hand. Stop if it binds or the plastic whitens. Check for rocking and loose fit.\nThese standardized samples test the joint only. Print every tile in the full kit.'+materialNote)
    const file=zipSync(files,{level:4})
    return postMessage({id,mode,file},[file.buffer])
   }
@@ -95,9 +105,19 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
    return meshFor(key,d,t,build)
   })
   if(mode==='preview')return postMessage({mode,id,meshes})
+  const keyMesh=!stock&&!builtIn&&edges.length?build(d):null
+  let filament
+  if(!stock)try{
+   filament=filamentPlan(layoutPlan.bins,meshes.map(mesh=>build.filament(mesh)),keyMesh&&build.filament(keyMesh,false))
+  }catch(error){
+   if(mode==='filament')throw error
+   // A slicer estimate is optional. Keep a valid kit downloadable.
+   console.warn('PLA estimate unavailable',error)
+  }
+  if(mode==='filament')return postMessage({mode,id,filament})
   const files={'design.hex.json':strToU8(JSON.stringify(design,null,2)),
   'front.svg':strToU8(map(d,parts,false)),'underside.svg':strToU8(map(d,parts,true)),
-  'PRINT.txt':strToU8(!edges.length?'Print face down as supplied. Dimensions in mm.':'Snug butterfly key, '+(d.resolvedKey+.1)+' mm long, '+keyDepth(d)+' mm deep. Use matching parts. Alignment only. Support the full sculpture independently. Do not lift or hang it by the keys. For older shallow pockets, reprint from the original kit. Plates contain '+edges.length+' keys total. Use the compact test plate first. Dimensions in mm.'),
+  'PRINT.txt':strToU8(!edges.length?'Print face down as supplied. Dimensions in mm.':builtIn?'Built-in tabs, no loose keys. Print the two-wall test first. Assemble upright on a flat surface. Keep the open rims down. Lower the sockets straight over the tabs. Follow the Build guide in this order, using tile IDs.\n'+parts.slice().sort((a,b)=>a.install-b.install).map(t=>t.i+1).join(' > ')+'\nLift tiles in reverse order to remove. Alignment only. Support the whole assembly independently.':'Snug butterfly key, '+(d.resolvedKey+.1)+' mm long, '+keyDepth(d)+' mm deep. Use matching parts. Alignment only. Support the full sculpture independently. Do not lift or hang it by the keys. For older shallow pockets, reprint from the original kit. Plates contain '+edges.length+' keys total. Use the compact test plate first. Dimensions in mm.'),
   'tiles.csv':strToU8('tile,q,r,height_mm,neighbors\n'+parts.map(t=>[t.i+1,t.q,t.r,t.h,edges.filter(([a,b])=>a===t.i||b===t.i).map(([a,b])=>1+(a===t.i?b:a)).join(' ')].join(',')).join('\n'))}
   const families=panel?panelFamilies(parts):[]
   const groups=panel?families.map(family=>({part:family[0].tile,family})):bodyGroups(parts)
@@ -216,10 +236,10 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
     for(const {id,angle} of batch)index.push([name,batch.length,id,tileName(id)+'.stl',d.numbers?markAngle(sheetFrame(t),angle):''].join(','))
    }
   }
-  if(edges.length)for(const flat of u?[false,true]:[false]){
+  if(!builtIn&&edges.length)for(const flat of u?[false,true]:[false]){
    const quantity=u?(flat?d.flatCount:d.uCount):edges.length
    if(!quantity)continue
-   const opts=forKey(d,flat),mesh=build(opts)
+   const opts=forKey(d,flat),mesh=keyMesh||build(opts)
    const keyName=flat?'flat-key':u?'u-key':straight(d)?'straight-key':'butterfly-key'
    if(!stock||references)files[keyName+'.stl']=binary(mesh)
    if(cnc){
@@ -237,13 +257,14 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false}})=>{
     const name='plate-'+String(i+1).padStart(2,'0')+'.stl'
     files['plates/'+name]=plateSTL(bin,tiles,files['butterfly-key.stl'])
     const ids=bin.items.filter(p=>p.id).map(p=>p.id)
-    return prefix+name+' / Tiles '+(ids.join(', ')||'none')+' / Keys '+(bin.items.length-ids.length)
+    return prefix+name+' / Tiles '+(ids.join(', ')||'none')+(builtIn?'':' / Keys '+(bin.items.length-ids.length))+(filament?'\n    '+filament.map(p=>p.name+' ~'+usage(p.plates[i])).join('   /   '):'')
    })
    files['PRINT.txt']=strToU8([
-    'Print each file in 02 - Print plates ONCE. Each STL is a complete plate, keys included.',
+    'Print each file in 02 - Print plates ONCE. '+(builtIn?'Butterfly tabs are part of the tiles.':'Each STL is a complete plate, keys included.'),
     'Import one plate at a time as one object. Use 100% scale, mm, print by layer. Do not auto-arrange.',
     'Check the slicer preview for purge lines, brims, clips and excluded areas before printing.',
     'Bed '+[d.bed_x,d.bed_y,d.bed_z].join(' x ')+' mm. Edge margin '+margin+' mm. Part spacing '+gap+' mm.',
+    '',...(filament?['PLA estimate · '+report(filament),assumptions(builtIn)]:['Check the sliced plates for filament usage.']),
     '',...manifest,'','03 - Individual parts is for replacements only. Do not print both sets.',
     new TextDecoder().decode(files['PRINT.txt'])
    ].join('\n'))

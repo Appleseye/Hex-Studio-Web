@@ -1,6 +1,7 @@
 import {capSize,fork,marksInside,markRects,openBack,seatLocations,uKey,rimJoin} from './fabrication.js'
-import {sizes,densities,selectKey,printLength,deepPrint} from './joints.js'
+import {sizes,densities,selectKey,printLength,deepPrint,printPad} from './joints.js'
 import {connect} from './voronoi.js'
+import {assignTabs} from './assembly.js'
 import {periodic} from './periodic.js'
 import {woodValid} from './wood.js'
 export const palettes={
@@ -22,7 +23,8 @@ export const palettes={
  Jade:['#438876'],Cobalt:['#4566aa'],Ochre:['#d89c42'],Coral:['#e77d66']
 }
 export const patterns=['Spiral','Ripple','Dunes','Tide','Gradient','Crown','Staircase','Sculpted','Level']
-export const ranges=d=>['panel','cnc'].includes(d.method)?{...limits,width:[44,600],minimum:[24,600],maximum:[24,600],wavelength:[44,6000],step:[0,100]}:d.layout==='mixed'?{...limits,width:[110,180]}:limits
+export const ranges=d=>['panel','cnc'].includes(d.method)?{...limits,width:[44,600],minimum:[24,600],maximum:[24,600],wavelength:[44,6000],step:[0,100]}:
+ {...limits,width:[minWidth(d.layout,d),d.layout==='mixed'?180:120],minimum:[12,180],maximum:[12,180],wavelength:[16,1200]}
 export const limits={width:[44,120],minimum:[24,180],maximum:[24,180],angle:[-180,180],phase:[-180,180],step:[0,20],wavelength:[44,1200],bevel_width:[0,2],bevel_height:[.2,2],bed_x:[100,1000],bed_y:[100,1000],bed_z:[100,1000],crown_q:[-200,200],crown_r:[-200,200]}
 
 export const ratio=Math.SQRT2-1
@@ -73,6 +75,12 @@ export function edgeFactor(d,parts){
 export function markingConflicts(d,parts){
  if(!d.numbers||openBack(d))return [] // open cap is checked against the inner wall in wallSet
  return parts.filter(t=>{
+  if(t.resolvedKey===8){
+   const {roof,reach}=printPad(.5)
+   // At the ceiling the support ramps can still cover a low tile's ID.
+   const inset=Math.max(2.4,reach-Math.max(0,t.h-2.4-roof))
+   return !marksInside(t,t.points,inset+.1)
+  }
   if(!marksInside(t,t.points,deepPrint(d)?2.4:0))return true
   if(d.method!=='panel')return false
   const marks=markRects(t)
@@ -111,15 +119,44 @@ export function testPair(d,{parts,edges}){
 }
 export function minWidth(layout,d){
  // Panel slots and legs are checked against the actual polygon at export.
- if(uKey(d))return ranges(d).width[0]
+ if(uKey(d))return 44
+ if(deepPrint(d))return !layout?28:layout==='square'?22:layout==='mixed'?54:layout==='voronoi'?24:layout==='grand'?22:38
+ return standardWidth(layout)
+}
+function standardWidth(layout){
  if(layout==='mixed')return 110
  if(layout==='twelve')return 56
  if(layout==='grand')return 46
  return periodic(layout)||['triangle','weave','strip'].includes(layout)?84:44
 }
+// Scale only the artwork. Keep the printer, clearances and joint dimensions.
+// Try the lowest usable pitch, then increase it to clear IDs and join islands.
+export function miniPrint(d){
+ if(!deepPrint(d)||!d.tiles.length)return null
+ const start=minWidth(d.layout,d)
+ for(let width=start;width<=d.width+1e-6;width+=1){
+  const factor=width/d.width
+  const scale=(v,min)=>Math.max(min,+(factor*v).toFixed(4))
+  // Lift the whole height field if needed so valleys don't collapse together.
+  const lift=Math.max(0,12-factor*Math.min(d.minimum,...d.tiles.map(t=>t.height??Infinity)))
+  const height=v=>Math.min(180,+(factor*v+lift).toFixed(4))
+  const doc={...d,width,printSize:'auto',minimum:height(d.minimum),maximum:height(d.maximum),
+   wavelength:scale(d.wavelength,16),step:scale(d.step,0),
+   bevel_width:scale(d.bevel_width,0),bevel_height:scale(d.bevel_height,.2),
+   tiles:d.tiles.map(t=>t.height==null?t:{...t,height:height(t.height)})}
+  if(d.increment)doc.increment=scale(d.increment,.1)
+  const data=resolve(doc)
+  if(connectionGroups(data)>1){
+   if(d.layout!=='voronoi')break
+   continue
+  }
+  if(!markingConflicts(doc,data.parts).length)return doc
+ }
+ return null
+}
 // File schema is shared by custom designs and presets. Never infer it from a study.
 const designFields=new Set([
- 'schema_version','name','pattern','palette','fluted','numbers','bevel_enabled','tiles',...Object.keys(limits),
+ 'schema_version','name','pattern','palette','fluted','numbers','bevel_enabled','tiles','integrated',...Object.keys(limits),
  'increment','capStock','keyStock','slotFit','solidMode','printSize','printJoint','keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','bit','kerf','wrap','lid','join','method','thickness','layout','plate'
 ])
 // Old saved files assumed a fixed 6 mm cap. Only migrate at the file/storage boundary.
@@ -137,7 +174,8 @@ export function validate(d){
  check(d.lid===undefined||['overlay','inset','miter'].includes(d.lid))
  check(woodValid(d))
  check(d.solidMode===undefined||['manual','cnc'].includes(d.solidMode))
- check(d.printSize===undefined||['auto','original'].includes(d.printSize))
+ check(d.printSize===undefined||['auto','original','compact'].includes(d.printSize))
+ check(d.integrated===undefined||typeof d.integrated==='boolean')
  check(d.printJoint===undefined||['standard','deep'].includes(d.printJoint))
  check(d.increment===undefined||Number.isFinite(d.increment)&&d.increment>=.1&&d.increment<=600&&d.levels===undefined&&d.step===0)
  check(d.levels===undefined||Number.isInteger(d.levels)&&d.levels>=2&&d.levels<=24&&d.step===0)
@@ -163,7 +201,7 @@ export function validate(d){
  const used=new Set()
  for(const t of d.tiles){
   check(t&&Object.keys(t).every(k=>['q','r','height'].includes(k))&&[t.q,t.r].every(v=>Number.isFinite(v)&&Number.isInteger(v*(d.layout==='mixed'?2:1))&&Math.abs(v)<=200))
-  check(t.height==null||Number.isFinite(t.height)&&t.height>=24&&t.height<=ranges(d).maximum[1])
+  check(t.height==null||Number.isFinite(t.height)&&t.height>=ranges(d).minimum[0]&&t.height<=ranges(d).maximum[1])
   check(Number.isInteger(t.q-t.r))
   if(d.layout==='strip')check(t.r%2!==0||stripDown(t))
   if(d.layout==='weave')check((t.q-t.r)%2===0)
@@ -237,12 +275,19 @@ export function resolve(d){
   const color=gradientPalette(d.palette)?blend(pal,fraction):pal[0]
   return {...t,...shape,x:X,y:Y,h,sides,i,color}
  })
- const links=d.layout==='voronoi'?connect(parts,width,periodic(d.layout,d),uKey(d)?fork(d):null):edges
- const joint=d.method==='cnc'?selectKey(d,parts):deepPrint(d)?{id:printLength(d,parts)}:undefined
+ const small=deepPrint(d)&&(width<standardWidth(d.layout)||parts.some(t=>t.h<18))
+ const compact=deepPrint(d)&&(small||d.printSize==='compact')
+ const links=d.layout==='voronoi'?connect(parts,width,periodic(d.layout,d),uKey(d)?fork(d):null,compact):edges
+ const joint=d.method==='cnc'?selectKey(d,parts):deepPrint(d)?{id:compact?8:printLength(d,parts)}:undefined
  if(joint)for(const t of parts)t.resolvedKey=joint.id
+ if(compact&&d.integrated&&!joint.error){
+  assignTabs(parts,links)
+  joint.integrated=true
+ }
  return {parts,edges:links,joint,layout:d.layout,seed:d.seed,irregularity:d.irregularity}
 }
 
 export function meshKey(d,t){
- return [d.method==='panel'?capSize(d):'',d.forkLimit,d.keyStock,d.slotFit,d.sheetMode,d.bit,t.resolvedKey,d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
+ const tabs=t.tabs?'built-in:'+t.tabs.join(','):'loose'
+ return [tabs,d.method==='panel'?capSize(d):'',d.forkLimit,d.keyStock,d.slotFit,d.sheetMode,d.bit,t.resolvedKey,d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
 }

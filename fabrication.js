@@ -126,6 +126,10 @@ export function markRects(t){
    out.push([cx+x,y,w,h])
   }
  }
+ if(t.resolvedKey===8){
+  const [cx,cy]=t.markCenter||[0,0]
+  return out.map(([x,y,w,h])=>[x*.56+cx,y*.6+cy,w*.56,Math.max(.5,h*.6)])
+ }
  return out
 }
 export function marksInside(t,outline,inset=0){

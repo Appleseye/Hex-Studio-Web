@@ -68,7 +68,11 @@
    <div id="buildBox" hidden>
     <label class="row" for="method">Manufacturing method</label>
     <select id="method"><option value="print">3D print</option><option value="cnc">Solid stock</option><option value="panel">Panel construction</option></select>
-    <label id="printKeyRow">Butterfly key<select id="printSize"><option value="auto">Auto · fit to tiles</option><option value="original">Original deep · 16.1 mm</option></select><small id="printKeyInfo"></small></label>
+    <small id="printKeyInfo" hidden></small>
+    <div id="tabOption" hidden>
+     <label class="toggle">Built-in butterfly tabs<input type="checkbox" id="integrated" aria-describedby="tabInfo"></label>
+     <small id="tabInfo"></small>
+    </div>
     <div id="solid" hidden>
      <label>Cutting method<select id="solidMode"><option value="manual">Manual</option><option value="cnc">CNC</option></select></label>
      <label>Tile material · weight estimate<select id="material"><option>Wood</option><option>Aluminum</option><option>Steel</option></select></label>
@@ -108,6 +112,10 @@
      <label for="machine">Printer</label><select id="machine"></select>
     <details id="bedCheck"><summary id="bedTitle">Printer space in mm</summary><div id="printer"></div></details>
      <small id="plateNote"></small>
+     <details id="filament" hidden>
+      <summary id="plaTotal"></summary>
+      <div id="plaDetails"></div>
+     </details>
     </div>
     <div id="budget" hidden><b></b><div></div><details><summary>Materials &amp; setups</summary><div id="breakdown"></div></details></div>
     <button class="primary" id="kit">Download STL kit</button>
@@ -123,6 +131,10 @@
    <div id="shapePanel">
     <label id="snapRow" class="row" hidden>Inch slider snap<select id="inchSnap"><option value="16">1/16 in</option><option value="8">1/8 in</option><option value="0">Off</option></select></label>
     <div id="sizing"></div>
+    <div id="miniBox" hidden>
+     <button id="miniPrint" title="Scale the layout, height pattern and bevels for a miniature print. Undo to return.">Make miniature</button>
+     <small id="miniNote" hidden></small>
+    </div>
     <div id="variation" hidden><button id="shuffle" title="Change the cell shapes and keep your tile edits">Randomize cells</button></div>
     <label class="row" for="pattern">Height pattern</label><select id="pattern"></select>
     <div id="bounds"></div>

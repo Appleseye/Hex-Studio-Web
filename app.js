@@ -5,12 +5,13 @@ import {printers,platePlan,margin,gap} from './plates.js'
 import {woods,stains,tone} from './wood.js'
 import {sheetPlan} from './sheets.js'
 import {estimate} from './estimate.js'
+import {assumptions,usage} from './filament.js'
 import {navigationPreference} from './navigation.js'
 import {bodyGroups,panelFamilies} from './groups.js'
 import {uKey,fork,wallSet,lid,capSize,blockDepth,panels,stockVolume,openBack,checkSupports} from './fabrication.js'
 import {families,periodic} from './periodic.js'
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye} from 'lucide'
-import {markingConflicts,connectionGroups,edgeFactor,testPair,heightLevels,neighborOffsets,minWidth,profile,xy,gradientPalette,resolve,restoreDesign,validate,key,patterns,palettes,clamp,ranges,limits} from './model.js'
+import {miniPrint,markingConflicts,connectionGroups,edgeFactor,testPair,heightLevels,neighborOffsets,minWidth,profile,xy,gradientPalette,resolve,restoreDesign,validate,key,patterns,palettes,clamp,ranges,limits} from './model.js'
 import {createScene} from './scene.js'
 import {sizes,densities,keyDepth} from './joints.js'
 import {stockSize,levelInches,inches,parseInches,inchGrid} from './units.js'
@@ -358,7 +359,7 @@ function thumbnail(doc){
  return canvas.toDataURL()
 }
 // Presets inherit current manufacturing choices. Existing drafts retain their own settings.
-const buildFields=["method","material","solidMode","bed_x","bed_y","bed_z","printJoint","printSize","keySize","plate","thickness","capStock","lid","join","wood","stain","strength","sheen","lightRig","grain","sheetMode","slotFit","keyStock","kerf","bit","wrap"]
+const buildFields=["method","material","solidMode","bed_x","bed_y","bed_z","printJoint","keySize","plate","thickness","capStock","lid","join","wood","stain","strength","sheen","lightRig","grain","sheetMode","slotFit","keyStock","kerf","bit","wrap"]
 function presetWithBuild(preset){
  const next={...preset,step:0}
  for(const field of buildFields)if(d[field]!==undefined)next[field]=d[field]
@@ -379,7 +380,7 @@ function renderStudies(){
  }
 }
 $('new').onclick=()=>{
- replace({...d,name:'Untitled',tiles:[],step:0,levels:undefined,increment:undefined})
+ replace({...d,name:'Untitled',tiles:[],step:0,levels:undefined,increment:undefined,printSize:undefined})
  $('tools').querySelector('[data-tool=Draw]').click()
  changeMode('Draw')
 }
@@ -464,7 +465,8 @@ function field(parent,k,label,step=1,unit='mm'){
   else if(number.value)message('Enter a decimal or a fraction like 2 1/2.')
   controls()}
  fields[k]={div,set(v){
-  hi=ranges(d)[k==='height'?'maximum':k]?.[1]??hi
+  const bounds=ranges(d)[k==='height'?'maximum':k]
+  if(bounds)[lo,hi]=bounds
   if(k==='edge'){
    const factor=edgeFactor(d,data.parts)
    div.hidden=!factor||factor===1&&d.layout!=='voronoi'
@@ -563,6 +565,12 @@ field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
 field('sizing','edge','Hex side length',.1)
 fields.edge.div.querySelector('.num input').id='hexEdge'
+$('miniPrint').onclick=()=>{
+ const next=miniPrint(d)
+ if(!next){message('Check for disconnected tiles or tight numbers before shrinking.');return}
+ begin();remember(true);d=next;refresh(true)
+ message('Miniature ready. Undo to restore your dimensions.')
+}
 field('variation','irregularity','Irregularity',1,'%')
 $('shuffle').onclick=()=>{
  begin();remember()
@@ -664,7 +672,8 @@ for(const id of ['sheen','lightRig'])$(id).onclick=e=>{
 }
 $('clearWood').onclick=()=>changeDesign('wood','')
 $('grain').onchange=$('panelGrain').onchange=e=>changeDesign('grain',e.target.value)
-for(const k of ['keySize','material','printSize','solidMode','slotFit'])$(k).onchange=e=>changeDesign(k,e.target.value)
+$('integrated').onchange=e=>changeDesign('integrated',e.target.checked)
+for(const k of ['keySize','material','solidMode','slotFit'])$(k).onchange=e=>changeDesign(k,e.target.value)
 // Use the same stock sizes for caps and walls, including measured boards.
 for(const group of $('stock').querySelectorAll('optgroup'))$('capStock').append(group.cloneNode(true))
 $('capStock').add(new Option('Custom thickness…','custom'))
@@ -693,9 +702,17 @@ $('keyGauge').onchange=e=>{
  changeDesign('keyStock',v)
 }
 function solidControls(){
- $('printKeyRow').hidden=['cnc','panel'].includes(d.method)
- $('printSize').value=d.printSize||'auto'
- if(!$('printKeyRow').hidden)$('printKeyInfo').textContent=data.edges.length?labelMM((data.joint.id+.1)+' mm long, '+keyDepth(d)+' mm deep')+' · One size for all tiles.':'Connect two tiles to size the key.'
+ const print=!['cnc','panel'].includes(d.method)
+ const info=$('printKeyInfo')
+ info.hidden=!print||!data.edges.length
+ if(!info.hidden){
+  const {id,integrated}=data.joint
+  const label=legacySize(d)?'Saved key':'Automatic key'
+  info.textContent=integrated?labelMM('Ramped tab · 4 mm reach, 6 mm socket'):label+' · '+labelMM((id+.1)+' mm long, '+keyDepth({resolvedKey:id})+' mm deep')
+ }
+ $('tabOption').hidden=!print||data.joint.id!==8
+ $('integrated').checked=!!data.joint?.integrated
+ $('tabInfo').textContent=data.joint?.integrated?'Print the test first. Lower tiles in guide order, finished face up. Lift in reverse to separate.':'For miniatures. Each tab prints with its tile. Assembly order matters.'
  $('solid').hidden=d.method!=='cnc'
  if(d.method!=='cnc')return
  const select=$('keySize'),value=d.keySize||'legacy'
@@ -818,7 +835,7 @@ function controls(){
  $('undo').disabled=!undo.length;$('redo').disabled=!redo.length
  $('name').value=d.name;$('export').disabled=!d.tiles.length||!!pending
  $('exportBottom').disabled=$('export').disabled
- $('counts').textContent=d.tiles.length+(d.tiles.length===1?' tile':' tiles')+'   ·   '+data.edges.length+(data.edges.length===1?' key':' keys')
+ $('counts').textContent=d.tiles.length+(d.tiles.length===1?' tile':' tiles')+'   ·   '+data.edges.length+(data.joint?.integrated?' built-in tab':' key')+(data.edges.length===1?'':'s')
  $('dimensions').textContent=d.tiles.length?dimensions(data.parts):'—'
  renderStudies()
  const tiles=chosen()
@@ -835,6 +852,10 @@ function controls(){
   $('height').querySelector('label').textContent=tiles.length>1?'Set all heights':'Tile height'
  }
  $('variation').hidden=d.layout!=='voronoi'
+ $('miniBox').hidden=['panel','cnc'].includes(d.method)||!d.tiles.length
+ $('miniNote').hidden=data.joint?.id!==8
+ $('miniPrint').hidden=d.width<=minWidth(d.layout,d)+1e-6
+ if(!$('miniNote').hidden)$('miniNote').textContent=data.joint.error||(connectionGroups(data)>1?'Separate groups. Increase spacing or add neighbors.':markingConflicts(d,data.parts).length?'Numbers need more room. Enlarge tiles or turn off numbers in Build.':data.joint.integrated?'Built-in tabs · Assemble upright in guide order.':'Compact print · 8.1 × 6 mm keys. Test the fit before printing the kit.')
  fields.bevel_width.div.querySelector('label').textContent=d.layout==='voronoi'?'Min. bevel width':'Bevel width'
  for(const [k,f] of Object.entries(fields))if(k!=='height')f.set(k==='edge'?d.width*edgeFactor(d,data.parts):d[k]??(k==='levels'?7:75))
  $('pattern').value=d.pattern
@@ -906,8 +927,17 @@ function requestDetails(){
  previewBusy=true
  worker.postMessage({d,id:rev,mode:'preview',known})
 }
+// Keep older fixed-size kits reproducible until the user changes the geometry.
+const legacySize=doc=>doc.printSize==='original'||doc.printSize==='compact'
+let savedDoc,savedGeometry
 function refresh(reset=false){
  if(lid(d)!=='overlay')d.bevel_enabled=false
+ if(legacySize(d)){
+  const geometry=JSON.stringify([d.layout,d.width,d.minimum,d.maximum,d.pattern,d.angle,d.phase,d.wavelength,d.step,d.increment,d.levels,d.seed,d.irregularity,d.tiles])
+  if(savedDoc===d&&geometry!==savedGeometry)delete d.printSize
+  savedGeometry=geometry
+ }
+ savedDoc=d
  data=resolve(d);rev++;controls();hover()
  needFit=reset||needFit
  if(!frame)frame=requestAnimationFrame(()=>{
@@ -949,7 +979,7 @@ function exportSnapshot(){
  }
  const method=$('method').value
  const name=filename()+(method==='print'?'':method==='cnc'&&!isCNC(d)?'-solid':'-'+method),key='hexstudio:export:'+name.toLowerCase()
- const snapshot=(d.method==='panel'?'kit-10/':'kit-5/')+JSON.stringify(validate(d))+(inch?'in':'mm')+($('references').checked?'/refs':'')
+ const snapshot=(d.method==='panel'?'kit-10/':d.method==='cnc'?'kit-5/':'kit-6/')+JSON.stringify(validate(d))+(inch?'in':'mm')+($('references').checked?'/refs':'')
  let last=revisions.get(key)
  try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
  const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1
@@ -977,6 +1007,12 @@ $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('
   controls();return
  }
  const next=$('method').value
+ if(next!=='print'&&(d.minimum<24||d.tiles.some(t=>t.height<24))){
+  controls();message(labelMM('For stock builds, raise all heights to at least 24 mm, including individual tiles.'));return
+ }
+ if(next!=='print'&&d.wavelength<44&&!fields.wavelength.div.hidden){
+  controls();message(labelMM('For stock builds, increase the wavelength to at least 44 mm.'));return
+ }
  const nextBuild={method:next,plate:$('plate').checked,join:e.target.id==='plate'&&!$('plate').checked?'auto':$('join').value}
  const min=minWidth(d.layout,nextBuild)
  if(d.width<min){
@@ -996,6 +1032,7 @@ $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('
  if(next==='cnc'&&d.method!=='cnc'&&!d.solidMode)d.solidMode='manual'
  if(next==='cnc'&&d.method!=='cnc'&&!d.keySize)d.keySize=inch?'autoIn':'autoMM'
  d.method=next
+ if(next!=='print')d.wavelength=Math.max(44,d.wavelength)
  if(next==='print')d.printJoint='deep'
  if(next==='panel'){
   d.capStock??='wall'
@@ -1008,33 +1045,65 @@ $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('
  refresh()
 }
 let lastPlan,planSignature
+let filamentTimer,filamentRevision=-1,estimating=false
+function requestFilament(valid){
+ $('filament').hidden=!valid
+ if(!valid||filamentRevision===rev)return
+ $('plaTotal').textContent='Estimating PLA…'
+ $('plaDetails').textContent='Reading the printable parts and plate layout.'
+ clearTimeout(filamentTimer)
+ if(estimating||pending)return
+ filamentTimer=setTimeout(()=>{
+  if($('review').hidden||$('filament').hidden||pending)return
+  estimating=true;filamentRevision=rev
+  worker.postMessage({id:rev,d,mode:'filament'})
+ },250)
+}
+function showFilament(result){
+ estimating=false
+ if(result.id!==rev){
+  if(!$('review').hidden)review()
+  return
+ }
+ if(result.error){
+  $('plaTotal').textContent='PLA estimate unavailable'
+  $('plaDetails').textContent='Check the sliced plates for material usage.'
+  return
+ }
+ const [standard,reinforced]=result.filament
+ $('plaTotal').textContent='PLA · Standard ~'+usage(standard.total)
+ $('plaDetails').textContent=[...result.filament.map(p=>p.name+' ~'+usage(p.total)+(data.joint.integrated?' including tabs':'\nTiles '+usage(p.bodies)+'   /   Keys '+usage(p.keys))),
+  'Per plate · Standard / Reinforced\n'+standard.plates.map((v,i)=>String(i+1).padStart(2,'0')+'   '+usage(v)+'   /   '+usage(reinforced.plates[i])).join('\n'),
+  assumptions(data.joint.integrated)].join('\n\n')
+}
 function review(){
+ const builtIn=data.joint?.integrated
  const method=$('method').value,print=method==='print',panel=method==='panel'
  $('sideStock').hidden=!panel
  $('printerBox').hidden=!print
  $('fitBox').hidden=!print
  if(print){
-  const pair=testPair(d,data)
+  const pair=!data.joint.error&&testPair(d,data)
   $('testFit').disabled=!!pending||!pair
   $('testFit').textContent=pending?.fit?'Building test fit…':'Download test fit'
-  $('fitNote').textContent=pair?'Two wall sections and one matching '+(data.joint.id+.1)+' × '+keyDepth(d)+' mm key. Test before printing the kit.':'Draw two tiles sharing a keyed edge to test the fit.'
+  $('fitNote').textContent=data.joint.error||(pair?builtIn?'Two wall sections with a built-in tab and matching socket. No loose key.':'Two wall sections and one matching '+(data.joint.id+.1)+' × '+keyDepth({resolvedKey:data.joint.id})+' mm key. Test before printing the kit.':'Draw two tiles sharing a keyed edge to test the fit.')
  }
  $('kitContents').textContent=(print?'Ready-to-slice plates and individual STLs':panel?'Cut lists, sheet layouts and 1:1 Letter templates'+(d.sheetMode==='cnc'?' with STEP parts and CNC DXFs':''):isCNC(d)?'STEP solids and CNC DXFs':'Solid stock dimensions and 1:1 Letter templates')+', illustrated guide, PDF drawings, underside map, instructions and editable design.'
  if(!pending)$('kit').textContent=print?'Download STL kit':panel?'Download panel kit':isCNC(d)?'Download CNC kit':'Download solid stock kit'
- $('methodHelp').textContent=print?'Print face down. For older 6.2 mm pockets, reprint from the original ZIP.':openBack(d)?'Bond blocks flush inside the open rim. Cut pockets after bonding. Recess IDs under the cap before assembly.':panel?'Bond the wall ring between the base and cap.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
+ $('methodHelp').textContent=print?builtIn?'Print face down. Inspect the ramp in your slicer and test before printing the set.':'Print face down. For older 6.2 mm pockets, reprint from the original ZIP.':openBack(d)?'Bond blocks flush inside the open rim. Cut pockets after bonding. Recess IDs under the cap before assembly.':panel?'Bond the wall ring between the base and cap.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
  const {parts,edges}=data
  const groups=connectionGroups(data)
  let large=[]
  if(print){
-  const signature=JSON.stringify([d.bed_x,d.bed_y,d.bed_z,data.joint.id,edges.length,parts.map(t=>[t.h,t.points])])
+  const signature=JSON.stringify([d.bed_x,d.bed_y,d.bed_z,data.joint.id,edges.length,parts.map(t=>[t.h,t.points,t.tabs])])
   if(signature!==planSignature){
    lastPlan=platePlan(d,data);planSignature=signature
   }
   large=lastPlan.large
   const count=lastPlan.bins.length
-  $('plateNote').textContent=(large.length?'Adjust bed or tile size.':count+' plate'+(count===1?'':'s')+' including keys.')+' '+margin+' mm edge margin · '+gap+' mm between parts.'
+  $('plateNote').textContent=(large.length?'Adjust bed or tile size.':count+' plate'+(count===1?'':'s')+(builtIn?' with built-in tabs.':' including keys.'))+' '+margin+' mm edge margin · '+gap+' mm between parts.'
  }
- const lines=[parts.length+(parts.length===1?' tile':' tiles')+' / '+edges.length+(edges.length===1?' key':' keys')]
+ const lines=[parts.length+(parts.length===1?' tile':' tiles')+' / '+edges.length+(builtIn?' built-in tab':' key')+(edges.length===1?'':'s')]
  const bodies=panel?panelFamilies(parts).length:bodyGroups(parts).length
  if(bodies<parts.length)lines.push(panel?bodies+' panel outline'+(bodies===1?'':'s')+'. Each tile has its own cut heights and seat locations.':bodies+' distinct bodies before numbering. Matching tiles share a drawing.')
  if(parts.length)lines.push([0,1].map(i=>{
@@ -1082,7 +1151,9 @@ function review(){
   if(data.joint.error)lines.push(data.joint.error)
   else if(edges.length)lines.push('No load rating. Do not lift or hang the assembly by its keys.')
  }
- if(print&&edges.length)lines.push('Alignment only. Support the entire sculpture independently. Do not lift or hang it by the keys.')
+ if(builtIn&&edges.length)lines.push('No loose keys. Assemble upright in guide order. Tabs slide apart vertically. Support every tile.')
+ else if(print&&edges.length)lines.push('Alignment only. Support the entire sculpture independently. Do not lift or hang it by the keys.')
+ if(print&&data.joint.error){invalid=true;lines.push(data.joint.error)}
  if(print&&large.length)lines.push('Outside usable print area or build height: tile '+large[0].id+(large.length>1?' and '+(large.length-1)+' more':''))
  if(groups===1&&print&&!large.length)lines.push('Slice each plate as one object, by layer. Check brims and purge lines.')
  if(d.layout)lines.push('Physical fit untested. Verify a sample first.')
@@ -1099,6 +1170,7 @@ function review(){
  }
  $('checks').textContent=lines.map(labelMM).join('\n')
  $('kit').disabled=!!pending||groups!==1||invalid||(print&&!!large.length)
+ requestFilament(print&&groups===1&&!invalid&&!large.length)
  $('guide').disabled=guideLoading||$('kit').disabled
 }
 $('exportBottom').onclick=$('export').onclick=()=>{
@@ -1133,11 +1205,13 @@ $('kit').onclick=()=>{
  worker.postMessage({id:rev,d,mode:'kit',inch,references:$('references').checked,stem:pending.file.slice(0,-4)})
 }
 function failed(){
+ estimating=false;filamentRevision=-1
  guideReady()
  previewBusy=false;queuedRevision=0;pending=null;$('saved').textContent='Geometry unavailable · Save your design';message('Could not build the mesh. Save your design and reload.');controls()
 }
 worker.onerror=failed
 worker.onmessage=({data:result})=>{
+ if(result.mode==='filament'){showFilament(result);return}
  if(result.mode==='guide'){
   guideReady()
   if(result.error){$('checks').textContent=String(result.error).slice(0,220);return}

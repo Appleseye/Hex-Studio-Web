@@ -1,3 +1,5 @@
+import {keyDepth} from './joints.js'
+import {printEnvelope} from './assembly.js'
 // Fit the entire projected envelope, including upper layers. Each 1 mm
 // horizontal strip reserves a conservative interval, inflated on all sides.
 export const gap=4,margin=6
@@ -87,7 +89,7 @@ function place(bin,item,W,H,grid){
 export function platePlan(d,{parts,edges}){
  const W=Math.floor(d.bed_x-2*margin+gap),H=Math.floor(d.bed_y-2*margin+gap)
  const cache=new Map(),tiles=parts.map(t=>{
-  const points=t.points.map(([x,y])=>[x,-y])
+  const points=printEnvelope(t).map(([x,y])=>[x,-y])
   const tag=JSON.stringify(points)
   if(!cache.has(tag))cache.set(tag,poses(points,W,H))
   const area=Math.abs(points.reduce((sum,[x,y],i)=>{const [u,v]=points[(i+1)%points.length];return sum+x*v-y*u},0))/2
@@ -97,11 +99,11 @@ export function platePlan(d,{parts,edges}){
  if(large.length)return {bins:[],large}
  // Conservative key envelope is slightly larger than the snug profile.
  const k=(parts[0]?.resolvedKey||16)/16,xKey=8*k+.1,yKey=4.1*k+.1
- const key={id:0,h:11.6,options:[0,Math.PI/2].map(a=>pose([[-xKey,-yKey],[xKey,-yKey],[xKey,yKey],[-xKey,yKey]],a))}
+ const key={id:0,h:keyDepth({resolvedKey:parts[0]?.resolvedKey}),options:[0,Math.PI/2].map(a=>pose([[-xKey,-yKey],[xKey,-yKey],[xKey,yKey],[-xKey,yKey]],a))}
  const pack=(order,grid=false)=>{
   const bins=[]
   let keyStart=0
-  for(const item of [...order,...Array(edges.length).fill(key)]){
+  for(const item of parts[0]?.tabs?order:[...order,...Array(edges.length).fill(key)]){
    let i=item.id?0:keyStart
    while(i<bins.length&&!place(bins[i],item,W,H,grid))i++
    if(!item.id)keyStart=i

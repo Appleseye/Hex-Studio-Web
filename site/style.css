@@ -366,6 +366,16 @@ button.primary{background:linear-gradient(115deg,#ffb687,#ff866c);box-shadow:ins
 
 #machine{width:100%;margin:5px 0 8px}
 #printerBox{margin:12px 0}
+#miniBox{margin:-3px 0 16px}
+#tabOption{padding-bottom:9px}
+#printKeyInfo{display:block;margin-top:7px;color:#c7c5d4;font-size:12px;line-height:1.5}
+#tabInfo{display:block;font-size:12px;line-height:1.5;color:#c7c5d4}
+#miniPrint{width:100%;justify-content:center;border:1px solid #71483e;background:#362729;color:var(--peach)}
+#miniPrint:hover{background:#52312d}
+#miniNote,#plaDetails{display:block;color:#e0cbc6;font-size:12px;line-height:1.5;margin:7px 0 0}
+#filament{padding:9px 0;border-block:1px solid #604740;font-variant-numeric:tabular-nums}
+#plaTotal{color:#ffe2ca;font-weight:600}
+#plaDetails{white-space:pre-line;max-height:15rem;overflow:auto}
 #plateNote,#stockHelp,#capHelp{display:block;font-size:12px;line-height:1.5;color:#e0cbc6;margin:5px 0 12px}
 #bedCheck summary{font-size:13px;color:var(--peach)}
 #printer{padding-top:12px}

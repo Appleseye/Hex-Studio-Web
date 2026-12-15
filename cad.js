@@ -1,4 +1,6 @@
 import init from 'manifold-3d'
+import {filamentModel} from './filament.js'
+import {tabSpec} from './assembly.js'
 import {markRects,fork,uKey,lid,capSize,straight,wallSet,blockDepth,openBack,panels,base as bottom,supports,panelID} from './fabrication.js'
 import {printPad,deepPrint,keyDepth,keyScale,samplePath,butterfly} from './joints.js'
 export const radius=1.8
@@ -55,26 +57,40 @@ export async function kernel(){
    let pad
    if(openBack(d))pad=cube([blockDepth(d.thickness)+.2,12,10],[a-d.thickness-blockDepth(d.thickness),-6,0])
    else if(!stock){
-    const {reach,half}=printPad(keyScale(d))
+    const {reach,half,radius:r,roof}=printPad(keyScale(d))
     const footprint=[[a,-half],[a,half]]
     for(const sign of [1,-1])for(let j=0;j<=8;j++){
      const theta=(sign===1?0:Math.PI/2)+j*Math.PI/16
-     footprint.push([a-reach+4.5-4.5*Math.sin(theta),sign*(half-4.5)+4.5*Math.cos(theta)])
+     footprint.push([a-reach+r-r*Math.sin(theta),sign*(half-r)+r*Math.cos(theta)])
     }
-    pad=hull([keep(section(footprint).extrude(14)),cube([2.4,2*half,14+reach-2.4],[a-2.4,-half,0])])
-    if(14+reach-2.4>h-bh)pad=keep(pad.intersect(cube([reach+1,2*half+2,h-bh],[a-reach-.5,-half-1,0])))
+    pad=hull([keep(section(footprint).extrude(roof)),cube([2.4,2*half,roof+reach-2.4],[a-2.4,-half,0])])
+    if(roof+reach-2.4>h-bh)pad=keep(pad.intersect(cube([reach+1,2*half+2,h-bh],[a-reach-.5,-half-1,0])))
    }
    const u=uKey(d),f=u?fork(d):null
    const pocket=u?cube([d.thickness+.2,f.slot,f.depth+.02],[a-d.thickness-.1,-f.slot/2,-.02]):keep(keep((stock&&!straight(d)?section(samplePath(butterfly(keyScale(d),.1),Math.PI/80)):keep(wing.offset(.1,'Miter'))).extrude(keyDepth(d)+.02)).translate([a,0,-.02]))
+   // The hollow half is a vertical socket. The projecting half is clipped
+   // by a ramp so every printed layer starts at the tile wall.
+   let tab,slot=pocket
+   if(t.tabs){
+    const {root,slope,reach,half,clearance}=tabSpec
+    slot=keep(keep(keep(wing.offset(clearance,'Miter')).extrude(keyDepth(d)+.02)).translate([a,0,-.02]))
+    if(t.tabs.length){
+     const xz=[[-.4,0],[reach+.1,0],[reach+.1,root-slope*(reach+.1)],[0,root],[-.4,root]]
+     const wedge=keep(keep(keep(section(xz).extrude(2*half)).rotate([90,0,0])).translate([0,half,0]))
+     tab=keep(keep(keep(wing.extrude(root)).intersect(wedge)).translate([a,0,0]))
+    }
+   }
    if(t.joints){
-    for(const joint of t.joints){
+    for(const [i,joint] of t.joints.entries()){
      const place=solid=>keep(rot(keep(solid.translate([-a,0,0])),joint.angle).translate([joint.x,joint.y,0]))
+     if(t.tabs?.includes(sides[i])){union.push(place(tab));continue}
      if(!stock||openBack(d)&&!u&&blockDepth(d.thickness))union.push(place(pad))
-     cuts.push(place(pocket))
+     cuts.push(place(slot))
     }
    }else for(const s of sides){
+    if(t.tabs?.includes(s)){union.push(rot(tab,t.start+360*s/t.n));continue}
     if(!stock||openBack(d)&&!u&&blockDepth(d.thickness))union.push(rot(pad,t.start+360*s/t.n))
-    cuts.push(rot(pocket,t.start+360*s/t.n))
+    cuts.push(rot(slot,t.start+360*s/t.n))
    }
    // Seven-segment recesses face the underside. The short bar defines orientation.
    if(d.numbers){
@@ -108,31 +124,41 @@ export async function kernel(){
    if(!result.volume())throw Error('Empty mesh')
    if(clip){
     const width=printPad(keyScale(d)).reach+1.5
-    const strip=cube([a*3,width,h+2],[-1.5*a,t.start===90?a-width:-a,-1])
+    const extra=t.tabs?.length?tabSpec.reach+.1:0
+    const strip=cube([a*3,width+extra,h+2],[-1.5*a,t.start===90?a-width:-a-extra,-1])
     return keep(result.intersect(strip)).getMesh()
    }
    return result.getMesh()
   }finally{for(const o of owned.reverse())o.delete()}
  }
  build.keyPath=d=>deepPrint(d)?snugPath(d):keyShape(d)
- // A 48 mm hex gives the test wall short stiffening returns. Keep the
+ // A scaled hex gives the test wall short stiffening returns. Keep the
  // production flange, shoulder, pocket and print orientation unchanged.
- build.fitPlate=(d,pair)=>{
+ build.fitPlate=(d,pair,samples)=>{
   d={...d,resolvedKey:pair[0].resolvedKey??d.resolvedKey}
   const owned=[],keep=s=>(owned.push(s),s)
   try{
+   const integrated=!!pair[0].tabs
    const pieces=pair.map((tile,i)=>{
     const h=Math.min(tile.h,i?32:26)
     const a=24*keyScale(d)
     const points=Array.from({length:6},(_,j)=>[a/Math.cos(Math.PI/6)*Math.cos(j*Math.PI/3),a/Math.cos(Math.PI/6)*Math.sin(j*Math.PI/3)])
-    const mesh=build({...d,numbers:false},{points,n:6,flat:2*a,h,sides:[0],start:i?90:270},null,true)
+    const tabs=integrated?(i?[]:[0]):undefined
+    const mesh=build({...d,numbers:false},{points,n:6,flat:2*a,h,sides:[0],tabs,start:i?90:270},null,true)
+    samples?.push(mesh)
     const part=keep(new M(new m.Mesh(mesh)))
-    return keep(keep(part.rotate([180,0,0])).translate([0,i?a+3:-a-3,h]))
+    const shift=a+(integrated?5:3)
+    return keep(keep(part.rotate([180,0,0])).translate([0,i?shift:-shift,h]))
    })
-   pieces.push(keep(keep(new M(new m.Mesh(build(d)))).translate([0,25+13*(keyScale(d)-1),0])))
+   if(!integrated){
+    const key=build(d)
+    samples?.push(key)
+    pieces.push(keep(keep(new M(new m.Mesh(key))).translate([0,25+13*(keyScale(d)-1),0])))
+   }
    return keep(M.union(pieces)).getMesh()
   }finally{for(const s of owned.reverse())s.delete()}
  }
+ build.filament=filamentModel(m)
  return build
 }
 export function binary(mesh,h){
