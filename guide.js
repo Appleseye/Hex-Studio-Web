@@ -1,4 +1,6 @@
-import {keyPart} from './cam.js'
+import {margin,gap} from './plates.js'
+import {usage,report} from './filament.js'
+import {keyPart,partsForCAM} from './cam.js'
 import {setupFor,stepBatchSize} from './machining.js'
 import {keyRuns,shopLayout} from './keyRuns.js'
 import {markerLines} from './markerLines.js'
@@ -9,13 +11,13 @@ import {sawMarks} from './sheets.js'
 import {jointView,finishedView,tones,navy,ink,accent,grey,pale} from './partViews.js'
 // Printable fabrication sequence. Pattern numbers follow the template index.
 import {backToFront} from './drawings.js'
-import {sequence,tabSpec} from './assembly.js'
+import {sequence,tabSpec,printEnvelope} from './assembly.js'
 export {sequence}
 import {base,capSize,fitFork,forKey,fork,lid,openBack,seatLocations,straight,uKey,wallSet,panelID,blockDepth} from './fabrication.js'
 import {panelFamilies,cutFrame} from './groups.js'
 import {patternsFor} from './templates.js'
 import {paperInches,sawInches,roughMark,inches} from './units.js'
-import {butterfly,keyScale,samplePath,keyDepth} from './joints.js'
+import {butterfly,keyScale,samplePath,keyDepth,keySize} from './joints.js'
 
 const geoKey=values=>JSON.stringify(values,(_,v)=>typeof v==="number"?+v.toFixed(7):v)
 const round=x=>+x.toFixed(3)
@@ -713,6 +715,7 @@ function profile(d,g,y){
   for(const q of detail)art+=poly(q.map(at),ink,ink,.5)
   info.push('Underside   /   '+plural(detail.length,'pocket'))
   if(detail.length)info.push('Depth   '+precise(d,keyDepth(d)))
+  if(kind==='Solid blank')info.push(g.ids.length<=8?g.ids.join('   '):'See Letter index for all '+g.ids.length+' IDs')
  }else if(kind==='U-key'){
   const f=fork(d)
   info.push('Opening   '+precise(d,f.gap,f.prong)+' wide × deep','Bridge   '+precise(d,f.web))
@@ -786,7 +789,8 @@ function placement(d,parts,seams,step,index){
  let y=220,right=''
  const add=(s,list)=>{if(list.length){const r=row(y,s,list);right+=r.art;y+=r.height}}
  add('Tile IDs',step.added.map(tileID))
- for(const flat of [false,true]){
+ if(d.method!=='panel'&&sorted.length)right+=label(658,y,plural(sorted.length,'butterfly key'),17,navy,true)+label(658,y+26,'One per marked seam.',15,grey)
+ if(d.method==='panel')for(const flat of [false,true]){
   const keys=sorted.filter(k=>!!seams[k].flat===flat)
   add(keys.length+' × '+(flat?'flat key  /  outlined':uKey(d)?'U-key  /  solid':straight(d)?'straight key':'butterfly key'),keys.map(k=>'K'+(k+1)))
  }
@@ -1457,6 +1461,144 @@ function pairedLayout(d,parts,seams,pair,start){
  }
  return art+label(45,625,'Amber = new tiles. Pale tan = installed.'+(parts[0].joints?'':' Dark tick = S01.')+(seams.some(k=>k.flat)?' Outlined keys are flat.':'')+' Align the bottom edges.',15,grey)
 }
+// A single entry point per job. Use the same orientations and part IDs
+// as the fabrication files, including repeated bodies with different marks.
+function stepsArt(rows){
+ return rows.map(([title,a,b],i)=>{
+  const y=192+i*117
+  return line([45,y-31],[954,y-31])+mono(46,y,pad(i+1),16,accent)+
+   label(95,y,title,21,navy,true,855)+label(95,y+30,a,17,navy,false,855)+label(95,y+55,b,16,grey,false,855)
+ }).join('')
+}
+
+function printHandoff(d,{parts,edges,filament},{bins},add){
+ const tabs=!!parts[0].tabs,loose=edges.length&&!tabs
+ const stock=precise(d,d.bed_x,d.bed_y,d.bed_z)
+ const first=edges.length?'Check the fit':'Check the first layer'
+ const connection=tabs?'Built-in tabs are part of the tiles. Lower the sockets over them in the layout order.':
+  loose?'Butterfly keys are on the plates. Each measures '+precise(d,16*keyScale(d)+.1)+' long, '+precise(d,keyDepth(d))+' deep.':
+  'This tile prints on its own. No connectors are needed.'
+ const rows=[
+  ['Open the Print plates folder','Open one plate STL at a time as one object. Import in millimeters at 100% scale.',
+   'Keep the finished faces down. Print by layer and leave auto-arrange off. Print each plate once.'],
+  [first,connection,edges.length?'Try the separate test fit from Export first. Use the same settings for the full set.':'Keep the part centered. Check the bed contact in the slicer.'],
+  ['Build volume   /   '+stock,'The plan allows '+precise(d,margin)+' at the edges and '+precise(d,gap)+' between parts.',
+   'Check purge lines, brims, clips and excluded areas in the slicer before printing.'],
+  filament?['PLA estimate   /   '+report(filament),'Standard uses 2 walls and 5 top / 3 bottom layers. Reinforced uses 4 walls and 6 top / 6 bottom.',
+   'Both use '+precise(d,.2)+' layers and 15% infill'+(loose?' with solid keys for Reinforced':'')+'. Excludes brims, supports and purge.']:
+   ['Material check','Use the estimate for each plate in your slicer.','Include any extra filament needed for brims, supports and purge.']
+ ]
+ add('Slicing','Print the set',plural(bins.length,'plate')+'   /   '+plural(parts.length,'tile')+(tabs?'   /   Built-in tabs':loose?'   /   '+plural(edges.length,'key'):''),stepsArt(rows))
+ const pages=batch(bins,4)
+ pages.forEach((group,n)=>{
+  let art=''
+  for(const [j,bin] of group.entries()){
+   const i=n*4+j,x=45+j%2*467,y=191+Math.floor(j/2)*229
+   const poses=bin.items.map(({id,c,s,x,y})=>{
+    const outline=id?printEnvelope(parts[id-1]).map(([a,b])=>[a,-b]):samplePath(butterfly(keyScale(d),.05))
+    return {id,p: outline.map(([a,b])=>[x+c*a-s*b,-(y+s*a+c*b)])}
+   })
+   const [[l,r],[b,u]]=bounds(poses.flatMap(q=>q.p))
+   const k=Math.min(190/d.bed_x,190/d.bed_y),cx=x+98,cy=y+74
+   const at=([a,v])=>[cx+(a-(l+r)/2)*k,cy+(v-(b+u)/2)*k]
+   const keys=poses.filter(q=>!q.id).length
+   art+=line([x,y-35],[x+437,y-35])+box(cx-d.bed_x*k/2,cy-d.bed_y*k/2,d.bed_x*k,d.bed_y*k,'#f1f4f5')
+   for(const {id,p} of poses){
+    const shape=p.map(at)
+    art+=poly(shape,id?'#bfd5da':'#dc9152',ink,.7)
+    if(!id)continue
+    const [[a,z],[v,w]]=bounds(shape),font=Math.min(15,(w-v)*.43,(z-a)*.93/String(id).length)
+    if(font>=7)art+=mono((a+z)/2,(v+w)/2+font*.32,id,font,navy,'middle')
+   }
+   const tx=x+217
+   art+=mono(tx,y+18,'plate-'+pad(i+1)+'.stl',19,navy)+
+    label(tx,y+48,plural(poses.length-keys,'tile')+(loose?'   /   '+plural(keys,'key'):''),16,accent,true,217)
+   for(const [a,f] of (filament||[]).entries())art+=label(tx,y+95+a*25,f.name+'   '+usage(f.plates[i]),15,grey,false,217)
+  }
+  add('Plate maps','Print plates'+(pages.length>1?'   /   '+(n+1)+' of '+pages.length:''),'Top view of the bed. Blue outlines show tile footprints.'+(loose?' Amber pieces are keys.':'')+' File names show the ending only.',art)
+ })
+}
+
+function solidHandoff(d,data,patterns,add){
+ const {parts,edges}=data
+ const manual=d.solidMode==='manual',n=edges.length
+ const bevel=d.bevel_enabled&&d.bevel_width
+ const face=bevel?(d.layout==='voronoi'?'Top bevel width varies along the outline. Height '+precise(d,d.bevel_height)+'.':
+  'Top bevel   '+precise(d,d.bevel_width,d.bevel_height)+' wide × high.'):'Keep the top edges square.'
+ const marks=d.numbers?'Recess tile IDs '+precise(d,.6)+' from the underside.':'Mark the tile IDs temporarily before assembly.'
+ const rows=[
+  manual?['Open Patterns and drawings','Match each P number to the index in Templates - Letter.pdf. Make the quantity shown once.',
+   'Print selected pages at Actual size on US Letter and check both scale bars.']:
+   ['Open CNC models','Make one of each tile STEP.'+(n?' Repeat the single key model '+n+' times total.':''),'Import solids in millimeters. Each model has its own origin, finished face up.'],
+  ['Finished dimensions', 'Sizes give the bounding rectangle and finished thickness. Allow extra stock for your setup.',face+' '+marks],
+  manual?['Underside   /   View 02','Use Drawing set.pdf, view 02. Keep the underside up when transferring green pocket outlines.',
+   'Use the dimensioned drawing for angles, pocket depths and orientation. The finished face is opposite.']:
+   ['CAM setup','Register the top and underside to the same datum. Check cutter access, inside radii and stock allowance.',
+    'Program toolpaths in CAM. Optional DXFs are top views in millimeters. Mirror Y for a flip about X. Ignore REF layers.'],
+  n?['First joint   /   '+plural(n,'butterfly key'),
+   'Key length × thickness   '+precise(d,...keySize(d))+'     /     Pocket depth   '+precise(d,keyDepth(d))+'     /     Contour clearance   '+precise(d,.1),
+   'Test two matching pockets and one key in scrap before making the batch. Support each tile independently.']:
+   ['One tile','This part has no shared edges. No keys or pockets are required.','Check the outline and thickness against the finished dimensions.']
+ ]
+ add('Stock',manual?'Solid stock   /   Paper patterns':'Solid stock   /   CNC handoff',(d.material||'Aluminum')+'   /   '+plural(parts.length,'tile')+'   /   '+plural(n,'key'),stepsArt(rows))
+ if(manual){
+  const rows=(patterns||patternsFor(d,data,d.inch)).map((g,i)=>{
+   const [[l,r],[b,u]]=bounds(g.outline)
+   return {...g,code:code(i),w:r-l,h:u-b}
+  })
+  for(const group of batch(rows,3))add('Stock','Solid stock   /   Profiles','Underside up. Match each pattern to its tile IDs in the Letter index.',profileRows(d,group))
+  return
+ }
+ const items=parts.map(t=>({...partsForCAM({...d,numbers:false},t)[0],name:'tile-'+String(t.i+1).padStart(3,'0')+'.step',qty:1,id:tileID(t.i)}))
+ if(n)items.push({path:samplePath(keyPart(d).path),h:keyDepth(d),name:'butterfly-key.step',qty:n,id:'Key'})
+ const pages=batch(items,7)
+ pages.forEach((group,i)=>{
+  let art=['TOP VIEW','FILE ENDING','QTY','FINISHED X × Y × Z','POCKETS BELOW'].map((s,j)=>mono([46,182,420,490,830][j],170,s,13)).join('')
+  for(const [j,item] of group.entries()){
+   const y=215+62*j,[[l,r],[b,u]]=bounds(item.path),f=fit(item.path,74,y,55,47)
+   const top=([x,v])=>f([x,b+u-v])
+   art+=line([45,y-31],[952,y-31])+poly(item.path.map(top),'#c6dbe0',ink,.9)
+   for(const p of item.pockets||[])art+=poly(samplePath(p.path).map(top),'#d48950',ink,.6)
+   art+=mono(112,y+5,item.id,15,accent)+mono(182,y+5,item.name,16,navy)+mono(420,y+5,item.qty,16,navy)+
+    label(490,y+5,precise(d,r-l,u-b,item.h),16,navy,true,325)+mono(864,y+5,item.pockets?.length||'-',16,navy)
+  }
+  add('Model list','STEP models'+(pages.length>1?'   /   '+(i+1)+' of '+pages.length:''),'Local axes, finished face up. Amber marks the projection of pockets on the underside. ID marks omitted here.',art)
+ })
+}
+
+function sawHandoff(d,{parts,edges},plan,add){
+ const groups=new Map(),stock=plan.limits?.lumber?'Board':'Sheet'
+ for(const bin of plan.bins){
+  const id=geoKey([bin.stock,bin.boardW,bin.boardH])
+  if(!groups.has(id))groups.set(id,{...bin,qty:0})
+  groups.get(id).qty++
+ }
+ const list=batch([...groups.values()].sort((a,b)=>a.stock-b.stock),6)
+ const slot=uKey(d),mixed=d.uCount&&d.flatCount,open=openBack(d)
+ const seats=edges.length&&(!slot||parts[0].joints)
+ const blocks=open&&!slot&&blockDepth(d.thickness)>0
+ const note=!edges.length?'No shared edges. Leave the walls plain.':slot?
+  'Slot only marked walls before bonding. '+(mixed?'Match both wall IDs in key-schedule.csv.':'Test the first pair with the walls touching.'):
+  !open?'Cut the pockets on the base underside. The side ID locates the edge. Leave the walls plain.':
+   blocks?'Bond the blocks flush inside the rim before cutting pockets. Use blocks.csv for locations.':'Cut pockets into the bonded rim. Use seats.csv for centers and depths.'
+ const extra=seats?'In seats.csv measure from the left outside corner, facing the wall with the cap up.':
+  'Match the T number and S side on each wall to the tile schedule.'
+ list.forEach((rows,i)=>{
+  let art=mono(46,172,'QTY')+mono(125,172,'THICKNESS')+mono(355,172,'ALONG GRAIN × ACROSS')+mono(746,172,'FIRST LAYOUT')
+  for(const [j,g] of rows.entries()){
+   const y=207+j*38
+   art+=line([45,y-24],[951,y-24])+mono(46,y,g.qty,17,accent)+
+    label(125,y,precise(d,g.stock),17,navy,true,212)+label(355,y,precise(d,g.boardW,g.boardH),17,navy,true,378)+mono(746,y,stock+' '+pad(g.number),16,navy)
+  }
+  art+=line([45,417],[951,417])+label(46,445,'01   /   Cut list',19,navy,true)+
+   label(46,471,'Use the layouts for rough blanks, including trim and kerf. The wall sizes in cuts.csv are finished sizes.',16,grey)+
+   label(46,497,note,16,navy)+label(46,522,extra,16,grey)+
+   label(46,565,'02   /   Patterns and drawings',19,navy,true)+
+   label(46,591,'Match P numbers to the index in Templates - Letter.pdf. Print at Actual size and check both scale bars.',16,grey)+
+   label(46,616,(seats||parts[0].joints?'See Drawing set.pdf for the individual dimensions. ':'')+(d.includeAids?'Open Jig bench.html in 05 for the printed shop aids.':'Use the quantity in the index for each pattern.'),16,grey)
+  add('Stock','Stock list'+(list.length>1?'   /   '+(i+1)+' of '+list.length:''),plural(plan.bins.length,stock.toLowerCase())+'   /   '+precise(d,plan.gap)+' kerf   /   Outside stock sizes include the cutting allowance.',art)
+ })
+}
 function cover(d,parts,pages,name,connections,overall){
  const sections=new Map()
  for(const [i,p] of pages.entries())if(!sections.has(p.stage))sections.set(p.stage,i+2)
@@ -1493,6 +1635,7 @@ export function guidePages(d,data,plan,patterns){
    if(uKey(d)&&edges.length)add('CAM setup','First joint   /   open rim',keySetup(d),firstJoint(d,keyPatterns.map(g=>({...g,code:g.ids[0]}))))
    for(const bin of plan.bins)cncBoard(d,bin,add)
   }else{
+   sawHandoff(d,data,plan,add)
    const runs=keyRuns(plan,groups)
    const jobs=[]
    for(const bin of sheets){
@@ -1568,23 +1711,8 @@ export function guidePages(d,data,plan,patterns){
    lists.forEach((rows,i)=>add('Tile assembly','Tile schedule'+(lists.length>1?'   /   '+(i+1)+' of '+lists.length:''),
      diagram?'Heavy lines mark slotted walls. S01 at bottom, then counterclockwise. Total H includes the cap.':'P = pattern. S = wall position in the top view. Heights include the cap and any base.',diagram?slotSchedule(d,rows):schedule(d,rows)))
   }
- }else{
-  if(print){
-   const sorted=[...parts].sort((a,b)=>a.h-b.h)
-   const examples=[...new Set([sorted[0],sorted[Math.floor(parts.length/2)],sorted.at(-1)])]
-   add('Parts',plural(plan.bins.length,'print plate'),plural(parts.length,'tile')+' and '+connections+' total. Plate contents are listed in Start here.',
-    examples.map((t,i)=>{
-     const x=495+(i-(examples.length-1)/2)*302
-     return sculpture(d,[t],[x,320,232,224])+mono(x,489,tileID(t.i),19,accent,'middle')+mono(x,518,size(d,t.h)+' tall',15,grey,'middle')
-    }).join('')+label(50,600,'Individual files duplicate the parts on the plates.',18))
-  }else{
-   const rows=(patterns||patternsFor(d,data)).map((g,i)=>{
-    const [[l,r],[b,u]]=bounds(g.outline)
-    return {...g,code:d.solidMode==='manual'?code(i):g.ids[0],w:r-l,h:u-b}
-   })
-   for(const rowsOnPage of batch(rows,3))add('Stock','Solid stock   /   Profiles','Underside views. Dimensions refer to the bounding rectangle of each profile.',profileRows(d,rowsOnPage))
-  }
- }
+ }else if(print)printHandoff(d,data,plan,add)
+ else solidHandoff(d,data,patterns,add)
  if(edges.length){
   if(builtIn)add('Assembly','Built-in butterfly tabs','Assemble on a flat surface with the finished faces up. Start with the first tile in the following layout.',tabSection(d))
   else if(!panel)add('Assembly','Key placement','Underside view of adjacent tiles. One key per shared pocket.',seamSection(d,edges.length))

@@ -144,6 +144,9 @@ body.presenting #stage.immersive.studioOnly.showExit #fullHint{display:block;pos
 #review{padding:14px;margin-bottom:18px;border:1px solid #74534c;background:#2b2024;border-radius:14px;font-size:14px;line-height:1.45}
 #checks{margin:8px 0;color:#ffc4a5;white-space:pre-line}
 #review summary{cursor:pointer}
+#fileHelp{margin:12px 0;font-size:13px;overflow-wrap:anywhere}
+#fileHelp summary{font-weight:600;padding:6px 0}
+#fileHelp a{color:inherit;text-decoration:underline}
 #review p{font-size:13px;color:#dfced0}
 #guide{width:100%;justify-content:center;min-height:42px;margin-bottom:12px;background:#263445;color:#d6eafe;border:1px solid #516981}
 #guide:hover:enabled{background:#304562}

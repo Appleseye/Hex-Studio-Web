@@ -39,12 +39,12 @@ Switch **mm / in** beside the assembled dimensions. Type a fraction like `2 1/2`
 
 ## Make a physical piece
 
-Choose a method in **Build**, then select **Export to real life → Download build guide PDF**. Each kit includes the illustrated guide and an editable design. For CNC panels, open the **00 - Start here** PDF at the top of the ZIP. The sheet maps show the parts as they appear in CAM when released. Match the IDs to the assembly diagrams.
+Choose a method in **Build**, then select **Export to real life → Download build guide PDF**. Each kit includes the illustrated guide and an editable design. Extract the ZIP and open the **00 - Start here** PDF. Match the IDs to the assembly diagrams. See [how to open a saved design or import tables into Google Sheets](docs/workshop.md#opening-your-files).
 
 | Method | What you get |
 | --- | --- |
-| [3D print](docs/workshop.md#3d-printing) | Arranged plates, individual STLs and a plate list. **Download test fit** gives you two short wall sections with the same separate key or built-in tab as your design. |
-| [Solid stock](docs/workshop.md#solid-stock) | Full-size Letter templates for manual work, or STEP solids and layered DXFs for CNC. |
+| [3D print](docs/workshop.md#3d-printing) | Ready-to-slice plate STLs, maps and PLA estimates. Add individual STLs for reprints if needed. **Download test fit** gives you two short wall sections with the same separate key or built-in tab as your design. |
+| [Solid stock](docs/workshop.md#solid-stock) | Manual kits pair full-size Letter templates with dimensioned drawings. CNC kits include STEP models and quantities. Layered DXFs are optional. |
 | [Panel construction](docs/workshop.md#panel-construction) | For saw cuts, use the blank layouts, cut lists and full-size patterns. CNC kits group the nested STEP models and matching DXFs by sheet in **01 - CNC**. Add drawings, templates and individual part files in export review if needed. |
 
 For panel designs, enter the usable board dimensions in **Build**. In export review, choose **Inspect jigs in 3D** to see how the printable guides sit on the wood. **Include printable jigs** adds the available STLs and an offline viewer to the ZIP.

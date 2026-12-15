@@ -327,6 +327,19 @@ console.log(comparisons+' isometric samples checked against Studio. Rotated part
 // when a body needs multiple rows of IDs or no connectors are present.
 import {unzipSync,strFromU8,unzlibSync} from 'fflate'
 import {patternsFor,templates,paperCopies} from './templates.js'
+function pdfText(bytes){
+ const pdf=Buffer.from(bytes),labels=[]
+ for(let start=0;;){
+  const at=pdf.indexOf('stream\n',start)
+  if(at<0)break
+  const end=pdf.indexOf('\nendstream',at)
+  assert(end>at)
+  const content=strFromU8(unzlibSync(pdf.subarray(at+7,end)))
+  for(const [,hex] of content.matchAll(/<([a-f0-9]+)> Tj/gi))labels.push(Buffer.from(hex,'hex').toString('latin1'))
+  start=end+10
+ }
+ return labels.join('\n')
+}
 function readKit(bytes){
  const raw=unzipSync(bytes)
  if(!Object.keys(raw).some(k=>k.includes('/')))return raw
@@ -426,8 +439,8 @@ await import('./worker.js')
  }
  await globalThis.onmessage({data:{d,mode:'kit',references:true}})
  assert(!result.error,result.error)
- const kit=readKit(result.file),notes=strFromU8(kit['PRINT.txt'])
- assert(notes.includes(report(plans))&&notes.includes('8.1 mm long, 6 mm deep'))
+ const kit=readKit(result.file),notes=pdfText(kit['Build guide.pdf'])
+ assert(notes.includes(report(plans).replace(/ +/g,' '))&&notes.includes('8.1 mm long, 6 mm deep'))
  assert.deepEqual(kit['butterfly-key.stl'],binary(build({...d,resolvedKey:8})))
  assert(!kit['plate-02.stl'])
  const pair=testPair(d,data),test=build.fitPlate(d,pair)
@@ -492,7 +505,7 @@ await import('./worker.js')
  assert(!result.error,result.error)
  const kit=readKit(result.file)
  assert(!Object.keys(kit).some(s=>s.includes('butterfly-key')))
- assert(strFromU8(kit['PRINT.txt']).includes('Built-in tabs'))
+ assert(pdfText(kit['Build guide.pdf']).includes('Built-in tabs'))
  assert(strFromU8(kit['drawings/000-assembly.svg']).includes('TAB'))
  assert(strFromU8(kit['drawings/tile-001.svg']).includes('socket'))
  await globalThis.onmessage({data:{mode:'fit',d}})
@@ -532,7 +545,7 @@ await import('./worker.js')
   await globalThis.onmessage({data:{d:design,mode:'kit'}})
   assert(!result.error,result.error)
   const output=readKit(result.file)
-  assert.deepEqual(output['butterfly-key.stl'],binary(key))
+  assert(!output['butterfly-key.stl'])
   const plan=platePlan(design,geometry)
   for(const [i,bin] of plan.bins.entries()){
    const plate=output['plate-'+String(i+1).padStart(2,'0')+'.stl']
@@ -547,7 +560,7 @@ await import('./worker.js')
    }
   }
   assert.equal(JSON.parse(strFromU8(output['design.hex.json'])).printJoint,'deep')
-  assert(strFromU8(output['PRINT.txt']).includes('11.6 mm'))
+  assert(pdfText(output['Build guide.pdf']).includes('11.6 mm'))
  }
 }
 for(const doc of [pearl,{...pearl,tiles:pearl.tiles.slice(0,1)},
@@ -600,8 +613,7 @@ for(const method of ['cnc','panel','print']){
  assert(!result.error,result.error)
  const files=readKit(result.file)
  assert.equal(!!files['Sample-v001-cuts.csv'],method==='panel')
- assert.equal(!!files['Sample-v001-PRINT.txt'],method==='print')
- assert.equal(!!files['Sample-v001-BUILD.txt'],method!=='print')
+ assert(files['Sample-v001-Build guide.pdf']&&!files['Sample-v001-PRINT.txt']&&!files['Sample-v001-BUILD.txt'])
  assert(strFromU8(files['drawings/Sample-v001-000-assembly.svg']).includes('ASSEMBLY'))
 }
 for(const layout of [undefined,'square','triangle','mixed','strip','weave',...Object.keys(families),'voronoi']){
@@ -774,7 +786,7 @@ for(const [thickness,slot] of [[6,6],[6.35,6.35],[5.75,6],[12.7,12.7],[18.8,18.8
  const alt=readKit(result.file)
  assert(strFromU8(alt['cuts.csv']).includes('u-key,24.7,12.7,17.4625,0,0,6,'))
  assert(strFromU8(alt['seats.csv']).includes('u-key,6.35'))
- assert(strFromU8(alt['BUILD.txt']).includes('6 mm separate stock'))
+ assert(pdfText(alt['Build guide.pdf']).includes('6 mm stock'))
 }
 {
  const doc={...sample('square'),method:'panel',width:101.6,plate:false,join:'u',thickness:12.7,lid:'miter',
@@ -976,12 +988,12 @@ for(const [method,sheetMode,solidMode] of [['print','saw'],['cnc','saw'],['cnc',
  const files=readKit(result.file),paths=Object.keys(files)
  const has=s=>paths.some(n=>n.endsWith(s))
  assert(has('Build guide.pdf')&&has('design.hex.json'))
- assert.equal(has('Drawing set.pdf'),sheetMode!=='cnc')
- assert.equal(has('underside.svg'),sheetMode!=='cnc')
+ assert.equal(has('Drawing set.pdf'),solidMode==='manual')
+ assert(!has('underside.svg'))
  assert(!has('.html')&&!has('parts.csv')&&!has('tiles.csv')&&!paths.some(n=>n.startsWith('drawings/')))
  assert.equal(has('.stl'),print)
  assert.equal(has('.step'),method==='cnc'&&solidMode!=='manual'||sheetMode==='cnc')
- assert.equal(has('.dxf'),method==='cnc'&&solidMode!=='manual'||sheetMode==='cnc')
+ assert.equal(has('.dxf'),sheetMode==='cnc')
  if(sheetMode==='cnc'){
   const prefix='Setup data/Sample-v005-',sheetPath='Sheet 001/Sample-v005-'
   const raw=unzipSync(result.file)
@@ -1013,20 +1025,38 @@ for(const [method,sheetMode,solidMode] of [['print','saw'],['cnc','saw'],['cnc',
   assert(sheet.includes('ENGRAVE_BOTTOM_0.6MM')&&sheet.includes('REF_MITER_DO_NOT_CUT'))
   continue
  }
- assert.equal(has('sheet-layout.csv'),panel)
+ assert(!has('sheet-layout.csv')&&!has('Pattern index.csv')&&!has('.txt'))
  assert.equal(has('cuts.csv'),panel)
  const raw=unzipSync(result.file)
- assert(raw['01 - Plan and assemble/Sample-v005-Drawing set.pdf'])
- assert.equal(!!raw['03 - Paper templates/Sample-v005-Templates - Letter.pdf'],panel)
- assert.equal(!!raw['02 - Paper templates/Sample-v005-Templates - Letter.pdf'],solidMode==='manual')
+ const guide=pdfText(raw['00 - Start here - Sample-v005-Build guide.pdf'])
+ assert.equal(!!raw['02 - Patterns and drawings/Sample-v005-Templates - Letter.pdf'],panel)
+ assert.equal(!!raw['01 - Patterns and drawings/Sample-v005-Templates - Letter.pdf'],solidMode==='manual')
  if(panel){
-  const csv=strFromU8(files['Sample-v005-Pattern index.csv'])
-  assert(csv.includes('U-key,1,'))
+  assert.equal(paths.length,4)
+  assert(guide.includes('Stock list')&&guide.includes('cuts.csv'))
+  assert(!/DXF|STL/i.test(guide))
   assert(strFromU8(files['Sample-v005-Templates - Letter.pdf'],true).includes('/MediaBox [0 0 612 792]'))
+ }else if(print){
+  assert.equal(paths.length,2+platePlan(validate(doc),resolve(validate(doc))).bins.length)
+  for(const p of paths.filter(n=>n.endsWith('.stl')))assert(guide.includes(p.slice('Sample-v005-'.length)))
+  assert(guide.includes('PLA estimate')&&guide.includes('100%'))
+ }else if(solidMode==='manual'){
+  assert.equal(paths.length,4)
+  assert(guide.includes('View 02'))
+ }else{
+  const data=resolve(validate(doc))
+  assert.equal(paths.length,data.parts.length+3)
+  for(const p of paths.filter(n=>n.endsWith('.step')))assert(guide.includes(p.slice('Sample-v005-'.length)))
+  assert(guide.includes('butterfly-key.step'))
  }
- assert.equal(has('PRINT.txt'),print)
- assert.equal(has('BUILD.txt'),!print)
- if(panel&&sheetMode==='saw')assert(!/DXF|STL/i.test(strFromU8(files['Sample-v005-BUILD.txt'])))
+ await globalThis.onmessage({data:{d:doc,mode:'kit',stem:'Sample-v005',references:true}})
+ assert(!result.error,result.error)
+ const full=unzipSync(result.file)
+ for(const [path,bytes] of Object.entries(raw))if(!path.endsWith('.step'))assert.deepEqual(full[path],bytes,path)
+ for(const path in full)if(!raw[path])assert(path.startsWith('99 - Reference/')||print&&path.startsWith('02 - Replacement parts/'),path)
+ if(print)assert(full['02 - Replacement parts/Sample-v005-tile-001.stl'])
+ if(method==='cnc')assert(full['99 - Reference/profiles/Sample-v005-tile-001.dxf'])
+ if(panel)assert(strFromU8(full['99 - Reference/Sample-v005-Pattern index.csv']).includes('U-key,1,'))
 }
 import {shopSize,levelInches,inches,parseInches,inchGrid,snapGrid,paperInches,roughMark} from './units.js'
 import {writeSTEP} from './step.js'
@@ -1128,8 +1158,9 @@ const concise=readKit(result.file)
 const countPDF=files=>strFromU8(files['Drawing set.pdf'],true).match(/\/Type \/Page\b/g).length
 // A chain of seven tiles has six single-link seams and one placement page.
 assert.equal(strFromU8(archive['drawings/key-schedule-1.svg']).match(/>ONLY LINK</g).length,6)
-assert.equal(countPDF(concise),7+1+Math.ceil(templates(triangles,resolve(triangles),false).walls.length/4)+sheetPlan(triangles,resolve(triangles)).bins.length)
-console.log('Seven triangles:',countPDF(concise),'pages vs',countPDF(archive),'with tables')
+assert(!concise['Drawing set.pdf'])
+assert.deepEqual(concise['Templates - Letter.pdf'],archive['Templates - Letter.pdf'])
+assert(countPDF(archive)>7)
 assert(strFromU8(archive['drawings/wall-details-001.svg']).includes('Template p.'))
 assert(strFromU8(archive['drawings/wall-blanks-001.svg']).includes('SHORTEST FIRST'))
 const cutHeights=strFromU8(archive['cuts.csv']).split('\n').filter(r=>/^\d+,T/.test(r)).map(r=>Number(r.split(',')[4]))
@@ -1237,7 +1268,7 @@ assert(!result.error,result.error)
 const vf=readKit(result.file)
 assert(strFromU8(vf['drawings/000-assembly.svg']).includes('1 TILE / 1 OUTLINE / 0 KEYS'))
 assert(strFromU8(vf['drawings/tile-001-panels.svg']).includes('No key cuts'))
-assert(!strFromU8(vf['BUILD.txt']).includes('T08-S03'))
+assert(!pdfText(vf['Build guide.pdf']).includes('T08-S03'))
 assert(vf['components/tile-001/cap.stl'])
 assert(!vf['components/tile-001/base.stl'])
 assert(strFromU8(vf['drawings/000-assembly.svg']).includes('PANEL JOINTS'))
@@ -1392,6 +1423,11 @@ async function exportCustom(settings,name){
  assert.deepEqual(files['Build guide.pdf'],result.file)
  const doc=validate(d),data=resolve(doc)
  const plan=doc.method==='panel'?sheetPlan(doc,data):doc.method==='print'?platePlan(doc,data):null
+ if(doc.method==='print'){
+  await globalThis.onmessage({data:{d,mode:'filament'}})
+  assert(result.filament)
+  data.filament=result.filament
+ }
  const out={}
  for(const inch of [true,false]){
   const src=guidePages({...doc,inch},data,plan).map(p=>p.svg)
@@ -1405,7 +1441,7 @@ async function exportCustom(settings,name){
     assert(src[1].includes('setups.csv')&&src[1].includes('Z zero is the stock bottom'))
     assert(!/Blank sizes|Blank layout|04 - CAM|Paper templates|P00[1-9]/.test(txt))
     for(const b of plan.bins)assert(txt.includes('Sheet '+String(b.number).padStart(3,'0')+'   /   '))
-   }else assert(src[1].includes('Blank sizes'))
+   }else assert(src[1].includes('Stock list')&&txt.includes('Blank sizes'))
    assert.equal(src.some(s=>s.includes('Blank layout')),doc.sheetMode!=='cnc')
    assert(!/Strip order|Set two stops|From rough blanks to parts|Dry-fit the wall ring/.test(txt))
    if(doc.join==='u'&&doc.sheetMode!=='cnc')assert(txt.includes('Heavy lines mark slotted walls'))
@@ -1586,7 +1622,7 @@ console.log(picks+' near-edge pointer checks and '+mates+' matching joint pairs 
    const coords=edge.split('\r\n').slice(2,10)
    for(const k of [1,3,5,7])assert(Math.abs(+coords[k])<=5.51)
   }
-  assert(!strFromU8(kit['BUILD.txt']).includes('Cut seats directly'))
+  assert(!pdfText(kit['Build guide.pdf']).includes('Cut pockets into the bonded rim'))
  }
  await globalThis.onmessage({data:{d:base,mode:'kit',references:true,inch:true}})
  assert(!result.error,result.error)

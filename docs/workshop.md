@@ -26,13 +26,21 @@ Extract the ZIP and open **00 - Start here**. Choose **Export to real life → D
 
 **CNC panels** start with a single PDF at the top of the ZIP. It covers stock, face registration, edge sections, a map for each sheet and assembly. **01 - CNC** holds the setup data and one folder per sheet. Send the guide and that folder together to the shop. See [CNC handoff](#cnc-handoff). For the full drawing set, paper templates, cut lists and individual models, select **Add drawings, paper templates and individual part files**. These go in **99 - Reference**.
 
-**Saw-cut panels, 3D prints and solid stock** have the build guide, drawings and underside map in **01 - Plan and assemble**. **02** contains the cut lists, print plates, manual templates or CAM geometry for your method. Saw-cut panels include **03 - Paper templates**. Match blank quantities to pattern IDs. Wall rows show the finished outside face beside an end section.
+**3D print** includes the arranged STLs in **01 - Print plates**. The guide identifies tiles on each plate and estimates filament. Print each plate once. Select the extra files at export if you need **02 - Replacement parts**.
 
-**90 - Edit in Studio** contains the design for reopening in Hex Studio. If you selected printable jigs for panels, open **05 - Printable shop aids** for the jig instructions and models.
+**Solid stock** includes **01 - CNC models** for machining or **01 - Patterns and drawings** for manual cuts. Send the shop the guide and folder 01. Include optional 2D DXFs if the shop requests them.
+
+**Saw-cut panels** start with the stock list in the guide. Use **01 - Cut list** for finished sizes and **02 - Patterns and drawings** for full-size outlines. The kit adds the key schedule when profiles differ, placement tables for pockets or irregular seams, and dimensioned drawings when needed. Printable shop aids go in **05 - Printable shop aids** when selected. The export review offers alternate geometry and tables in **99 - Reference**.
+
+### Opening your files
+
+- **JSON** saves the editable sculpture. Extract the ZIP, save your current work, then choose **Open** in [Hex Studio](https://appleseye.github.io/Hex-Studio-Web/) and select the file ending in `.hex.json` inside **90 - Edit in Studio**.
+- **CSV** stores a table such as a cut list. On a computer, open a blank [Google Sheets](https://sheets.google.com/) spreadsheet. Choose **File → Import → Upload** and pick the extracted CSV. Choose **Insert new sheets**, set the separator to **Comma**, then select **Import data**. Repeat for other tables in the same spreadsheet. See [Google’s import instructions](https://support.google.com/docs/answer/40608?hl=en).
+- **DXF** contains full-size 2D geometry. **STEP** contains 3D solids. A shop can import them into CAD or CAM and program its own toolpaths.
 
 ### Paper templates
 
-Print the template PDF on US Letter at **Actual size (100%)**. Verify both calibration bars. Use the index to print one copy per pattern and the CSV to label every piece. For large parts, overlap matching crosses. Mark the finished edge, allow for kerf on the waste side and use the drawing set for miters and depth. Transfer IDs separately. Test a joint on scrap before repeating the cuts.
+Print the template PDF on US Letter at **Actual size (100%)**. Verify both calibration bars. Use the index in the PDF to find each pattern and its part IDs. Make the listed quantity once, even if the page includes spare tracing copies. For large parts, overlap matching crosses. Mark the finished edge, allow for kerf on the waste side and check the guide and any dimensioned drawings for miters and depth. Transfer IDs separately. Test a joint on scrap before repeating the cuts.
 
 ### File reference
 
@@ -42,8 +50,8 @@ Exported parts carry the sculpture name and revision, for example `Pearl-v003-ti
 | --- | --- |
 | `Build guide.pdf` | Follow the illustrated assembly sequence. Print landscape, scaled to fit your paper. |
 | `Drawing set.pdf` | Open the complete A4 landscape set in a PDF reader. The assembly comes first. |
-| `tile-001.stl`, `tile-002.stl`, … | Print each numbered tile once, face down as supplied. |
-| `butterfly-key.stl` | Print the quantity in `PRINT.txt`. Included when the design has connections. |
+| `tile-001.stl`, `tile-002.stl`, … | Optional replacement STLs for print kits. Print only missing or damaged parts. |
+| `butterfly-key.stl` | Optional spare model for separate keys. The print plates already include the full quantity. |
 | `front.svg` and `underside.svg` | Match tile numbers to the assembly from either side. |
 | `tiles.csv` | Check heights, grid coordinates and connected neighbors. |
 | `Drawing set.html` | Extract the ZIP first. Open the assembly and part sheets in a browser and print in landscape or save as PDF. |
@@ -87,17 +95,17 @@ In **3D print → Export review**, choose **Download test fit** for two cropped 
 
 ### Print the kit
 
-Expand **PLA** under the printer to see estimated grams and meters per plate, including keys. The estimate samples cross sections of the generated models, retaining the solid skins and perimeters and applying sparse infill only to the remaining core. The ZIP includes the same figures in the print notes. The test plate and duplicate spare files are excluded.
+Expand **PLA** under the printer to see estimated grams and meters per plate, including keys. The estimate samples cross sections of the generated models, retaining the solid skins and perimeters and applying sparse infill only to the remaining core. The ZIP includes the same figures in the build guide. The test plate and duplicate spare files are excluded.
 
 Both estimates assume 1.75 mm generic PLA at 1.24 g/cm³, 0.20 mm layers and 15% tile infill. **Standard** uses two walls, five top and three bottom layers and 15% key infill. **Reinforced** uses four walls, six top and bottom layers and solid keys. These estimates do not configure the slicer. Check sliced usage for your profile, supports, brims and purge.
 
-Open **Export to real life** and select the Bambu Lab A1, A1 mini or your custom rectangular build volume. The planner compares three layouts, prioritizing fewer plates and then lower combined stack heights. It reserves 6 mm at the edges and 4 mm between parts. Import each **02 - Print plates** STL once as one object at 100% scale. Slice by layer and check your printer profile, brims and purge lines. **03 - Individual parts** is for reprints. Disconnected groups and oversized parts block the kit download. Voronoi skips seams without room for both key supports.
+Open **Export to real life** and select the Bambu Lab A1, A1 mini or your custom rectangular build volume. The planner compares three layouts, prioritizing fewer plates and then lower combined stack heights. It reserves 6 mm at the edges and 4 mm between parts. Import each **01 - Print plates** STL once as one object at 100% scale. Slice by layer and check your printer profile, brims and purge lines. **02 - Replacement parts** is optional. Disconnected groups and oversized parts block the kit download. Voronoi skips seams without room for both key supports.
 
 ## Solid stock
 
-**Solid stock** offers Manual and CNC cutting. Both keep the body solid. The pockets and optional marks are cut from the underside. The mass estimate uses uncut polygon prisms, excluding keys. The optional STL is a face-down reference mesh. DXFs use the assembled top view. Use BUILD.txt for setup notes. Verify workholding, cutter access, clearances and stock before cutting.
+**Solid stock** offers Manual and CNC cutting. Both keep the body solid. The pockets and optional marks are cut from the underside. The mass estimate uses uncut polygon prisms, excluding keys. The optional STL is a face-down reference mesh. DXFs use the assembled top view. Use the build guide for setup notes. Verify workholding, cutter access, clearances and stock before cutting.
 
-For manual cutting, use the Letter templates and pattern index to transfer the outlines and underside pockets. For CNC, start with the STEP solids and use the layered DXFs for the operations in the [CNC handoff](#cnc-handoff).
+For manual cutting, use the Letter templates and pattern index to transfer the outlines and underside pockets. For CNC, start with the STEP solids and use the optional layered DXFs for the operations in the [CNC handoff](#cnc-handoff).
 
 Solid stock uses one project-wide key. Auto targets 38% of the smallest connected tile's flat dimension, stepping down to fit the available depth, other walls, neighboring pockets and ID area. This is a geometric heuristic. The two nominal size series are Hex Studio presets. New CNC projects default to the current unit family. Unit display changes preserve the selected geometry. Clearance stays 0.10 mm per side.
 
@@ -121,11 +129,11 @@ For panels, choose **Shape → Height distribution → Increment** to lock the s
 
 ### Cut, label and assemble
 
-For open-back saw kits using U-keys or flat keys, start with **Wall blanks**. Cut rectangles from shortest to tallest. Each row splits the total into plain and slotted walls. Label them before routing. Measure slot centers from the left with the outside face toward you and the cap up. The wall cards and Letter templates follow the same height order.
+For open-back saw kits using U-keys or flat keys, start with the **Stock list** and board layouts in the build guide. Cut rectangles from shortest to tallest. Each row splits the total into plain and slotted walls. Label them before routing. Measure slot centers from the left with the outside face toward you and the cap up. The wall cards and Letter templates follow the same height order.
 
 For regular saw-cut panels, cut caps and bases face up with **S01 along the bottom**. Mark that edge with tape. The schedule groups walls by height and joint pattern. Match the highlighted edge under each tile ID to place it on the assembly map. Voronoi keeps its numbered corners.
 
-With extra reference files enabled, the root tile STL represents the bonded tile. For separate pieces, import the STLs in one tile's **components** folder together, keeping their shared origin. T01-S03 is tile 1, side 3. All pieces share the face-down orientation of the root STL. Seam lines represent contact surfaces and add no clearance.
+With extra reference files enabled, the tile STL in **99 - Reference** represents the bonded tile. For separate pieces, import the STLs in one tile's **components** folder together, keeping their shared origin. T01-S03 is tile 1, side 3. All pieces share the face-down orientation of the root STL. Seam lines represent contact surfaces and add no clearance.
 
 ### Sheet layouts and grain
 
@@ -133,7 +141,7 @@ In **Build → Stock format**, select **Lumber** and enter the actual width acro
 
 Grain runs left to right on the map. If one blank exceeds the available stock, export review lists the affected parts and minimum dimensions for the selected grain direction. A second board can accommodate more parts, but it cannot make a single cap wider. Review the counts, estimated mass and stock requirements before cutting.
 
-Saw layouts use strip cuts with the selected kerf between rough blanks. For inch stock each blank dimension rounds up to the next sixteenth with another 1/8 inch to trim. Metric blanks round up to whole millimeters plus 3 mm. The drawing set shows the trim in white. When the stock and display units differ, rough marks with **~** round down within the trim allowance so the last cut still fits. The CSV retains the exact layout. The **Blank layout** page uses the board axes, with width along the grain. Vertical-grain walls are rotated on the board. The R labels match the strip diagrams on **Crosscut marks**. Orient the original zero end on the left. The orange figures above the wood are tape readings. The numbers inside are the pattern and rough width × length. Each row applies to every R number shown at its left. Use the figures for size, as narrow blanks and kerfs are widened in the picture. Measure every mark from the indicated zero edge, with kerf beyond the mark. Use the marks directly. They already include previous kerfs. Marks rounded down to 1/32 inch or 0.1 mm spend some of the rough trim. The profile pages show the final outside sizes in part orientation. On the build guide, ~ marks approximate dimensions. Metric bench marks round to 0.1 mm and hexagon quarter points use the nearest 1/32 inch in the inch guide. Use the template or exact coordinates for fit. The layout CSV includes both rough and trimmed sizes in board orientation.
+Saw layouts use strip cuts with the selected kerf between rough blanks. For inch stock each blank dimension rounds up to the next sixteenth with another 1/8 inch to trim. Metric blanks round up to whole millimeters plus 3 mm. The optional layout drawings show the trim in white. When the stock and display units differ, rough marks with **~** round down within the trim allowance so the last cut still fits. The CSV retains the exact layout. The **Blank layout** page uses the board axes, with width along the grain. Vertical-grain walls are rotated on the board. The R labels match the strip diagrams on **Crosscut marks**. Orient the original zero end on the left. The orange figures above the wood are tape readings. The numbers inside are the pattern and rough width × length. Each row applies to every R number shown at its left. Use the figures for size, as narrow blanks and kerfs are widened in the picture. Measure every mark from the indicated zero edge, with kerf beyond the mark. Use the marks directly. They already include previous kerfs. Marks rounded down to 1/32 inch or 0.1 mm spend some of the rough trim. The profile pages show the final outside sizes in part orientation. On the build guide, ~ marks approximate dimensions. Metric bench marks round to 0.1 mm and hexagon quarter points use the nearest 1/32 inch in the inch guide. Use the template or exact coordinates for fit. The optional layout CSV includes both rough and trimmed sizes in board orientation.
 
 **Cap layout** uses the trimmed rectangle. For a regular hexagon, mark the quarter points on both long edges and the midpoints of the two short edges. Refer to the outside outline before adding any bevel. On other regular shapes, the profile page shows the corresponding marks. Voronoi caps have individual coordinates in the dimensioned drawings.
 

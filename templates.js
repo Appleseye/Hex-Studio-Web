@@ -79,7 +79,7 @@ export function patternsFor(d,{parts,edges},inch=false){
  for(let i=1;i<=edges.length;i++){
   const flat=u&&d.plan[i-1].flat
   const part=flat?keyPart(forKey(d,true)):key
-  add('K'+i,flat?'Flat key':u?'U-key':straight(d)?'Straight key':'Butterfly key',part.h,samplePath(part.path),flat?'Glue flush across both walls. See key schedule.':'Test one joint on scrap before cutting the batch.')
+  add('K'+i,flat?'Flat key':u?'U-key':straight(d)?'Straight key':'Butterfly key',part.h,samplePath(part.path),flat?'Center across both walls. Glue flush at the rim.':'Test one joint on scrap before cutting the batch.')
  }
  // Group all wall operations together, using the finished outside height.
  const kind=g=>g.setup.length?'Wall':g.kind
@@ -144,7 +144,18 @@ function transferPage(inch){
 export function templates(d,data,inch,stem){
  const groups=patternsFor(d,data,inch)
  const pages=[],rows=['pattern,kind,quantity,first_page,last_page,part_ids']
- const per=23,indexCount=Math.ceil(groups.length/per),count=indexCount+1
+ // Wrap the placement list inside the printed index, including large repeat runs.
+ const indexRows=[]
+ for(const [i,g] of groups.entries()){
+  const ids=g.ids.length>1&&g.ids.every((id,j)=>id==='K'+(j+1))?['K1 through K'+g.ids.length]:g.ids
+  let line=''
+  for(const id of ids){
+   if(line.length+id.length>46){indexRows.push({i,ids:line});line=''}
+   line+=line?' '+id:id
+  }
+  indexRows.push({i,ids:line})
+ }
+ const per=23,indexCount=Math.ceil(indexRows.length/per),count=indexCount+1
  const name=(stem||'Hex Studio').replace(/[^a-zA-Z0-9 _-]/g,'-').slice(0,48)
  for(const [i,g] of groups.entries()){
   const {l,b,w,h,nx,ny}=layout(g),multi=nx*ny>1
@@ -166,7 +177,7 @@ export function templates(d,data,inch,stem){
   for(let row=0;row<ny;row++)for(let col=0;col<nx;col++){
    const x=23+(nx*dx-w)/2-l-col*dx,y=53+(ny*dy+h)/2+b-row*dy
    const title=code(i+1)+'   '+g.kind+'   /   '+(g.stock?'Make ':'Use ')+g.ids.length
-   const info=stock+'   /   '+size+'   /   '+(g.ids.length<=4?g.ids.join('  '):'See CSV for part IDs')
+   const info=stock+'   /   '+size+'   /   '+(g.ids.length<=4?g.ids.join('  '):'See pattern index for IDs')
    const tag=name+'   /   LETTER 1:1   /   Page '+(count+pages.length+1)
    const block=(y,s,max,color=ink)=>label(14,y,s,Math.min(max,128/(.61*s.length)),color)
    const hint=!g.stock?'Transfer the pocket outline only. See the drawing for depth.':punch?'Prick the black corners with an awl. Connect the marks.':'Trace the black outline.'
@@ -183,14 +194,13 @@ export function templates(d,data,inch,stem){
  for(let i=0;i<indexCount;i++){
   let page=heading('Pattern index   /   '+groups.length+' patterns',name+'   /   US LETTER   /   Index '+(i+1)+' of '+indexCount)+
    label(14,38,'Print only the page ranges you need. Reuse each pattern for the quantity shown.')+
-   label(14,45,sawInches({...d,inch})?'~ marks the nearest 1/16 inch. Use the full-size outlines for fit.':'Use the outlines for fit. Check angles in the drawing set.')+
-   ['ID','PATTERN','QTY','PAGES','PARTS / full list in CSV'].map((v,j)=>label([14,28,74,88,108][j],53,v,3.2,rust)).join('')
-  for(const [j,g] of groups.slice(i*per,(i+1)*per).entries()){
-   const y=63+j*8
-   let ids=g.ids.join(' ')
-   if(g.kind.includes('key')&&g.ids.length>1&&g.ids.every((id,j)=>id==='K'+(j+1)))ids='K1 through K'+g.ids.length
-   if(ids.length>48)ids='See CSV for '+g.ids.length+' placements'
-   page+=line(14,y-5,202,y-5,pale)+label(14,y,code(i*per+j+1))+label(28,y,g.kind)+label(74,y,g.ids.length)+label(88,y,g.range)+label(108,y,ids)
+   label(14,45,sawInches({...d,inch})?'~ marks the nearest 1/16 inch. Use the full-size outlines for fit.':'Use the outlines for fit. Check angles in the build guide.')+
+   ['ID','PATTERN','QTY','PAGES','PART IDS'].map((v,j)=>label([14,28,74,88,108][j],53,v,3.2,rust)).join('')
+  const start=i*per
+  for(const [j,{i:k,ids}] of indexRows.slice(start,start+per).entries()){
+   const g=groups[k],y=63+j*8,more=indexRows[start+j-1]?.i===k
+   page+=line(14,y-5,202,y-5,pale)+label(14,y,code(k+1))+label(28,y,more?'(continued)':g.kind)+
+    (more?'':label(74,y,g.ids.length)+label(88,y,g.range))+label(108,y,ids)
   }
   index.push(page+footer(inch))
  }

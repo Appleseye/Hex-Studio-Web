@@ -1063,7 +1063,7 @@ function exportSnapshot(){
  }
  const method=$('method').value
  const name=filename()+(method==='print'?'':method==='cnc'&&!isCNC(d)?'-solid':'-'+method),key='hexstudio:export:'+name.toLowerCase()
- const snapshot=(d.method==='panel'?(d.sheetMode==='cnc'?'kit-24/':'kit-23/'):'kit-9/')+JSON.stringify(validate(d))+(inch?'in':'mm')+($('references').checked?'/refs':'')+(d.method==='panel'&&$('aids').checked?'/aids':'')
+ const snapshot=(d.method==='panel'?(d.sheetMode==='cnc'?'kit-24/':'kit-25/'):'kit-10/')+JSON.stringify(validate(d))+(inch?'in':'mm')+($('references').checked?'/refs':'')+(d.method==='panel'&&$('aids').checked?'/aids':'')
  let last=revisions.get(key)
  try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
  const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1
@@ -1177,10 +1177,11 @@ function review(){
   $('fitNote').textContent=data.joint.error||(pair?builtIn?'Two wall sections with a built-in tab and matching socket. No loose key.':'Two wall sections and one matching key, '+stockSize(data.joint.id+.1,inch)+' long × '+stockSize(keyDepth({resolvedKey:data.joint.id}),inch)+' deep. Test before printing the kit.':'Draw two tiles sharing a keyed edge to test the fit.')
  }
  const cncKit=panel&&d.sheetMode==='cnc'
- $('referenceLabel').textContent=cncKit?'Add drawings, paper templates and individual part files':'Include extra reference files'
- $('kitContents').textContent=cncKit?'Start with the illustrated build guide. Each sheet has a nested STEP model and matching DXF. Setup tables and the editable design are included. Program toolpaths in CAM.':(print?'Ready-to-slice plates and individual STLs':panel?'Cut lists, stock layouts and 1:1 Letter templates':isCNC(d)?'STEP solids and CNC DXFs':'Solid stock dimensions and 1:1 Letter templates')+', illustrated guide, PDF drawings, underside map, instructions and editable design.'
+ $('referenceLabel').textContent=cncKit?'Add drawings, paper templates and individual part files':print?'Add individual STLs for reprints, drawings and data':panel?'Add reference drawings, DXFs and layout data':isCNC(d)?'Add 2D DXFs, drawings and reference files':'Add DXFs, reference models and data'
+ $('kitContents').textContent=cncKit?'Start with the illustrated build guide. Each sheet has a nested STEP model and matching DXF. Setup tables and the editable design are included. Program toolpaths in CAM.':
+  (print?'Print each plate STL once. The guide maps the parts on each plate and estimates PLA usage.':panel?'Start with the stock list and cutting layouts in the guide. Includes a cut list and full-size Letter patterns.':isCNC(d)?'Send the guide and STEP models to the shop. The guide lists quantities and setups. Program toolpaths in CAM.':'Use the guide, dimensioned drawings and full-size Letter patterns.')+' Includes your editable design.'
  if(!pending)$('kit').textContent=print?'Download STL kit':panel?'Download panel kit':isCNC(d)?'Download CNC kit':'Download solid stock kit'
- if(!panel)$('methodHelp').textContent=print?builtIn?'Print face down. Inspect the ramp in your slicer and test before printing the set.':'Print face down. For older 6.2 mm pockets, reprint from the original ZIP.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
+ if(!panel)$('methodHelp').textContent=print?builtIn?'Print face down. Inspect the ramp in your slicer and test before printing the set.':'Print face down. For older 6.2 mm pockets, reprint from the original ZIP.':'Check stock and fit on a sample before making the set.'
  const {parts,edges}=data
  const groups=connectionGroups(data)
  let large=[]
@@ -1191,7 +1192,7 @@ function review(){
   }
   large=lastPlan.large
   const count=lastPlan.bins.length
-  $('plateNote').textContent=(large.length?'Adjust bed or tile size.':count+' plate'+(count===1?'':'s')+(builtIn?' with built-in tabs.':' including keys.'))+' '+stockSize(margin,inch)+' edge margin · '+stockSize(gap,inch)+' between parts.'
+  $('plateNote').textContent=(large.length?'Adjust bed or tile size.':count+' plate'+(count===1?'':'s')+(edges.length?builtIn?' with built-in tabs.':' including keys.':'.'))+' '+stockSize(margin,inch)+' edge margin · '+stockSize(gap,inch)+' between parts.'
  }
  let issue
  const flag=(id,label,reason)=>{issue??={id,label,reason}}
@@ -1301,7 +1302,7 @@ $('exportBottom').onclick=$('export').onclick=()=>{
  box.hidden=false;review()
  box.focus({preventScroll:true})
  box.scrollIntoView({block:'start',behavior:'instant'})
- if(!matchMedia('(prefers-reduced-motion:reduce)').matches)box.animate([{boxShadow:'0 0 0 3px #ffa879',background:'#56362e'},{boxShadow:'0 0 0 0 transparent',background:'#2b2024'}],{duration:950})
+ if(!matchMedia('(prefers-reduced-motion:reduce)').matches)box.animate([{boxShadow:'0 0 0 3px #a55133'},{boxShadow:'0 0 0 0 transparent'}],{duration:950})
 }
 $('dismiss').onclick=()=>{$('review').hidden=true;$('buildBox').scrollIntoView({block:'nearest'})}
 $('testFit').onclick=()=>{
