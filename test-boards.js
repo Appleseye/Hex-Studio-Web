@@ -1,6 +1,8 @@
 import {families} from './periodic.js'
 import {gallery} from './gallery.js'
 import {resolve,validate,restoreDesign} from './model.js'
+import {shopLayout} from './keyRuns.js'
+import {guidePages} from './guide.js'
 import {sheetPlan,sheetFiles} from './sheets.js'
 import assert from 'node:assert/strict'
 
@@ -26,6 +28,34 @@ for(const shape of layouts){
    }
   }
   assert.equal(plan.cutBlanks.length,all.size)
+  const shop=shopLayout(plan),ids=[]
+  if(plan.cnc)assert.equal(shop,plan)
+  for(const bin of shop.bins)for(const p of bin.items){
+   if(!p.run){ids.push(p.id);continue}
+   const r=p.run
+   const size=r.vertical?p.h:p.w
+   assert(!plan.cnc&&r.blanks.length>0)
+   assert(size+1e-6>=r.blanks.length*r.repeat+(r.blanks.length-1)*plan.gap)
+   for(const [q,b] of r.blanks.entries()){
+    ids.push(b.id)
+    const offset=q*(r.repeat+plan.gap)
+    assert(Math.abs((r.vertical?b.dy:b.dx)-offset)<1e-5)
+    for(const [x,y] of b.outline.concat(b.marks)){
+     assert(x>=-1e-5&&y>=-1e-5&&x<=p.w+1e-5&&y<=p.h+1e-5)
+     assert((r.vertical?y:x)>=offset-1e-5&&(r.vertical?y:x)<=offset+r.repeat+1e-5)
+    }
+   }
+  }
+  assert.deepEqual(ids.sort(),[...all].sort())
+  if(grain==='vertical'&&thickness===6.35)for(const inch of [false,true]){
+   const pages=guidePages({...design,inch,includeAids:true},data,plan)
+   for(const page of pages)assert(!/NaN|Infinity|undefined/.test(page.svg),shape+' '+page.title)
+   assert.equal(pages.filter(p=>p.title.startsWith('Top miter')).length,1)
+   for(const p of pages.filter(p=>p.title.includes('Tall corner'))){
+    assert(p.svg.includes('G1 + G2')&&p.svg.includes('from the bench'))
+   }
+   if(shape==='voronoi')assert(!pages.some(p=>p.title.includes('Tall corner')))
+  }
   for(const dim of ['boardWidth','boardLength']){
    const min=dim==='boardWidth'?plan.neededWidth:plan.neededLength
    assert(sheetPlan({...design,[dim]:min-.1},data).oversize.length)
@@ -37,3 +67,61 @@ for(const shape of layouts){
  }
 }
 console.log(count+' stock plans passed across '+layouts.length+' layouts')
+
+// Multi-board saw work. A repeated map is per board, a wall table is
+// for the whole job, and the seam IDs partition the underside assembly.
+{
+ const d=validate({...gallery()[0],name:'Batch check',method:'panel',pattern:'Spiral',
+  width:82.55*Math.sqrt(3),minimum:76.2,maximum:127,step:0,increment:6.35,wavelength:310,phase:40,
+  tiles:JSON.parse(readFileSync(new URL('./site/Vortex.hex.json',import.meta.url))).tiles,
+  join:'flat',lid:'miter',plate:false,thickness:19.05,capStock:'wall',kerf:3.175,
+  stockForm:'board',boardWidth:184.15,boardLength:1828.8})
+ const data=resolve(d),plan=sheetPlan(d,data),shop=shopLayout(plan)
+ for(const inch of [false,true]){
+  const pages=guidePages({...d,inch,includeAids:true},data,plan)
+  assert.equal(pages[0].title,'Build guide')
+  assert(pages[0].svg.includes('36 tiles')&&pages[0].svg.includes('84 keys'))
+  assert(pages.length<40)
+  const maps=pages.filter(p=>p.title.includes('Blank sizes and marks'))
+  assert(maps.length<shop.bins.length)
+  const covered=new Set()
+  for(const page of maps){
+   const nums=page.title.match(/\d+/g).map(Number)
+   for(const n of nums){
+    assert(!covered.has(n));covered.add(n)
+    const bin=shop.bins[n-1]
+    const strips=sawMarks(bin)
+    const labels=[...page.svg.matchAll(/<g data-strip="(\d+)" data-mark="([^"]+)">([\s\S]*?)<\/g>/g)]
+    assert.equal(labels.length,strips.length)
+    for(const [i,r] of strips.entries()){
+     const [,id,mark,art]=labels[i],tick=inch?25.4/32:.1,v=Math.floor(r.end/tick+1e-7)*tick
+     assert.equal(+id,r.id)
+     const expected=Math.abs(r.end-bin.boardW)<1e-5?'End':(Math.abs(v-r.end)>.00001?'~':'')+(inch?inches(v):+v.toFixed(1))
+     assert.equal(mark,expected)
+     const printed=[...art.matchAll(/<text [^>]*>([^<]+)<\/text>/g)].map(m=>m[1])
+     assert.equal(printed.join(''),expected.replace(/[ /]/g,''))
+    }
+    const marks=strips.flatMap(r=>r.cuts.map(c=>c.end))
+    for(const mark of marks){
+     const tick=inch?25.4/32:.1,v=Math.floor(mark/tick+1e-7)*tick
+     assert(page.svg.includes(String(inch?inches(v):+v.toFixed(1))),n+' missing mark '+mark)
+    }
+   }
+  }
+  assert.equal(covered.size,shop.bins.length)
+  const walls=pages.filter(p=>p.title.startsWith('Wall panels'))
+  assert.equal(walls.length,2)
+  for(const [i,g] of patternsFor(d,data,inch).entries())if(g.setup.length){
+   const tag='>P'+String(i+1).padStart(3,'0')+'<'
+   const row=walls.map(p=>p.svg).join('').split(tag)
+   assert.equal(row.length,2)
+   assert.equal(+row[1].match(/<text [^>]*>([^<]*)<\/text>/g)[1].split('>')[1].split('<')[0],g.ids.length)
+  }
+  const keys=pages.filter(p=>p.title.startsWith('Layout')).flatMap(p=>p.svg.match(/\bK\d+\b/g)||[])
+  assert.deepEqual(keys.sort(),data.edges.map((_,i)=>'K'+(i+1)).sort())
+ }
+}
+import {readFileSync} from 'node:fs'
+import {sawMarks} from './sheets.js'
+import {inches} from './units.js'
+import {patternsFor} from './templates.js'

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {screenCell} from './grid.js'
-import {gridBounds,previewGeometry} from './scene.js'
+import {gridBounds,panelKeys,previewGeometry} from './scene.js'
+import {Matrix4,Vector3} from 'three'
 import {edgeFactor,testPair,xy,key as tileKey,meshKey,miniPrint,minWidth} from './model.js'
 import {material,report} from './filament.js'
 import {printEnvelope,tabSpec} from './assembly.js'
@@ -324,7 +325,7 @@ console.log(comparisons+' isometric samples checked against Studio. Rotated part
 
 // Exercise the actual ZIP writer. Count each placement exactly once, even
 // when a body needs multiple rows of IDs or no connectors are present.
-import {unzipSync,strFromU8} from 'fflate'
+import {unzipSync,strFromU8,unzlibSync} from 'fflate'
 import {patternsFor,templates,paperCopies} from './templates.js'
 function readKit(bytes){
  const raw=unzipSync(bytes)
@@ -640,6 +641,43 @@ for(const doc of [pearl,sample('mixed'),studies.Vortex]){
 }
 console.log('Open and closed panel kits passed')
 
+// Reproduce the small hex starter and verify that the preview only adds
+// one removable part per seam, even when a U-key would hit the next wall.
+for(const [plate,join,thickness,flats] of [[false,'auto',12,62],[false,'auto',6,0],[true,'straight',12,0],[true,'butterfly',12,0]]){
+ const doc=validate({...studies.Drift,method:'panel',plate,join,thickness,capStock:'wall',stockForm:'board',lid:'overlay'})
+ const data=resolve(doc),{parts,edges}=data,fit=fitFork(doc,parts,edges)
+ const keys=panelKeys(fit,data)
+ assert.equal(edges.length,62)
+ assert.equal(fit.flatCount??0,flats)
+ assert.equal(keys.length,1)
+ const [batch]=keys
+ assert.equal(batch.count,edges.length)
+ batch.geometry.computeBoundingBox()
+ const {min,max}=batch.geometry.boundingBox
+ assert(Math.abs(min.z)<1e-6)
+ assert(Math.abs(max.z-(plate?keyPart(doc).h:flats?fork(fit).web:fork(fit).height))<1e-5)
+ for(const [k,[i,j]] of edges.entries()){
+  const a=parts[i],b=parts[j],m=new Matrix4()
+  batch.getMatrixAt(k,m)
+  const center=new Vector3().setFromMatrixPosition(m)
+  assert(Math.hypot(center.x-(a.x+b.x)/2,center.y-(a.y+b.y)/2)<.0001)
+  const axis=new Vector3(1,0,0).transformDirection(m)
+  assert(Math.abs(axis.x*(b.y-a.y)-axis.y*(b.x-a.x))<.0001)
+ }
+ batch.dispose();batch.geometry.dispose();batch.material.dispose()
+ if(flats){
+  await globalThis.onmessage({data:{d:doc,mode:'kit',references:true}})
+  assert(!result.error,result.error)
+  const files=readKit(result.file)
+  assert(!files['blocks.csv']&&!files['u-key.stl'])
+  assert(files['flat-key.stl'])
+  const rows=strFromU8(files['key-schedule.csv']).split('\n').slice(1)
+  assert.equal(rows.length,edges.length)
+  assert(rows.every(row=>row.includes(',flat,')))
+ }
+}
+console.log('Panel preview and exported seam keys agree')
+
 function meshVolume({vertProperties:p,triVerts:idx}){
  let total=0
  for(let i=0;i<idx.length;i+=3){
@@ -803,7 +841,20 @@ for(const inch of [true,false]){
   assert.deepEqual(spans,expected)
  }
  const guide=guidePages({...d,inch},data,plan).find(p=>p.title==='Connecting keys').svg
- assert(layout.pages.some(([,svg])=>svg.includes(inch?'>1 1/2<':'>40<')))
+ // The rough schedule gives a whole parent strip, not one oversized
+ // rectangle per key. Audit every net blank against that shared stock.
+ assert(layout.pages.some(([,svg])=>/K[0-9]+ x[0-9]+</.test(svg)))
+ const unit=inch?25.4:1
+ for(const row of records.filter(r=>r[3]==='key')){
+  assert.equal(row.length,records[0].length)
+  const [x,y,w,h]=row.slice(6,10).map(Number)
+  const [X,Y,W,H]=row.slice(16).map(Number)
+  assert(x>=X-1e-5&&x+w<=X+W+1e-5&&y>=Y-1e-5&&y+h<=Y+H+1e-5)
+  for(const q of records.filter(p=>p[15]===row[15]&&p[2]!==row[2])){
+   const [u,v,s,t]=q.slice(6,10).map(Number)
+   assert(Math.max(u-x-w,v-y-h,x-u-s,y-v-t)*unit>=plan.gap-.0001)
+  }
+ }
  for(const text of inch?['1/2 in bit','1 × 1/4 in','2 × 1 3/8 in','1 × 1 1/8 in']:['12 mm bit','24 × 6 mm','48 × 37 mm','24 × 31 mm'])assert(guide.includes(text),text)
  for(const wall of groups.filter(g=>g.kind==='Slotted wall')){
   const [,a,b,c]=wall.outline
@@ -1191,10 +1242,23 @@ assert.throws(()=>validate({...studies.Vortex,extraStudyField:1}))
  assert(sheet('Caps').includes('1 5/32 in from each end'))
  assert.match(sheet('Caps'),/2 in up each side/)
  assert.match(sheet('Caps'),/30° either side of vertical/)
- const layout=sheet('Sheet 01   /   Blank layout'),marks=sheet('Sheet 01   /   Crosscut marks')
+ const layout=sheet('Sheet 01   /   Blank layout'),marks=guide.filter(p=>p.title.startsWith('Sheet 01   /   Crosscut marks')).map(p=>p.svg).join('')
  for(const mark of ['4 3/4','6 3/4','8 3/4'])assert(layout.includes('>'+mark+'<'))
- for(const mark of ['4 1/8','8 3/8','12 5/8','14','15 3/8','16 3/4','22 15/16'])assert(marks.includes('>'+mark+'<'))
+ for(const mark of ['4 1/8','8 3/8','12 5/8','16 3/4','22 15/16'])assert(marks.includes('>'+mark+'<'))
  assert(sheet('Connecting keys').includes('SEATED'))
+ assert(!marks.includes('>15 3/8<')&&!marks.includes('>14<'))
+ assert(marks.includes(' ×3<'))
+ assert(marks.includes('MARK FROM ZERO')&&!marks.includes('ROUGH W × L</text>'))
+ assert(!guide.some(p=>p.title.includes('Printed jigs')))
+ const aids=guidePages({...d,inch:true,includeAids:true},data,plan)
+ const marked=aids.filter(p=>p.title.includes('Printed jigs')).map(p=>p.svg).join('')
+ assert(marked.includes('Key opening')&&marked.includes('Wall slot')&&marked.includes('Cap corners')&&marked.includes('U-key strip'))
+ assert(marked.includes('<circle cx='))
+ assert(aids.some(p=>p.title.startsWith('Tall corner')&&p.svg.includes('Print 6 identical shoes')))
+ const bytes=Buffer.from(drawingPDF(['<svg><circle cx="62" cy="37" r="4" fill="#ffffff"/></svg>']))
+ const markArt=unzlibSync(bytes.subarray(bytes.indexOf('stream\n')+7,bytes.indexOf('\nendstream')))
+ assert(strFromU8(markArt).includes('66 37 m '),'PDF hole centers must follow their SVG coordinates')
+ assert(guide.some(p=>p.title.includes('Key strip')&&p.svg.includes('STOP')))
  for(const g of patternsFor(d,data)){
   const copies=paperCopies(g,30,30)
   assert.equal(copies.length,Math.min(g.ids.length,16))
@@ -1309,7 +1373,8 @@ async function exportCustom(settings,name){
   assert(!/NaN|undefined|Infinity/.test(txt))
   assert(!(inch?/\bmm\b/i:/\d in\b/i).test(txt))
   if(doc.method==='panel'){
-   assert(src[0].includes('Blank sizes'))
+   assert(src[0].includes('ASSEMBLED SIZE'))
+   assert(src[1].includes('Blank sizes'))
    assert.equal(src.some(s=>s.includes('Blank layout')),doc.sheetMode!=='cnc')
    assert(!/Strip order|Set two stops|From rough blanks to parts|Dry-fit the wall ring/.test(txt))
    if(doc.join==='u')assert(txt.includes('Heavy lines mark slotted walls'))
@@ -1354,6 +1419,8 @@ import {estimate} from './estimate.js'
 import {bondLines,samplePath} from './joints.js'
 {
  const seam=[[2,-6],[2,6]]
+ const [[,left],[,right]]=bondLines([[0,0],[40,0]],0,true,14)
+ assert(Math.abs(left[0]-9.9)<1e-6&&Math.abs(right[0]-18.1)<1e-6)
  for(const square of [false,true]){
   assert.deepEqual(bondLines(seam,9,square),[seam])
   const [[,a],[,b]]=bondLines(seam,6,square)

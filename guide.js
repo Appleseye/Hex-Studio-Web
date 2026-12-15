@@ -1,4 +1,6 @@
-import {keyRuns} from './keyRuns.js'
+import {keyRuns,shopLayout} from './keyRuns.js'
+import {markerLines} from './markerLines.js'
+import {beltRidges,reliefOutline} from './belt.js'
 import {shopPlan} from './aids.js'
 import {sawMarks} from './sheets.js'
 import {jointView,finishedView,tones,navy,ink,accent,grey,pale} from './partViews.js'
@@ -12,6 +14,7 @@ import {patternsFor} from './templates.js'
 import {paperInches,sawInches,roughMark,inches} from './units.js'
 import {butterfly,keyScale,samplePath,keyDepth} from './joints.js'
 
+const geoKey=values=>JSON.stringify(values,(_,v)=>typeof v==="number"?+v.toFixed(7):v)
 const round=x=>+x.toFixed(3)
 const xy=p=>p.map(round).join(',')
 const esc=s=>String(s).replace(/[\x00-\x1f]/g,' ').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
@@ -214,8 +217,8 @@ function indexParts(groups,plan){
    if(!g||Math.abs(g.stock-bin.stock)>.00001)throw Error('Check stock for '+p.id)
    const w=p.turn?p.h:p.w,h=p.turn?p.w:p.h
    // One rectangular blank may feed several finished profiles.
-   const k=[p.kind,w.toFixed(5),h.toFixed(5),!!p.turn].join('/')
-   if(!cuts.has(k))cuts.set(k,{kind:p.kind,w,h,turn:p.turn,patterns:new Set(),qty:0})
+   const k=[p.kind,p.run?.blanks.length,w.toFixed(5),h.toFixed(5),!!p.turn].join('/')
+   if(!cuts.has(k))cuts.set(k,{count:p.run?.blanks.length,kind:p.kind,w,h,turn:p.turn,patterns:new Set(),qty:0})
    const item=cuts.get(k)
    item.patterns.add(g.code)
    item.qty++
@@ -270,7 +273,8 @@ function boardReference(d,bin,ids,add,runs){
  const X=301-w/2,Y=386+h/2
  const kerf='Kerf   '+precise(d,d.kerf??3)
  const section=i=>'R'+pad(i)
- const part=p=>bin.lumber?p.id:ids.get(p.id).code
+ const byId=new Map(runs.map(r=>[r.blanks[0].id,r]))
+ const part=p=>ids.get(p.id).code+(byId.has(p.id)?' ×'+byId.get(p.id).blanks.length:'')
  const page=(i,a)=>a.length>1?'   ·   '+(i+1)+' of '+a.length:''
  sets.forEach((rows,i)=>{
   let art=mono(45,171,'FACE UP   /   GRAIN',14,accent)+go(226,166,77)+
@@ -308,60 +312,85 @@ function boardReference(d,bin,ids,add,runs){
    label(538,615,'~ marks use a little of the spare trim.',15,grey,false,417)
   add('Stock',sheet+'Blank layout'+page(i,sets),axis+' strips. Mark every line from the '+from+' edge. The dark square is zero.',art)
  })
- runPages(d,runs,add)
+
  // Reuse a mark list only when every blank, pattern and position agrees.
  const groups=new Map()
  for(const s of strips){
-  const signature=JSON.stringify([s.width,s.cuts.map(p=>[part(p),p.end,p.width,p.length])])
+  const signature=JSON.stringify([round(s.width),s.cuts.map(p=>[part(p),round(p.end),round(p.width),round(p.length)])])
   if(!groups.has(signature))groups.set(signature,{...s,refs:[]})
   groups.get(signature).refs.push(section(s.id))
  }
- const cards=[]
- for(const s of groups.values())for(const refs of batch(s.refs,5)){
-  const chunks=batch(s.cuts,11)
-  chunks.forEach((cuts,i)=>cards.push({...s,refs,rows:cuts,offset:i*11}))
+ // Show a strip as a horizontal tape, with the retained edge directly
+ // under its mark. A partial row never acquires a new zero. Long strips
+ // wrap at a part boundary, with absolute marks continuing on the next row.
+ const cards=[],span=vertical?bin.boardH:bin.boardW
+ for(const s of groups.values())for(const refs of batch(s.refs,7)){
+  const chunks=batch(s.cuts,6)
+  chunks.forEach((cuts,i)=>cards.push({...s,refs,rows:cuts,offset:i*6}))
  }
- const pages=batch(cards,3)
+ const pages=batch(cards,4)
  pages.forEach((cards,i)=>{
-  let art=''
+  let art=mono(45,166,'STRIP   /   WIDTH × LENGTH',13,grey)+
+   mono(345,166,'MARK FROM ZERO   /   '+unit(d).toUpperCase(),14,accent)+
+   mono(951,166,'PATTERN   /   ROUGH WIDTH × LENGTH',13,grey,'end')
   cards.forEach((s,j)=>{
-   const x=45+j*309,span=vertical?bin.boardH:bin.boardW
-   const a=x+6,b=233,scale=269/span
-   art+=mono(x,171,s.refs.join('  '),15,accent)+label(x,198,roughSize(d,s.width,span)+'   /   width × length',16,navy,true,283)+
-    box(a,b-19,269,19,'#efebe5')
-   for(const p of s.cuts){
-    const start=a+p.start*scale,end=a+p.end*scale
-    const h=19*p.width/s.width
-    art+=box(start,b-h,end-start,h,s.rows.includes(p)?rowColors[p.kind]:'#dad6cd')+
-     line([end,b-21],[end,b+4],s.rows.includes(p)?accent:grey,1)
+   const y=186+j*103,first=s.offset===0,last=s.offset+s.rows.length===s.cuts.length
+   const end=s.rows.at(-1).end,tail=last?Math.max(0,span-end):0
+   // Minimum readable width for a small blank. Keep short waste visible.
+   const A=258,B=949,kerfW=6,room=B-A-kerfW*(s.rows.length-1)
+   const waste=last?tail>1e-5?Math.min(158,Math.max(23,tail/span*room)):0:46
+   const extra=room-waste,base=Math.min(108,extra/s.rows.length)
+   const total=s.rows.reduce((n,p)=>n+p.length,0)
+   art+=line([45,y-9],[954,y-9])+
+    label(45,y+15,s.refs.slice(0,4).join('  '),16,navy,true,176)+
+    (s.refs.length>4?label(45,y+35,s.refs.slice(4).join('  '),16,navy,true,176):'')+
+    label(45,y+58,roughSize(d,s.width,span),16,navy,false,181)+
+    label(45,y+78,(s.refs.length>1?'Each strip':'Strip')+(first&&last?'':'   /   marks '+(s.offset+1)+'-'+(s.offset+s.rows.length)),13,grey,false,181)
+   const top=y+29,bottom=top+47
+   let a=A
+   if(first)art+=mono(A,y+15,'0',16,navy,'middle')+line([A,y+19],[A,bottom+3],navy,3)
+   else art+=mono(A,y+15,'CONT.',12,grey,'middle')+line([A,top],[A,bottom],grey,1,true)
+   for(const [k,p] of s.rows.entries()){
+    const w=base+(extra-base*s.rows.length)*p.length/total,e=a+w
+    const dark=['key','pad'].includes(p.kind),color=dark?'#ffffff':navy
+    const kept=roughMark(p.width,d.inch)+' × '+roughMark(p.length,d.inch)
+    art+=box(a,top,w,47,rowColors[p.kind])+
+     mono((a+e)/2,top+18,part(p),Math.min(15,(w-6)/(.61*part(p).length)),color,'middle')+
+     mono((a+e)/2,top+36,kept,Math.min(14,(w-5)/(.61*kept.length)),color,'middle')
+    // Never imply that a finished end of a board needs an extra saw cut.
+    const endEdge=last&&k===s.rows.length-1&&tail<1e-5
+    const mark=tape(d,p.end)
+    art+=mono(e,y+15,mark,Math.min(17,89/(.61*mark.length)),endEdge?navy:accent,e>917?'end':'middle')+
+     line([e,y+19],[e,bottom+3],endEdge?navy:accent,2)+
+     poly([[e-4,top-6],[e+4,top-6],[e,top]],endEdge?navy:accent,endEdge?navy:accent,.1)
+    a=e+kerfW
    }
-   art+=line([a,b-23],[a,b+4],ink,2)+mono(a-3,b+15,'0',13,navy)+
-    mono(x,274,bin.lumber?'ID':'PART',13)+mono(x+65,274,'MARK  /  '+unit(d).toUpperCase(),13,accent)+mono(x+171,274,'ROUGH W × L',13)
-   s.rows.forEach((p,r)=>{
-    const y=301+r*27
-    art+=line([x,y-18],[x+282,y-18])+mono(x,y,part(p),part(p).length>5?11:15,navy)+label(x+65,y,tape(d,p.end),17,accent,true,100)+
-     label(x+171,y,[p.width,p.length].map(n=>roughMark(n,d.inch)).join(' × '),15,navy,false,111)
-   })
-   if(s.offset||s.rows.length<s.cuts.length)art+=mono(x,594,'Marks '+(s.offset+1)+'-'+(s.offset+s.rows.length)+' of '+s.cuts.length,13)
+   const x=a-kerfW
+   if(waste>0){
+    art+=box(x+kerfW,top,waste-kerfW,47,'#eeeae3')
+    if(waste>62)art+=mono((x+B)/2,top+28,'OFFCUT',12,grey,'middle')
+    else if(!last)art+=go(x+9,top+24,30)
+   }
   })
-  art+=label(45,618,kerf+' included. Keep the zero side.',15,navy,true,334)+
-   label(395,618,'For narrower blanks, keep the '+from+' edge of the strip and trim to W.',15,grey,false,557)
-  add('Stock',sheet+'Crosscut marks'+page(i,pages),'Measure each strip from its original '+along+' end (0). Marks run '+(vertical?'bottom to top':'left to right')+' on the layout.',art)
+  art+=label(45,611,kerf+' included. Keep the left side of each orange line.',15,navy,true,474)+
+   label(541,611,runs.length?'Grey = offcut. Keep each key strip whole. Sizes govern.':'Grey = offcut. Use the marked sizes. Diagram is schematic.',14,grey,false,413)
+  add('Stock',sheet+'Crosscut marks'+page(i,pages),
+   (vertical?'Turn the bottom end of each strip to the left. ':'Keep the original left end at zero. ')+'Mark all cuts from that end before separating the blanks.',art)
  })
 }
 function cutRows(d,rows){
  return mono(494,184,'BLANK',14)+mono(642,184,d.sheetMode==='cnc'?'WIDTH × HEIGHT':'ROUGH W × H',14)+mono(948,184,'QTY',14,grey,'end')+
- rows.map(({kind,w,h,patterns,qty},i)=>{
+ rows.map(({kind,count,w,h,patterns,qty},i)=>{
   const y=201+i*51
   const refs=[...patterns].sort()
-  return line([494,y],[951,y])+box(495,y+11,12,12,rowColors[kind])+label(516,y+23,kindName[kind],16,navy,true,120)+
+  return line([494,y],[951,y])+box(495,y+11,12,12,rowColors[kind])+label(516,y+23,count?'Strip of '+count:kindName[kind],16,navy,true,120)+
    label(642,y+23,d.sheetMode==='cnc'?precise(d,w,h):roughSize(d,w,h),16,navy,false,247)+mono(948,y+23,qty,17,navy,'end')+
    mono(516,y+42,refs.length<=8?refs.join('  '):refs.length+' profiles   /   See pattern index',13,grey)
  }).join('')
 }
 // A wall pattern is the finished part. Its square blank is already on the
 // stock page. Use an outside elevation and an independent top section.
-function wallProfiles(d,rows){
+function wallProfiles(d,rows,bevel,shared=false){
  const pitch=Math.min(203,423/rows.length)
  let art=mono(45,173,'PATTERN',14)+mono(202,173,'FINISHED FACE',14)+mono(447,173,'END MITERS',14)+mono(675,173,'DETAILS',14)
  rows.forEach((g,i)=>{
@@ -375,7 +404,7 @@ function wallProfiles(d,rows){
   const angle=v=>+v.toFixed(2)+'°'
   const desc=Math.abs(a-b)<1e-6?angle(a)+' both ends':angle(a)+' L   /   '+angle(b)+' R'
   art+=line([45,y-pitch/2],[953,y-pitch/2])+mono(45,y-36,g.code,17,accent)+
-   label(45,y-9,g.kind,18,navy,true,138)+label(45,y+17,'Qty   '+g.ids.length,17,navy,true)+
+   label(45,y-9,g.kind,18,navy,true,138)+label(45,y+17,shared?'See table below':'Qty   '+g.ids.length,16,navy,true)+
    label(45,y+43,precise(d,stock)+' stock',15,grey,false,138)+
    poly(face,slot?tones[1][0]:tones[0][0])+grain(face,slot?tones[1][3]:tones[0][3],grainDir==='up')+
    label(194,y+pitch/2-13,bench(d,w,h),16,navy,true,209)+
@@ -387,14 +416,14 @@ function wallProfiles(d,rows){
    const [x,bottom]=at([center,0]),[,z]=at([center,depth])
    art+=line([x,bottom+6],[x,z-9],accent,1,true)
    for(let j=1;j<=3;j++)art+=line(face[j],face[j+1],accent,2.3)
-   notes.push('Slot   '+precise(d,right-left,depth),Math.abs(center-w/2)<1e-5?'Centered on bottom edge':'Center   '+precise(d,center)+' from left')
+   notes.push('Slot   '+precise(d,right-left,depth),Math.abs(center-w/2)<1e-5?'Center on the wall midpoint':'Center   '+precise(d,center)+' from left')
   }else if(seat!=null){
    const [x,z]=at([seat,0])
    art+=line([x,z],[x,z-Math.min(17,h*f.k*.6)],accent,2.4)
    notes.push('Rim pocket after glue-up','Center   '+precise(d,seat)+' from left')
   }else notes.push('Plain bottom edge')
   notes.push('Inside length   '+bench(d,ends[2][0]-ends[3][0]),'Grain   '+grainDir)
-  if(drop)notes.push('Top miter   45°')
+  if(drop)notes.push('Top miter   45°'+(bevel?'   /   '+bevel.id:''))
   notes.forEach((v,j)=>art+=label(675,y+5+(j-(notes.length-1)/2)*23,v,16,j?grey:navy,!j,280))
  })
  return art
@@ -521,7 +550,7 @@ function profile(d,g,y){
   const f=fork(d)
   info.push('Opening   '+precise(d,f.gap,f.prong)+' wide × deep','Bridge   '+precise(d,f.web))
  }else if(kind==='Flat key'||kind==='Straight key'){
-  info.push('Rectangular section','Finished to blank size')
+  info.push('Rectangular section','No notch   /   full stock thickness')
  }else if(kind==='Backing block'){
   info.push('Flush with inside rim','Pocket shared with wall')
  }else info.push('Profile   /   '+g.code,'Waist centered on seam')
@@ -595,7 +624,7 @@ function placement(d,parts,seams,step,index){
   add(keys.length+' × '+(flat?'flat key  /  outlined':uKey(d)?'U-key  /  solid':straight(d)?'straight key':'butterfly key'),keys.map(k=>'K'+(k+1)))
  }
  return mapArt(d,parts,seams,step,[333,399,545,407])+line([625,195],[625,610])+right+
-  label(658,548,'Underside up',19,accent,true)+label(658,575,index?'Pale tiles are already in place.':'Outlined tiles form the first group.',15,grey)+
+  label(658,548,'Underside up',19,accent,true)+label(658,575,index?'Pale tiles are already in place.':'Amber tiles form the first group.',15,grey)+
   label(658,599,d.method==='panel'&&!parts[0].joints?'Dark tick = S01. Keys sit on seams.':'Symbols mark the new connections.',15,grey)
 }
 
@@ -616,7 +645,7 @@ function assemblyRows(d,parts,ids,diagram){
 // identify the walls with through-slots even on a black-and-white print.
 function slotSchedule(d,rows){
  const pitch=Math.min(134,428/rows.length)
- let art=mono(46,175,'TOP VIEW',14)+mono(164,175,'TILE IDs',14)+mono(365,175,'HEIGHT',14)+mono(466,175,'CAP',14)+mono(561,175,'WALL PATTERN   /   SIDES',14)
+ let art=mono(46,175,'TOP VIEW',14)+mono(164,175,'TILE IDs',14)+mono(365,175,'TOTAL H',14)+mono(466,175,'CAP',14)+mono(561,175,'WALL PATTERN   /   SIDES',14)
  for(const [i,{tiles,h,cap,patterns,t}] of rows.entries()){
   const y=187+pitch*(i+.5),{rotate}=cutFrame(t)
   const points=t.points.map(rotate).map(([x,z])=>[x,-z])
@@ -658,99 +687,409 @@ function schedule(d,rows){
  }).join('')
 }
 // The sheet, run marker and booklet all use the same unrounded packing.
-function runCard(d,run,y){
- const [w,h]=run.wood,V=run.vertical,L=V?h:w,W=V?w:h
- const k=Math.min(453/L,96/W),x=265-L*k/2,b=y+54+W*k/2
- const point=([u,v])=>[x+k*(V?v:u),b-k*(V?w-u:v)]
- let art=poly(rect(w,h).map(point),'#f8e3bf')
- for(const [i,p] of run.blanks.entries()){
-  const pos=V?p.dy:p.dx
-  if(i)art+=box(x+(pos-run.gap)*k,b-W*k,run.gap*k,W*k,'#fff')
-  art+=poly(p.outline.map(point),tones[2][0],ink,.8)
-  if(L*k/run.blanks.length>23)for(const pt of p.marks){
-   const [u,v]=point(pt)
-   art+=box(u-1.9,v-1.9,3.8,3.8,accent)
+// Group setups across stock, retaining the board axes and each strip's origin.
+// The stop measures the retained blank. Pitch includes the saw and is used
+// for the illustration and marker only, never as a stop dimension.
+// Shop drawings use the same paths, register edges and hole centers as
+// the actual STL. The split view shows the blank before and after transfer.
+const jigColor=['#94d7d0','#448e8c','#387674','#ffffff']
+function markerPic(j,cx,cy,iso){
+ const [w,h]=j.wood
+ const shape=j.ends?[[0,0],[w,0],[w-j.ends[1],h],[j.ends[0],h]]:rect(w,h)
+ const lift=Math.max(w,h)*.16
+ const depth=j.ends?Math.min(w*.45,36):j.stock
+ const plane=(p,z)=>iso?project(p,z):[p[0],-p[1]]
+ const atZ=(p,z)=>p.map(a=>plane(a,z))
+ const f=fit([...atZ(shape,-depth),...atZ(j.path,lift+j.height)],cx,cy,iso?196:185,110)
+ const pts=(path,z=0)=>atZ(path,z).map(f)
+ const point=(p,z=0)=>f(plane(p,z))
+ const surface=pts(shape)
+ let art=iso?solid(pts(shape,-depth),surface,tones[0],true,.9):poly(surface,tones[0])
+ const dot=([x,y],r,c)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'"/>'
+ if(iso){
+  // Registration tabs beneath the lifted plate, in its working orientation.
+  const [x,y]=j.guide?[j.guide[0][0]-1,j.guide.at(-1)[1]-1]:j.path[2]
+  const lips=j.fences||[[-3,2,3,y-2],[2,-3,x-2,3]]
+  for(const [u,v,a,b] of lips){
+   const strip=move(rect(a,b),u,v)
+   art+=solid(pts(strip,lift-j.lip),pts(strip,lift),jigColor,false,.85)
+   const pos=[u+a/2,v+b/2]
+   art+=line(point(pos,lift-j.lip),point(pos,-j.lip),grey,1,true)
+  }
+  art+=solid(pts(j.path,lift),pts(j.path,lift+j.height),jigColor,false,.95)
+  for(const p of j.targets){
+   const o=point(p,lift+j.height)
+   art+=dot(o,Math.max(2.5,Math.min(3.7,1.2*f.k)),'#174f4b')+dot(o,1.35,'#ffffff')
+  }
+ }else{
+  const paths=markerLines(j)
+  for(const path of paths)for(let i=1;i<path.length;i++)art+=line(point(path[i-1]),point(path[i]),accent,1.7)
+  for(const p of j.targets)art+=dot(point(p),Math.max(1.5,Math.min(3,1.05*f.k)),navy)
+  if(!j.ends){
+   const [x,y]=point([0,0])
+   art+=line([x-4,y-12],[x-4,y+4],'#287a77',2.6)+line([x-4,y+4],[x+12,y+4],'#287a77',2.6)
   }
  }
- const first=run.blanks[0]
- return art+box(x-3,b-(V?W*k:0)-3,6,6,ink)+mono(522,y+22,'SHEET '+pad(run.sheet)+'   /   R'+pad(run.strip)+'   /   '+run.code,14,accent)+
-  label(522,y+50,'Qty '+run.blanks.length+'    /    starts at '+first.id+'    /    '+precise(d,w,h),18,navy,true,430)+
-  label(522,y+77,(V?'Bottom to top':'Left to right')+'   /   '+tape(d,run.start)+' to '+tape(d,run.end)+' '+unit(d)+' from strip zero',15,grey,false,429)
-}
-function runPages(d,runs,add){
- const sets=batch(runs,3)
- sets.forEach((set,i)=>{
-  let art=mono(45,172,'ROUGH RUN    /    BLACK SQUARE = ORIGIN',14,accent)+mono(522,172,'SHEET AXES    /    WIDTH × HEIGHT',14,accent)+
-   set.map((run,k)=>line([45,186+118*k],[954,186+118*k])+runCard(d,run,187+118*k)).join('')+
-   line([45,542],[954,542])+label(45,569,'Set zero at the lower left of each run on the sheet. White gaps include the kerf. Keep the run intact for layout.',16,navy,true,905)+
-   label(45,594,'Leave '+precise(d,d.inch?25.4/32:1)+' at the left and bottom of each rough blank. Check the first finished outline against its pattern.',15,grey,false,907)+
-   label(45,616,'Remove markers before cutting. Separate at the rough marks, then trim. The single key marker fits trimmed blanks only.',15,grey,false,905)
-  if(set.length===1){
-   const r=set[0],p=r.blanks[0]
-   const f=fit(p.outline.map(([x,y])=>[x,-y]),260,419,284,152)
-   const at=([x,y])=>f([x,-y])
-   const [a,b]=p.marks.slice(0,2).map(at)
-   art+=line([45,309],[954,309])+poly([[a[0],a[1]],[b[0],a[1]],b,[a[0],b[1]]],'#f8e3bf')+poly(p.outline.map(at),tones[2][0])
-   for(const [x,y] of p.marks.map(at))art+=box(x-3,y-3,6,6,accent)
-   art+=mono(523,361,'FIRST ARTICLE    /    '+r.code,14,accent)+label(523,399,'Mark opposite corners',20,navy,true)+
-    label(523,431,p.marks.length===4?'The inner pair locates the bottom of the notch.':'Use a square to complete the rectangle.',16,grey,false,420)+
-    label(523,459,'Finished blank   '+precise(d,p.marks[1][0]-p.marks[0][0],p.marks[1][1]-p.marks[0][1]),16,navy,true,410)
-  }
-  add('Stock','Key strips'+(sets.length>1?'   /   '+(i+1)+' of '+sets.length:''),'Before crosscutting, mark the grouped keys below. Use the strip schedule for the remaining blanks.',art)
- })
-}
-function foldPage(d,t,shoe){
- const n=t.n,w=374/n,step=Math.PI/n,cs=Math.cos(step),sn=Math.sin(step)
- let art=mono(45,177,'01   /   KEEP THE OUTSIDE EDGES TOGETHER',14,accent)
- const height=Math.min(98,w*.93)
- for(let i=0;i<n;i++){
-  const x=52+i*w
-  art+=poly(move(rect(w,height),x,205),tones[i%2][0])+mono(x+w/2,205+height/2+5,'S'+pad(i+1),Math.min(14,w/2.2),navy,'middle')
- }
- for(const dy of [.16,.83])art+=box(47,200+dy*height,384,8,'#8ebfb2')
- art+=label(46,340,'Across the outside faces',18,navy,true)+
-  label(46,364,'Line up the open rims. Tape the dry row across the seams.',15,grey,false,409)+
-  mono(45,410,'02   /   OPEN MITERS    ·    SECTION',14,accent)
- for(let i=0;i<3;i++){
-  const mit=Math.min(27,21*Math.tan(step)),x=57+i*120
-  art+=poly([[x,487],[x+mit,466],[x+120-mit,466],[x+120,487]],tones[i%2][0])
-  if(i)art+=line([x,484],[x+mit,464],accent,3)
- }
- art+=box(55,488,364,5,'#8ebfb2')+label(46,537,'Turn the row over',18,navy,true)+
-  label(46,563,'Apply glue to the end miters, including the closing joint.',15,grey,false,417)+
-  label(46,587,'Fold in sequence. Close the final seam and check both rims.',15,grey,false,421)+
-  line([477,162],[477,606])+mono(507,177,'03   /   CLOSURE    ·    TOP VIEW',14,accent)
- const R=Math.min(107,145/(1+(shoe?shoe.belt.radius*2*sn/shoe.edge:0))),A=R*cs,pt=(a,x,y)=>[728+x*Math.cos(a)-y*Math.sin(a),336+x*Math.sin(a)+y*Math.cos(a)]
- const len=wallSet(t,d)[0].length,k=2*R*sn/len,T=d.thickness*k
- const radius=shoe?shoe.belt.radius*k:0
- const path=[]
- let ring=''
- for(let i=0;i<n;i++){
-  const a=-Math.PI/2-step+2*i*step
-  const l=R*sn
-  ring+=poly([[A,-l],[A,l],[A-T,l-T*Math.tan(step)],[A-T,-l+T*Math.tan(step)]].map(([x,y])=>pt(a+step,x,y)),tones[i%2][0])
-  if(shoe){
-   const arc=[]
-   for(let j=0;j<=16;j++){
-    const b=(j/8-1)*step
-    arc.push(pt(a,R+radius*Math.cos(b),radius*Math.sin(b)))
-   }
-   const arm=k*shoe.arm
-   const end=(s,r)=>pt(a,R-arm*sn+r*cs,s*(arm*cs+r*sn))
-   art+=poly([end(-1,0),end(-1,radius),...arc,end(1,radius),end(1,0),pt(a,R,0)],'#74b3a7',ink,.8)
-   const q=pt(a,R,0),hole=8*k
-   art+=poly(Array.from({length:20},(_,i)=>[q[0]+hole*Math.cos(i*Math.PI/10),q[1]+hole*Math.sin(i*Math.PI/10)]),'#ffffff','#ffffff',.2)
-   path.push(...arc)
-  }
- }
- art+=ring
- if(shoe)art+=poly(path,'none',accent,2.5)
- art+=label(506,526,shoe?'Optional belt   /   '+n+' matching shoes':'Check the cap against the dry ring',18,navy,true,446)+
-  label(506,551,shoe?(d.inch?'3/8 in':'10 mm')+' web    /    allow '+precise(d,shoe.belt.buy)+' including tail. Dry-test buckle fit.':'Keep S01 visible. Tape the closing seam.',15,grey,false,446)+
-  label(506,575,shoe?'Center the buckle on a flat. Take up slack evenly.':'Check for twist before committing the cap.',15,grey,false,446)+
-  label(506,599,shoe?'Keep the seams clear. Release before withdrawing shoes.':'Keep tape clear of the cap joint.',15,grey,false,446)
  return art
 }
+function markerPages(d,jigs,add){
+ const tools=jigs.filter(j=>j.wood)
+ if(!tools.length)return
+ // A single demonstration per operation. Link all variant IDs to the
+ // correct operation without filling dozens of pages with identical moves.
+ const pages=batch(['strip','cap','slot','uStrip','notch','setup','profile'].map(type=>
+  tools.filter(j=>(j.type==='strip'&&j.outlines[0].length===8?'uStrip':j.type)===type)
+ ).filter(g=>g.length),3)
+ const copy={
+  cap:['Cap corners','Rough blank, outside face up.','Prick each vertex. Join the dots around the rim.','Keep the original left and near edges square.'],
+  strip:['Key strip','Whole strip, as shown on the board map.','Square each center dot across the strip.','Keep the reference end. Allow for kerf beyond the line.'],
+  slot:['Wall slot','Trimmed wall, outside up. Open rim toward you.','Join the two dots and square both down to the rim.','Mark slotted walls only, before cutting the miters.'],
+  notch:['Key opening','Trimmed key, open end toward you.','Join the dots and square both down to the near edge.','Turn the key end for end to match the profile page.'],
+  setup:['Cap corner gauge','Alternative to the cap marker. Trim the rectangle first.','Seat the lips at the waste corner. Trace the sloped edge.','Reverse the blank for the opposite hand.'],
+  profile:['Wall end check','After mitering, view the open rim end-on.','Seat both tabs on the outside face. Match one long point.','Check the other tip and both slopes before repeating.']
+ }
+ pages.forEach((rows,i)=>{
+  let art=mono(45,173,'PRINTED JIG',14)+mono(205,173,'LIPS DOWN',14)+mono(422,173,'ON THE WOOD',14)+mono(624,173,'REFERENCE EDGES',14)
+  rows.forEach((variants,r)=>{
+   const j=variants[0],y=257+r*142
+   const [title,first,second,third]=copy[j.type]
+   const refs=j.pattern?[j.pattern]:j.refs
+   const example=refs.length<=3?refs.join('  '):refs[0]+' + '+(refs.length-1)+' more'
+   const notchRun=j.type==='strip'&&j.outlines[0].length===8
+   const last=notchRun?'Paired dots mark both inside corners of each U.':third
+   art+=line([45,y-67],[951,y-67])+mono(45,y-32,j.id,17,accent)+
+    label(45,y-7,notchRun?'U-key strip':title,17,navy,true,140)+label(45,y+19,example,14,grey,false,136)+
+    (variants.length>1?label(45,y+42,'+'+(variants.length-1)+' variants',14,grey,false,139):'')+
+    markerPic(j,283,y,true)+go(388,y,23)+markerPic(j,516,y,false)+
+    label(624,y-42,first,15,navy,true,329)+label(624,y-14,second,15,navy,false,329)+
+    label(624,y+10,last,15,grey,false,329)+label(624,y+40,(j.ends?'Outside × stock   ':j.type==='slot'?'Example wall   ':'Blank   ')+bench(d,...j.wood),15,navy,true,329)
+  })
+  art+=label(45,627,'First check on scrap. Remove the jig before cutting. Match J and P numbers in Jig bench for other sizes.',15,navy,true,901)
+  add('Profiles','Printed jigs   /   '+(rows.some(v=>v[0].targets.length)?'Marking the blanks':'Checks and alternatives')+(pages.length>1?'   ·   '+(i+1)+' of '+pages.length:''),
+   rows.some(v=>v[0].targets.length)?'Teal corner = left and near edges. Seat both lips. Prick through each hole, lift the jig and draw the lines on the wood.':
+    'Check the fit on a sample. Remove the gauge before any cuts. A trimmed cap blank and a rough cap blank use different references.',art)
+ })
+}
+function runPages(d,runs,add){
+ const groups=new Map()
+ for(const run of runs){
+  const k=run.code+'/'+run.vertical
+  if(!groups.has(k))groups.set(k,[])
+  groups.get(k).push(run)
+ }
+ for(const rows of groups.values()){
+  const r=rows[0],{width,repeat,vertical:V,gap,stock,code}=r
+  const qty=rows.reduce((n,row)=>n+row.blanks.length,0)
+  const tooth=r.blanks[0].outline.length===8
+  const reference=V?'bottom':'left',edge=V?'left':'bottom'
+  const sample=rows.reduce((a,b)=>a.blanks.length>b.blanks.length?a:b)
+  const len=sample.wood[V?1:0],cross=sample.wood[V?0:1]
+  const count=sample.blanks.length
+  const stopEnd=repeat*count+gap*(count-1)
+  const k=Math.min(491/len,126/cross),x=61,y=279
+  const at=([u,v])=>[x+(V?v:u)*k,y+(V?u-cross/2:cross/2-v)*k]
+  const spec=precise(d,width)+' wide    /    '+precise(d,repeat)+' stop'
+  const pos=(V?'Bottom to top':'Left to right')+' on the stock map. Keep the '+edge+' edge. Square the '+reference+' end.'
+  let art=mono(45,171,'01   /   SIZE THE STRIP',14,accent)+mono(594,171,'02   /   HAND MITER BOX',14,accent)+
+   label(45,200,spec,20,navy,true,496)+label(595,200,'Stop to near side of kerf',18,navy,true,358)+
+   poly(rect(...sample.wood).map(at),'#f6ecda',grey)
+  for(const [i,p] of sample.blanks.entries()){
+   const a=x+i*(repeat+gap)*k
+   const b=y+(V?-cross/2:cross/2-width)*k
+   art+=box(a,b,repeat*k,width*k,tones[0][0])+poly(p.outline.map(at),tones[2][0],ink,.8)
+   if(i<count-1)art+=box(a+repeat*k,b,gap*k,width*k,'#fff')
+  }
+  // A schematic of a hand-saw station. Keep the guide line on the waste
+  // side of the stop dimension even when the supplied kerf is very small.
+  const cut=764,z=266
+  art+=box(x-3,y+(V?-1:1)*cross*k/2-3,6,6,ink)+
+   box(589,z-18,356,18,'#c7c3ba')+box(595,z,44,64,navy)+mono(617,z+35,'STOP',12,'#ffffff','middle')+
+   box(639,z,cut-639,59,tones[2][0])+box(cut+8,z,170,59,tones[0][0])+
+   line([cut,z-32],[cut,z+72],accent,2)+line([cut+8,z-32],[cut+8,z+72],accent,1)+
+   dimension([639,240],[cut,240],precise(d,repeat))+
+   mono(701,z+34,'KEEP',14,ink,'middle')+mono(856,z+34,'STOCK',14,ink,'middle')+
+   label(45,370,plural(count,'blank')+' shown   /   '+(sample.lumber?'Board ':'Sheet ')+pad(sample.sheet)+'   R'+pad(sample.strip),16,navy,true,487)+
+   label(45,395,pos,15,grey,false,501)+
+   label(594,370,'Use a backer and secure the strip in a carrier.',15,navy,true,360)+
+   label(594,395,'Secure both sides. Use longer stock if needed.',15,grey,false,358)+
+   line([45,416],[954,416])+mono(45,446,'03   /   FIRST BLANK',14,accent)+
+   mono(594,446,'STRIPS   /   '+plural(qty,'key').toUpperCase(),14,accent)
+  const notes=[
+   'Size the strip once. Keep the full stock thickness.',
+   'Set the stop with a gauge block. Cut one and check length and square.',
+   'Long? Move the stop closer by the error. Short? Back it off and recut.',
+   tooth?'Cut the opening in the supported blank. Check the first joint.':uKey(d)?'Dry-fit one across two sample walls before repeating.':'Dry-fit one across two pockets before repeating.',
+   'Lock the stop. Leave the excess at the far end.'
+  ]
+  notes.forEach((s,i)=>art+=label(45,478+i*29,s,16,i===2?accent:navy,i===2,502))
+  const refs=rows.map(a=>(a.lumber?'B':'S')+pad(a.sheet)+' R'+pad(a.strip)+' ×'+a.blanks.length)
+  const text=batch(refs,2)
+  for(const [i,chunk] of text.slice(0,4).entries())art+=mono(594,478+i*24,chunk.join('   /   '),14,navy)
+  if(text.length>4)art+=label(594,572,'All '+rows.length+' locations appear on the crosscut maps.',14,grey,false,360)
+  art+=label(594,599,'B = board, S = sheet, R = strip. × gives yield.',14,grey,false,356)
+  art+=label(45,614,'Last mark on '+refs[rows.indexOf(sample)]+'   /   '+precise(d,stopEnd)+' from zero. Tail is waste.',15,grey,false,497)
+  add('Profiles','Key strip   /   '+code+'   /   '+plural(qty,'key'),
+   precise(d,stock)+' stock. '+(d.includeAids?'Remove layout markers before cutting. ':'')+'Marks assume '+precise(d,gap)+' kerf. For a thinner saw, use the stop. Replan for a wider cut.',art)
+ }
+}
+// Keep the wall slot and U-shaped opening on separate faces. They fit
+// different dimensions, and a router's round corners affect both of them.
+function firstJoint(d,rows){
+ const f=fork(d),u=rows.find(g=>g.kind==='U-key')
+ const w=f.width,H=f.height,k=Math.min(305/w,139/H)
+ const x=744-w*k/2,y=348
+ const view=([a,b])=>[x+(a+w/2)*k,y-b*k]
+ const sw=f.slot,depth=f.depth,K=Math.min(103/sw,84/depth),mid=230,l=mid-sw*K/2,r=mid+sw*K/2
+ const wall=[[57,211],[418,211],[418,339],[r,339],[r,339-depth*K],[l,339-depth*K],[l,339],[57,339]]
+ let art=mono(45,173,'01   /   TWO WALL OFFCUTS',14,accent)+poly(wall,tones[0][0])+grain(wall,tones[0][3])+
+  line([mid,194],[mid,354],grey,1,true)+line(wall[4],wall[5],accent,2)+
+  dimension([l,370],[r,370],precise(d,sw))+
+  label(46,404,'Slot   '+precise(d,sw,depth)+' wide × deep',18,navy,true,414)+
+  label(46,431,'From the open rim, through each wall. Keep the walls square.',16,grey,false,413)+
+  label(46,457,'Test with the actual '+precise(d,f.keyStock)+' key stock before milling the batch.',16,grey,false,413)+
+  line([480,157],[480,468])
+ if(u){
+  art+=mono(505,173,'02   /   '+u.code+'   /   U-KEY',14,accent)+
+   poly(move(rect(w*k,H*k),x,y-H*k),'#f8eede',grey)+poly(f.outline.map(view),tones[2][0])
+  for(const i of [3,4,5])art+=line(view(f.outline[i]),view(f.outline[i+1]),accent,2.5)
+  art+=dimension([x+f.leg*k,374],[x+(f.leg+f.gap)*k,374],precise(d,f.gap))+
+   label(505,404,'Legs   '+precise(d,f.leg)+' each   /   bridge   '+precise(d,f.web),18,navy,true,444)+
+   label(505,431,'Mark '+precise(d,f.leg)+' from each side. Leave '+precise(d,f.web)+' at the closed edge.',16,navy,false,448)+
+   label(505,457,'Remove the center to '+precise(d,f.prong)+' deep. Preserve both inside corners.',16,grey,false,448)
+ }else{
+  const flat=fork(forKey(d,true))
+  art+=mono(505,173,'02   /   FLAT KEY',14,accent)+jointView(flat,[724,293,278,178],0)+
+   label(505,404,'Across both walls   '+precise(d,flat.width),18,navy,true,430)+
+   label(505,431,'Center the key on the joint. Ends finish flush with the inside faces.',16,navy,false,447)+
+   label(505,457,'Keep the outside face of the key level with both rims.',16,grey,false,438)
+ }
+ art+=line([45,483],[953,483])+mono(45,511,'03   /   ACCEPT THE SETUP',14,accent)+
+  label(45,540,'Both rims touch the bench. The joint closes without forcing, splitting or rocking.',18,navy,true,899)+
+  label(45,567,'If tight, check the actual slot against the stock and check for rounded inside corners. Adjust the setup on scrap.',16,grey,false,899)+
+  label(45,595,d.sheetMode==='cnc'?'Check the inside radii in CAM. A round end mill leaves material at a square internal corner. Plan a second operation.':
+   'For square corners, clamp to a backer. Saw the cheeks to the line and pare the waste to a scored shoulder.',16,grey,false,899)
+ return art
+}
+// Along a section normal to the edge, the bevel is y = -x. Reflect
+// through that line to put the same printed gauge on the cap.
+function miterPage(d,gauge,profiles){
+ const t=d.thickness,arm=gauge.leg+5
+ const board=[[0,0],[t,-t],[t,-arm],[0,-arm]]
+ const reflect=([x,y])=>[-y,-x]
+ const top=board.map(reflect),metal=gauge.path
+ const common=fit([...board,...top,...metal,...metal.map(reflect)],0,0,254,209).k
+ let art=''
+ const notes=[
+  ['01    Wall top','Seat the long leg on the outside face.','Slide up to the bevel. Check along the edge.'],
+  ['02    Cap edge','Turn the same gauge onto the good face.','Check each bevel away from the corners.'],
+  ['03    Dry fit','Remove the gauge and seat the cap.','Both outside points meet in one sharp corner.']
+ ]
+ for(let i=0;i<3;i++){
+  const x=46+i*316,q=[board,top,board][i]
+  const jig=i===0?metal:i===1?metal.map(reflect):top
+  const [[a,b],[c,e]]=bounds([...q,...jig])
+  const pt=([u,v])=>[x+138+(u-(a+b)/2)*common,303-(v-(c+e)/2)*common]
+  const draw=(points,color)=>poly(points.map(pt),color)
+  art+=mono(x,176,['WALL   /   SECTION','CAP   /   SECTION','JOINT   /   SECTION'][i],14,accent)+
+   draw(q,i===1?tones[1][0]:tones[0][0])+draw(jig,i===2?tones[1][0]:jigColor[0])
+  if(i!==2){
+   const at=p=>pt(i?reflect(p):p)
+   const r=gauge.relief
+   art+=line(at([0,-gauge.leg]),at([0,-r]),'#10605b',2.7)+
+    line(at([r/Math.SQRT2,-r/Math.SQRT2]),at([t,-t]),'#10605b',2.7)
+  }else art+=line(pt([0,0]),pt([t,-t]),accent,2.6)
+  const [head,p,s]=notes[i]
+  art+=label(x,445,head,20,navy,true,275)+label(x,473,p,15,navy,false,280)+label(x,495,s,15,grey,false,280)
+  if(i<2)art+=line([x+292,162],[x+292,503])
+ }
+ art+=line([45,517],[954,517])+mono(45,545,gauge.id+'   /   45°',16,accent)+
+  label(45,573,'Drop   '+precise(d,t),17,navy,true,172)+label(45,596,'Run   '+precise(d,t),17,navy,true,172)+
+  label(232,547,'Look for light along the two dark green faces.',17,navy,true,703)+
+  label(232,573,'The round recess clears the sharp point. Check the print against a known 45° reference first.',15,grey,false,709)+
+  label(232,599,profiles.length?'For the two side miters use '+profiles[0].id+(profiles.length>1?' or the matching end gauge':'')+' at the bottom rim. This gauge checks only the top joint.':
+    'Check the end miters separately at the bottom rim using the wall profiles.',15,grey,false,709)
+ return art
+}
+
+// Orthographic detail looking down onto one outside corner. Local +X
+// points into the wood. All heights share the same scale and bench line.
+function cornerDetail(j,level,cx,base,k,bands,run){
+ const step=Math.PI/j.count,c=Math.cos(step),s=Math.sin(step),R=j.belt.radius
+ const at=([x,y],z)=>[cx+y*k,base-(z*.935+x*.355)*k]
+ const pt=(u,r,side=1)=>[u*s-r*c,side*(u*c+r*s)]
+ const layer=(path,z)=>path.map(p=>at(p,z))
+ const arc=r=>Array.from({length:25},(_,i)=>[-r*Math.cos((i/12-1)*step),r*Math.sin((i/12-1)*step)])
+ const route=(r,len)=>[pt(len,r,-1),...arc(r),pt(len,r)]
+ const w=level.wall,t=j.stock
+ const z=j.height,width=j.belt.width
+ let art=''
+ // Continuous wall faces disappear behind a single shoe spanning the joint.
+ for(const side of [-1,1]){
+  const far=pt(run,0,side),near=[0,0],inner=[t/c,0],back=pt(run,-t,side)
+  const a=at(near,w),b=at(far,w),drop=j.miter?t:0
+  art+=poly([a,b,at(far,0),at(near,0)],side===1?'#d89459':'#efb879')
+  art+=poly([a,b,at(back,w-drop),at(inner,w-drop)],'#ffdda2',ink,.85)
+ }
+ const front=route(R,j.arm)
+ // The inner arc follows the through-opening on the contact side.
+ const cut=reliefOutline(j.count)
+ art+=poly([...layer(front,z),...layer(front,0).reverse()],'#61aaa1')
+ for(const side of [-1,1]){
+  const p=pt(0,R,side),q=pt(j.arm,R,side)
+  art+=poly([at(p,0),at(q,0),at(q,z),at(p,z)],side===1?'#498981':'#78bdb3',ink,.8)
+ }
+ art+=poly(layer([...front,pt(j.arm,0),...cut,pt(j.arm,0,-1)],z),jigColor[0],ink,.85)
+ for(const [lo,hi] of beltRidges(j.centers,z)){
+  const out=route(R+j.belt.lip,5),inside=route(R,5)
+  const strip=(a,b,color)=>poly([...a,...b.reverse()],color,'#305b53',.55)
+  if(lo>0)art+=strip(layer(inside,lo-j.belt.lip),layer(out,lo),'#326c65')
+  art+=strip(layer(out,lo),layer(out,hi),'#3a8076')
+  art+=strip(layer(out,hi),layer(inside,Math.min(z,hi+j.belt.lip)),'#a6dfd4')
+ }
+ const len=run
+ const belt=route(R+.3,len)
+ for(const number of bands){
+  const center=j.centers[number-1]
+  art+=poly([...layer(belt,center-width/2),...layer(belt,center+width/2).reverse()],'#f18a43','#784422',.95)
+  const [x,y]=at(pt(len,R+.3),center)
+  art+=line([x+2,y],[x+13,y],accent,1.25)+mono(x+16,y+4,'G'+number,13,accent)
+ }
+ return art
+}
+function tallShoePage(d,j){
+ const grouped=new Map()
+ for(const l of [...j.levels].reverse()){
+  const tag=l.overHeight?'G1 + support':l.channel===1?'G1 only':'G1 + G'+l.channel
+  if(!grouped.has(tag))grouped.set(tag,{l,tag,ids:[]})
+  grouped.get(tag).ids.push(...l.refs)
+ }
+ const all=[...grouped.values()],m=all.length
+ const examples=m<=3?all:[all[0],all[Math.floor(m/2)],all[m-1]]
+ const w=910/examples.length
+ const step=Math.PI/j.count,s=Math.sin(step),c=Math.cos(step)
+ const run=Math.min(j.edge,Math.max(j.arm+34,64,j.stock*s/c+4))
+ const extent=run*c+(j.belt.radius+1)*s
+ const H=Math.max(j.height,...examples.map(e=>e.l.wall))
+ const k=Math.min((w-100)/(2*extent),182/(.935*H+.355*(run*s+j.stock*c+j.belt.radius+j.belt.lip)),3.2)
+ let art=mono(45,169,'ONE CORNER   /   OUTSIDE VIEW',14,accent)+
+  label(420,169,m===1?'Use the same two grooves for all listed tiles.':'Keep the lower band in G1. Move only the upper band.',16,navy,true,533)
+ examples.forEach(({l,tag},i)=>{
+  const x=45+w*i,cx=x+w/2
+  const bands=l.channel===1?[1]:[1,l.channel]
+  const base=373-(j.belt.radius+j.belt.lip)*k*.355
+  art+=cornerDetail(j,l,cx-12,base,k,bands,run)+
+   mono(cx,402,l.refs[0]+'   /   '+bench(d,l.wall)+' wall',15,navy,'middle')+
+   mono(cx,425,tag,16,accent,'middle')
+  if(i)art+=line([x,194],[x,429])
+ })
+ art+=line([45,442],[955,442])+
+  label(45,469,'Grooves count up from the bench',18,navy,true,446)+
+  label(45,496,'Snug G1 by hand. Fit a second band only where listed.',15,navy,false,446)+
+  label(45,519,'Use the same groove at every corner. Leave the rest empty.',15,grey,false,446)+
+  label(45,542,'Shoes can project above the wood. Keep bands below the rim.',15,grey,false,446)+
+  label(45,575,'Shoe height '+precise(d,j.height)+'   /   '+precise(d,j.belt.width)+' webbing',15,navy,true,446)+
+  label(45,599,'Allow '+precise(d,j.belt.buy)+' per band, including the tail.',15,grey,false,446)+
+  label(45,622,'Check for twist. Release the bands and slide the shoes out.',15,grey,false,446)+
+  line([512,458],[512,607])+mono(534,468,'GROOVES',14,accent)+mono(682,468,'TILES',14,accent)
+ const rows=all.flatMap(({tag,ids})=>batch(ids.sort(),6).map(refs=>[tag,refs]))
+ for(const [i,[tag,refs]] of rows.slice(0,rows.length>5?4:5).entries()){
+  const y=496+i*25
+  art+=line([534,y-18],[951,y-18])+mono(534,y,tag,15,navy)+mono(682,y,refs.join('  '),14,navy)
+ }
+ if(rows.length>5)art+=label(534,596,'Full groove list in folder 05 / Read first.txt and Jig bench.',15,grey,false,418)
+ if(j.levels.some(l=>l.overHeight))art+=label(534,620,'Above print height, support the upper rim separately.',14,accent,false,418)
+ return art
+}
+
+// Bench views share a single footprint and the same slot-free, reference
+// section. Build the fold as a hinged polygon rather than rotating loose
+// walls around their centers. The miter offsets stay fixed as it closes.
+function foldedRing(t,d,cx,cy,width,height,fraction,shoe){
+ const n=t.n,step=Math.PI/n,turn=2*step*fraction,len=wallSet(t,d)[0].length
+ const thick=d.thickness,cut=thick*Math.tan(step)
+ const segments=[],web=[],pads=[]
+ let corner=[0,0]
+ for(let i=0;i<n;i++){
+  // S01 is the bottom edge of a closed ring, numbered counterclockwise.
+  const a=fraction===1?i*turn:(i-(n-1)/2)*turn
+  const at=([x,y])=>[corner[0]+x*Math.cos(a)-y*Math.sin(a),corner[1]-x*Math.sin(a)-y*Math.cos(a)]
+  const end=at([len,0])
+  segments.push([corner,end,at([len-cut,thick]),at([cut,thick])])
+  if(shoe){
+   const f=([x,y])=>at([x*Math.sin(step)+y*Math.cos(step),x*Math.cos(step)-y*Math.sin(step)])
+   const path=shoe.path.slice(1).map(f)
+   pads.push(path.concat(reliefOutline(n).reverse().map(f)))
+   web.push(...path.slice(2,-2).reverse())
+  }
+  corner=end
+ }
+ const map=fit([...segments.flat(),...pads.flat()],cx,cy,width,height)
+ let art=''
+ for(const p of pads)art+=poly(p.map(map),'#74b3a7',ink,.8)
+ for(const [i,wall] of segments.entries()){
+  const q=wall.map(map)
+  art+=poly(q,tones[i%2][0],ink,1)
+  if(!shoe)art+=line(q[0],q[1],'#798996',2.4)
+ }
+ if(shoe)art+=poly(web.map(map),'none',accent,2.7)
+ return art
+}
+
+function seatSection(j){
+ const step=Math.PI/j.count,c=Math.cos(step),s=Math.sin(step),t=j.stock
+ const project=([x,y])=>[y,x]
+ const along=(u,side,off=0)=>[u*s-off*c,side*(u*c+off*s)]
+ const run=Math.min(j.edge,Math.max(j.arm+13,48,t*s/c+5))
+ const walls=[1,-1].map(side=>[[0,0],along(run,side),along(run,side,-t),[t/c,0]])
+ const belt=[along(run,1,j.belt.radius),...j.path.slice(3,-2),along(run,-1,j.belt.radius)]
+ const f=fit([...walls.flat(),...belt].map(project),746,312,371,202)
+ const at=p=>f(project(p))
+ const relief=reliefOutline(j.count)
+ let art=poly(j.path.slice(1).concat([...relief].reverse()).map(at),'#88c9bd')+
+  poly(walls[0].map(at),tones[0][0])+poly(walls[1].map(at),tones[1][0])
+ for(const side of [-1,1]){
+  const start=Math.hypot(...relief[0])
+  art+=line(at(along(start,side)),at(along(j.arm,side)),'#12645c',4)
+ }
+ art+='<path d="M'+belt.map(p=>xy(at(p))).join('L')+'" fill="none" stroke="#db6f2e" stroke-width="5"/>'
+ return art
+}
+function foldPage(d,t,shoe){
+ const n=t.n,w=377/n
+ let art=mono(45,170,'01   /   TAPE THE OUTSIDE',14,accent)
+ const height=Math.min(72,w*.91),top=226-height/2
+ for(let i=0;i<n;i++){
+  const x=47+i*w
+  art+=poly(move(rect(w,height),x,top),tones[i%2][0])+mono(x+w/2,231,'S'+pad(i+1),Math.min(14,w/2.2),navy,'middle')
+ }
+ for(const dy of [.11,.89])art+=box(43,top-3+dy*height,386,6,'#8398a5')
+ art+=label(45,294,'Outside faces up. Align the bottom edges.',16,navy,true,410)+
+  label(45,317,'Tape the seams in schedule order. Turn the row over.',15,grey,false,415)+
+  line([45,339],[445,339])+mono(45,368,'02   /   REHEARSE THE FOLD',14,accent)+
+  foldedRing(t,d,137,466,178,145,.54)+go(240,466,33)+foldedRing(t,d,361,466,143,145,1)+
+  label(45,572,'Close the ring and test the cap dry.',17,navy,true,420)+
+  label(45,598,'Remove the cap. Open the row, glue the end miters',15,grey,false,420)+
+  label(45,620,'and fold it closed. Tape the last seam.',15,grey,false,418)+
+  line([470,161],[470,622])
+ if(!shoe)return art+mono(501,170,'03   /   CHECK FROM ABOVE',14,accent)+
+  foldedRing(t,d,724,347,355,290,1)+
+  label(501,529,'Keep S01 at the front.',17,navy,true,448)+
+  label(501,556,'Check for twist and gaps on a flat surface.',16,grey,false,449)+
+  label(501,580,lid(d)==='miter'?'The bevels should meet along each full edge.':'Check that the cap seats without rocking.',15,grey,false,449)+
+  label(501,604,'Use the same alignment during glue-up.',15,grey,false,449)
+ art+=mono(501,170,'03   /   SEAT ONE SHOE AT EACH SEAM',14,accent)+
+  seatSection(shoe)+
+  label(502,441,'Dark green flats bear on the wood.',17,navy,true,446)+
+  label(502,464,'Center the relief on the seam. Orange shows the belt.',15,grey,false,449)+
+  line([501,482],[951,482])+foldedRing(t,d,566,557,122,122,1,shoe)+
+  label(651,507,shoe.id+'   /   '+n+' shoes per ring',17,navy,true,301)+
+  label(651,531,'Tape one wing of each shoe in place.',15,grey,false,301)+
+  label(651,553,'Center the buckle on a flat. Take up slack',15,grey,false,301)+
+  label(651,575,'by hand only. Avoid ratchets.',15,grey,false,301)+
+  label(651,599,shoe.upperRefs.length?'See the next page for band heights.':precise(d,shoe.belt.width)+' web   /   allow '+precise(d,shoe.belt.buy)+' with tail.',15,navy,true,302)
+ return art
+}
+
 function tileBuild(d,t,ids){
  const id=t.i+1,walls=wallSet(t,d)
  const s=ids.get('C'+id),z=ids.get('B'+id)
@@ -771,7 +1110,9 @@ function tileBuild(d,t,ids){
   label(46,601,key,16,grey,false,398)+
   go(484,514,41)+sculpture(d,[t],[590,533,104,108])+
   label(671,519,plural(t.n,'wall')+'   /   '+size(d,walls[0].h)+' high',17,navy,true,277)+
-  label(671,546,'Overall height   '+size(d,t.h),16,grey,false,276)+label(671,573,'Stock   '+precise(d,d.thickness),16,grey)
+  label(671,546,'Overall height   '+size(d,t.h),16,grey,false,276)+label(671,573,'Stock   '+precise(d,d.thickness),16,grey)+
+  label(507,609,lid(d)==='miter'?'Tape across the cap to the walls. Check every miter for gaps.':
+   lid(d)==='overlay'?'Use a flat caul over the cap. Check the overhang on every edge.':'Register the cap flush against a flat caul. Check for twist.',15,navy,false,450)
 }
 function keySetup(d){
  const f=fork(d)
@@ -824,6 +1165,144 @@ function seamSection(d,n){
   label(x-165,566,'Flush with both pocket openings',16,grey)+line([500,186],[500,591])+label(557,229,'Joint dimensions',22,navy,true)+
   label(557,289,'Pocket depth   '+precise(d,keyDepth(d)),18,navy,false,375)+label(557,333,'Wide ends seat on opposite sides.',18,grey)
 }
+// Combine a board map and its two sets of absolute marks only when the
+// entire operation fits. Mixed cuts and dense sheets keep the detailed tapes.
+function boardCard(d,bin,ids){
+ const rows=sawMarks(bin),span=bin.boardH
+ if(!bin.across||!rows.length||rows.length>22||rows.some((r,i)=>r.id!==i+1))return
+ const items=new Map(bin.items.map(p=>[p.id,p])),lots=[]
+ for(const r of rows){
+  const cuts=r.cuts,p=cuts[0],item=items.get(p.id),pattern=ids.get(p.id).code
+  if(cuts.length>3||cuts.some(q=>ids.get(q.id).code!==pattern||Math.abs(q.width-r.width)>1e-5||
+   Math.abs(q.length-p.length)>1e-5||items.get(q.id).turn!==item.turn||items.get(q.id).run?.blanks.length!==item.run?.blanks.length))return
+  const marks=cuts.map(q=>Math.abs(q.end-span)<1e-5?'End':tape(d,q.end))
+  const desc=item.run?'Key strip ×'+item.run.blanks.length:kindName[p.kind]
+  const key=geoKey([pattern,desc,r.width,p.length,marks,item.turn])
+  if(lots.at(-1)?.key!==key)lots.push({key,pattern,desc,p,marks,first:r.id,count:0})
+  const lot=lots.at(-1)
+  lot.count++
+  lot.last=r.id
+ }
+ if(lots.length>6)return
+ const signature=geoKey([bin.lumber,bin.stock,bin.boardW,bin.boardH,
+  bin.items.map(p=>[p.strip,p.stripSize,p.x,p.y,p.w,p.h,p.turn,ids.get(p.id).code,p.run?.blanks.length])])
+ return {rows,lots,signature,bin,refs:[bin.number]}
+}
+// WinAnsi lacks eighths and smaller fractions. Typeset the numerator and
+// denominator with vector primitives so every PDF viewer sees the same mark.
+function stripMark(x,y,mark){
+ const fraction=/^(~?)(?:(\d+) )?(\d+)\/(\d+)$/.exec(mark)
+ if(!fraction)return mono(x,y+5,mark,16,navy,'middle')
+ const [,approx,whole='',num,den]=fraction
+ const prefix=approx+whole,w=den.length>1?18:12
+ const mid=x+(prefix?prefix.length*5+2:0)
+ return (prefix?mono(mid-w/2-4,y+5,prefix,17,navy,'end'):'')+
+  mono(mid,y-2,num,13,navy,'middle')+line([mid-w/2,y+1],[mid+w/2,y+1],navy,1)+mono(mid,y+12,den,13,navy,'middle')
+}
+function boardPage(d,{rows,lots,bin,refs},add){
+ const kind=bin.lumber?'Board':'Sheet'
+ const strips=rows.length,unitName=unit(d)
+ const title=(refs.length===1?kind+' '+pad(refs[0]):kind+'s '+refs.map(pad).join(', '))+'   /   Blank sizes and marks'
+ let art=mono(45,166,'Blank layout   /   '+unitName.toUpperCase(),14,accent)+
+  label(276,166,'Mark each right edge from the original left end. Kerf included.',16,navy,true,532)+
+  mono(952,166,plural(strips,'strip'),14,grey,'end')
+ // Never reset the datum on the second line. Each arrow touches the
+ // retained edge, with its dimension directly below on the same axis.
+ const perLine=strips>11?Math.ceil(strips/2):strips,step=836/perLine
+ for(const [i,r] of rows.entries()){
+  const j=i%perLine,x=82+j*step,right=x+step-4,top=179+(i>=perLine?75:0),h=strips>11?30:78
+  const bottom=top+h,end=Math.abs(r.end-bin.boardW)<1e-5
+  if(!j)art+=i?mono(77,top+21,'CONT.',12,grey,'end'):
+   line([x,top-3],[x,bottom+5],navy,2)+mono(x,bottom+26,'0',16,navy,'middle')
+  art+=box(x,top,step-4,h,'#e6e5e2')
+  for(const p of r.cuts){
+   const y=bottom-h*p.end/bin.boardH
+   art+=box(x,y,step-4,h*p.length/bin.boardH,rowColors[p.kind])+line([x,y],[right,y],ink,.7)
+  }
+  const mid=(x+right)/2
+  art+=box(mid-19,top+h/2-9,38,18,'#ffffff')+mono(mid,top+h/2+4,'R'+pad(r.id),13,navy,'middle')+
+   line([right,top],[right,bottom],end?grey:accent,1.6)
+  const mark=end?'End':tape(d,r.end)
+  if(!end)art+=line([right,bottom],[right,bottom+9],accent,1.4)+
+   poly([[right,bottom],[right-3,bottom+5],[right+3,bottom+5]],accent,accent,.2)
+  art+='<g data-strip="'+r.id+'" data-mark="'+mark+'">'+stripMark(right,bottom+22,mark)+'</g>'
+ }
+ const repeat=refs.length>1?'Repeat on all '+refs.length+' '+kind.toLowerCase()+'s. ':''
+ art+=label(45,339,repeat+(strips>11?'Continue from the original zero on row 2. ':'')+'Grey = offcut.'+(rows.some(r=>Math.abs(r.end-bin.boardW)<1e-5)?' End = stock edge.':'')+'',14,grey,false,792)+
+  mono(953,339,'SCHEMATIC',13,grey,'end')
+ for(const [x,s] of [[45,'STRIPS'],[190,'PATTERN'],[392,'QTY'],[461,'ROUGH W × L'],[689,'CROSSCUTS FROM BOTTOM']])art+=mono(x,359,s,14,grey)
+ for(const [i,l] of lots.entries()){
+  const y=391+i*36
+  const range='R'+pad(l.first)+(l.count>1?' - R'+pad(l.last):'')
+  art+=line([45,y-22],[953,y-22])+mono(45,y,range,15,navy)+box(171,y-12,11,11,rowColors[l.p.kind])+
+   mono(190,y,l.pattern,15,accent)+label(248,y,l.desc,16,navy,true,136)+
+   mono(392,y,l.count*l.marks.length,16,navy)+label(461,y,roughSize(d,l.p.width,l.p.length),16,navy,true,219)+
+   label(689,y,l.marks.join(',   '),17,accent,true,265)
+ }
+ art+=label(45,612,'Quantities per '+kind.toLowerCase()+'. Crosscut marks apply to each strip. Keep key strips whole. ~ uses spare trim.',15,grey)
+ add('Stock',title,precise(d,bin.boardW,bin.boardH)+'   /   '+precise(d,bin.stock)+' stock   /   '+precise(d,d.kerf??3)+' kerf   /   Face up. Grain runs left to right.',art)
+}
+
+// Only the upper edge moves. Retain the exact bottom profile, seat, grain,
+// end angles, stock and top joint in the setup identity.
+function wallBatches(list){
+ const families=new Map()
+ for(const g of list){
+  const key=geoKey([g.kind,g.stock,g.w,g.setup,g.outline.map(([x,y],i)=>[x,i>=g.outline.length-2?y-g.h:y])])
+  if(!families.has(key))families.set(key,[])
+  families.get(key).push(g)
+ }
+ return [...families.values()].flatMap(a=>batch(a,12))
+}
+function wallBatch(d,rows,gauge){
+ const sample=rows[0]
+ let art=wallProfiles(d,[{...sample,code:'Example '+sample.code}],gauge,true)
+ art+=mono(45,416,'FINISHED HEIGHTS   /   SAME SETUP',14,accent)+label(694,416,plural(rows.reduce((s,g)=>s+g.ids.length,0),'wall')+' on this page',16,navy,true,255)
+ for(const [j,col] of batch(rows,6).entries()){
+  const x=45+j*466
+  art+=mono(x,445,'PATTERN',14)+mono(x+126,445,'OUTSIDE L × H',14)+mono(x+393,445,'QTY',14)
+  for(const [i,g] of col.entries()){
+   const y=473+27*i
+   art+=line([x,y-18],[x+436,y-18])+mono(x,y,g.code,16,accent)+label(x+126,y,bench(d,g.w,g.h),17,navy,true,250)+mono(x+393,y,g.ids.length,16,navy)
+  }
+ }
+ return art
+}
+function pairedLayout(d,parts,seams,pair,start){
+ let art=line([500,161],[500,614])
+ for(const [i,step] of pair.entries()){
+  const x=45+i*470
+  art+=mono(x,178,'STEP '+pad(start+i+1),15,accent)+label(x+97,178,step.added.map(tileID).join('   '),16,navy,true,332)+
+   mapArt(d,parts,seams,step,[x+213,348,416,302])
+  let y=533
+  for(const flat of [false,true]){
+   const keys=step.keys.filter(k=>!!seams[k].flat===flat).sort((a,b)=>a-b)
+   if(!keys.length)continue
+   const kind=flat?'Flat':uKey(d)?'U-key':straight(d)?'Straight':'Butterfly'
+   for(const [j,row] of batch(keys,8).entries()){
+    if(!j)art+=label(x,y,kind+' ×'+keys.length,15,navy,true,105)
+    art+=mono(x+112,y,row.map(k=>'K'+(k+1)).join('  '),14,grey)
+    y+=20
+   }
+  }
+ }
+ return art+label(45,625,'Amber = new tiles. Pale tan = installed.'+(parts[0].joints?'':' Dark tick = S01.')+(seams.some(k=>k.flat)?' Outlined keys are flat.':'')+' Align the bottom edges.',15,grey)
+}
+function cover(d,parts,pages,name,connections,overall){
+ const sections=new Map()
+ for(const [i,p] of pages.entries())if(!sections.has(p.stage))sections.set(p.stage,i+2)
+ let art=label(44,112,name,46,navy,true,900)+line([45,141],[955,141])+
+  sculpture(d,parts,[344,380,564,413])+line([659,175],[659,601])+
+  mono(691,199,'ASSEMBLED SIZE',14,accent)+label(691,233,overall,21,navy,true,263)+
+  label(691,267,plural(parts.length,'tile')+'   /   '+connections,17,grey,false,260)+
+  mono(691,352,'BUILD GUIDE',14,accent)+mono(950,352,'PAGE',14,grey,'end')
+ for(const [i,[stage,n]] of [...sections].entries()){
+  const y=397+i*53
+  art+=line([691,y-27],[950,y-27])+label(691,y,stage,19,navy,true)+mono(950,y,pad(n),18,accent,'end')
+ }
+ return {title:'Build guide',stage:'Overview',art}
+}
+
 export function guidePages(d,data,plan,patterns){
  const {parts,edges}=data
  if(!parts.length)throw Error('Draw at least one tile.')
@@ -835,18 +1314,29 @@ export function guidePages(d,data,plan,patterns){
  const name=String(d.name||'Untitled').replace(/[\x00-\x1f]/g,' ').slice(0,38)
  const add=(stage,title,sub,art)=>pages.push({title,stage,art:heading(title,sub)+art})
  if(panel){
-  const {sheets,patterns:rows,ids}=indexParts(patterns||patternsFor(d,data),plan)
-  const runs=keyRuns(plan,patterns||patternsFor(d,data),d.inch)
-  const jigs=shopPlan(d,data,[]).list
+  const groups=patterns||patternsFor(d,data,d.inch)
+  const {sheets,patterns:rows,ids}=indexParts(groups,shopLayout(plan))
+  const runs=keyRuns(plan,groups)
+  const jigs=d.includeAids?shopPlan(d,data,groups,plan).list:[]
+  const jobs=[]
   for(const bin of sheets){
+   const card=!plan.cnc&&boardCard(d,bin,ids)
+   const prev=jobs.at(-1)?.card
+   if(card&&prev?.signature===card.signature&&prev.refs.length<6)prev.refs.push(bin.number)
+   else jobs.push({card,bin})
+  }
+  for(const {card,bin} of jobs){
+   if(card){boardPage(d,card,add);continue}
    const pages=batch(bin.cuts,8)
    pages.forEach((cuts,i)=>add('Stock',(bin.lumber?'Board ':'Sheet ')+pad(bin.number)+'   /   Blank sizes'+(pages.length>1?'   ·   '+(i+1)+' of '+pages.length:''),
-    plan.cnc?'Board map and bounding sizes. Use the CNC profiles for the cuts.':'Lay out the rough blanks. Keep adjacent key runs together for marking. Sizes include trim.',
+    plan.cnc?'Board map and bounding sizes. Use the CNC profiles for the cuts.':'Sizes include trim. Keep key strips whole. P = pattern, T = tile. Reserve scrap for test cuts.',
     board(d,plan,bin)+cutRows(d,cuts)))
    if(!plan.cnc){
     boardReference(d,bin,ids,add,runs.filter(r=>r.sheet===bin.number))
    }
   }
+  markerPages(d,jigs,add)
+  runPages(d,runs,add)
   const rank=g=>g.kind==='Cap'?0:g.kind==='Base'?1:g.kind.includes('key')?2:g.setup.length?4:3
   rows.sort((a,b)=>rank(a)-rank(b)||round(a.h)-round(b.h)||round(a.w)-round(b.w)||a.code.localeCompare(b.code))
   const byType=new Map()
@@ -855,38 +1345,49 @@ export function guidePages(d,data,plan,patterns){
    if(!byType.has(key))byType.set(key,[])
    byType.get(key).push(g)
   }
+  if(uKey(d)&&edges.length)add('Profiles','Test joint   /   open rim',
+   'Make a test pair from the same stock. Wall slots take the key thickness.'+(d.uCount?' The U-key opening spans both walls.':''),firstJoint(d,byType.get('Connecting keys')))
   for(const [title,list] of byType){
    const wall=title==='Wall panels',cap=title==='Caps'&&!parts[0].joints
    const keys=title==='Connecting keys'
-   const sets=batch(list,cap||keys?2:3)
+   const batches=wall&&list.length>3?wallBatches(list):[]
+   const compact=batches.length<Math.ceil(list.length/3)&&batches.length>0
+   const sets=compact?batches:batch(list,cap||keys?2:3)
    const counts=new Map()
    if(wall)for(const g of list)counts.set(g.kind,(counts.get(g.kind)||0)+g.ids.length)
    const total=[...counts].sort(([a],[b])=>a.localeCompare(b)).map(([kind,n])=>n+' '+(kind==='Wall with seat'?'with rim pocket':kind.replace(' wall','').toLowerCase())).join(' / ')
    sets.forEach((rows,i)=>{
     const sub=wall?total+' overall. Outside length × height. Angles off square.'+(counts.has('Slotted wall')?' Slots (W × D) before miters.':''):
-     cap?'Outside face up. Marks reference the trimmed blank before bevels. Keep extra width for tip layout.':
+     cap?'Outside up. Marks reference the trimmed blank before bevels. Use the rough blank for printed markers.':
      title==='Caps'?'Outside face up. Corner coordinates on the matching cap drawing.':
      title==='Bases'?'Underside up. Pocket locations follow the numbered templates.':
      title==='Connecting keys'&&uKey(d)?keySetup(d):'Quantities for the full assembly. Pattern IDs match the Letter templates.'
     add('Profiles',title+(sets.length>1?'   /   '+(i+1)+' of '+sets.length:''),sub,
-     wall?wallProfiles(d,rows):cap?capProfiles(d,rows):profileRows(d,rows)+(keys?panelSeats(d,rows):''))
+     wall?(compact?wallBatch:wallProfiles)(d,rows,jigs.find(j=>j.bevelGauge)):cap?capProfiles(d,rows):profileRows(d,rows)+(keys?panelSeats(d,rows):''))
    })
   }
+  const check=jigs.find(j=>j.bevelGauge)
+  if(check)add('Profiles','Top miter   /   Wall and cap',check.id+'   /   One printed gauge for both 45° bevels. Check the first pair before cutting the batch.',miterPage(d,check,jigs.filter(j=>j.ends)))
   const families=parts[0].joints?[[{tile:parts[0]}]]:panelFamilies(parts)
   for(const family of families){
    const t=family[0].tile
    if(!t.joints){
-    const shoe=jigs.find(j=>j.belt&&j.refs.includes(tileID(t.i)))
-    add('Tile assembly','Fold-up   /   '+plural(t.n,'side'),'Rehearse one set dry. Keep the first verified wall as a reference for the batch.',foldPage(d,t,shoe))
+    const familyIDs=new Set(family.map(({tile})=>tileID(tile.i)))
+    const shoe=jigs.find(j=>j.type==='corner'&&j.belt&&j.refs.some(id=>familyIDs.has(id)))
+    add('Tile assembly','Fold-up   /   '+plural(t.n,'side'),shoe?'Dry-fit the cap first. Use '+shoe.id+' on walls at least '+precise(d,2*shoe.centers[0]+shoe.setback)+' high. Tape shorter rings.':'Rehearse one set dry. Keep the first verified wall as a reference for the batch.',foldPage(d,t,shoe))
+    if(shoe?.upperRefs.length)add('Tile assembly','Tall corner shoes   /   '+plural(t.n,'side'),
+     shoe.id+'   /   Print '+shoe.count+' identical shoes. Both bands share each shoe. Reuse the set for the next tile.',tallShoePage(d,shoe))
    }
    add('Tile assembly','Tile assembly   /   '+plural(t.n,'side'),t.joints?'Typical assembly. Individual wall lengths and corner angles follow the numbered tile drawings.':
     plural(family.length,'tile')+' with this footprint. Mark S01 at the front. Match it to the tick on the layout after assembly.',
     tileBuild(d,t,ids))
   }
   const diagram=uKey(d)&&!parts[0].joints&&edges.length>0
-  const lists=batch(assemblyRows(d,parts,ids,diagram),diagram?6:11)
+  const scheduleRows=assemblyRows(d,parts,ids,diagram)
+  if(diagram)scheduleRows.sort((a,b)=>a.h-b.h||a.t.n-b.t.n)
+  const lists=batch(scheduleRows,diagram?6:11)
   lists.forEach((rows,i)=>add('Tile assembly','Tile schedule'+(lists.length>1?'   /   '+(i+1)+' of '+lists.length:''),
-    diagram?'Heavy lines mark slotted walls. S01 is at the bottom. Side numbers run counterclockwise.':'P = pattern. S = wall position in the top view. Heights include the cap and any base.',diagram?slotSchedule(d,rows):schedule(d,rows)))
+    diagram?'Heavy lines mark slotted walls. S01 at bottom, then counterclockwise. Total H includes the cap.':'P = pattern. S = wall position in the top view. Heights include the cap and any base.',diagram?slotSchedule(d,rows):schedule(d,rows)))
  }else{
   if(print){
    const sorted=[...parts].sort((a,b)=>a.h-b.h)
@@ -907,7 +1408,14 @@ export function guidePages(d,data,plan,patterns){
  if(edges.length){
   if(builtIn)add('Assembly','Built-in butterfly tabs','Assemble on a flat surface with the finished faces up. Start with the first tile in the following layout.',tabSection(d))
   else if(!panel)add('Assembly','Key placement','Underside view of adjacent tiles. One key per shared pocket.',seamSection(d,edges.length))
-  steps.forEach((step,i)=>add('Assembly','Layout   /   '+(i+1)+' of '+steps.length,
+  const scale=fit(parts.flatMap(t=>move(t.points,t.x,t.y)),0,0,416,302).k
+  const pairable=panel&&parts.length<100&&edges.length<1000&&steps.length>1&&parts.every(t=>t.flat*scale>=36)&&steps.every(s=>s.keys.length<=24)
+  if(pairable)batch(steps,2).forEach((pair,i)=>{
+   const first=2*i
+   if(pair.length===1)add('Assembly','Layout   /   '+(first+1)+' of '+steps.length,'Underside view. Align the bottom edges.',placement(d,parts,seams,pair[0],first))
+   else add('Assembly','Layout   /   '+(first+1)+' and '+(first+2)+' of '+steps.length,'Underside view. Work left to right. '+(d.numbers?'IDs correspond to the underside numbers.':'IDs are for placement only.'),pairedLayout(d,parts,seams,pair,first))
+  })
+  else steps.forEach((step,i)=>add('Assembly','Layout   /   '+(i+1)+' of '+steps.length,
    (builtIn?'Top view. ':'Underside view. ')+(d.numbers?'IDs correspond to the underside numbers.':'IDs are for placement only.')+' All bottom edges share one plane.',
    placement(d,parts,seams,step,i)))
  }
@@ -916,5 +1424,6 @@ export function guidePages(d,data,plan,patterns){
    mapArt(d,parts,seams,null,[264,371,406,360],true)+sculpture(d,parts,[728,366,427,370])+
    mono(46,590,'TOP VIEW   /   TILE IDs',14)+mono(525,590,'ASSEMBLED',14)+
    (edges.length?label(46,622,'Support each tile independently. '+(builtIn?'Tabs':'Keys')+' are for alignment only.',15,grey):''))
- return pages.map(({art,title,stage},i)=>({title,svg:frame(name,art,i,pages.length,method+'   /   '+stage.toUpperCase(),sawInches(d))}))
+ pages.unshift(cover(d,parts,pages,name,connections,bench(d,r-l,u-b,Math.max(...parts.map(t=>t.h)))))
+ return pages.map(({art,title,stage},i)=>({title,svg:frame(i?name:'Build guide',art,i,pages.length,method+'   /   '+stage.toUpperCase(),sawInches(d))}))
 }

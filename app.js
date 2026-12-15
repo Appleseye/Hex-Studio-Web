@@ -91,11 +91,12 @@ function remember(refit=false){
  if(undo.length>80)undo.shift()
  redo.length=0
 }
-function replace(value){begin();remember(true);d=clone(value);selected=new Set();refresh('Angle');tab('shape');highlight('views','view','Angle')}
+function replace(value){if(value.layout!==d.layout)keepLayout();begin();remember(true);d=clone(value);selected=new Set();refresh('Angle');tab('shape');highlight('views','view','Angle')}
 function back(from,to){
  if(!from.length)return
  const {doc,refit}=from.pop()
  to.push({doc:clone(d),refit})
+ if(doc.layout!==d.layout)keepLayout()
  const resize=doc.width!==d.width
  d=doc;editStart=null;selected=new Set()
  refresh(refit||resize&&mode==='3D')
@@ -568,14 +569,32 @@ $('browse').onclick=()=>{
 }
 $('libClose').onclick=()=>library.close()
 library.onclick=e=>{if(e.target===library)library.close()}
+// One latest draft per tiling, plus the last active design. Explicit Save
+// still keeps multiple variants of the same layout.
 const drafts=new Map()
+const draftKey=id=>storage+':layout:'+id
+function keepLayout(){
+ const id=d.layout||'hex'
+ drafts.set(id,clone(d))
+ try{localStorage.setItem(draftKey(id),JSON.stringify(d))}
+ catch{message('Other layouts will only last until reload. Save a copy.')}
+}
+function previousLayout(id){
+ if(drafts.has(id))return drafts.get(id)
+ try{
+  const value=localStorage.getItem(draftKey(id))
+  if(value){
+   const doc=restoreDesign(JSON.parse(value))
+   if((doc.layout||'hex')===id)return doc
+  }
+ }catch{message('Could not restore this layout. Opening a study.')}
+}
 $('layouts').onclick=e=>{
  const next=e.target.closest('button')?.dataset.layout
  if(!next)return
  library.close()
  if(next===(d.layout||'hex'))return
- drafts.set(d.layout||'hex',clone(d))
- replace(drafts.get(next)??presetWithBuild(gallery(next==='hex'?undefined:next)[0]))
+ replace(previousLayout(next)??presetWithBuild(gallery(next==='hex'?undefined:next)[0]))
 }
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
@@ -810,6 +829,7 @@ function controls(){
   $(id+'Label').textContent=title+(inch?' (in)':' (mm)')
   $(id).value=inch?inches(v):v
  }
+ $('baseHelp').textContent=d.plate!==false?'Adds separate '+stockSize(9,inch)+' base stock. Switch off for open backs with U or flat keys.':'Open back. Auto uses flat keys where the U-shaped legs would collide.'
  $('boardHelp').textContent='Grain follows length. Use clear dimensions after trimming defects. Applies to each thickness.'
  $('sheetMode').value=d.sheetMode||'saw'
  $('wrapLabel').hidden=!cnc
@@ -849,7 +869,7 @@ function controls(){
  $('wood').hidden=d.method!=='panel'
  $('stock').value=String(d.thickness??3)
  if($('stock').selectedIndex<0)$('stock').value=''
- $('showKeyOption').hidden=!uKey(d)
+ $('showKeyOption').hidden=d.method!=='panel'||!data.edges.length
  for(const opt of $('join').options)if(rimJoin(opt.value))opt.disabled=!openBack(d)
  $('join').value=d.join||'butterfly'
  $('lid').value=lid(d)
@@ -860,7 +880,13 @@ function controls(){
  $('method').value=d.method||'print'
  Object.assign($('thickness'),{min:display(1),max:display(24),step:'any',value:inch?inches(d.thickness??3):display(d.thickness??3)})
  $('sideStock').hidden=d.method!=='panel'
- $('stockInfo').textContent=d.method==='panel'?(uKey(d)?'Open · one slot setup':openBack(d)?blockDepth(d.thickness)?'Open · two blocks per key':'Open · slots in walls':stockSize(9,inch)+' base')+' · '+stockSize(top,inch)+' cap':''
+ $('stockInfo').textContent=d.method==='panel'?(openBack(d)?'Open back':stockSize(9,inch)+' base')+' · '+stockSize(top,inch)+' cap':''
+ if(d.method==='panel'&&data.edges.length){
+  if(openBack(d)&&!uKey(d)&&blockDepth(d.thickness)){
+   $('stockInfo').textContent+='. '+2*data.edges.length+' backing blocks support the pockets in these thin walls. Choose Auto under Tile connection to use through-slots instead.'
+  }else if(uKey(d))$('stockInfo').textContent+='. One slot in each adjoining wall. No backing blocks.'
+  else $('stockInfo').textContent+='. Pockets cut directly into the '+(openBack(d)?'walls.':'base.')
+ }
 
  solidControls()
  if(data.buildIssue)$('stockInfo').textContent=data.buildIssue
@@ -1027,7 +1053,7 @@ function exportSnapshot(){
  }
  const method=$('method').value
  const name=filename()+(method==='print'?'':method==='cnc'&&!isCNC(d)?'-solid':'-'+method),key='hexstudio:export:'+name.toLowerCase()
- const snapshot=(d.method==='panel'?'kit-19/':'kit-9/')+JSON.stringify(validate(d))+(inch?'in':'mm')+($('references').checked?'/refs':'')+(d.method==='panel'&&$('aids').checked?'/aids':'')
+ const snapshot=(d.method==='panel'?'kit-22/':'kit-9/')+JSON.stringify(validate(d))+(inch?'in':'mm')+($('references').checked?'/refs':'')+(d.method==='panel'&&$('aids').checked?'/aids':'')
  let last=revisions.get(key)
  try{const saved=JSON.parse(localStorage.getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
  const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1
@@ -1043,8 +1069,9 @@ $('file').onchange=async()=>{
 }
 function dialog(html){$('content').innerHTML=html;$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
-$('help').onclick=()=>{dialog('<h2>Make a tiled sculpture</h2><p><a href="https://appleseye.github.io/Hex-Studio-Web/triptych/" target="_blank" rel="noopener">Watch Triptych · Walnut panel build film (3:24)</a></p><p>Choose Browse layouts to switch tile geometry. Switching layouts keeps your other drafts until you reload. Save a copy to keep each design. Erase removes one tile at a time. Wide erase also clears tiles sharing an edge. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p><label>Navigation <select id="navigation"><option value="auto">Auto</option><option value="pad">Touchpad</option><option value="mouse">Mouse</option></select></label></p><p>Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan.</p><p> Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Set bevels in Shape. Choose colors and materials in Finish. Switch units beside the sculpture dimensions. Open Build for manufacturing method, joinery and underside numbers. Export checks connections and bed size. The ZIP includes files for your manufacturing method, PDF drawings and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>');navigationPreference($('navigation'))}
+$('help').onclick=()=>{dialog('<h2>Make a tiled sculpture</h2><p><a href="https://appleseye.github.io/Hex-Studio-Web/triptych/" target="_blank" rel="noopener">Watch Triptych · Walnut panel build film (3:24)</a></p><p>Choose Browse layouts to switch tile geometry. This browser keeps the latest draft for each layout. Save a file to keep multiple designs of the same layout or move to another device. Erase removes one tile at a time. Wide erase also clears tiles sharing an edge. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p><label>Navigation <select id="navigation"><option value="auto">Auto</option><option value="pad">Touchpad</option><option value="mouse">Mouse</option></select></label></p><p>Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan.</p><p> Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Set bevels in Shape. Choose colors and materials in Finish. Switch units beside the sculpture dimensions. Open Build for manufacturing method, joinery and underside numbers. Export checks connections and bed size. The ZIP includes files for your manufacturing method, PDF drawings and an editable design. Save downloads an editable design. Work stays in this browser.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>');navigationPreference($('navigation'))}
 $('showKeys').onchange=()=>scene?.showKeys($('showKeys').checked)
+$('keyView').onclick=()=>$('showKeys').click()
 $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('method').onchange=$('thickness').onchange=e=>{
  if(e.target.id==='stock'&&!$('stock').value){
   $('thickness').focus();$('thickness').select();return
@@ -1057,7 +1084,12 @@ $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('
  const next=$('method').value
  begin();remember()
  if(next==='panel'&&!d.join&&d.thickness==null){
-  d.thickness=inch?12.7:12;$('join').value='straight'
+  d.thickness=inch?12.7:12
+  // New panel jobs use matching stock and open backs. Preserve existing
+  // stock, kerf, plate and joinery choices on import or method changes.
+  if(d.plate===undefined)$('plate').checked=false
+  $('join').value=$('plate').checked?'straight':'auto'
+  d.kerf??=inch?3.175:3
  }
  if(next==='cnc'&&d.method!=='cnc'&&!d.solidMode)d.solidMode='manual'
  if(next==='cnc'&&d.method!=='cnc'&&!d.keySize)d.keySize=inch?'autoIn':'autoMM'
@@ -1132,11 +1164,11 @@ function review(){
   const pair=!data.joint.error&&testPair(d,data)
   $('testFit').disabled=!!pending||!pair
   $('testFit').textContent=pending?.fit?'Building test fit…':'Download test fit'
-  $('fitNote').textContent=data.joint.error||(pair?builtIn?'Two wall sections with a built-in tab and matching socket. No loose key.':'Two wall sections and one matching '+(data.joint.id+.1)+' × '+keyDepth({resolvedKey:data.joint.id})+' mm key. Test before printing the kit.':'Draw two tiles sharing a keyed edge to test the fit.')
+  $('fitNote').textContent=data.joint.error||(pair?builtIn?'Two wall sections with a built-in tab and matching socket. No loose key.':'Two wall sections and one matching key, '+stockSize(data.joint.id+.1,inch)+' long × '+stockSize(keyDepth({resolvedKey:data.joint.id}),inch)+' deep. Test before printing the kit.':'Draw two tiles sharing a keyed edge to test the fit.')
  }
  $('kitContents').textContent=(print?'Ready-to-slice plates and individual STLs':panel?'Cut lists, stock layouts and 1:1 Letter templates'+(d.sheetMode==='cnc'?' with STEP parts and CNC DXFs':''):isCNC(d)?'STEP solids and CNC DXFs':'Solid stock dimensions and 1:1 Letter templates')+', illustrated guide, PDF drawings, underside map, instructions and editable design.'
  if(!pending)$('kit').textContent=print?'Download STL kit':panel?'Download panel kit':isCNC(d)?'Download CNC kit':'Download solid stock kit'
- $('methodHelp').textContent=print?builtIn?'Print face down. Inspect the ramp in your slicer and test before printing the set.':'Print face down. For older 6.2 mm pockets, reprint from the original ZIP.':openBack(d)?'Bond blocks flush inside the open rim. Cut pockets after bonding. Recess IDs under the cap before assembly.':panel?'Bond the wall ring between the base and cap.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
+ if(!panel)$('methodHelp').textContent=print?builtIn?'Print face down. Inspect the ramp in your slicer and test before printing the set.':'Print face down. For older 6.2 mm pockets, reprint from the original ZIP.':'Solid tiles with shallow underside pockets. Check stock, tooling and fit before machining. No toolpaths.'
  const {parts,edges}=data
  const groups=connectionGroups(data)
  let large=[]
@@ -1147,8 +1179,11 @@ function review(){
   }
   large=lastPlan.large
   const count=lastPlan.bins.length
-  $('plateNote').textContent=(large.length?'Adjust bed or tile size.':count+' plate'+(count===1?'':'s')+(builtIn?' with built-in tabs.':' including keys.'))+' '+margin+' mm edge margin · '+gap+' mm between parts.'
+  $('plateNote').textContent=(large.length?'Adjust bed or tile size.':count+' plate'+(count===1?'':'s')+(builtIn?' with built-in tabs.':' including keys.'))+' '+stockSize(margin,inch)+' edge margin · '+stockSize(gap,inch)+' between parts.'
  }
+ let issue
+ const flag=(id,label,reason)=>{issue??={id,label,reason}}
+ if(groups!==1)flag('drawing','Edit footprint',groups?'The design has '+groups+' separate groups. Connect them along shared edges or remove isolated tiles.':'Draw at least one tile.')
  const lines=[parts.length+(parts.length===1?' tile':' tiles')+' / '+edges.length+(builtIn?' built-in tab':' key')+(edges.length===1?'':'s')]
  const bodies=panel?panelFamilies(parts).length:bodyGroups(parts).length
  if(bodies<parts.length)lines.push(panel?bodies+' panel outline'+(bodies===1?'':'s')+'. Each tile has its own cut heights and seat locations.':bodies+' distinct bodies before numbering. Matching tiles share a drawing.')
@@ -1156,9 +1191,8 @@ function review(){
   const pos=parts.flatMap(t=>t.points.map(p=>(i?t.y:t.x)+p[i]))
   return display(+(Math.max(...pos)-Math.min(...pos)).toFixed(3))
  }).join(' x ')+(inch?' in':' mm')+' assembled footprint')
- if(d.layout==='voronoi')lines.push(uKey(d)?'Only seams with room for a slot in both walls receive keys. Try thinner stock if groups separate.':'Keys use only seams with space for both support pads. Increase seed spacing if groups separate.')
- if(!groups)lines.push('Draw at least one tile before downloading.')
- if(groups>1)lines.push(groups+' separate groups. Draw a bridge or erase loose tiles.')
+ if(d.layout==='voronoi')lines.push(uKey(d)?'Only seams with room for a slot in both walls receive keys. Try thinner stock if groups separate.':'Keys use only seams with room for the connection on both sides. Increase seed spacing if groups separate.')
+
  let invalid=false
  if(panel){
   $('methodHelp').textContent=$('lid').selectedOptions[0].text+' · '+stockSize(capSize(d),inch)+' / '+$('join').selectedOptions[0].text+'. Check measured stock and test a pair before cutting the batch.'
@@ -1167,15 +1201,18 @@ function review(){
   const short=[],blocked=[],low=[],marks=[],fit=fitFork(d,parts,edges),f=uKey(d)?fork(fit):null
   for(const t of parts){
    if(badBevel)break
-   try{wallSet(t,d)}catch(err){(err.message.includes('number')?marks:short).push(t.i+1);continue}
+   try{wallSet(t,d)}catch(err){(err.message.includes('number')?marks:err.message.includes('height')?low:short).push(t.i+1);continue}
    if(f&&t.sides.length&&t.h+1e-5<(fit.flatSides[t.i].size===t.sides.length?f.web+capSize(d)+1:f.minHeight))low.push(t.i+1)
    else if(openBack(d))try{checkSupports(t,d.thickness,fit)}catch{blocked.push(t.i+1)}
   }
-  if(short.length)lines.push('Insufficient room for panels or joints on tiles '+short.join(', ')+'. Reduce wall or cap thickness, or increase tile width or height.')
-  if(low.length)lines.push('Raise tiles '+low.join(', ')+' or use a thinner cap.')
-  if(blocked.length&&f)lines.push('Key clearance fails on tiles '+blocked.join(', ')+(d.join==='u'?'. Try Auto or thinner key stock.':'. Try thinner key stock or larger edges.'))
-  else if(blocked.length)lines.push('Blocks would collide on tiles '+blocked.join(', ')+'. Enable the bottom plate or resize.')
-  if(marks.length)lines.push('No room for IDs on tiles '+marks.join(', ')+'. Disable numbers or increase width.')
+  if(badBevel)flag('r-bevel_height','Edit bevel height',lines.at(-1))
+  const showIssue=(id,label,reason)=>{flag(id,label,reason);lines.push(reason)}
+  if(short.length)showIssue('thickness','Review wall stock','Wall miters need more room on tiles '+short.join(', ')+'. Check stock thickness or increase the edge length.')
+  if(low.length)showIssue('r-minimum','Edit heights','Raise tiles '+low.join(', ')+' or use a thinner cap. Check individual height overrides.')
+  if(blocked.length)showIssue('join','Review connections',f?
+   'Key clearance fails on tiles '+blocked.join(', ')+(d.join==='u'?'. Try Auto or thinner key stock.':'. Try thinner key stock or larger edges.'):
+   'Blocks would collide on tiles '+blocked.join(', ')+'. Enable the bottom plate or resize.')
+  if(marks.length)showIssue('numbers','Review underside numbers','No room for IDs on tiles '+marks.join(', ')+'. Disable numbers or increase width.')
   invalid=badBevel||marks.length>0||short.length>0||blocked.length>0||low.length>0
   if(f&&edges.length&&!invalid)lines.push(keySummary(fit)+' · one slot setup · '+stockSize(f.slot,inch)+' wide × '+stockSize(f.depth,inch)+' from rim.'+(fit.uCount&&f.web<1.5*f.w-1e-6?' Reduced bridge. Test a scrap joint before cutting the batch.':''))
   if(f&&edges.length&&!invalid){
@@ -1192,18 +1229,23 @@ function review(){
   invalid=true
   lines.push('Number too close to an edge or pocket on tiles '+conflicts.join(', ')+'. Disable underside numbers or enlarge the tiles.')
  }
+ if(conflicts.length)flag('numbers','Review underside numbers',lines.at(-1))
  if(method==='cnc'){
-  if(data.joint.error)invalid=true
+  if(data.joint.error){invalid=true;flag('keySize','Review key size',data.joint.error)}
   if(data.joint.error)lines.push(data.joint.error)
   else if(edges.length)lines.push('No load rating. Do not lift or hang the assembly by its keys.')
  }
  if(builtIn&&edges.length)lines.push('No loose keys. Assemble upright in guide order. Tabs slide apart vertically. Support every tile.')
  else if(print&&edges.length)lines.push('Alignment only. Support the entire sculpture independently. Do not lift or hang it by the keys.')
- if(print&&data.joint.error){invalid=true;lines.push(data.joint.error)}
+ if(print&&data.joint.error){
+  invalid=true
+  flag(data.joint.error.includes('height')?'r-minimum':'r-width','Edit dimensions',data.joint.error)
+ }
  if(print&&large.length)lines.push('Outside usable print area or build height: tile '+large[0].id+(large.length>1?' and '+(large.length-1)+' more':''))
- if(groups===1&&print&&!large.length)lines.push('Slice each plate as one object, by layer. Check brims and purge lines.')
+ if(print&&large.length)flag('machine','Review printer size',lines.at(-1))
+ if(groups===1&&print&&!large.length&&!invalid)lines.push('Slice each plate as one object, by layer. Check brims and purge lines.')
  if(d.layout)lines.push('Physical fit untested. Verify a sample first.')
- if(data.buildIssue){invalid=true;lines.push(data.buildIssue)}
+ if(data.buildIssue){invalid=true;flag(data.buildIssue.includes('bevel')?'r-bevel_height':data.buildIssue.includes('height')?'r-minimum':'r-width','Edit dimensions',data.buildIssue)}
  $('aidBox').hidden=!panel
  $('budget').hidden=!panel||invalid||!parts.length
  if(!$('budget').hidden){
@@ -1215,13 +1257,27 @@ function review(){
    const ids=plan.oversize.slice(0,4).join(', ')+(plan.oversize.length>4?' and '+(plan.oversize.length-4)+' more':'')
    lines.push('Oversize blanks · '+ids+'. Minimum stock for this grain direction · '+minDim(plan.neededWidth)+' wide × '+minDim(plan.neededLength)+' long. Choose larger stock, change grain or reduce part size.')
   }
+  if(plan.oversize.length)flag(!plan.limits.lumber?'r-width':plan.neededWidth>plan.limits.H?'boardWidth':'boardLength',plan.limits.lumber?'Review board size':'Edit dimensions',lines.at(-1))
   if(plan.wrap)lines.push(plan.splits.length?plan.splits.length+' wall runs split. See breakdown.':'All wall runs continuous.')
   const [stock,area,...more]=estimate(d,data,inch,plan)
   $('budget').firstElementChild.textContent=stock
   $('budget').children[1].textContent=area
   $('breakdown').textContent=more.join('\n\n')
  }
- $('checks').textContent=lines.map(labelMM).join('\n')
+ $('correction').hidden=!issue
+ $('reason').textContent=issue?labelMM(issue.reason):''
+ $('fix').textContent=issue?.label||''
+ $('fix').onclick=()=>{
+  if(!issue)return
+  const {id}=issue
+  if(id==='drawing'){changeMode('Draw');$('review').hidden=true;return}
+  if(id.startsWith('r-'))tab('shape')
+  if(id==='numbers')$('markOptions').open=true
+  const field=$(id)
+  field.scrollIntoView({block:'center'})
+  field.focus({preventScroll:true})
+ }
+ $('checks').textContent=lines.filter(v=>v!==issue?.reason).map(labelMM).join('\n')
  $('kit').disabled=!!pending||groups!==1||invalid||(print&&!!large.length)
  requestFilament(print&&groups===1&&!invalid&&!large.length)
  $('seeJigs').disabled=benchLoading||$('kit').disabled
@@ -1247,7 +1303,7 @@ $('guide').onclick=()=>{
  guideLoading=true
  $('guide').disabled=true
  $('guide').textContent='Preparing guide…'
- worker.postMessage({id:rev,d,mode:'guide',inch,stem:filename()})
+ worker.postMessage({id:rev,d,mode:'guide',inch,aids:$('aids').checked,stem:filename()})
 }
 function guideReady(){
  guideLoading=false

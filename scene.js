@@ -1,12 +1,13 @@
-import {fitFork,forKey,checkSupports,wallSet} from './fabrication.js'
+import {fitFork,forKey,checkSupports,wallSet,seatLocations,keySummary} from './fabrication.js'
+import {keyPart} from './cam.js'
 import {surfaceShader} from './surfaces.js'
 import {cutFrame} from './groups.js'
-import {bondLines,keyDepth} from './joints.js'
+import {bondLines,keyDepth,samplePath} from './joints.js'
 import {timber,finishUniforms} from './timber.js'
 import {sheetPlan} from './sheets.js'
 import {panelID,straight} from './fabrication.js'
 import {woods,lighting,vertical} from './wood.js'
-import {fork,uKey,lid,capSize,supports,openBack,base,panels} from './fabrication.js'
+import {fork,uKey,lid,capSize,supports,openBack,base,panels,blockDepth} from './fabrication.js'
 import {navigation} from './navigation.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -120,6 +121,30 @@ export function gridBounds(parts){
  return {left,back,sx:Math.max(...xs)-left,sy:back-Math.min(...ys)}
 }
 
+// One installation per shared edge. Through-slot keys stand in the XZ plane.
+// Pocket keys lie in XY with the underside of the key flush at z = 0.
+export function panelKeys(d,{parts,edges}){
+ const rim=uKey(d)
+ const seats=rim?null:parts.map(t=>seatLocations(t,d.thickness))
+ const plan=rim?d.plan:edges.map(([i,,s])=>({i,a:seats[i][parts[i].sides.indexOf(s)],flat:false}))
+ const groups=[]
+ for(const flat of [false,true]){
+  const group=plan.filter(p=>p.flat===flat)
+  if(!group.length)continue
+  const {path,h}=keyPart(forKey(d,flat))
+  const shape=new T.Shape(samplePath(path,Math.PI/80).map(p=>new T.Vector2(...p)))
+  const g=new T.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false})
+  if(rim){g.translate(0,0,-h/2);g.rotateX(Math.PI/2)}
+  const keys=new T.InstancedMesh(g,new T.MeshStandardMaterial({color:flat?0x71dacc:0xe1ad68,roughness:.7}),group.length)
+  group.forEach(({i,a:p},k)=>{
+   const t=parts[i]
+   keys.setMatrixAt(k,new T.Matrix4().makeRotationZ(p.angle*Math.PI/180).setPosition(t.x+p.x,t.y+p.y,0))
+  })
+  groups.push(keys)
+ }
+ return groups
+}
+
 export function createScene(host,select,hover,onOrbit){
  const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'})
  renderer.setPixelRatio(Math.min(devicePixelRatio,2))
@@ -153,6 +178,16 @@ export function createScene(host,select,hover,onOrbit){
  light.shadow.mapSize.set(resolution,resolution)
  light.shadow.normalBias=.22;light.shadow.bias=-.00012;light.shadow.radius=resolution/170;light.shadow.intensity=.53
  const connectors=new T.Group()
+ const keyPreview=host.querySelector('#keyPreview'),keyView=host.querySelector('#keyView'),keyContext=host.querySelector('#keyContext')
+ connectors.visible=false
+ let keyLabel='',backing='',empty=''
+ function showKeys(on){
+  connectors.visible=on
+  keyView.dataset.installed=String(on)
+  keyView.textContent=(on?'Hide ':'Show ')+keyLabel
+  keyContext.textContent=backing||(on?'':empty)
+  queue()
+ }
  const bounce=new T.HemisphereLight(0x000000,0xffead8,.62)
  bounce.position.set(0,0,1)
  scene.add(connectors,tiles,light,light.target,bounce)
@@ -258,6 +293,8 @@ export function createScene(host,select,hover,onOrbit){
   if(!host.clientWidth)return
   if(framing&&!framedRotation.equals(cam.quaternion)){centerWindow();framedRotation.copy(cam.quaternion)}
   floor.visible=cam.position.z>orbit.target.z
+  const hideKeys=!connectors.children.length||cam.position.z>=orbit.target.z-.001
+  if(keyPreview.hidden!==hideKeys)keyPreview.hidden=hideKeys
   contact.visible=floor.visible
   if(focus)focus.visible=orbit.getPolarAngle()<Math.PI/2
   renderer.render(scene,cam)
@@ -346,7 +383,8 @@ export function createScene(host,select,hover,onOrbit){
     // Bake cavity shading into the actual triangles. This keeps IDs and
     // socket floors legible even when the camera looks straight inside.
     const pos=g.attributes.position,norm=g.attributes.normal
-    const depth=keyDepth({...d,resolvedKey:t.resolvedKey})
+    const depth=uKey(d)?fork(d).depth:keyDepth({...d,resolvedKey:t.resolvedKey})
+    const socketShade=d.method==='panel'?.35:.075
     const color=new Float32Array(pos.count*3)
     for(let j=0;j<pos.count;j+=3){
      const z=(pos.getZ(j)+pos.getZ(j+1)+pos.getZ(j+2))/3
@@ -354,7 +392,7 @@ export function createScene(host,select,hover,onOrbit){
      const interior=nx*pos.getX(j)+ny*pos.getY(j)<t.flat/2-.7
      let light=1
      if(nz<-.99){
-      light=z<.01?1.45:Math.abs(z-depth)<.01?.075:Math.abs(z-(openBack(d)?t.h-capSize(d)+.6:d.method==='cnc'||d.method==='panel'?.6:t.h-1.8))<.01?.035:.72
+      light=z<.01?1.45:Math.abs(z-depth)<.01?socketShade:Math.abs(z-(openBack(d)?t.h-capSize(d)+.6:d.method==='cnc'||d.method==='panel'?.6:t.h-1.8))<.01?.035:.72
      }else if(nz<.1&&interior)light=.33
      else if(nz>0&&nz<1)light=1+.18*Math.sin(Math.PI*nz)
      for(let v=j;v<j+3;v++){
@@ -388,11 +426,17 @@ export function createScene(host,select,hover,onOrbit){
         segments.push(...t.points[i],0,...inner,0,...inner,0,...inner,z1)
        })
       }
+      const plateSeats=z0&&detail?seatLocations(t,d.thickness):[]
       t.points.forEach((p,i)=>{
        const q=t.points[(i+1)%t.n]
        segments.push(...p,z0,...p,style==='overlay'?z1:t.h)
        if(style==='overlay')segments.push(...p,z1,...q,z1)
-       if(z0)segments.push(...p,z0,...q,z0)
+       if(z0){
+        segments.push(...p,z0,...q,z0)
+        const seat=plateSeats.find(s=>s.side===i)
+        const lines=seat?bondLines([p,q],0,straight(d),seat.offset):[[p,q]]
+        for(const [a,b] of lines)segments.push(...a,0,...b,0)
+       }
       })
       const joints=new T.BufferGeometry()
       joints.setAttribute('position',new T.Float32BufferAttribute(segments,3))
@@ -408,20 +452,15 @@ export function createScene(host,select,hover,onOrbit){
   for(const m of previous.values())m.traverse(o=>{o.geometry.dispose();o.material.dispose()})
   for(const child of connectors.children){child.dispose();child.geometry.dispose();child.material.dispose()}
   connectors.clear()
-  if(uKey(d)&&data.edges.length&&tiles.children.every(m=>m.userData.detail)){
-   for(const flat of [false,true]){
-    const group=d.plan.filter(p=>p.flat===flat)
-    if(!group.length)continue
-    const f=fork(forKey(d,flat)),shape=new T.Shape(f.outline.map(p=>new T.Vector2(...p)))
-    const g=new T.ExtrudeGeometry(shape,{depth:f.keyStock,bevelEnabled:false})
-    g.translate(0,0,-f.keyStock/2);g.rotateX(Math.PI/2)
-    const keys=new T.InstancedMesh(g,new T.MeshStandardMaterial({color:flat?0x71dacc:0xe1ad68,roughness:.7}),group.length)
-    group.forEach(({i,a:p},k)=>{
-     const t=parts[i]
-     keys.setMatrixAt(k,new T.Matrix4().makeRotationZ(p.angle*Math.PI/180).setPosition(t.x+p.x,t.y+p.y,0))
-    })
-    connectors.add(keys)
-   }
+  if(d.method==='panel'&&data.edges.length&&!issues.length&&tiles.children.every(m=>m.userData.detail)){
+   connectors.add(...panelKeys(d,data))
+   const n=data.edges.length
+   backing=openBack(d)&&!uKey(d)&&blockDepth(d.thickness)?2*n+' backing blocks':''
+   empty=uKey(d)?'Empty slots':'Empty pockets'
+   keyLabel=uKey(d)?keySummary(d):n+(straight(d)?' straight':' butterfly')+' key'+(n===1?'':'s')
+   keyView.style.setProperty('--key-color',d.flatCount?d.uCount?'linear-gradient(90deg,#e1ad68 50%,#71dacc 50%)':'#71dacc':'#e1ad68')
+   keyView.title=(uKey(d)?'Teal flat keys sit flush in the slots. Gold U-keys wrap around the walls.':'Gold keys fit the recessed pockets.')+' Preview only. The cut list stays the same.'
+   showKeys(connectors.visible)
   }
   bounds.setFromObject(tiles)
   const center=bounds.getCenter(new T.Vector3()),r=Math.max(100,bounds.getSize(new T.Vector3()).length()*.55)
@@ -482,5 +521,5 @@ export function createScene(host,select,hover,onOrbit){
  canvas.addEventListener('pointerup',e=>{if(start&&e.button===0&&Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)<4)select(hit(e));start=null})
  canvas.addEventListener('pointermove',e=>{if(!e.buttons)hover(hit(e),e)})
  canvas.addEventListener('pointerleave',()=>hover())
- return {surface:value=>{surface.value=value;queue()},showKeys:on=>{connectors.visible=on;queue()},known:()=>tiles.children.map(m=>m.userData.detail?m.userData.signature:null),plane,gridTint,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
+ return {surface:value=>{surface.value=value;queue()},showKeys,known:()=>tiles.children.map(m=>m.userData.detail?m.userData.signature:null),plane,gridTint,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
 }

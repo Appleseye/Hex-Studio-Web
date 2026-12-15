@@ -121,7 +121,7 @@ export function samplePath(poly,step=Math.PI/24){
 // The block-to-wall glue line is exposed on each side of a pocket.
 // Intersect the same offset curve used to form the cut with the bond plane.
 const panelSeat=samplePath(butterfly(1,.1),Math.PI/80)
-export function bondLines([a,b],thickness,rectangular){
+export function bondLines([a,b],thickness,rectangular,offset){
  let gap=rectangular&&thickness<=8.1?4.1:0
  if(!rectangular)panelSeat.forEach(([x,y],i)=>{
   const [u,v]=panelSeat[(i+1)%panelSeat.length]
@@ -130,5 +130,7 @@ export function bondLines([a,b],thickness,rectangular){
  })
  if(!gap)return [[a,b]]
  const span=Math.hypot(a[0]-b[0],a[1]-b[1])
- return [[a,b],[b,a]].map(([p,q])=>[p,p.map((v,i)=>v+(q[i]-v)*(.5-gap/span))])
+ const center=offset??span/2
+ return [[a,b,center],[b,a,span-center]].filter(([, ,length])=>length>gap)
+  .map(([p,q,length])=>[p,p.map((v,i)=>v+(q[i]-v)*((length-gap)/span))])
 }

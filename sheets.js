@@ -1,3 +1,4 @@
+import {shopLayout} from './keyRuns.js'
 import {fitFork,base,forKey,inchKeys} from './fabrication.js'
 import {cutFrame} from './groups.js'
 import {contours,polyline} from './cam.js'
@@ -46,7 +47,9 @@ function blanks(d,{parts,edges}){
  }
  for(let i=0;i<edges.length;i++){
   const p=u?fork(forKey(d,d.plan[i].flat)).outline:rect(16,straight(d)?8:8.13)
-  list.push(blank('K'+(i+1),u?fork(d).keyStock:straight(d)?6:6.2,'key',p))
+  const key=blank('K'+(i+1),u?fork(d).keyStock:straight(d)?6:6.2,'key',p)
+  if(u||straight(d))key.repeatKey=u?(d.plan[i].flat?'flat':'u'):'straight'
+  list.push(key)
  }
  return list
 }
@@ -79,13 +82,13 @@ function pack(W,H,items,across,wrap,gap,margin,groupPlates=false,byHeight=false,
   if(byHeight&&wall(b)){
    if(lastWall&&Math.abs(lastWall.h-b.h)<1e-7&&lastWall.x+b.w<=width+1e-7)row=lastWall
   }else for(const bin of bins){
-   row=bin.rows.find(r=>(!isolateKeys||r.keyRow===(b.parts[0].kind==='key'))&&r.x+b.w<=width+1e-7&&r.h>=b.h-1e-7)
+   row=bin.rows.find(r=>(!isolateKeys||r.keyRow===(b.parts[0].repeatKey||b.parts[0].kind==='key'))&&r.x+b.w<=width+1e-7&&r.h>=b.h-1e-7)
    if(row)break
   }
   if(!row){
    let bin=bins.find(v=>v.y+b.h<=height+1e-7)
    if(!bin){bin={rows:[],items:[],y:0};bins.push(bin)}
-   row={x:0,y:bin.y,h:b.h,keyRow:b.parts[0].kind==='key'};bin.rows.push(row);bin.y+=b.h+gap
+   row={x:0,y:bin.y,h:b.h,keyRow:b.parts[0].repeatKey||b.parts[0].kind==='key'};bin.rows.push(row);bin.y+=b.h+gap
    row.bin=bin
   }
   if(byHeight&&wall(b))lastWall=row
@@ -239,11 +242,13 @@ const text=(x,y,s,size=13,anchor='start')=>`<text x="${x}" y="${y}" font-size="$
 const start='<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" font-family="monospace" fill="#233648"><rect width="1000" height="707" fill="white"/>'
 const box=(x,y,w,h,fill)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="#324955" stroke-width=".55"/>`
 export function sheetFiles(plan,inch,includeTables=true,cam=null){
- const {bins,cnc,wrap,gap,margin}=plan,unit=inch?'in':'mm',dim=n=>inch?+(n/25.4).toFixed(4):+n.toFixed(3)
+ const {bins,cnc,wrap,gap,margin}=shopLayout(plan),unit=inch?'in':'mm',dim=n=>inch?+(n/25.4).toFixed(4):+n.toFixed(3)
  const csvSize=n=>+(inch?n/25.4:n).toFixed(6)
  const layout={method:'panel',sheetMode:cnc?'cnc':'saw',inch}
  const mark=(n,fit=false)=>inch?paperInches(layout,n,fit):shopSize(n,false)
+ const runs=bins.some(b=>b.items.some(p=>p.run))
  const pages=[],files={},table=['sheet,strip,id,kind,rotation_ccw_deg,'+['stock','x','y','width','height','strip_size','rough_width','rough_height','board_width','board_height'].map(k=>k+'_'+unit).join(',')]
+ if(runs)table[0]+=',strip_first_key,'+['parent_x','parent_y','parent_width','parent_height'].map(k=>k+'_'+unit).join(',')
  for(const {number,items,stock,across,boardW:W,boardH:H} of bins){
   const name='sheet-'+String(number).padStart(3,'0')
 
@@ -259,6 +264,21 @@ export function sheetFiles(plan,inch,includeTables=true,cam=null){
   const rows=[]
   for(const p of items){
    const {id,kind,w,h,x,y,shape,strip,stripSize}=p,ww=w*scale,hh=h*scale
+   if(p.run){
+    const {blanks}=p.run
+    map+=box(X(x),Y(y+h),ww,hh,'#fff1df')
+    for(const q of blanks){
+     const coords=q.outline.map(([u,v])=>[x+u,y+v])
+     map+='<polygon points="'+coords.map(([u,v])=>[X(u),Y(v)]).join(' ')+'" fill="'+colors.key+'" stroke="#264755" stroke-width=".6"/>'
+     const size=Math.min(13,p.netW*scale/(q.id.length*.66),p.netH*scale*.46)
+     if(size>=3)map+=text(X(x+q.dx+p.netW/2),Y(y+q.dy+p.netH/2)+size*.33,q.id,size,'middle')
+     table.push([number,strip,q.id,kind,0,...[stock,x+q.dx,y+q.dy,p.netW,p.netH,stripSize].map(csvSize),'','',csvSize(W),csvSize(H),id,...[x,y,w,h].map(csvSize)].join(','))
+     outline('REF_DETAIL_DO_NOT_CUT',coords)
+    }
+    outline('CUT_OUTSIDE_BLANK',rect(w,h).map(([a,b])=>[x+a,y+b]))
+    rows.push([strip,id+' x'+blanks.length,...[x,y,w,h,stripSize].map((n,j)=>j>=2?roughMark(n,inch):mark(n,true))])
+    continue
+   }
    const pts=shape.map(([u,v])=>[u+x,v+y])
    map+=box(X(x),Y(y+h),ww,hh,'#fbfcfc')+`<polygon points="${pts.map(([a,b])=>[X(a),Y(b)]).join(' ')}" fill="${colors[kind]}" stroke="#264755" stroke-width=".6"/>`
    const size=Math.min(13,ww/(id.length*.66),hh*.46)
@@ -282,13 +302,13 @@ export function sheetFiles(plan,inch,includeTables=true,cam=null){
    const key=kind==='key'||kind==='pad'
    rows.push([strip,id+(p.turn?' L':''),...[x,y,w,h,stripSize].map((n,j)=>
     !cnc&&j>=2?roughMark(n,inch):key&&j>=2?(inch?paperInches(layout,n,true):csvSize(n)):cnc?dim(n):mark(n,j<2))])
-   table.push([number,strip,id,kind,p.turn?90:p.degrees||0,...[stock,x,y,p.netW??w,p.netH??h,stripSize,w,h,W,H].map(csvSize)].join(','))
+   table.push([number,strip,id,kind,p.turn?90:p.degrees||0,...[stock,x,y,p.netW??w,p.netH??h,stripSize,w,h,W,H].map(csvSize)].join(',')+(runs?',,,,,':''))
   }
   files[name+'.dxf']=[...dx,0,'ENDSEC',0,'EOF',''].join('\r\n')
   pages.push([name,map+text(40,586,'(0,0)    C = cap    B = base    T = tile / S = side    K = key   P = pad    |    '+(includeTables?'Coordinates follow.':'See layout CSV.'),14)+
    text(40,614,cnc?'Edge reserve '+dim(margin)+' '+unit+'. One bit gap for shared straight passes. Verify workholding and compensation.':'Rough blank dimensions follow the sheet axes. Gaps between blanks include kerf.',13)+
    text(40,641,cnc?'Top view. Underside operations need a flipped setup. Finish miters separately.':'White rectangles include trim. Color shows the final profile. Keep the lower left as the datum.',13)+
-   text(40,668,cnc?'DXF uses native file units. CUT_OUTSIDE profiles and wall blanks. REF layers are guides only. Check setups before CAM.':'Check the strip widths and kerf on your stock before cutting.',13)+'</svg>'])
+   text(40,668,cnc?'DXF uses native file units. CUT_OUTSIDE profiles and wall blanks. REF layers are guides only. Check setups before CAM.':runs?'K x qty = one strip starting at that key. Use the build guide for width and stop. Verify actual kerf.':'Check the strip widths and kerf on your stock before cutting.',13)+'</svg>'])
   if(!includeTables)continue
   for(let offset=0;offset<rows.length;offset+=32){
    let svg=header+text(40,84,(cnc?'BLANK':'ROUGH BLANK')+' SCHEDULE   /   '+unit.toUpperCase()+'   /   X right, Y up from sheet lower left   /   '+(across?'Vertical strips':'Horizontal strips'),14)

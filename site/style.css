@@ -294,6 +294,19 @@ button.primary:hover:enabled{background:#ffcca0}
 
 #backdropButton:hover,#backdropButton[aria-expanded=true]{background:#292831;color:white}
 #stage.studioOnly #backdrop{display:none}
+#keyPreview{position:absolute;bottom:16px;right:16px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:3px;max-width:calc(100% - 224px);padding:3px}
+#keyContext{padding:0 8px;color:#dfcdbd;font-size:12px}
+#keyContext:empty{display:none}
+#keyView{min-height:30px;padding:6px 10px;color:#fff2df;background:#503634;font:600 12px/1.25 Space}
+#keyView:hover{background:#49383a}
+#keyView[data-installed=true]::before{content:"";height:10px;width:10px;flex:none;border-radius:2px;background:var(--key-color)}
+#stage.studioOnly #keyPreview,#stage:has(#keyPreview:not([hidden])) #hint{display:none}
+#stage.split #keyPreview{bottom:62px;max-width:calc(100% - 32px)}
+@media(max-width:850px),(pointer:coarse) and (max-width:1100px){
+ #keyPreview{bottom:10px;right:10px;max-width:calc(100% - 118px)}
+ #keyView{min-height:34px}
+ #keyContext{font-size:11px;padding:0 4px}
+}
 
 #planes{grid-column:1/-1;border-top:1px solid var(--line);margin-top:3px;padding-top:7px;display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
 #planes small{grid-column:1/-1;margin-left:8px}
@@ -331,7 +344,10 @@ button.primary:hover:enabled{background:#ffcca0}
 #budget{margin-top:5px}
 #review:has(#kit:disabled) #checks{color:#ffd3af}
 #review:has(#kit:disabled){display:flex;flex-direction:column}
-#review:has(#kit:disabled) #checks{order:-1}
+#review #correction{order:-2;margin:9px 0 12px;padding:10px 12px;background:#fff2d9;border-left:3px solid #a84920;color:#522719;overflow-wrap:anywhere}
+#correction button{border:1px solid #9e694b;color:#6c2b13;margin-top:9px;white-space:normal;padding:7px 10px}
+#correction button:hover{background:#f3ddbd}
+#review:has(#kit:disabled) #checks{order:0}
 #review:has(#kit:disabled)>.row{order:-2}
 #review{margin:12px -6px -6px;padding:12px;outline:none;scroll-margin-top:8px}
 #budget{padding:10px 0;margin-bottom:10px;border-block:1px solid #604740;font-variant-numeric:tabular-nums}
@@ -470,7 +486,7 @@ aside input:checked[type=checkbox]{background:#94432c}
 #buildBox:has(#review:not([hidden])){border-color:#b38870}
 #review{border-color:#bdad95;background:#eae0ce;border-radius:3px}
 #checks,#review p,#review:has(#kit:disabled) #checks,#keyInfo,#stockInfo:not(:empty),#printKeyInfo,#levelInfo,#miniNote,#plaDetails,#plateNote,#stockHelp,#capHelp,#levelSummary,#fitNote{color:#5d5047}
-#review:has(#kit:disabled) #checks,#miniBox #miniNote.fitWarning{color:#902b19}
+#miniBox #miniNote.fitWarning{color:#902b19}
 #budget,#filament{border-color:#bda886}
 #budget b,#plaTotal{color:#563932}
 #swatches button,#species button,#stains button,#surfaceChoices button{border-radius:3px;border-color:#ccbdab}

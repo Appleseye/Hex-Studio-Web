@@ -14,7 +14,7 @@ Draw a pattern of tiles, turn it into a 3D relief and watch the shadows change a
 2. **Draw the footprint.** On desktop, use **Split** to edit the grid and see the sculpture side by side. On a phone, switch between **Draw** and **3D view**. Draw adds tiles and Erase removes them.
 3. **Shape the surface.** Try Ripple or Dunes, adjust the height bounds, then drag **Select** across a few tiles to give them a shared height. **Use pattern** returns those tiles to the generated surface.
 4. **Try a finish.** Compare stained oak under warm light with brushed metal or a textured print surface. Colors, textures and lighting affect the preview only.
-5. **Save your work.** Click **Save** to download an editable `.hex.json` file. You can reopen it on another device. Your browser remembers the last workspace, but other layout drafts last only until reload.
+5. **Save your work.** Click **Save** to download an editable `.hex.json` file. You can reopen it on another device. This browser keeps the latest draft per layout when local storage is available. Save a file for each version you want to keep.
 
 ![Atoll in Split view with an editable numbered Voronoi grid on the left and its turquoise relief on the right](docs/atoll.jpg)
 
@@ -51,7 +51,7 @@ For panel designs, enter the usable board dimensions in **Build**. In export rev
 
 ![Vortex viewed from underneath, with the U-keys visible across adjacent walls and the panel settings open](docs/panel.jpg)
 
-*The same Vortex from below. All 84 U-keys share one profile. In Panel construction, turn off Bottom plate and switch to Underside. Choose Auto, U-keys only or Flat keys only. Toggle Show installed keys to reveal the slots.*
+*The same Vortex from below. All 84 U-keys share one profile. In Panel construction, switch to Underside to inspect the empty slots or pockets. Use the button there to show the matching keys. Teal marks flat keys and gold marks U-keys or pocket keys. This preview leaves the cut list unchanged.*
 
 **Before you build**, test one joint with your actual material. Keys align adjacent tiles and have no load rating. Support each tile independently. Verify tooling, clearance and workholding in CAM before machining. Hex Studio leaves toolpaths to your CAM software.
 

@@ -14,7 +14,13 @@
 <main>
  <section id="workspace">
   <div id="stage">
-   <div id="three"><div id="fallback" hidden>3D needs WebGL 2. Use Draw to edit your design.</div></div>
+   <div id="three">
+    <div id="fallback" hidden>3D needs WebGL 2. Use Draw to edit your design.</div>
+    <div class="glass" id="keyPreview" hidden>
+     <span id="keyContext"></span>
+     <button type="button" id="keyView" aria-controls="showKeys"></button>
+    </div>
+   </div>
    <div id="drawing" hidden><canvas id="grid" aria-label="Editable tile grid"></canvas>
     <div class="tools glass" id="tools"></div>
    </div>
@@ -97,6 +103,7 @@
     <label class="row" id="capGaugeRow" hidden><span id="capGaugeLabel">Cap thickness (mm)</span><input id="capGauge" type="text" autocomplete="off"></label>
     <small id="capHelp" hidden></small>
     <label class="toggle" id="plateOption" hidden>Bottom plate<input id="plate" type="checkbox" checked></label>
+    <small id="baseHelp"></small>
     <h3>Cutting</h3>
     <label id="panelMode" hidden>Cutting method<select id="sheetMode"><option value="saw">Saw · strip cuts</option><option value="cnc">CNC · shared cuts</option></select></label>
     <label class="row"><span id="gapLabel">Saw kerf</span><input type="number" id="cutGap" step="any"></label>
@@ -109,11 +116,11 @@
     <div id="slotSettings" hidden>
      <label>Key stock<select id="keyStock"><option value="wall">Wall offcuts</option><option value="3.175">1/8 in · separate stock</option><option value="six">6 mm · separate stock</option><option value="6.35">1/4 in · separate stock</option><option value="custom">Measured thickness…</option></select></label>
      <label class="row" id="keyGaugeRow" hidden><span id="keyGaugeLabel">Key thickness</span><input id="keyGauge" type="text" autocomplete="off"></label>
-     <label>Key sizing<select id="slotFit"><option value="auto">Auto · match wall stock</option><option value="inch">Inch bits &amp; fractions</option><option value="metric">Metric bits &amp; stops</option><option value="stock">Extra clearance · original</option></select></label>
+     <label>Key sizing<select id="slotFit"><option value="auto">Auto · match wall stock</option><option value="inch">Inch bits &amp; fractions</option><option value="metric">Metric bits &amp; stops</option><option value="stock">Extra clearance</option></select></label>
      <small id="slotInfo"></small>
     </div>
     </div>
-    <label class="toggle" id="showKeyOption" hidden>Show installed keys<input id="showKeys" type="checkbox" checked></label>
+    <label class="toggle" id="showKeyOption" hidden>Show installed keys<input id="showKeys" type="checkbox" autocomplete="off"></label>
     <small id="stockInfo"></small>
     <details id="markOptions"><summary>Underside numbers <span id="markState"></span></summary>
      <label class="toggle">Recess tile IDs<input id="numbers" type="checkbox" checked></label>
@@ -122,9 +129,10 @@
     <button id="inspect">Inspect underside</button>
    <section id="review" tabindex="-1" hidden>
     <div class="row"><b>Export review</b><button id="dismiss">Close</button></div>
+    <div id="correction" role="status" hidden><b>Before export</b><div id="reason"></div><button id="fix"></button></div>
     <div id="aidBox" hidden>
      <label class="toggle">Include printable jigs<input type="checkbox" id="aids" autocomplete="off"></label>
-     <small>Inspect the belt path, corner shoes and marking tools. Test prototypes on scrap. Rockers are for dry fitting only.</small>
+     <small>Preview corner shoes, marking jigs and miter checks. Test on scrap with light hand tension. Rockers are for dry fitting only.</small>
      <button id="seeJigs">Inspect jigs in 3D</button>
     </div>
     <div id="printerBox"  hidden>
@@ -137,7 +145,7 @@
      </details>
     </div>
     <div id="budget" hidden><b></b><div></div><details><summary>Materials &amp; setups</summary><div id="breakdown"></div></details></div>
-    <button class="primary" id="kit">Download STL kit</button>
+    <button class="primary" id="kit" aria-describedby="reason checks">Download STL kit</button>
     <button id="guide">Download build guide PDF</button>
     <div id="fitBox" hidden><button id="testFit" aria-describedby="fitNote">Download test fit</button><small id="fitNote"></small></div>
     <div id="checks" role="status"></div>

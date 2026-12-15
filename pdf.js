@@ -58,8 +58,8 @@ function content(sheet,letter){
   if(tag==='polygon')out.push(a.points.split(' ').map((p,i)=>p.split(',').map(num).join(' ')+(i?' l':' m')).join(' '),'h')
   if(tag==='rect')out.push(num(a.x||0),num(a.y||0),num(a.width),num(a.height),'re')
   if(tag==='circle'){
-   const r=+a.r
-   for(let i=0;i<48;i++)out.push(num(r*Math.cos(i*Math.PI/24)),num(r*Math.sin(i*Math.PI/24)),i?'l':'m')
+   const r=+a.r,cx=+(a.cx||0),cy=+(a.cy||0)
+   for(let i=0;i<48;i++)out.push(num(cx+r*Math.cos(i*Math.PI/24)),num(cy+r*Math.sin(i*Math.PI/24)),i?'l':'m')
    out.push('h')
   }
   out.push(a.stroke?(a.fill==='none'?'S':'B'):'f','Q')

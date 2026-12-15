@@ -1,5 +1,5 @@
-import {shoePath} from './belt.js'
-import {jigMarks} from './jigMarks.js'
+import {shoePath,beltRidges,reliefRadius,reliefSlot} from './belt.js'
+import {jigMarks,grooveMarks} from './jigMarks.js'
 import init from 'manifold-3d'
 import {filamentModel} from './filament.js'
 import {tabSpec} from './assembly.js'
@@ -174,23 +174,36 @@ export async function kernel(){
    if(spec.belt){
     // A flat bottom land and 1:1 ramps print without a projecting shelf.
     // Only the central bearing arc gets lips, leaving buckle room on flats.
-    const {lip,channel}=spec.belt,H=height+lift
-    const lower=(H-channel)/2,upper=H-lower
-    const bandSlice=(extra,z,h)=>keep(slab(shoePath(spec.count,5,extra),h).translate([0,0,z]))
-    const bottom=bandSlice(lip,0,lower-lip),top=bandSlice(lip,upper+lip,H-upper-lip)
-    const ramp=(base,z)=>keep(M.hull([base,bandSlice(0,z,.01)]))
-    body=keep(M.union([body,ramp(bottom,lower-.01),ramp(top,upper)]))
+    const {lip}=spec.belt,H=height+lift
+    const slice=(r,z,h)=>keep(slab(shoePath(spec.count,5,r),h).translate([0,0,z]))
+    const ribs=beltRidges(spec.centers||[H/2],H).map(([lo,hi])=>{
+     const pieces=[slice(lip,lo,hi-lo)]
+     if(lo>0)pieces.push(slice(0,lo-lip,.01))
+     if(hi<H)pieces.push(slice(0,hi+lip-.01,.01))
+     return keep(M.hull(pieces))
+    })
+    body=keep(M.union([body,...ribs]))
    }
    // Conical entrances are on the bed face. The smaller bore meets the wood.
-   const holes=targets.map(([x,y])=>keep(keep(M.cylinder(height+lift+.2,shoe?8.05:1.08,shoe?8.05:.46,32)).translate([x,y,-.1])))
-   if(shoe&&spec.angle<=90)holes.push(keep(keep(M.cube([spec.arm+1,12,height+lift+.2])).translate([0,-6,-.1])))
+   const holes=targets.map(([x,y])=>keep(keep(M.cylinder(height+lift+.2,shoe?reliefRadius:1.08,shoe?reliefRadius:.46,32)).translate([x,y,-.1])))
+   const half=shoe?reliefSlot(spec.count):0
+   if(half)holes.push(keep(keep(M.cube([spec.arm+1,2*half,height+lift+.2])).translate([0,-half,-.1])))
    if(holes.length)body=keep(body.subtract(keep(M.union(holes))))
    if(feet)body=keep(M.union([body,...feet.map(p=>slab(p,lift))]))
    if(shoe){
     const strokes=keep(new C(jigMarks(spec),'NonZero'))
     const die=keep(keep(strokes.extrude(.7)).translate([0,0,height+lift-.6]))
     body=keep(body.subtract(die))
-   }else if(!spec.rock){
+    if(spec.centers?.length>1){
+     for(const side of [-1,1]){
+      const theta=side*spec.angle/2,a=theta*Math.PI/180
+      const numbers=keep(new C(grooveMarks(spec.centers,side,spec.belt.radius),'NonZero'))
+      const end=keep(keep(keep(numbers.extrude(.7)).rotate([90,0,0])).rotate([0,0,90+theta]))
+      const u=spec.arm-.55
+      body=keep(body.subtract(keep(end.translate([u*Math.cos(a),u*Math.sin(a),0]))))
+     }
+    }
+   }else if(!spec.rock&&!spec.bevelGauge){
     const [w,h]=spec.guide?[spec.guide[0][0]-1,spec.guide.at(-1)[1]-1]:path[2]
     const fences=spec.fences||[[-3,2,3,h-2],[2,-3,w-2,3]]
     body=keep(M.union([body,...fences.map(f=>box(...f))]))

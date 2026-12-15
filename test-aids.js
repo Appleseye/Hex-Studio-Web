@@ -7,9 +7,24 @@ import {patternsFor} from './templates.js'
 import {inspector} from './inspector.js'
 import {jigMarks} from './jigMarks.js'
 
-import {rockerSpec,roll,band} from './belt.js'
+import {rockerSpec,roll,band,beltRidges,reliefRadius} from './belt.js'
 import {keyRuns} from './keyRuns.js'
+import {markerLines} from './markerLines.js'
 import {sheetPlan} from './sheets.js'
+// Sorted intersections of a line parallel to X with the triangular mesh.
+function rayHits({vertProperties:p,triVerts:idx,numProp:k},z,y){
+ const hits=[]
+ for(let i=0;i<idx.length;i+=3){
+  const a=k*idx[i],b=k*idx[i+1],c=k*idx[i+2]
+  const u=p[b+1]-p[a+1],v=p[c+1]-p[a+1],w=p[b+2]-p[a+2],q=p[c+2]-p[a+2]
+  const det=u*q-v*w
+  if(Math.abs(det)<1e-10)continue
+  const dy=y-p[a+1],dz=z-p[a+2],r=(dy*q-dz*v)/det,s=(dz*u-dy*w)/det
+  if(r< -1e-7||s< -1e-7||r+s>1+1e-7)continue
+  hits.push(p[a]+r*(p[b]-p[a])+s*(p[c]-p[a]))
+ }
+ return hits.sort((a,b)=>a-b).filter((x,i,a)=>!i||x-a[i-1]>1e-5)
+}
 function testBench(build){
  let poses=0,sets=0
  for(const n of [3,4,6,8,12])for(const edge of [35,58.65,78,120,200])for(const stock of [3,6.35,12.7,18,24])for(const h of [24,45,60,100]){
@@ -42,13 +57,29 @@ function testBench(build){
   assert(!keyRuns({...plan,cnc:true},groups,inch).length)
   const kit=aidFiles(build,d,data,groups,'',plan)
   const strip=kit.items.find(j=>j.type==='strip')
-  assert.equal(strip.targets.length,12)
-  const inset=inch?25.4/32:1
-  for(const b of runs[0].blanks){
+  assert.equal(strip.targets.length,9)
+  const r=runs[0]
+  const marks=markerLines(strip)
+  assert.equal(marks.length,2*r.blanks.length)
+  for(const [i,b] of r.blanks.entries()){
+   assert.deepEqual(marks[2*i+1],b.outline.slice(3,7))
+   const k=r.vertical?1:0
+   assert(marks[2*i].every(q=>q[k]===b.marks[0][k]))
+  }
+  for(const j of kit.items.filter(j=>j.wood&&j.targets.length)){
+   const path=markerLines(j)
+   for(const [x,y] of path.flat())assert(x>=-1e-6&&x<=j.wood[0]+1e-6&&y>=-1e-6&&y<=j.wood[1]+1e-6)
+   if(j.type==='cap')assert.deepEqual(path[0],[...j.targets,j.targets[0]])
+   if(j.type==='slot'||j.type==='notch')assert.deepEqual(path[0].slice(1,3),j.targets)
+  }
+  for(const [n,b] of r.blanks.entries()){
+   assert(Math.abs((r.vertical?b.dy:b.dx)-n*(r.repeat+plan.gap))<1e-6)
+   assert(Math.abs(b.marks[0][r.vertical?1:0]-n*(r.repeat+plan.gap)-r.repeat)<1e-6)
+   assert.deepEqual(b.marks.slice(1),b.outline.slice(4,6))
    const p=plan.bins[0].items.find(p=>p.id===b.id)
    for(const [i,[x,y]] of b.outline.entries()){
-    assert(Math.abs(x-b.dx-inset-p.shape[i][0])<1e-6)
-    assert(Math.abs(y-b.dy-inset-p.shape[i][1])<1e-6)
+    assert(Math.abs(x-b.dx-p.shape[i][0])<1e-6)
+    assert(Math.abs(y-b.dy-p.shape[i][1])<1e-6)
     assert(x>=b.dx&&y>=b.dy&&x<b.dx+p.w&&y<b.dy+p.h)
    }
   }
@@ -76,6 +107,57 @@ function testBench(build){
 
 export function checkAids(build){
  testBench(build)
+ // The curved bearing crown must retain a continuous bridge over the
+ // opening even at the midpoints of the polygonal arc segments.
+ for(const n of [3,4,6,8,12]){
+  assert(band.radius*Math.cos(Math.PI/(32*n))-reliefRadius>=8.9)
+ }
+ for(const inch of [true,false])for(const lid of ['miter','inset','overlay']){
+  const d={method:'panel',inch,plate:false,join:'auto',numbers:false,lid,thickness:19.05,bed_x:220,bed_y:220,bed_z:200}
+  const parts=[3,4,5].map((height,i)=>({i,n:6,h:25.4*height,sides:[],flat:100*Math.sqrt(3),points:Array.from({length:6},(_,k)=>[100*Math.cos(k*Math.PI/3),100*Math.sin(k*Math.PI/3)])}))
+  const {list}=shopPlan(d,{parts,edges:[]},[])
+  const j=list.find(j=>j.type==='corner')
+  assert.equal(j.count,6)
+  // Cross-section at the crown, from each real STL. Intersect the
+  // horizontal centerline of each web with triangles at that height.
+  const section=build.aid(j)
+  for(const z of j.centers){
+   const x=rayHits(section,z,.12)
+   assert.equal(x.length,2)
+   assert(x[0]<-16.99&&x[1]<=-8&&x[1]-x[0]>=8.9)
+  }
+  assert.deepEqual(j.upperRefs,['T01','T02','T03'])
+  assert.equal(j.centers.length,4)
+  assert.equal(j.levels.length,3)
+  const ridges=beltRidges(j.centers,j.height)
+  for(const l of j.levels){
+   const top=j.centers[l.channel-1]
+   assert(l.channel>1)
+   assert(top+band.channel/2+band.lip<=l.wall-j.setback+1e-6)
+   assert(top-j.centers[0]>=19-1e-6)
+   assert(ridges.every(([a,b])=>b+band.lip<top-j.belt.width/2||a-band.lip>top+j.belt.width/2))
+  }
+  if(inch&&lid==='miter')assert(Math.abs(j.height/25.4-4.125)<1e-6)
+  const limited=shopPlan({...d,bed_z:60},{parts,edges:[]},[]).list.find(j=>j.type==='corner')
+  assert(limited.height<=60&&limited.levels[0].overHeight)
+  assert.equal(limited.levels[0].channel,1)
+  const mesh=build.aid(j),v=mesh.vertProperties
+  for(const [lo,hi] of ridges)for(const z of [lo,hi]){
+   let found=false
+   for(let k=0;k<v.length;k+=mesh.numProp)if(Math.abs(v[k]+band.radius+band.lip)<1e-4&&Math.abs(v[k+2]-z)<1e-4)found=true
+   assert(found,'Each ridge must be present on the exported STL')
+  }
+  for(const side of [-1,1])for(const center of j.centers){
+   const a=side*j.angle*Math.PI/360
+   let points=0
+   for(let k=0;k<v.length;k+=mesh.numProp){
+    const end=v[k]*Math.cos(a)+v[k+1]*Math.sin(a)
+    if(Math.abs(end-j.arm+.55)<1e-4&&Math.abs(v[k+2]-center)<3)points++
+   }
+   assert(points>=4,'Each groove number must be recessed on both wing ends')
+  }
+  assert(!list.some(j=>j.type==='raised'&&j.upperRefs))
+ }
  const base={method:'panel',plate:false,join:'auto',width:145,thickness:6.35,numbers:false,minimum:51,maximum:80}
  for(const layout of [undefined,'square','mixed','triangle','strip','weave',...Object.keys(families),'voronoi']){
   const d=validate({...gallery(layout)[0],...base,...(layout==='voronoi'?{width:230,thickness:3}: {})})
@@ -133,6 +215,27 @@ export function checkAids(build){
   assert(inspector(result,'').includes('"inch":'+inch))
   const text=new TextDecoder().decode(files['Read first.txt'])
   assert(!text.includes(inch?' mm':' in.'))
+  assert(!items.some(j=>j.bevelGauge))
+  for(const stock of [2,3,6.35,19.05,24]){
+   const doc={...d,width:185,lid:'miter',thickness:stock,join:'flat'}
+   const resolved=resolve(doc),p=patternsFor(doc,resolved,inch)
+   const gauges=shopPlan(doc,resolved,p).list.filter(j=>j.bevelGauge)
+   assert.equal(gauges.length,stock>=3?1:0)
+   if(!gauges.length)continue
+   const g=gauges[0],m=build.aid(g)
+   assert.equal(g.uses,14)
+   assert.equal(g.refs.length,p.filter(a=>a.setup[4]||a.kind==='Cap').length)
+   // At the contact faces, the long leg is x=0 and the short leg is
+   // x=-y. The sharp long point must fit in the relief without touching.
+   for(const y of [-stock*.55,-stock*.89]){
+    const x=rayHits(m,3.71,y)
+    assert.equal(x.length,4)
+    assert(Math.abs(x[1])<1e-5&&Math.abs(x[2]+y)<1e-5)
+   }
+   const x=rayHits(m,4.2,-.01)
+   assert(x[1]<-.7&&x[2]>.7)
+   assert.equal(m.vertProperties.filter((v,i)=>i%m.numProp===2&&(v<0||v>g.height)).length,0)
+  }
   const profile=items.filter(j=>j.ends)
   assert.equal(profile.length,1)
   assert.equal(profile[0].uses,12)

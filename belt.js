@@ -1,6 +1,51 @@
 // Local axes for the corner shoe: +x toward the tile, y along its tangent.
 // The belt bears on the true exterior offset, not on the lips.
-export const band={radius:13,lip:2.4,land:1.3,channel:11.6,width:10}
+// Both dimensions share the center of the wooden seam. Keep the through
+// relief clear and put more material on the belt side of the arc.
+export const reliefRadius=8.05
+// On acute and square corners the 12-wide slot continues the opening
+// past the round relief, out between the two wings.
+export const reliefSlot=n=>n<=4?6:0
+export function reliefOutline(n){
+ const s=Math.sin(Math.PI/n),c=Math.cos(Math.PI/n),half=reliefSlot(n)
+ const limit=half?Math.PI-Math.asin(half/reliefRadius):Math.PI/2+Math.PI/n
+ const arc=Array.from({length:41},(_,i)=>[-reliefRadius*Math.cos(limit*(1-i/20)),reliefRadius*Math.sin(limit*(1-i/20))])
+ return half?[[half*s/c,half],...arc,[half*s/c,-half]]:arc
+}
+export const band={radius:17,lip:2.4,land:1.3,channel:11.6,width:10}
+// Per-band Z coordinates refer to the bench. Pick the highest groove that
+// leaves the entire band and its lips backed by the full wall thickness.
+// Closely spaced heights share a groove. No slots through the wings.
+export function benchChannels(levels,setback,full,inch,bedZ){
+ const step=inch?25.4/8:1
+ const centers=[full/2]
+ for(const row of levels.slice().sort((a,b)=>a.wall-b.wall)){
+  const available=row.wall-setback
+  const top=step*Math.floor(available/step+1e-7)
+  if(top>bedZ+1e-6){
+   if(available>=2*full-1e-6)row.overHeight=true
+   continue
+  }
+  const candidate=top-full/2
+  if(candidate-centers.at(-1)>=full-1e-6)centers.push(candidate)
+  if(centers.length>1)row.channel=centers.length
+ }
+ return {centers,height:centers.at(-1)+full/2}
+}
+// Flat ridge [z0,z1], plus a 1:1 ramp on each non-bed, non-top edge.
+// A pair of neighbouring grooves shares one ridge where space is tight.
+export function beltRidges(centers,height){
+ const {channel,land,lip}=band,edge=channel/2+lip
+ const result=[[0,centers[0]-edge]]
+ for(let i=1;i<centers.length;i++){
+  const a=centers[i-1]+edge,b=centers[i]-edge
+  if(b-a<land-1e-6)throw Error('Overlapping band grooves')
+  if(b-a<=2*(land+lip)+.1)result.push([a,b])
+  else result.push([a,a+land],[b-land,b])
+ }
+ result.push([centers.at(-1)+edge,height])
+ return result
+}
 export function shoePath(n,arm,extra=0){
  const a=Math.PI/2-Math.PI/n,c=Math.cos(a),s=Math.sin(a)
  const v=(u,k)=>[u*c-k*s,u*s+k*c],flip=([x,y])=>[x,-y]

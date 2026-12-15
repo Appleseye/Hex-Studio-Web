@@ -537,12 +537,12 @@ export function blankSheets(walls,d){
    text(40,94,'1   Cut rectangles from '+stockSize(d.thickness,d)+' stock. Measure the outside face. CUT is the total of PLAIN and SLOT.',14)+
    text(40,119,'2   Label each blank before routing. Use the pattern index for wall IDs and the wall cards for end angles.',14)+
    table.map((row,i)=>path('M40 '+(165+i*23)+'H960','#ced7db',.8)+row.map((v,j)=>text([40,171,302,393,466,544,630][j],158+i*23,v,i?15:13)).join('')).join('')+
-   sketch+text(40,553,'3   ROUTE '+slotted+' SLOTS   /   LEAVE '+(total-slotted)+' WALLS PLAIN',16)+
+   sketch+text(40,553,'3   CUT '+slotted+' SLOTS   /   LEAVE '+(total-slotted)+' WALLS PLAIN',16)+
    text(40,578,centered&&same?'Mark the center '+length(d,runs[0].width/2)+' '+unit(d)+' from the left edge. Cap up, outside face toward you.':
     centered?'Mark the midpoint of each bottom edge. Check the wall cards.':'Use the center on each wall card. Some slots are off center.',13)+
-   text(40,600,(f.matched?'Use a '+stockSize(f.slot,d)+' bit':'Cut '+stockSize(f.slot,d)+' wide')+'. Route '+stockSize(f.depth,d)+' up from the bottom, through the full thickness.',13)+
+   text(40,600,(f.matched?'Use a '+stockSize(f.slot,d)+' bit':'Cut '+stockSize(f.slot,d)+' wide')+'. Cut '+stockSize(f.depth,d)+' up from the bottom, through the full thickness.',13)+
    text(40,622,(f.keyStock===f.w?'Use wall offcuts for keys.':'Use '+stockSize(f.keyStock,d)+' key stock.')+(f.clearance?' Allow '+stockSize(f.clearance,d)+' total play.':' Nominal fit. Test on scrap.'),13)+
-   text(40,644,'Check that the key sits flush with both rims before routing the batch.',13)+
+   text(40,644,'Square both inside corners. Check one key sits flush with both rims before the batch.',13)+
    text(40,666,'Finish the miters to each pattern. Keep the outside face long.',13)+'</svg>')
  }
  return pages
@@ -564,8 +564,8 @@ export function wallSheets(walls,d){
    'L '+fmt(left)+' deg   R '+fmt(right)+' deg',
    drop?'Top 45 deg / outside long':'Top edge square',
    ...(center==null?['Leave rim plain.']:[
-    'Center '+stockSize(center,d)+' from left.',
-    ...(slot?['Route through / '+stockSize(slot.slot,d)+' wide',stockSize(slot.depth,d)+' up from bottom']:
+    Math.abs(center-w/2)<1e-6?'Center on rim midpoint.':'Center '+stockSize(center,d)+' from left.',
+    ...(slot?['Slot through / '+stockSize(slot.slot,d)+' wide',stockSize(slot.depth,d)+' up from bottom']:
      [(straight(d)?'Straight':'Butterfly')+' pocket / '+stockSize(keyDepth(d),d)+' deep',blockDepth(d.thickness)?'Bond block first.':'Cut from rim.'])
    ])
   ]

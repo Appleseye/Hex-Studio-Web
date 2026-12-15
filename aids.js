@@ -1,9 +1,9 @@
 import {keyRuns} from './keyRuns.js'
-import {shoePath,band,beltSpec,rockerSpec} from './belt.js'
+import {shoePath,band,benchChannels,beltSpec,rockerSpec} from './belt.js'
 import {inches} from './units.js'
 import {cutFrame,panelFamilies} from './groups.js'
 import {margin} from './plates.js'
-import {wallSet,uKey,fork,fitFork} from './fabrication.js'
+import {capSize,lid,wallSet,uKey,fork,fitFork} from './fabrication.js'
 import {binary} from './cad.js'
 import {strToU8} from 'fflate'
 
@@ -12,6 +12,20 @@ const round=v=>+v.toFixed(5)
 const sizes=pts=>[0,1].map(i=>span(pts,i))
 const measure=inch=>v=>inch?inches(v)+' in':+v.toFixed(2)+' mm'
 const shape=n=>({3:'Triangle',4:'Square',6:'Hexagon',8:'Octagon',12:'Dodecagon'})[n]||n+' sides'
+// Cross section in the gauge's print plane. Outside face at x=0,
+// long point (0,0), short point (stock,-stock). The open arc leaves
+// the fragile arris clear. This is a comparator, not a cutting fence.
+function bevelGauge(t){
+ const r=Math.min(1.6,t/4),leg=Math.max(22,t+6)
+ const arc=Array.from({length:43},(_,i)=>{
+  const a=-Math.PI/2-7*Math.PI/4*i/42
+  return [r*Math.cos(a),r*Math.sin(a)]
+ })
+ return {type:'top-bevel',bevelGauge:true,name:'Wall top / 45° bevel check',
+  path:[[-10,-leg],[0,-leg],...arc,[t,-t],[t+6,6-t],[0,12],[-10,12]],
+  targets:[],height:8,stock:t,leg,relief:r,count:1,
+  note:'With the part free on the bench, seat the long leg on the outside face. Slide the gauge to the bevel. Check for daylight along both flats, ignoring the round tip relief. Try both ends and the middle, clear of slots. Repeat on the cap with its good face against the long leg. Remove before assembly.'}
+}
 const down=(v,tick)=>Math.floor(v/tick+1e-7)*tick
 export function shopPlan(d,data,groups,plan){
  const inch=!!d.inch,mm=measure(inch),pitch=inch?25.4/16:1,lift=inch?25.4/8:4
@@ -19,7 +33,7 @@ export function shopPlan(d,data,groups,plan){
  const slotWidth=uKey(d)?fork(fitFork(d,data.parts,data.edges)).slot:0
  const bed=[d.bed_x,d.bed_y].map(v=>v-2*margin)
  function add(spec){
-  const signature=JSON.stringify([spec.type,spec.path,spec.targets,spec.lip,spec.height,spec.feet,spec.mark,spec.fences,spec.belt,spec.rock?.n,spec.rock?.edge],(_,v)=>typeof v==='number'?round(v):v)
+  const signature=JSON.stringify([spec.type,spec.type==='strip'&&spec.wood,spec.path,spec.targets,spec.lip,spec.height,spec.feet,spec.mark,spec.fences,spec.belt,spec.centers,spec.rock?.n,spec.rock?.edge],(_,v)=>typeof v==='number'?round(v):v)
   if(seen.has(signature)){
    const old=seen.get(signature)
    old.refs.push(...spec.refs)
@@ -35,7 +49,19 @@ export function shopPlan(d,data,groups,plan){
   list.push(spec)
  }
  // Open corner shoes lift off laterally and reuse the same angle at any scale.
- if(!data.parts[0]?.joints)for(const family of panelFamilies(data.parts)){
+ const full=inch?19.05:19
+ // Outside wall height excludes an overlay and any base. Keep the web and
+ // the full shoe below the bevel or inset, with a small fitting margin.
+ const setback=(lid(d)==='overlay'?0:capSize(d))+(inch?25.4/8:3)
+ const wallHeights=new Map()
+ function wallHeight(tile){
+  if(!wallHeights.has(tile))wallHeights.set(tile,wallSet(tile,d)[0].h)
+  return wallHeights.get(tile)
+ }
+ const canBelt=({tile})=>wallHeight(tile)-setback>=full-1e-7
+ // A single low wall must not suppress belted shoes on its taller siblings.
+ const partition=g=>[g.filter(canBelt),g.filter(t=>!canBelt(t))].filter(a=>a.length)
+ if(!data.parts[0]?.joints)for(const family of panelFamilies(data.parts).flatMap(partition)){
   const t=family[0].tile,p=t.points.map(cutFrame(t).rotate),n=p.length
   const len=Math.hypot(p[1][0]-p[0][0],p[1][1]-p[0][1])
   if(!p.every(([x,y],i)=>{
@@ -43,10 +69,10 @@ export function shopPlan(d,data,groups,plan){
    return Math.hypot(u-x-len*Math.cos(theta),v-y-len*Math.sin(theta))<1e-5
   })){skips.push('Use the numbered drawing for irregular angles.');continue}
   const refs=family.map(({tile})=>'T'+String(tile.i+1).padStart(2,'0'))
-  const h=Math.min(...family.map(({tile})=>wallSet(tile,d)[0].h))
+  const h=Math.min(...family.map(({tile})=>wallHeight(tile)))
   // Standardize the tool dimensions, independent of the height pattern.
-  const belted=h>=(inch?19.05:19)-1e-7
-  const height=belted?(inch?19.05:19):down(Math.min(inch?12.7:12,h),pitch)
+  const belted=canBelt(family[0])
+  const height=belted?full:down(Math.min(inch?12.7:12,h-setback),pitch)
   const edge=down(Math.min(len,inch?63.5:60),pitch)
   const arm=(edge-4)/2
   if(arm<Math.max(14,6/Math.cos(Math.PI/n)+5)-1e-6||height<5){skips.push(n+' sides · too little wall contact for a corner shoe.');continue}
@@ -59,21 +85,31 @@ export function shopPlan(d,data,groups,plan){
   // One shared pivot, chosen at the shortest feasible height. Test every
   // assigned tile against that pivot, including the full slot width.
   let rock
-  const heights=[...new Set(family.map(({tile})=>wallSet(tile,d)[0].h))].sort((a,b)=>a-b)
+  const heights=[...new Set(family.map(({tile})=>wallHeight(tile)))].sort((a,b)=>a-b)
   for(const wall of heights){
    rock=rockerSpec(n,len,d.thickness,wall,slotWidth,inch)
    if(rock)break
   }
-  const eligible=rock?family.filter(({tile})=>rockerSpec(n,len,d.thickness,wallSet(tile,d)[0].h,slotWidth,inch,rock.pivot)):[]
+  const eligible=rock?family.filter(({tile})=>rockerSpec(n,len,d.thickness,wallHeight(tile),slotWidth,inch,rock.pivot)):[]
   if(eligible.length<family.length)skips.push(shape(n)+' · '+(family.length-eligible.length)+' outside the rocker trial range. Use the taped fold.')
   const release=' Check both rims and remove stray glue. Support the walls and slide shoes outward after releasing tension.'
-  const wrap=belt?' Wrap a thin, flat band between the lips. Center the adjuster on a clear flat. Use light hand tension and check for slip.':' Use independent clamping.'
+  const wrap=belt?' Wrap a thin, flat band between the lips. Center the adjuster on a clear flat. Take up slack by hand only. Keep the band flat between the lips. Stop for twist, cracking or slip. Avoid ratchets.':' Use independent clamping.'
 
   const mark={height:inch?inches(height):String(height),edge:inch?inches(edge):String(edge),unit:inch?'IN':'MM'}
-  const common={belt,envelope,wall:h,mark,minEdge:edge,path:shell,targets:[[0,0]],height,refs,uses:family.length,count:n,angle:180-360/n,arm,stock:d.thickness,edge:len}
-
-  add({...common,type:'corner',name:shape(n)+' / Bench shoe',
-   note:'Rest walls on a release sheet. The corner opens straight through to the bench. Check the far rim for twist.'+wrap+release})
+  const levels=heights.slice().reverse().map(wall=>({wall,refs:[],channel:1}))
+  const byHeight=new Map(levels.map(v=>[v.wall,v]))
+  family.forEach(({tile},i)=>byHeight.get(wallHeight(tile)).refs.push(refs[i]))
+  const common={miter:lid(d)==='miter',belt,envelope,wall:h,mark,minEdge:edge,path:shell,targets:[[0,0]],height,refs,uses:family.length,count:n,angle:180-360/n,arm,stock:d.thickness,edge:len}
+  const {centers,height:rise}=belt?benchChannels(levels,setback,full,inch,d.bed_z):{centers:[],height}
+  const upperRefs=levels.filter(v=>v.channel>1).flatMap(v=>v.refs).sort()
+  const over=levels.filter(v=>v.overHeight).flatMap(v=>v.refs)
+  if(over.length)skips.push('Printer height limits the upper band on '+over.join(', ')+'. Use the lower band with separate upper support or choose a taller printer.')
+  const tall=centers.length>1
+  const name=shape(n)+(tall?' / Tall corner shoe':' / Bench shoe')
+  const high=tall?' Tape the walls into one ring. Stand one shoe against each seam and tape one wing to a flat. Take up the bottom band first. Match the upper band to the number on the wing end. Leave unused grooves empty. Check the cap after removing shoes that project above a short wall.':''
+  const size={...mark,height:inch?inches(rise):String(Math.round(rise))}
+  add({...common,type:'corner',levels,upperRefs,centers,height:rise,mark:size,setback,name,
+   note:'Stand the ring on a release sheet. Keep each seam over the open channel.'+high+wrap+release})
   if(rock&&eligible.length){
    const ids=eligible.map(({tile})=>'T'+String(tile.i+1).padStart(2,'0'))
    const free=rock.clearance>=3
@@ -128,7 +164,8 @@ export function shopPlan(d,data,groups,plan){
    // loses less than 1/16 in. Reference just inside each rough edge.
    const inset=inch?25.4/32:1
    targets=norm.map(([x,y])=>[x+inset,y+inset])
-   wood=[w+3,h+3]
+   const blank=plan?.cutBlanks.find(p=>p.id===g.ids[0])
+   wood=blank&&!plan.cnc?[blank.w,blank.h]:[w+3,h+3]
    name=g.outline.length+'-sided cap marker'
    details='Use the rough cap blank, outside up. Keep the left and near edges square. The outline starts '+mm(inset)+' from each. Connect consecutive marks around the perimeter. Do not trim to the bounding box first.'
   }else{
@@ -153,14 +190,16 @@ export function shopPlan(d,data,groups,plan){
  // A long run falls back to the paper schedule rather than chained indexing.
  for(const run of keyRuns(plan,groups,inch)){
   const {wood,blanks,stock,code,vertical,sheet,strip}=run
+  if(blanks.length<2)continue
+  const board=run.lumber?'Board ':'Sheet '
   const [w,h]=wood,targets=blanks.flatMap(b=>b.marks)
-  if(Math.max(...wood)+4>Math.max(...bed)){skips.push('Sheet '+sheet+' · strip '+strip+' exceeds marker length. Use the cut list.');continue}
-  if(targets.some(([x,y],i)=>targets.slice(0,i).some(([u,v])=>Math.hypot(x-u,y-v)<3)))continue
+  if(Math.max(...wood)+4>Math.max(...bed)){skips.push(board+sheet+' · strip '+strip+' exceeds marker length. Use the cut list.');continue}
+  if(targets.some(([x,y],i)=>x<.75||y<.75||targets.slice(0,i).some(([u,v])=>Math.hypot(x-u,y-v)<3)))continue
   const path=[[-3,-3],[w+1,-3],[w+1,h+1],[-3,h+1]]
   add({type:'strip',name:'Key strip / '+blanks.length+' blanks',path,targets,wood,stock,height:2.4,lip:Math.min(3,stock*.75),
-   outlines:blanks.map(b=>b.outline),refs:['Sheet '+sheet+' / R'+String(strip).padStart(2,'0')+' · '+code+' · '+blanks.map(b=>b.id).join(' ')],uses:blanks.length,count:1,
+   vertical,pattern:code,outlines:blanks.map(b=>b.outline),refs:[board+sheet+' / R'+String(strip).padStart(2,'0')+' · '+code+' · '+blanks.map(b=>b.id).join(' ')],uses:blanks.length,count:1,
    legend:'Rough run '+mm(w)+' × '+mm(h)+' · kerf '+mm(run.gap)+' included. '+(vertical?'Bottom to top.':'Left to right.'),
-   note:'Keep this group together. Seat against the exact left and bottom edges of the rough run, sheet face up. Mark opposite corners of each finished blank'+(blanks[0].marks.length===4?' and the two inner notch corners':'')+'. Remove the jig. Square through the marks. Check the first outline against the paper pattern. Separate on the rough marks only.'})
+   note:'Seat against the square lower-left corner of the intact strip as drawn. Mark each cut at its midpoint'+(blanks[0].marks.length===3?' and both inside corners of each opening':'')+'. Remove the marker. Square through the center marks. Keep the zero side, with each kerf beyond the line. Use a stop instead of the ticks if the saw kerf is narrower. Replan for a wider cut.'})
  }
  // Check the actual end profile after miters, independent of wall height,
  // slot style and grain. Compare against the first approved part for repeats.
@@ -172,7 +211,7 @@ export function shopPlan(d,data,groups,plan){
    const a=t*Math.tan(left*Math.PI/180),b=t*Math.tan(right*Math.PI/180)
    if(t<3||w<24||w-a-b<3)continue
    const sig=[w,t,a,b].map(round).join('/')
-   if(!profiles.has(sig))profiles.set(sig,{type:'profile',name:'Wall / Miter check',path:[[0,-3],[w,-3],[w,0],[w-b,t],[a,t],[0,0]],
+   if(!profiles.has(sig))profiles.set(sig,{type:'profile',name:'Wall ends / Miter check',path:[[0,-3],[w,-3],[w,0],[w-b,t],[a,t],[0,0]],
     height:2.4,lip:4,fences:[[2,-3,Math.min(12,w/4),3],[w-2-Math.min(12,w/4),-3,Math.min(12,w/4),3]],
     targets:[],refs:[],uses:0,count:1,stock:t,wood:[w,t],ends:[a,b],legend:'Outside '+mm(w)+' · inside '+mm(w-a-b)+' · ends '+round(left)+'° / '+round(right)+'° off square.',
     note:'Compare the finished miters at the open rim before glue-up. Seat both tabs on the outside face. Match one long point and check the opposite tip and both slopes. Verify the print against the drawing first. Keep the approved wall as the batch reference.'})
@@ -181,6 +220,19 @@ export function shopPlan(d,data,groups,plan){
    spec.refs.push('P'+String(i+1).padStart(3,'0'))
   }
   for(const spec of profiles.values())if(spec.uses>1)add(spec)
+ }
+ // Check top and cap bevels across all footprints, even for a single
+ // wall pattern, without a separate print per length or height.
+ if(lid(d)==='miter'&&groups.length){
+  const refs=[],t=d.thickness
+  let uses=0
+  for(const [i,g] of groups.entries()){
+   if(!g.setup[4]&&g.kind!=='Cap')continue
+   refs.push('P'+String(i+1).padStart(3,'0'))
+   uses+=g.ids.length
+  }
+  if(t<3)skips.push('Thin miter stock · check the top joint with matching offcuts instead of a printed bevel gauge.')
+  else if(refs.length)add({...bevelGauge(t),refs,uses,legend:'45° along the wall top and every cap edge. Outside to inside drop '+mm(t)+'. Print flat as supplied. Check against an independent 45° reference first.'})
  }
  if(data.parts[0]?.joints)skips.push('Irregular corners use the numbered drawings.')
  return {list,skips,bed,inch}
@@ -193,13 +245,15 @@ export function aidFiles(build,d,data,groups,prefix='',plan){
   'Stop setup gauges cover waste on a trimmed blank. Remove before cutting. Keep the rip fence out of a crosscut.',
   'Markers print lips up. Flip over and seat both lips against the left and near edges. Prick through the small ends of the tapered holes. Check a scrap first.',
   'P numbers refer to paper patterns. T numbers are tiles. Matching setups share one STL. Quantities are for one work station.',
-  'Choose one shoe style per tile. Use one per corner and reuse the set for the next tile. Keep raised and bench shoes separate.',
+  'Use one shoe per corner. Both bands share the same shoe. Number grooves from the bench up. Raised shoes are a separate single-band alternative.',
   'For belted shoes use thin flat webbing in the outside channel. Dry-check buckle clearance and slip. Seat each corner before taking up slack.',
   'Rockers are separate dry trials. Do not mix with corner shoes. Support the walls throughout and release the band before removing any fixture.',
-  'Corner shoes are an angle check. They do not fix overall size, close gaps or apply clamping force. Protect them from glue.','']
+  'Shoes transmit belt pressure to the wall faces. Keep the round relief open over the joint. The lips guide the web only.',
+  'Unrated PLA+ prototype. Print upright as supplied. Start with five perimeter loops. Check the curved back in the slicer.',
+  'Rehearse on scrap for the full glue interval. Take up slack by hand only. Avoid ratchets. Stop for lip lift, slip, cracking or distortion. Never force a gap shut.','']
  for(const spec of list){
   const mesh=build.aid(spec)
-  const bytes=binary(mesh),file=prefix+spec.id+'-'+(spec.angle||spec.rock?shape(spec.count)+'-'+spec.count+'x-':'')+spec.type+'.stl'
+  const bytes=binary(mesh),file=prefix+spec.id+'-'+(spec.angle||spec.rock?shape(spec.count)+'-'+spec.count+'x-'+(spec.upperRefs?.length?'tall-':''):'')+spec.type+'.stl'
   files[file]=bytes
   const dims=[0,1,2].map(i=>{
    const vs=mesh.vertProperties.filter((v,j)=>j%mesh.numProp===i)
@@ -207,10 +261,10 @@ export function aidFiles(build,d,data,groups,prefix='',plan){
   })
   if(dims.some((v,i)=>!v||v>(bed[i]??d.bed_z)+.0001))throw Error('Check jig envelope '+file)
   const belting=spec.belt?' Band '+(inch?'3/8 in':'10 mm')+' · wrap about '+mm(d.inch?Math.round(spec.belt.path/25.4*8)*25.4/8:Math.round(spec.belt.path))+' · allow '+mm(spec.belt.buy)+' including tail. Between lips along a flat, at least '+mm(down(spec.belt.free,d.inch?25.4/16:1))+'. Verify buckle clearance.':''
-  const legend=spec.legend||(spec.angle?'H = contact height '+mm(spec.height)+' · E = minimum outside edge '+mm(spec.minEdge)+' · '+spec.count+'X = one set.'+
+  const legend=spec.legend||(spec.angle?'H = shoe height '+mm(spec.height)+' · E = minimum outside edge '+mm(spec.minEdge)+' · '+spec.count+'X = one ring.'+
    (spec.feet?' At E, centered slots up to '+mm(spec.minEdge-2*(spec.stop+1))+'.':'')+belting:'')
   items.push({...spec,dims,file,legend})
-  head.push(file+'   /   '+spec.name,'Applies to '+spec.refs.join(', '),dims.map(mm).join(' × '),spec.angle||spec.rock?'Print '+spec.count+' for a complete set.':'Print one. Flip it lips down.',legend,spec.note,'')
+  head.push(file+'   /   '+spec.name,'Applies to '+spec.refs.join(', ')+(spec.upperRefs?.length?'\nTwo bands on '+spec.upperRefs.join(', '):''),dims.map(mm).join(' × '),spec.upperRefs?.length?'Print '+spec.count+' total. Allow the length below for each band.\n'+spec.levels.map(v=>mm(v.wall)+' / '+v.refs.join(', ')+' / '+(v.channel>1?'grooves 1 and '+v.channel:'bottom groove only'+(v.overHeight?' / independent upper support required':''))).join('\n'):spec.angle||spec.rock?'Print '+spec.count+' for a complete set.':spec.bevelGauge?'Print one flat. Use the same gauge for the walls and cap.':'Print one. Flip it lips down.',legend,spec.note,'')
  }
  if(!items.length)head.push('No reusable jigs fit this job. Use the drawings.')
  files[prefix+'Read first.txt']=strToU8([...head,...skips].join('\n'))

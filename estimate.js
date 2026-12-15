@@ -6,6 +6,7 @@ const area=p=>Math.abs(p.reduce((sum,[x,y],i)=>{
  const [a,b]=p[(i+1)%p.length]
  return sum+x*b-y*a
 },0))/2
+import {shopLayout} from './keyRuns.js'
 import {sheetPlan} from './sheets.js'
 export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edges})){
  d=fitFork(d,parts,edges)
@@ -13,7 +14,8 @@ export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edge
  const stock=new Map(),cuts=new Set(),stops=new Set(),caps=new Set()
  let volume=0,walls=0,blocks=0,blankArea=0
  // Use precisely the same grain orientations, stock and allowances as the sheet maps.
- for(const {stock:g,w:x,h:y} of plan.cutBlanks){
+ const blanks=plan.cnc||plan.oversize.length?plan.cutBlanks:shopLayout(plan).bins.flatMap(b=>b.items)
+ for(const {stock:g,w:x,h:y} of blanks){
   if(!stock.has(g))stock.set(g,[])
   stock.get(g).push([x,y]);blankArea+=x*y
  }
@@ -40,7 +42,7 @@ export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edge
  const total=plan.bins.length,oversize=plan.oversize.length>0
 
  const stockLines=[(plan.cnc?'CNC bit ':'Saw kerf ')+stockSize(plan.gap,inch)+' · '+(d.grain||'vertical')+' grain']
- for(const bin of plan.bins)stockLines.push('Board '+bin.number+' · '+[bin.boardW,bin.boardH,bin.stock].map(v=>stockSize(v,inch)).join(' × '))
+ for(const bin of plan.bins)stockLines.push((bin.lumber?'Board ':'Sheet ')+bin.number+' · '+[bin.boardW,bin.boardH,bin.stock].map(v=>stockSize(v,inch)).join(' × '))
  if(d.wood)stockLines.push(d.wood+' · '+(d.stain||'Natural')+(d.stain&&d.stain!=='Natural'?' '+(d.strength??75)+'%':'')+' · '+(d.sheen||'Satin')+' preview')
  for(const [g,list] of stock){
   const n=plan.bins.filter(b=>b.stock===g).length
@@ -63,7 +65,7 @@ export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edge
   heights.size+' finished height'+(heights.size===1?'':'s')+' · '+stops.size+' seat center offset'+(stops.size===1?'':'s'),
   plan.cnc?'Check sheet workholding, backside operations and final miters in CAM.':'Group matching wall blanks before cutting slots and miters.',
   ...tips,
-  (plan.limits?.lumber?'Boards listed length × width × thickness. Grain follows length. ':'Boards sized to the layout, grain left to right. Allow for defects and workholding. ')+(plan.cnc?'Cutter spacing included.':'Rough blank sizes include trim. Kerf is separate.'),
+  (plan.limits?.lumber?'Boards listed length × width × thickness. Grain follows length. ':'Sheets sized to the layout, grain left to right. Allow for defects and workholding. ')+(plan.cnc?'Cutter spacing included.':'Rough sizes include trim. A key strip includes the kerfs between keys.'),
   'Approximate weight at 650 kg/m³ before finish. Ignores bevels, engraving and pocket joints.'
  ]
 }
