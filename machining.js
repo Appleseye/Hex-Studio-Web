@@ -4,6 +4,7 @@ import {polyline} from './cam.js'
 const deg=180/Math.PI
 const round=v=>+v.toFixed(7)
 const mm=v=>+v.toFixed(5)
+export const stepBatchSize=72
 const tag=n=>'sheet-'+String(n).padStart(3,'0')
 const edge=(path,i)=>[path[i],path[(i+1)%path.length]]
 const rect=(w,h)=>[[0,0],[w,0],[w,h],[0,h]]
@@ -139,16 +140,16 @@ export async function finishSheets(plan,cam,write,progress){
   for(const [i,{p}] of items.entries()){
    for(const side of flip?['A','B']:[face]){
     const y=side==='B'?bin.boardH-p.y-p.h:p.y
-    positions.push([bin.number,side,p.id,p.kind,...[p.x,y,p.w,p.h,p.stock].map(round),Math.floor(i/72)+1].join(','))
+    positions.push([bin.number,side,p.id,p.kind,...[p.x,y,p.w,p.h,p.stock].map(round),Math.floor(i/stepBatchSize)+1].join(','))
    }
   }
   if(flip)files[name+'-A-bevel.dxf']=setupDXF(bin,items,'A',false,edges,rows)
   files[name+'-'+face+'-finish.dxf']=setupDXF(bin,items,face,true,edges,rows)
   // Split large compounds without changing registration or stock coordinates.
-  const count=Math.ceil(items.length/72)
+  const count=Math.ceil(items.length/stepBatchSize)
   for(let i=0;i<count;i++){
    progress?.(bin.number,i+1,count)
-   const parts=items.slice(i*72,(i+1)*72).map(({p,item})=>({...item,moves:nestPose(p,item,bin,face),
+   const parts=items.slice(i*stepBatchSize,(i+1)*stepBatchSize).map(({p,item})=>({...item,moves:nestPose(p,item,bin,face),
     envelope:[p.x,face==='B'?bin.boardH-p.y-p.h:p.y,p.w,p.h,p.stock],id:p.id}))
    const file=name+'-'+face+'-finish'+(count>1?'-'+String(i+1).padStart(2,'0'):'')+'.step'
    files[file]=(await write(parts)).bytes

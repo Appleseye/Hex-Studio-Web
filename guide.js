@@ -1,4 +1,5 @@
-import {setupFor} from './machining.js'
+import {keyPart} from './cam.js'
+import {setupFor,stepBatchSize} from './machining.js'
 import {keyRuns,shopLayout} from './keyRuns.js'
 import {markerLines} from './markerLines.js'
 import {keyProfile,slotProfile} from './fabrication.js'
@@ -231,6 +232,138 @@ function indexParts(groups,plan){
  })
  return {sheets,patterns,ids}
 }
+// Show the same face and XY frame as the release STEP and DXF. Wall shapes
+// from the packing plan already include the grain rotation and slot relief.
+function cncBoard(d,bin,add){
+ const {face,flip}=setupFor(bin),back=face==='B'
+ const number=String(bin.number).padStart(3,'0'),groups=Math.ceil(bin.items.length/stepBatchSize)
+ const {items,boardW,boardH}=bin
+ const sheet='sheet-'+number+'-'+face+'-finish'
+ const has=kind=>items.some(p=>p.kind===kind)
+ const walls=has('wall'),plates=has('cap')||has('base')
+ const mark=walls&&plates?'Mark S01 and each wall top.':walls?'Mark the top of each wall.':plates?'Mark the S01 edge.':has('pad')?'Match block IDs to blocks.csv.':'Keep keys grouped by profile.'
+ const legend=[walls&&'T01-S02 = tile 1, wall 2',has('cap')&&'C = cap',has('base')&&'B = base',has('key')&&'K = key',has('pad')&&'P1-2 = backing block for tile 1, side 2'].filter(Boolean).join('. ')+'.'
+ const title='Sheet '+number+'   /   '+plural(items.length,'piece')+'   /   Face '+face+' up'
+ const sub='Stock   '+precise(d,boardW,boardH,bin.stock)+'   (X × Y × thickness)      /      '+(flip?'A first, then B for release':'One setup, no flip')
+ const view=fit(items.flatMap(p=>[[p.x,p.y],[p.x+p.w,p.y+p.h]]),348,373,566,332)
+ const point=p=>{
+  const [x,y]=view(p)
+  return [x,back?y:746-y]
+ }
+ let art=mono(45,174,'RELEASE FACE   /   OCCUPIED AREA',14,accent)+mono(648,174,'X RIGHT   /   Y UP',13,grey,'end')
+ const tags=[[],[]]
+ let small=false
+ for(const p of items){
+  const shape=p.kind==='key'&&!uKey(d)?samplePath(keyPart(d).path).map(([x,y])=>[x+p.w/2,y+p.h/2]):p.shape
+  const pts=move(shape,p.x,p.y).map(point),wall=p.kind==='wall',plate=p.kind==='cap'||p.kind==='base'
+  const fill={key:'#abe0d6',pad:'#b9d4e1',wall:'#ffdea6',cap:'#d69d6e',base:'#ced5e6'}[p.kind]
+  art+=poly(pts,fill,ink,.95)
+  if(plate||wall){
+   const [start,end]=wall?[point(p.turn?[p.x,p.y]:[p.x,p.y+p.h]),
+    point(p.turn?[p.x,p.y+p.h]:[p.x+p.w,p.y+p.h])]:pts
+   const lerp=t=>start.map((v,i)=>v+t*(end[i]-v))
+   art+=line(lerp(.22),lerp(.78),accent,2.8)
+  }
+  const [x,y]=point([p.x+p.w/2,p.y+p.h/2]),w=p.w*view.k,h=p.h*view.k
+  const stacked=wall&&w<63&&h>w*.64,lines=stacked?p.id.split('-'):[p.id]
+  const font=Math.min(15,(w-3)/(.64*lines[0].length),h/(lines.length*1.3))
+  // A U has no material in its center. Put its ID on the bridge where it fits.
+  const bridge=p.repeatKey==='u'?fork(d).web*view.k:0
+  const cy=bridge?y+(back?-1:1)*(h-bridge)/2:y
+  const writeID=size=>lines.map((s,i)=>mono(x,cy+size*(.32+1.07*(i-(lines.length-1)/2)),s,size,navy,'middle')).join('')
+  if(font<10||bridge&&bridge<font){
+   // Label the outer columns in the free space beside a narrow nest.
+   const side=x<348?-1:1,edge=x+side*w/2,end=348+side*211
+   const clear=side*(end-edge)>30&&!items.some(q=>q!==p&&
+    q.y<p.y+p.h/2&&q.y+q.h>p.y+p.h/2&&side*(q.x-p.x)>0)
+   const tiny=Math.min(font,bridge||Infinity)
+   const fallback=tiny>=3?writeID(tiny):''
+   if(clear)tags[side>0?1:0].push({x:edge,y,id:p.id,fallback})
+   else{art+=fallback;small=true}
+  }else art+=writeID(font)
+ }
+ for(const [i,list] of tags.entries()){
+  const side=i?1:-1,end=348+side*211
+  let last=188
+  for(const {x,y,id,fallback} of list.sort((a,b)=>a.y-b.y)){
+   const v=Math.max(last+16,y)
+   if(v>535){art+=fallback;small=true;continue}
+   art+=line([x,y],[end-side*22,y],'#9e978b')+line([end-side*22,y],[end,v],'#9e978b')+
+    mono(end+side*6,v+4,id,13,navy,i?'start':'end')
+   last=v
+  }
+ }
+ const x=689
+ art+=line([668,155],[668,625])+mono(x,176,'01 - CNC   /   SHEET '+number,14,accent)
+ const note=(y,t,bold=false)=>label(x,y,t,16,bold?navy:grey,bold,266)
+ if(flip)art+=note(212,'1   A-bevel.dxf   /   outside up',true)+note(238,'Cut the top bevels. Keep stock intact.')+
+  note(262,'Roll about X. Keep X fixed.')+note(286,'New Y = '+precise(d,boardH)+' minus A Y.')+note(310,'B files already include the flip.')
+ else art+=note(212,'Working face '+face,true)+note(238,back?'Inside faces up.':'Outside faces up.')+
+  note(266,'Keep this orientation through release.')
+ art+=line([x,330],[954,330])+note(361,(flip?'2   ':'')+sheet,true)+
+  note(388,groups>1?'Load all '+groups+' STEP groups together.':'Load the STEP at its saved origin.')+
+  note(412,'Overlay the matching DXF as needed.')+note(436,'Check the stock outline at 1:1.')+
+  line([x,461],[954,461])+note(493,'Before removing parts',true)+note(520,'Label each piece with its ID.')+
+  note(544,mark)+note(568,walls||plates?"Keep each tile's pieces together.":'Check quantities against the map.')+
+  note(606,'ID lookup   /   part-positions.csv',true)
+ art+=line([45,562],[646,562])
+ if(walls||plates)art+=line([46,587],[75,587],accent,3)+
+  label(88,592,(walls&&plates?'Wall top or side S01 of a cap or base':walls?'Wall top':'Side S01')+'. Mark only.',16,navy,true,548)
+ art+=label(45,walls||plates?619:592,legend,15,grey,false,603)
+ if(small)art+=label(45,553,'Zoom for small IDs. All coordinates are in part-positions.csv.',13,grey,false,600)
+ add('Sheet maps',title,sub,art)
+}
+
+function cncHandoff(d,plan,add){
+ const {bins}=plan,n=bins.length,count=bins.reduce((s,b)=>s+b.items.length,0)
+ const intro='01 - CNC    /    '+plural(n,'sheet')+'    /    '+plural(count,'piece')+'    /    STEP and DXF use millimeters. Program toolpaths in CAM.'
+ const anchors=[
+  ['Stock and faces','Open Setup data / setups.csv. Match stock size and face order to each Sheet folder.'],
+  ['Coordinates','XY zero is the lower left of the working face. Z zero is the stock bottom. Grain runs along X.'],
+  ['Solids','Import the finish STEP at 1:1 with its saved coordinates. Keep all groups on a sheet together.'],
+  ['Features','Use the matching DXF for feature locations. REF layers locate edges. Exclude them from cutting.'],
+  ['Slopes','Use edge-operations.csv for endpoints, drop and run. Match the finished STEP surfaces.'],
+  ['Part IDs','Use part-positions.csv to locate small parts by face, lower-left coordinates and STEP group.']
+ ]
+ const summary=Object.entries(kindName).map(([kind,name])=>{
+  const qty=bins.reduce((total,b)=>total+b.items.filter(p=>p.kind===kind).length,0)
+  return qty?plural(qty,name).toUpperCase():''
+ }).filter(Boolean).join('   /   ')
+ let art=mono(46,181,'CAM HANDOFF',14,accent)+mono(951,181,summary,14,grey,'end')
+ anchors.forEach(([a,b],i)=>{
+  const y=230+57*i
+  art+=line([45,y-30],[954,y-30])+label(45,y,a,18,navy,true,168)+label(227,y,b,16,navy,false,722)
+ })
+ return add('CAM setup','Set up the job',intro,art+line([45,541],[954,541])+
+  label(45,574,'Simulate before cutting. Check stock size, workholding, cutter reach and holder clearance.',16,navy,true,906)+
+  label(45,607,openBack(d)&&!uKey(d)&&d.tiles.length>1?'Plan a separate rim setup after bonding. Use the After bonding folder for the final pockets.':'Machine each sheet once. Keep the parts grouped by tile. Use Reference files only for individual details.',16,grey,false,906))
+}
+
+function cncAssembly(d,parts,keys,add){
+ const slotted=uKey(d),open=openBack(d),blocks=open&&!slotted&&blockDepth(d.thickness)>0
+ const line1=slotted?'Pair the walls by ID. See key-schedule.csv in Setup data for the full list. Dry-fit each joint.':
+  open?'After the ring is bonded, use the tile rim DXF in After bonding. Its outline is a reference.':
+  'The seats are in the base. Fit the base with the pockets facing out.'
+ const line2=slotted?[d.uCount?'Seat U-keys with both legs toward the caps.':'',d.flatCount?'Center flat keys across the seam.':''].filter(Boolean).join(' '):
+  open?'The rim DXF is a top view. Reverse Y for underside-up work and register to the actual rim.':'Check the pocket positions against the underside layout before bonding the base.'
+ const line3=blocks?'Bond blocks flush inside the rim. Use blocks.csv centers from the left, outside face up and cap end at top.':
+  slotted?'With the walls touching, glue the keys flush to the open rims.':'Center each key across the seam and check that both halves seat flush.'
+ const rows=blocks?[line3,line1,line2]:[line1,line2,line3]
+ let body=rows.map((s,i)=>mono(45,188+42*i,pad(i+1),16,accent)+label(96,188+42*i,s,18,navy,i===0,854)).join('')
+ // A small job can be assembled directly from the printout.
+ const room=keys.length>1?9:3,links=slotted?d.plan:[]
+ if(links.length&&links.length<=room){
+  const pitch=keys.length>1?34:0
+  for(const [i,k] of links.entries()){
+   const x=45+(i%3)*306,y=322+Math.floor(i/3)*pitch
+   body+=mono(x,y,k.id,15,accent)+mono(x+49,y,panelID(k.i+1,k.a.side+1)+'  +  '+panelID(k.j+1,k.b.side+1),15,navy)
+  }
+ }
+ const example=keys.map(g=>({...g,code:g.ids[0]}))
+ add('Assembly','Connect the tiles',plural(parts.length,'tile')+'   /   '+keys.map(g=>g.ids.length+' × '+g.kind).join('   /   '),
+  body+panelSeats(d,example))
+}
+
 function cncPage(d,plan){
  const {edges,variable,gap}=plan.machining
  const flips=plan.bins.filter(bin=>setupFor(bin).flip).map(bin=>pad(bin.number))
@@ -251,9 +384,9 @@ function cncPage(d,plan){
  const end=edges.find(e=>e.kind==='left'),cap=edges.find(e=>e.kind.startsWith('edge-'))
  const another=cap||edges.find(e=>e.kind==='right')
  const rows=[
-  ['01   Register',flips.length?'Bevel A on '+flips.length+' board'+(flips.length===1?'':'s')+'. Keep stock intact. Flip about X. New Y = stock width minus Y.':'One working face per board. Check setups.csv. B shows the inside of walls and underside of caps or bases.'],
+  ['01   Register',flips.length?'On two-face sheets, bevel A first. Keep stock intact. Flip about X. Use the B files as supplied.':'One working face per board. Check setups.csv. B shows the inside of walls and underside of caps or bases.'],
   ['02   Rough', 'Confirm stock and retain every part through release. Rough with allowance. Leave the long points intact.'],
-  ['03   Detail',uKey(d)&&d.plan?.length?'Clear slots through the walls. Check the first key and paired slots before repeating.':'Machine any face details while the stock is intact. Preserve the islands in the recessed IDs.'],
+  ['03   Detail',uKey(d)&&d.plan?.length?'Clear slots through the walls. Check the first key and paired slots before repeating.':d.numbers?'Machine face details while the stock is intact. Preserve the islands in the recessed IDs.':'Complete any face work while the stock is intact. Check all through cuts for early release.'],
   ['04   Finish',variable?'Angles vary. Follow the STEP surfaces with a 3D finish strategy. Check each edge in CAM.':'Match the sloped faces in STEP. Verify angle, tip offset, cutting reach and holder clearance in CAM.'],
   ['05   Release','A full-depth slope can free a piece. Check retention on small parts. Dry-fit before bonding.']
  ]
@@ -1099,7 +1232,7 @@ function foldPage(d,t,shoe){
  }
  for(const dy of [.11,.89])art+=box(43,top-3+dy*height,386,6,'#8398a5')
  art+=label(45,294,'Outside faces up. Align the bottom edges.',16,navy,true,410)+
-  label(45,317,'Tape the seams in schedule order. Turn the row over.',15,grey,false,415)+
+  label(45,317,'Tape the seams in side order. Turn the row over.',15,grey,false,415)+
   line([45,339],[445,339])+mono(45,368,'02   /   REHEARSE THE FOLD',14,accent)+
   foldedRing(t,d,137,466,178,145,.54)+go(240,466,33)+foldedRing(t,d,361,466,143,145,1)+
   label(45,572,'Close the ring and test the cap dry.',17,navy,true,420)+
@@ -1127,7 +1260,8 @@ function foldPage(d,t,shoe){
 
 function tileBuild(d,t,ids){
  const id=t.i+1,walls=wallSet(t,d)
- const s=ids.get('C'+id),z=ids.get('B'+id)
+ const ref=k=>d.sheetMode==='cnc'&&ids.has(k)?{code:k}:ids.get(k)
+ const s=ref('C'+id),z=ref('B'+id)
  const dress=lid(d)==='overlay'?'Full cap above the walls':lid(d)==='inset'?'Inset flush with the rim':'45° cap and wall miters'
  const key=!t.sides.length?(z?'Base '+z.code:'Open back'):z?'Base '+z.code+'   /   pockets underneath':uKey(d)?'Open back   /   slots at bottom':blockDepth(d.thickness)?'Backing blocks flush with rim':'Open back   /   seats at bottom'
  const {rotate}=cutFrame(t)
@@ -1343,7 +1477,7 @@ export function guidePages(d,data,plan,patterns){
  if(!parts.length)throw Error('Draw at least one tile.')
  d=fitFork(data.joint?{...d,resolvedKey:data.joint.id}:d,parts,edges)
  const panel=d.method==='panel',print=!panel&&d.method!=='cnc'
- const method=(panel?'PANELS':print?'3D PRINT':'SOLID STOCK')+'   /   '+(d.inch?'INCHES':'MILLIMETERS')
+ const method=(panel?(plan.cnc?'CNC PANELS':'PANELS'):print?'3D PRINT':'SOLID STOCK')+'   /   '+(d.inch?'INCHES':'MILLIMETERS')
  const pages=[],steps=sequence(data),seams=keyLocations(d,data)
  const builtIn=!!parts[0].tabs,connections=plural(edges.length,builtIn?'built-in tab':'key')
  const name=String(d.name||'Untitled').replace(/[\x00-\x1f]/g,' ').slice(0,38)
@@ -1351,59 +1485,64 @@ export function guidePages(d,data,plan,patterns){
  if(panel){
   const groups=patterns||patternsFor(d,data,d.inch)
   const {sheets,patterns:rows,ids}=indexParts(groups,shopLayout(plan))
-  const runs=keyRuns(plan,groups)
   const jigs=d.includeAids?shopPlan(d,data,groups,plan).list:[]
-  const jobs=[]
-  for(const bin of sheets){
-   const card=!plan.cnc&&boardCard(d,bin,ids)
-   const prev=jobs.at(-1)?.card
-   if(card&&prev?.signature===card.signature&&prev.refs.length<6)prev.refs.push(bin.number)
-   else jobs.push({card,bin})
-  }
-  for(const {card,bin} of jobs){
-   if(card){boardPage(d,card,add);continue}
-   const pages=batch(bin.cuts,8)
-   pages.forEach((cuts,i)=>add('Stock',(bin.lumber?'Board ':'Sheet ')+pad(bin.number)+'   /   Blank sizes'+(pages.length>1?'   ·   '+(i+1)+' of '+pages.length:''),
-    plan.cnc?'Board map and bounding sizes. Use the CNC profiles for the cuts.':'Sizes include trim. Keep key strips whole. P = pattern, T = tile. Reserve scrap for test cuts.',
-    board(d,plan,bin)+cutRows(d,cuts)))
-   if(!plan.cnc){
+  const keyPatterns=rows.filter(g=>g.kind.includes('key'))
+  if(plan.cnc){
+   cncHandoff(d,plan,add)
+   add('CAM setup','Finish the edges','Section examples. Angles shown as off square and full included V angle. Check each part in edge-operations.csv.',cncPage(d,plan))
+   if(uKey(d)&&edges.length)add('CAM setup','First joint   /   open rim',keySetup(d),firstJoint(d,keyPatterns.map(g=>({...g,code:g.ids[0]}))))
+   for(const bin of plan.bins)cncBoard(d,bin,add)
+  }else{
+   const runs=keyRuns(plan,groups)
+   const jobs=[]
+   for(const bin of sheets){
+    const card=boardCard(d,bin,ids)
+    const prev=jobs.at(-1)?.card
+    if(card&&prev?.signature===card.signature&&prev.refs.length<6)prev.refs.push(bin.number)
+    else jobs.push({card,bin})
+   }
+   for(const {card,bin} of jobs){
+    if(card){boardPage(d,card,add);continue}
+    const pages=batch(bin.cuts,8)
+    pages.forEach((cuts,i)=>add('Stock',(bin.lumber?'Board ':'Sheet ')+pad(bin.number)+'   /   Blank sizes'+(pages.length>1?'   ·   '+(i+1)+' of '+pages.length:''),
+     'Sizes include trim. Keep key strips whole. P = pattern, T = tile. Reserve scrap for test cuts.',
+     board(d,plan,bin)+cutRows(d,cuts)))
     boardReference(d,bin,ids,add,runs.filter(r=>r.sheet===bin.number))
    }
-  }
-  if(plan.cnc)add('Stock','CNC   /   Finish on the board','Section examples. See 04 - CAM / finish for board setups, finished solids and angles by edge.',cncPage(d,plan))
-  else markerPages(d,jigs,add)
-  runPages(d,runs,add)
-  const rank=g=>g.kind==='Cap'?0:g.kind==='Base'?1:g.kind.includes('key')?2:g.setup.length?4:3
-  rows.sort((a,b)=>rank(a)-rank(b)||round(a.h)-round(b.h)||round(a.w)-round(b.w)||a.code.localeCompare(b.code))
-  const byType=new Map()
-  for(const g of rows){
-   const key=g.kind==='Cap'?'Caps':g.setup.length?'Wall panels':g.kind.includes('key')?'Connecting keys':g.kind==='Backing block'?'Backing blocks':'Bases'
-   if(!byType.has(key))byType.set(key,[])
-   byType.get(key).push(g)
-  }
-  if(uKey(d)&&edges.length)add('Profiles','Test joint   /   open rim',
-   'Make a test pair from the same stock. Wall slots take the key thickness.'+(d.uCount?' The U-key opening spans both walls.':''),firstJoint(d,byType.get('Connecting keys')))
-  for(const [title,list] of byType){
-   const wall=title==='Wall panels',cap=title==='Caps'&&!parts[0].joints
-   const keys=title==='Connecting keys'
-   const batches=wall&&list.length>3?wallBatches(list):[]
-   const compact=batches.length<Math.ceil(list.length/3)&&batches.length>0
-   const sets=compact?batches:batch(list,cap||keys?2:3)
-   const counts=new Map()
-   if(wall)for(const g of list)counts.set(g.kind,(counts.get(g.kind)||0)+g.ids.length)
-   const total=[...counts].sort(([a],[b])=>a.localeCompare(b)).map(([kind,n])=>n+' '+(kind==='Wall with seat'?'with rim pocket':kind.replace(' wall','').toLowerCase())).join(' / ')
-   sets.forEach((rows,i)=>{
-    const sub=wall?total+' overall. Outside length × height. Angles off square.'+(counts.has('Slotted wall')?' Slots (W × D) before miters.':''):
-     cap&&plan.cnc?'Outside view. Check dimensions on the finished parts. Use the STEP model for sloped edges.':cap?'Outside up. Marks reference the trimmed blank before bevels. Use the rough blank for printed markers.':
-     title==='Caps'?'Outside face up. Corner coordinates on the matching cap drawing.':
-     title==='Bases'?'Underside up. Pocket locations follow the numbered templates.':
-     title==='Connecting keys'&&uKey(d)?keySetup(d):'Quantities for the full assembly. Pattern IDs match the Letter templates.'
-    add('Profiles',title+(sets.length>1?'   /   '+(i+1)+' of '+sets.length:''),sub,
-     wall?(compact?wallBatch:wallProfiles)(d,rows,jigs.find(j=>j.bevelGauge)):cap?capProfiles(d,rows):profileRows(d,rows)+(keys?panelSeats(d,rows):''))
-   })
+   markerPages(d,jigs,add)
+   runPages(d,runs,add)
+   const rank=g=>g.kind==='Cap'?0:g.kind==='Base'?1:g.kind.includes('key')?2:g.setup.length?4:3
+   rows.sort((a,b)=>rank(a)-rank(b)||round(a.h)-round(b.h)||round(a.w)-round(b.w)||a.code.localeCompare(b.code))
+   const byType=new Map()
+   for(const g of rows){
+    const key=g.kind==='Cap'?'Caps':g.setup.length?'Wall panels':g.kind.includes('key')?'Connecting keys':g.kind==='Backing block'?'Backing blocks':'Bases'
+    if(!byType.has(key))byType.set(key,[])
+    byType.get(key).push(g)
+   }
+   if(uKey(d)&&edges.length)add('Profiles','Test joint   /   open rim',
+    'Make a test pair from the same stock. Wall slots take the key thickness.'+(d.uCount?' The U-key opening spans both walls.':''),firstJoint(d,byType.get('Connecting keys')))
+   for(const [title,list] of byType){
+    const wall=title==='Wall panels',cap=title==='Caps'&&!parts[0].joints
+    const keys=title==='Connecting keys'
+    const batches=wall&&list.length>3?wallBatches(list):[]
+    const compact=batches.length<Math.ceil(list.length/3)&&batches.length>0
+    const sets=compact?batches:batch(list,cap||keys?2:3)
+    const counts=new Map()
+    if(wall)for(const g of list)counts.set(g.kind,(counts.get(g.kind)||0)+g.ids.length)
+    const total=[...counts].sort(([a],[b])=>a.localeCompare(b)).map(([kind,n])=>n+' '+(kind==='Wall with seat'?'with rim pocket':kind.replace(' wall','').toLowerCase())).join(' / ')
+    sets.forEach((rows,i)=>{
+     const sub=wall?total+' overall. Outside length × height. Angles off square.'+(counts.has('Slotted wall')?' Slots (W × D) before miters.':''):
+      cap?'Outside up. Marks reference the trimmed blank before bevels. Use the rough blank for printed markers.':
+      title==='Caps'?'Outside face up. Corner coordinates on the matching cap drawing.':
+      title==='Bases'?'Underside up. Pocket locations follow the numbered templates.':
+      title==='Connecting keys'&&uKey(d)?keySetup(d):'Quantities for the full assembly. Pattern IDs match the Letter templates.'
+     add('Profiles',title+(sets.length>1?'   /   '+(i+1)+' of '+sets.length:''),sub,
+      wall?(compact?wallBatch:wallProfiles)(d,rows,jigs.find(j=>j.bevelGauge)):cap?capProfiles(d,rows):profileRows(d,rows)+(keys?panelSeats(d,rows):''))
+    })
+   }
   }
   const check=jigs.find(j=>j.bevelGauge)
-  if(check)add('Profiles','Top miter   /   Wall and cap',check.id+'   /   One printed gauge for both 45° bevels. Check the first pair before cutting the batch.',miterPage(d,check,jigs.filter(j=>j.ends)))
+  if(check)add(plan.cnc?'Tile assembly':'Profiles','Top miter   /   Wall and cap',check.id+'   /   One printed gauge for both 45° bevels. Check the first pair before cutting the batch.',miterPage(d,check,jigs.filter(j=>j.ends)))
   const families=parts[0].joints?[[{tile:parts[0]}]]:panelFamilies(parts)
   for(const family of families){
    const t=family[0].tile
@@ -1414,16 +1553,21 @@ export function guidePages(d,data,plan,patterns){
     if(shoe?.upperRefs.length)add('Tile assembly','Tall corner shoes   /   '+plural(t.n,'side'),
      shoe.id+'   /   Print '+shoe.count+' identical shoes. Both bands share each shoe. Reuse the set for the next tile.',tallShoePage(d,shoe))
    }
-   add('Tile assembly','Tile assembly   /   '+plural(t.n,'side'),t.joints?'Typical assembly. Individual wall lengths and corner angles follow the numbered tile drawings.':
+   add('Tile assembly','Tile assembly   /   '+plural(t.n,'side'),plan.cnc?
+    (t.joints?'Use the cap mark for S01. Match the wall IDs in counterclockwise order around each cap, outside face up.':'Match the tile number on each cap and wall. Count sides counterclockwise from S01. Keep S01 marked for layout.'):t.joints?'Typical assembly. Individual wall lengths and corner angles follow the numbered tile drawings.':
     plural(family.length,'tile')+' with this footprint. Mark S01 at the front. Match it to the tick on the layout after assembly.',
     tileBuild(d,t,ids))
   }
-  const diagram=uKey(d)&&!parts[0].joints&&edges.length>0
-  const scheduleRows=assemblyRows(d,parts,ids,diagram)
-  if(diagram)scheduleRows.sort((a,b)=>a.h-b.h||a.t.n-b.t.n)
-  const lists=batch(scheduleRows,diagram?6:11)
-  lists.forEach((rows,i)=>add('Tile assembly','Tile schedule'+(lists.length>1?'   /   '+(i+1)+' of '+lists.length:''),
-    diagram?'Heavy lines mark slotted walls. S01 at bottom, then counterclockwise. Total H includes the cap.':'P = pattern. S = wall position in the top view. Heights include the cap and any base.',diagram?slotSchedule(d,rows):schedule(d,rows)))
+  if(plan.cnc){
+   if(edges.length)cncAssembly(d,parts,keyPatterns,add)
+  }else{
+   const diagram=uKey(d)&&!parts[0].joints&&edges.length>0
+   const scheduleRows=assemblyRows(d,parts,ids,diagram)
+   if(diagram)scheduleRows.sort((a,b)=>a.h-b.h||a.t.n-b.t.n)
+   const lists=batch(scheduleRows,diagram?6:11)
+   lists.forEach((rows,i)=>add('Tile assembly','Tile schedule'+(lists.length>1?'   /   '+(i+1)+' of '+lists.length:''),
+     diagram?'Heavy lines mark slotted walls. S01 at bottom, then counterclockwise. Total H includes the cap.':'P = pattern. S = wall position in the top view. Heights include the cap and any base.',diagram?slotSchedule(d,rows):schedule(d,rows)))
+  }
  }else{
   if(print){
    const sorted=[...parts].sort((a,b)=>a.h-b.h)

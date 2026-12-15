@@ -37,7 +37,7 @@ input[type=range]{appearance:none;width:100%;margin:11px 0 3px;height:4px;border
 input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:14px;border-radius:50%;background:#ffe8d6;box-shadow:0 0 0 2px #22191c,0 0 0 3px #ff916b66}
 select{display:block;width:100%;border:1px solid #423c44;background:#202128;border-radius:7px;padding:9px;margin:9px 0 19px}
 #sizing,#bounds,#swatches{border-bottom:1px solid var(--line);margin-bottom:17px;padding-bottom:2px}
-.toggle{cursor:pointer;margin:16px 0 6px}input[type=checkbox]{appearance:none;border-radius:18px;background:#50464f;width:36px;height:21px;padding:3px;cursor:pointer;margin:0}input[type=checkbox]:before{content:'';display:block;background:white;width:15px;height:15px;border-radius:50%}input:checked[type=checkbox]{background:#d57362}input:checked[type=checkbox]:before{transform:translateX(15px)}
+#references{flex-shrink:0}.toggle{cursor:pointer;margin:16px 0 6px}input[type=checkbox]{appearance:none;border-radius:18px;background:#50464f;width:36px;height:21px;padding:3px;cursor:pointer;margin:0}input[type=checkbox]:before{content:'';display:block;background:white;width:15px;height:15px;border-radius:50%}input:checked[type=checkbox]{background:#d57362}input:checked[type=checkbox]:before{transform:translateX(15px)}
 .paletteHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 #paletteName{color:var(--peach);font-size:14px}
 #gradients,#solids{display:grid;gap:5px;margin:4px 0 13px;grid-template-columns:repeat(3,minmax(0,1fr))}

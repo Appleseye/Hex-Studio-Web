@@ -905,7 +905,7 @@ console.log('Inch and metric key blanks, slot geometry, templates and build guid
   await globalThis.onmessage({data:{d:partial,mode:'kit',references:true}})
   assert(!result.error,result.error)
   const kit=readKit(result.file)
-  const csv=strFromU8(kit['key-schedule.csv']).split('\n').slice(1)
+  const csv=strFromU8(kit[(sheetMode==='cnc'?'Setup data/':'')+'key-schedule.csv']).split('\n').slice(1)
   assert.equal(csv.length,3)
   assert.equal(csv.filter(s=>s.includes(',flat,')).length,2)
   assert(kit['drawings/key-schedule-1.svg'])
@@ -975,27 +975,43 @@ for(const [method,sheetMode,solidMode] of [['print','saw'],['cnc','saw'],['cnc',
  assert(!result.error,result.error)
  const files=readKit(result.file),paths=Object.keys(files)
  const has=s=>paths.some(n=>n.endsWith(s))
- assert(has('Build guide.pdf')&&has('Drawing set.pdf')&&has('design.hex.json')&&has('underside.svg'))
+ assert(has('Build guide.pdf')&&has('design.hex.json'))
+ assert.equal(has('Drawing set.pdf'),sheetMode!=='cnc')
+ assert.equal(has('underside.svg'),sheetMode!=='cnc')
  assert(!has('.html')&&!has('parts.csv')&&!has('tiles.csv')&&!paths.some(n=>n.startsWith('drawings/')))
  assert.equal(has('.stl'),print)
  assert.equal(has('.step'),method==='cnc'&&solidMode!=='manual'||sheetMode==='cnc')
  assert.equal(has('.dxf'),method==='cnc'&&solidMode!=='manual'||sheetMode==='cnc')
  if(sheetMode==='cnc'){
-  const prefix='finish/Sample-v005-'
+  const prefix='Setup data/Sample-v005-',sheetPath='Sheet 001/Sample-v005-'
+  const raw=unzipSync(result.file)
+  assert.equal(paths.length,8)
+  assert(raw['00 - Start here - Sample-v005-Build guide.pdf'])
+  assert(raw['01 - CNC/Setup data/Sample-v005-key-schedule.csv'])
+  assert(raw['90 - Edit in Studio/Sample-v005-design.hex.json'])
+  assert(!Object.keys(raw).some(path=>path.startsWith('99 - ')))
   const setup=strFromU8(files[prefix+'setups.csv']),ops=strFromU8(files[prefix+'edge-operations.csv'])
   assert(setup.includes(',B,no,B,15,1'))
   assert.equal(ops.trim().split('\n').length,1+2*6*4)
   assert(ops.includes(',30,60')&&ops.includes(',45,90'))
-  const nested=strFromU8(files[prefix+'sheet-001-B-finish.step'])
+  const nested=strFromU8(files[sheetPath+'sheet-001-B-finish.step'])
   assert.equal(nested.split('MANIFOLD_SOLID_BREP(').length-1,15)
-  const finish=strFromU8(files[prefix+'sheet-001-B-finish.dxf'])
+  const finish=strFromU8(files[sheetPath+'sheet-001-B-finish.dxf'])
   assert.equal(finish.split('SLOT_THROUGH').length-1,2)
   assert(finish.includes('REF_MITER_60DEG')&&finish.includes('REF_MITER_90DEG'))
   assert(finish.includes('ENGRAVE_0.6MM')&&finish.includes('\r\n42\r\n1\r\n'))
-  const sheet=strFromU8(files['sheet-layout/Sample-v005-sheet-001.dxf'])
+  await globalThis.onmessage({data:{d:doc,mode:'kit',stem:'Sample-v005',references:true}})
+  assert(!result.error,result.error)
+  const full=unzipSync(result.file)
+  for(const [path,data] of Object.entries(raw))if(!path.endsWith('.step'))assert.deepEqual(full[path],data,path)
+  for(const path in full)if(!raw[path])assert(path.startsWith('99 - Reference/'),path)
+  assert(full['99 - Reference/Sample-v005-Templates - Letter.pdf'])
+  assert(full['99 - Reference/Sample-v005-Drawing set.pdf'])
+  const sheet=strFromU8(readKit(result.file)['sheet-layout/Sample-v005-sheet-001.dxf'])
   assert.equal(sheet.split('SLOT_THROUGH').length-1,2)
   assert.equal(sheet.split('CUT_OUTSIDE_BLANK').length-1,12)
   assert(sheet.includes('ENGRAVE_BOTTOM_0.6MM')&&sheet.includes('REF_MITER_DO_NOT_CUT'))
+  continue
  }
  assert.equal(has('sheet-layout.csv'),panel)
  assert.equal(has('cuts.csv'),panel)
@@ -1385,13 +1401,17 @@ async function exportCustom(settings,name){
   assert(!(inch?/\bmm\b/i:/\d in\b/i).test(txt))
   if(doc.method==='panel'){
    assert(src[0].includes('ASSEMBLED SIZE'))
-   assert(src[1].includes('Blank sizes'))
+   if(doc.sheetMode==='cnc'){
+    assert(src[1].includes('setups.csv')&&src[1].includes('Z zero is the stock bottom'))
+    assert(!/Blank sizes|Blank layout|04 - CAM|Paper templates|P00[1-9]/.test(txt))
+    for(const b of plan.bins)assert(txt.includes('Sheet '+String(b.number).padStart(3,'0')+'   /   '))
+   }else assert(src[1].includes('Blank sizes'))
    assert.equal(src.some(s=>s.includes('Blank layout')),doc.sheetMode!=='cnc')
    assert(!/Strip order|Set two stops|From rough blanks to parts|Dry-fit the wall ring/.test(txt))
-   if(doc.join==='u')assert(txt.includes('Heavy lines mark slotted walls'))
-   for(const [i,g] of patternsFor(doc,data).entries())if(g.stock){
+   if(doc.join==='u'&&doc.sheetMode!=='cnc')assert(txt.includes('Heavy lines mark slotted walls'))
+   for(const [i,g] of patternsFor(doc,data).entries())if(g.stock&&doc.sheetMode!=='cnc'){
     const code='P'+String(i+1).padStart(3,'0')
-    assert(src.some(s=>(s.includes('FINISHED')||g.kind==='Cap'&&s.includes(doc.sheetMode==='cnc'?'Use the STEP model for sloped edges':'trimmed blank before bevels'))&&s.includes('>'+code+'<')))
+    assert(src.some(s=>(s.includes('FINISHED')||g.kind==='Cap'&&s.includes('trimmed blank before bevels'))&&s.includes('>'+code+'<')))
    }
   }
   out['guide'+inch]=src.map(s=>s.replace('>'+name+'<','>TITLE<'))
@@ -1429,7 +1449,7 @@ console.log('Custom export comparison passed across six manufacturing configurat
  assert.equal(plan.gap,32)
  await globalThis.onmessage({data:{d,mode:'kit',stem:'TwoFace-v001'}})
  assert(!result.error,result.error)
- const files=readKit(result.file),file=name=>strFromU8(files['finish/TwoFace-v001-'+name])
+ const files=readKit(result.file),file=name=>strFromU8(files[(name.startsWith('sheet-')?'Sheet 001/':'Setup data/')+'TwoFace-v001-'+name])
  const meta=file('setups.csv').trim().split('\n')[1].split(',')
  assert.equal(meta.slice(4,7).join(','),'A,yes,B')
  const positions=file('part-positions.csv').trim().split('\n').slice(1).map(r=>r.split(','))
@@ -1447,7 +1467,40 @@ console.log('Custom export comparison passed across six manufacturing configurat
  assert.equal(rows.filter(r=>r[1]==='A').length,12)
  assert.equal(rows.filter(r=>r[1]==='B').length,24)
  assert(guidePages(d,data,plan).some(p=>p.svg.includes('Flip about X')))
+ const map=guidePages(d,data,plan).find(p=>p.title.startsWith('Sheet 001'))
+ assert(map.svg.includes('B files already include the flip')&&map.svg.includes('sheet-001-B-finish'))
  console.log('Registered bevel and miter setups passed')
+}
+// A sheet of backing blocks needs the matching rim operation after bonding.
+// A single unconnected tile should have neither a schedule nor a rim setup.
+{
+ const d={...workshop,sheetMode:'cnc',plate:false,thickness:6.35,join:'straight',lid:'overlay',capStock:6}
+ for(const n of [1,2]){
+  const job=validate({...d,tiles:d.tiles.slice(0,n)})
+  await globalThis.onmessage({data:{d:job,mode:'kit',stem:'Rim-v001'}})
+  assert(!result.error,result.error)
+  const raw=unzipSync(result.file),files=Object.keys(raw)
+  assert(files[0].startsWith('00 - Start here'))
+  assert(!files.some(p=>p.endsWith('key-schedule.csv')))
+  const rims=files.filter(p=>p.endsWith('-rim.dxf'))
+  assert.equal(rims.length,n===2?2:0)
+  for(const path of rims)assert(path.startsWith('01 - CNC/After bonding/')&&strFromU8(raw[path]).includes('REF_RIM_DO_NOT_CUT'))
+  const blocks=raw['01 - CNC/After bonding/Rim-v001-blocks.csv']
+  assert.equal(!!blocks,n===2)
+  const data=resolve(job),plan=sheetPlan(job,data)
+  const pages=guidePages(job,data,plan),maps=pages.filter(p=>p.title.startsWith('Sheet '))
+  assert.equal(maps.length,plan.bins.length)
+  assert.equal(pages.some(p=>p.svg.includes('After bonding')),n===2)
+  for(const [i,b] of plan.bins.entries()){
+   const number=String(i+1).padStart(3,'0')
+   assert(files.some(p=>p.startsWith('01 - CNC/Sheet '+number+'/')&&p.endsWith('.step')))
+   if(b.items.every(p=>p.kind==='pad')){
+    assert(maps[i].svg.includes('Match block IDs')&&!maps[i].svg.includes('Wall top'))
+    for(const p of b.items)assert(strFromU8(blocks).includes('\n'+p.id+','))
+   }
+  }
+ }
+ console.log('CNC job folders, secondary operations and single-tile output passed')
 }
 
 // Cross-check actual pointer positions and mating seats independently of the drawing code.

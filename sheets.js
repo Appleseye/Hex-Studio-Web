@@ -314,7 +314,7 @@ export function sheetFiles(plan,inch,includeTables=true,cam=null){
   files[name+'.dxf']=[...dx,0,'ENDSEC',0,'EOF',''].join('\r\n')
   pages.push([name,map+text(40,586,'(0,0)    C = cap    B = base    T = tile / S = side    K = key   P = pad    |    '+(includeTables?'Coordinates follow.':'See layout CSV.'),14)+
    text(40,614,cnc?'Edge reserve '+dim(margin)+' '+unit+'. Independent profiles. Verify cutter reach, holder clearance and part retention.':'Rough blank dimensions follow the sheet axes. Gaps between blanks include kerf.',13)+
-   text(40,641,cnc?'Face A placement map. '+(setupFor({items}).flip?'Bevel on A. Flip about X to finish on B.':'Finish on face '+setupFor({items}).face+'.')+' See 04 - CAM / finish.':'White rectangles include trim. Color shows the final profile. Keep the lower left as the datum.',13)+
+   text(40,641,cnc?'Face A placement map. '+(setupFor({items}).flip?'Bevel on A. Flip about X to finish on B.':'Finish on face '+setupFor({items}).face+'.')+' See 01 - CNC.':'White rectangles include trim. Color shows the final profile. Keep the lower left as the datum.',13)+
    text(40,668,cnc?'Use the nested STEP for finished surfaces. DXF coordinates in mm. Never cut REF lines as profiles.':runs?'K x qty = one strip starting at that key. Use the build guide for width and stop. Verify actual kerf.':'Check the strip widths and kerf on your stock before cutting.',13)+'</svg>'])
   if(!includeTables)continue
   for(let offset=0;offset<rows.length;offset+=32){

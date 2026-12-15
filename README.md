@@ -39,13 +39,13 @@ Switch **mm / in** beside the assembled dimensions. Type a fraction like `2 1/2`
 
 ## Make a physical piece
 
-Choose a method in **Build**, then select **Export to real life → Download build guide PDF**. For panel work, the illustrated guide follows each board or sheet from rectangular blanks through finished profiles to tile assembly. Each full ZIP includes the guide and dimensioned drawings in **01 - Plan and assemble**, plus an underside map and the editable design.
+Choose a method in **Build**, then select **Export to real life → Download build guide PDF**. Each kit includes the illustrated guide and an editable design. For CNC panels, open the **00 - Start here** PDF at the top of the ZIP. The sheet maps show the parts as they appear in CAM when released. Match the IDs to the assembly diagrams.
 
 | Method | What you get |
 | --- | --- |
 | [3D print](docs/workshop.md#3d-printing) | Arranged plates, individual STLs and a plate list. **Download test fit** gives you two short wall sections with the same separate key or built-in tab as your design. |
 | [Solid stock](docs/workshop.md#solid-stock) | Full-size Letter templates for manual work, or STEP solids and layered DXFs for CNC. |
-| [Panel construction](docs/workshop.md#panel-construction) | Wall and cap drawings, cut lists, full-size patterns and lumber or sheet layouts with kerf or cutter spacing. CNC kits include nested STEP solids with finished miters, face-specific DXFs and a setup sheet. |
+| [Panel construction](docs/workshop.md#panel-construction) | For saw cuts, use the blank layouts, cut lists and full-size patterns. CNC kits group the nested STEP models and matching DXFs by sheet in **01 - CNC**. Add drawings, templates and individual part files in export review if needed. |
 
 For panel designs, enter the usable board dimensions in **Build**. In export review, choose **Inspect jigs in 3D** to see how the printable guides sit on the wood. **Include printable jigs** adds the available STLs and an offline viewer to the ZIP.
 

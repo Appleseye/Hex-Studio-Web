@@ -22,11 +22,13 @@ The switch changes dimensional entries, drawing sets and dimensional CSV columns
 
 ## Kit contents
 
-Choose **Export to real life → Download build guide PDF** for a printable copy in the selected units. The same pages are in **01 - Plan and assemble → Build guide.pdf** in each full kit. For panels, match the blank quantities on each sheet to the pattern IDs on the following pages. Wall rows show the finished outside face beside an end section. Only slotted patterns show a notch. Use the full-size patterns and dimensioned drawings for fabrication.
+Extract the ZIP and open **00 - Start here**. Choose **Export to real life → Download build guide PDF** for just the illustrated guide in your selected units.
 
-Extract the ZIP and open **00 - Start here**. **01** holds the plans and assembly map. **02** contains print plates, manual solid-stock templates, CAM geometry or panel cut lists. Both panel methods include **03 - Paper templates**, with CAM files in **04** for CNC panels. **90** holds the editable design and **99** holds optional references.
+**CNC panels** start with a single PDF at the top of the ZIP. It covers stock, face registration, edge sections, a map for each sheet and assembly. **01 - CNC** holds the setup data and one folder per sheet. Send the guide and that folder together to the shop. See [CNC handoff](#cnc-handoff). For the full drawing set, paper templates, cut lists and individual models, select **Add drawings, paper templates and individual part files**. These go in **99 - Reference**.
 
-Every kit includes a PDF drawing set, an underside map, assembly notes and an editable design. The drawing set starts with the assembled sculpture. Wall detail pages show up to four unique outside faces, with matching template numbers, quantities, angles and slot instructions. Matching panel outlines share a cap drawing and a schedule that lists each tile’s wall height and connections.
+**Saw-cut panels, 3D prints and solid stock** have the build guide, drawings and underside map in **01 - Plan and assemble**. **02** contains the cut lists, print plates, manual templates or CAM geometry for your method. Saw-cut panels include **03 - Paper templates**. Match blank quantities to pattern IDs. Wall rows show the finished outside face beside an end section.
+
+**90 - Edit in Studio** contains the design for reopening in Hex Studio. If you selected printable jigs for panels, open **05 - Printable shop aids** for the jig instructions and models.
 
 ### Paper templates
 
@@ -34,7 +36,7 @@ Print the template PDF on US Letter at **Actual size (100%)**. Verify both calib
 
 ### File reference
 
-Exported parts carry the sculpture name and revision, for example `Pearl-v003-tile-008.stl`. Enable **Include extra reference files** to also get alternate formats, individual SVGs and reference models. The table shows suffixes across the available downloads.
+Exported parts carry the sculpture name and revision, for example `Pearl-v003-tile-008.stl`. Enable the optional reference files to also get alternate formats, individual SVGs and reference models. The table shows suffixes across the available downloads.
 
 | Inside the ZIP | How to use it |
 | --- | --- |
@@ -121,7 +123,7 @@ For panels, choose **Shape → Height distribution → Increment** to lock the s
 
 For open-back saw kits using U-keys or flat keys, start with **Wall blanks**. Cut rectangles from shortest to tallest. Each row splits the total into plain and slotted walls. Label them before routing. Measure slot centers from the left with the outside face toward you and the cap up. The wall cards and Letter templates follow the same height order.
 
-For regular panels, cut caps and bases face up with **S01 along the bottom**. Mark that edge with tape. The schedule groups walls by height and joint pattern. Match the highlighted edge under each tile ID to place it on the assembly map. Voronoi keeps its numbered corners.
+For regular saw-cut panels, cut caps and bases face up with **S01 along the bottom**. Mark that edge with tape. The schedule groups walls by height and joint pattern. Match the highlighted edge under each tile ID to place it on the assembly map. Voronoi keeps its numbered corners.
 
 With extra reference files enabled, the root tile STL represents the bonded tile. For separate pieces, import the STLs in one tile's **components** folder together, keeping their shared origin. T01-S03 is tile 1, side 3. All pieces share the face-down orientation of the root STL. Seam lines represent contact surfaces and add no clearance.
 
@@ -135,7 +137,7 @@ Saw layouts use strip cuts with the selected kerf between rough blanks. For inch
 
 **Cap layout** uses the trimmed rectangle. For a regular hexagon, mark the quarter points on both long edges and the midpoints of the two short edges. Refer to the outside outline before adding any bevel. On other regular shapes, the profile page shows the corresponding marks. Voronoi caps have individual coordinates in the dimensioned drawings.
 
-**Wall alignment** uses S01 at the bottom in the top view. On regular open-back tiles with through-slots the heavy edges on the tile schedule identify the slotted walls. The four small views beside each Letter pattern are for orientation only. The upper pair shows the tracing face and an isometric view. The lower pair looks from the top and bottom edges respectively. Keep the large outline at actual size. For irregular cells use their numbered drawings.
+**Wall alignment on saw-cut patterns** uses S01 at the bottom in the regular polygon top view. On regular open-back tiles with through-slots the heavy edges on the tile schedule identify the slotted walls. The four small views beside each Letter pattern are for orientation only. The upper pair shows the tracing face and an isometric view. The lower pair looks from the top and bottom edges respectively. Keep the large outline at actual size. For irregular cells use their numbered drawings. On CNC sheet maps mark S01 as shown on the release face. Check the face before rotating a part.
 
 ### Printable shop aids
 
@@ -175,7 +177,7 @@ Keep walls in order to preserve face grain across consecutive sides. Vertical wa
 
 Under **Finish**, choose a wood, adjust stain strength and compare matte, satin or gloss under Studio, Warm or Raking light. Lights stay fixed as you orbit, so shadows remain on the same faces while reflections shift with your viewing angle. Preview species and stains are illustrative and do not change the reference density.
 
-Each sheet has a placement map in the drawing set. The combined sheet-layout CSV lists the face A coordinates. Enable extra references for coordinate tables in the PDF. For CNC, use the matching release setup under **04 - CAM / finish**. Check supplier sizes, trim and defects separately.
+For CNC, use the release-face map in the build guide and the matching files in **01 - CNC**. The optional drawing set and sheet-layout CSV show face A for planning. Check supplier sizes, trim and defects separately.
 
 ### Open backs and glue-in keys
 
@@ -187,7 +189,7 @@ Choose **Key stock** once for the whole job. Use wall offcuts, separate ⅛-inch
 
 With ½-inch offcuts the nominal slot is ½ inch wide. With 12 mm offcuts it is 12 mm wide. A bit up to 0.4 mm wider can accommodate slightly undersized stock. Otherwise the slot follows the measured thickness. The U opening spans both walls. Check the slot, opening and flush fit on scrap before cutting the batch. CNC sheet cutters too wide for a slot require a separate tool.
 
-Switch to Underside and toggle **Show installed keys**. Gold U-keys point toward the caps. Teal flat keys sit centered across the two walls. Dry fit, then glue flush with the rim. Neither profile needs backing blocks. Use the key schedule in Cut lists to match wall IDs. Mixed kits also include a placement sheet in the drawing set. **ONLY LINK** marks a seam whose removal splits the layout. Support both sides independently. Auto checks geometry only. It cannot predict holding strength.
+Switch to Underside and toggle **Show installed keys**. Gold U-keys point toward the caps. Teal flat keys sit centered across the two walls. Dry fit, then glue flush with the rim. Neither profile needs backing blocks. Match wall IDs in the key schedule in **Cut lists** for saw kits or **Setup data** for CNC kits. The optional drawing set for mixed CNC kits also includes a placement sheet. **ONLY LINK** marks a seam whose removal splits the layout. Support both sides independently. Auto checks geometry only. It cannot predict holding strength.
 
 All connections use one slot width and depth. The shortest connected tile limits the shared base height. Only walls receiving U-keys limit the prongs, with 1 mm left clear below the caps. Taller designs can use prongs up to three times their width. In shallow designs the bridge gets shorter too. This changes the routing depth on **every** slotted wall. Use the wall and key patterns from the same ZIP. Keep the original ZIP for replacement parts.
 
@@ -205,18 +207,20 @@ Straight keys are 16 × 8 × 6 mm glued strips with 0.1 mm clearance per side in
 
 ### Panel kits
 
-Open **04 - CAM / finish**. The build guide shows a section through two edges. Use **setups.csv** to find the stock, working face, flip and STEP file count per board. Import every STEP group for that board together at its saved origin. These are finished solids in cutting position, including the sloped faces. **part-positions.csv** locates every ID on each face and lists its STEP group. File coordinates are millimeters even for inch drawings.
+Open **01 - CNC → Setup data**. Use **setups.csv** to find the stock, working face, flip and STEP file count per board. In the corresponding **Sheet 001**, **Sheet 002** or later folder, load all STEP groups for that board together at their saved origin. These are finished solids in cutting position, including the sloped faces. **part-positions.csv** locates every ID on each face and lists its STEP group. File coordinates are millimeters even for inch drawings.
 
 1. **Register the board.** XY zero is the lower left of the working face, Z zero is the stock bottom. Face A follows the outside placement map. Face B puts the inside of the walls up. On a two-face board, machine the decorative bevels on A first and keep the board intact. Roll about the long X axis with repeatable registration. X stays fixed and B Y equals the actual setup width minus A Y. The B files already include this change.
 2. **Check the nest.** Verify cutter sweep, clamps, reach, tip geometry and stock thickness. Plan independent retention through the final pass for every piece, including narrow keys. Tabs need cleanup. Leave material while roughing. Clear slots, pockets and engraving before any pass that can release a part.
 3. **Finish angles.** Read **edge-operations.csv** for long-point endpoints, depth, run, angle off square and the corresponding full included V angle. A hexagon wall end is 30° off square and its matching V is 60° included. A 45° cap joint takes 90° included. Use the STEP surface to program unmatched angles or varying Voronoi faces. A through miter can also be the release pass. **REF** lines are references only.
 4. **Test a joint.** Open-back Auto, U and flat joints can be machined in the nest. Where there is room, paired T-bone arcs clear the closed corners of the slots and U-key openings. Depth is to the flat land. Check the detail cutter in the guide. A warning identifies joints without room for relief. Straight pocket keys have rounded corners in CNC kits. Open-back pocket joints require a separate rim setup after bonding. Choose Auto to avoid that setup. Check bit access for fine lettering and butterfly seats. Dry-fit before repeating.
 
+Mark the IDs and the edge highlighted on the map before moving the pieces. T01-S02 means tile 1, side 2. C1 and B1 are its cap and optional base. For slotted walls, **Setup data → key-schedule.csv** pairs the wall IDs for each key. If **After bonding** is present, use the rim DXFs there for the additional pocket setup.
+
 Use the setup DXFs alongside the nested solids. The sheet-layout and individual DXFs below are alternate references for flat work. Avoid duplicating cuts. See [Autodesk's chamfer setup](https://help.autodesk.com/view/fusion360/ENU/?contextId=2D-CHAMFER-STEPS) and [Vectric's corner relief guide](https://docs.vectric.com/docs/Spark/V1.0/ENU/Help/page/create-fillets/index.html).
 
 ### Individual parts
 
-The first CNC export fetches the CAD engine (about 23 MB before compression). STEP generation runs locally. Each tile uses its own origin, top up. Open a panel tile as separate solids in place. The single key model is repeated as indicated in BUILD.txt. STEP uses planar faces and analytic circular arcs. The studio preview and optional STL approximate curves with chords.
+The first CNC export fetches the CAD engine (about 23 MB before compression). STEP generation runs locally. Individual tile files use a local origin, top up. For CNC panels these are optional references. The sheet models already contain all required pieces, including the keys. STEP uses planar faces and analytic circular arcs. The studio preview and optional STL approximate curves with chords.
 
 Use **CUT_OUTSIDE** for profiles, **CUT_OUTSIDE_BLANK** for rectangular blanks, **SLOT_THROUGH** for wall slots, and **POCKET_BOTTOM** or **ENGRAVE_BOTTOM** for the indicated depth in millimeters. Keep ID islands.
 
