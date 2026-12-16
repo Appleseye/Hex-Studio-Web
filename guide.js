@@ -883,6 +883,8 @@ function markerPic(j,cx,cy,iso){
    art+=line(point(pos,lift-j.lip),point(pos,-j.lip),grey,1,true)
   }
   art+=solid(pts(j.path,lift),pts(j.path,lift+j.height),jigColor,false,.95)
+  if(j.window)art+=poly(pts(j.window,lift+j.height),tones[0])
+  for(const [a,b] of j.dashes||[])art+=line(point(a,lift+j.height),point(b,lift+j.height),'#174f4b',1.1)
   for(const p of j.targets){
    const o=point(p,lift+j.height)
    art+=dot(o,Math.max(2.5,Math.min(3.7,1.2*f.k)),'#174f4b')+dot(o,1.35,'#ffffff')
@@ -907,7 +909,7 @@ function markerPages(d,jigs,add){
   tools.filter(j=>(j.type==='strip'&&j.outlines[0].length===8?'uStrip':j.type)===type)
  ).filter(g=>g.length),3)
  const copy={
-  cap:['Cap corners','Rough blank, outside face up.','Prick each vertex. Join the dots around the rim.','Keep the original left and near edges square.'],
+  cap:['Cap corners','Rough blank, outside face up.','Prick corners. Short slots are optional pencil guides.','Lift off. Rule lines through the corner marks.'],
   strip:['Key strip','Whole strip, as shown on the board map.','Square each center dot across the strip.','Keep the reference end. Allow for kerf beyond the line.'],
   slot:['Wall slot','Trimmed wall, outside up. Open rim toward you.','Join the two dots and square both down to the rim.','Mark slotted walls only, before cutting the miters.'],
   notch:['Key opening','Trimmed key, open end toward you.','Join the dots and square both down to the near edge.','Turn the key end for end to match the profile page.'],

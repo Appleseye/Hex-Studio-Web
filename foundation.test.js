@@ -247,3 +247,63 @@ for(const v of [...variants,{...panel,join:'butterfly',thickness:3},{...panel,pl
 await onmessage({data:{mode:'assembly',d:islands,id:6}})
 assert.match(result.error,/Connect/)
 console.log('Eight physical assembly previews, transferable meshes and rejection checks passed')
+
+// Compare each stage with its actual parent solid, including cuts where the
+// entire shaving falls inside the kerf. Check the printed tool after flipping.
+const sampleCap={...trio,...panel,capStock:'wall',sheetMode:'saw',numbers:true,bed_x:220,bed_y:220}
+const examples=[
+ {width:101.6*Math.sqrt(3),thickness:15.875,boardWidth:203.2,boardLength:1828.8,inch:true},
+ {width:112,bed_x:130,bed_y:170,lid:'inset',numbers:false},
+ {width:112,bed_x:100,bed_y:100,lid:'overlay',bevel_width:.6,bevel_height:1.2},
+ {width:112,lid:'overlay',bevel_enabled:false,plate:true,join:'straight',inch:true},
+ {width:112,lid:'miter',kerf:1,stockForm:'sheet',thickness:6}
+]
+for(const {inch=false,...v} of examples){
+ const d=validate(applyJointChoice({...sampleCap,...v}))
+ await onmessage({data:{mode:'cap',id:7,d,inch}})
+ assert.ok(result?.review,result?.error)
+ const r=result.review,{blank,states,marker,steps,cuts}=r
+ assert.equal(steps.filter(s=>s.kind==='outline').length,6)
+ assert.equal(steps.filter(s=>s.kind==='profile').length,r.miter||r.bevel?6:0)
+ assert.equal(steps.some(s=>s.kind==='mark'),!!(d.numbers&&!d.plate))
+ assert.ok(r.mismatch<.05)
+ assert.equal(cuts.length+1,states.length)
+ assert.ok(Math.abs(states[steps.find(s=>s.kind==='blank').state].part.volume-blank.w*blank.h*blank.t)<.001)
+ for(const [i,cut] of cuts.entries()){
+  const {part,kerf,offcut}=states[i+1]
+  assert.ok(kerf.volume>0&&part.volume>0)
+  const delta=states[i].part.volume-part.volume-kerf.volume-(offcut?.volume||0)
+  assert.ok(Math.abs(delta)<.001)
+  const a=kerf.vertProperties
+  for(let j=0;j<a.length;j+=3){
+   const gap=cut.distance-cut.normal.reduce((v,n,k)=>v+n*a[j+k],0)
+   assert.ok(gap>=-.001&&gap<=cut.kerf+.001)
+  }
+ }
+ assert.equal(!!marker,v.bed_x!==100)
+ if(!marker)continue
+ const stl=new DataView(marker.file.buffer,marker.file.byteOffset,marker.file.byteLength)
+ const lo=[Infinity,Infinity,Infinity],hi=lo.map(n=>-n)
+ for(let i=0;i<stl.getUint32(80,true);i++)for(let j=0;j<9;j++){
+  const value=stl.getFloat32(96+50*i+4*j,true),k=j%3
+  lo[k]=Math.min(lo[k],value);hi[k]=Math.max(hi[k],value)
+ }
+ assert.ok(hi[0]-lo[0]<=d.bed_x-12+.001&&hi[1]-lo[1]<=d.bed_y-12+.001)
+ assert.ok(Math.abs(lo[2])<.001)
+ const a=marker.seated.vertProperties
+ for(const [x,y] of r.marks){
+  let hits=0
+  for(let k=0;k<a.length;k+=3){
+   if(Math.abs(a[k+2]-blank.t)<.001&&Math.abs(Math.hypot(a[k]-x,a[k+1]-y)-.488)<.001)hits++
+   if(a[k+2]<blank.t-.001)assert.ok(a[k]<.001||a[k+1]<.001)
+  }
+  assert.ok(hits>=30)
+ }
+ for(const [p,q] of marker.dashes){
+  assert.ok(r.marks.some(([x,y],i)=>{
+   const [u,v]=r.marks[(i+1)%6]
+   return [p,q].every(([a,b])=>Math.abs(Math.hypot(a-x,b-y)+Math.hypot(a-u,b-v)-r.edge)<.001)
+  }))
+ }
+}
+console.log('Cap solids, kerf, registration, pencil slots, bed fit and paper fallback passed')

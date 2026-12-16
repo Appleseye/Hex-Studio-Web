@@ -1,3 +1,4 @@
+import {capPlayer} from './cap-player.js'
 import {assemblyPlayer} from './player.js'
 import {inspectDesign,checkPlacement} from './checks.js'
 import {historyFor,applyJointChoice,presetWithBuild} from './editor.js'
@@ -1143,6 +1144,20 @@ function showFilament(result){
   'Per plate · Standard / Reinforced\n'+standard.plates.map((v,i)=>String(i+1).padStart(2,'0')+'   '+usage(v)+'   /   '+usage(reinforced.plates[i])).join('\n'),
   assumptions(data.joint.integrated)].join('\n\n')
 }
+let capLoading=false,capView
+function capReady(){
+ capLoading=false
+ $('showCap').textContent='Preview hex cap'
+ $('showCap').disabled=$('kit').disabled||!scene
+}
+$('showCap').onclick=()=>{
+ capLoading=true
+ $('showCap').disabled=true
+ $('showCap').textContent='Preparing cuts…'
+ worker.postMessage({id:rev,mode:'cap',d,inch})
+}
+$('capClose').onclick=()=>$('capReview').close()
+$('capReview').onclose=()=>{capView?.();capView=null}
 let assemblyLoading=false,assemblyView
 function assemblyReady(){
  assemblyLoading=false
@@ -1294,6 +1309,8 @@ function review(){
  $('kit').disabled=!!pending||groups!==1||invalid||(print&&!!large.length)
  requestFilament(print&&groups===1&&!invalid&&!large.length)
  $('showAssembly').disabled=assemblyLoading||$('kit').disabled||!scene
+ $('showCap').hidden=!panel||d.sheetMode==='cnc'||!data.parts.some(t=>t.n===6&&!t.joints)
+ $('showCap').disabled=capLoading||$('kit').disabled||!scene
  $('seeJigs').disabled=benchLoading||$('kit').disabled
  $('guide').disabled=guideLoading||$('kit').disabled
 }
@@ -1329,13 +1346,26 @@ $('kit').onclick=()=>{
  worker.postMessage({id:rev,d,mode:'kit',inch,aids:$('aids').checked,references:$('references').checked,stem:pending.file.slice(0,-4)})
 }
 function failed(){
- assemblyReady();benchReady()
+ assemblyReady();benchReady();capReady()
  estimating=false;filamentRevision=-1
  guideReady()
  previewBusy=false;queuedRevision=0;pending=null;$('saved').textContent='Geometry unavailable · Save your design';message('Could not build the mesh. Save your design and reload.');controls()
 }
 worker.onerror=failed
 worker.onmessage=({data:result})=>{
+ if(result.mode==='cap'){
+  capReady()
+  if(result.id!==rev||$('review').hidden||result.inch!=null&&result.inch!==inch)return
+  if(result.error){$('checks').textContent=result.error;return}
+  try{
+   $('capReview').showModal()
+   capView=capPlayer($('capReview'),result.review,d,inch,(bytes,label)=>download(bytes,filename()+'-'+label+'.stl'))
+  }catch(error){
+   $('capReview').close()
+   $('checks').textContent='Cap preview unavailable. '+error.message
+  }
+  return
+ }
  if(result.mode==='assembly'){
   assemblyReady()
   if(result.id!==rev||$('review').hidden)return
@@ -1391,7 +1421,7 @@ worker.onmessage=({data:result})=>{
  }
 }
 window.addEventListener('keydown',e=>{
- if($('bench').open||$('assembly').open)return
+ if($('bench').open||$('assembly').open||$('capReview').open)return
  if(immersive()&&e.key==='Escape'){leave();return}
  if(immersive()&&mode==='3D')return
  if(immersive()&&e.key.toLowerCase()==='s')return
@@ -1405,3 +1435,9 @@ window.addEventListener('keydown',e=>{
 })
 createIcons({icons:{Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye}})
 refresh('Angle');changeMode(scene&&d.tiles.length?'3D':'Draw')
+if(location.hash==='#cap'&&document.querySelector('.localReview')){
+ // Consume the one-time preview link. Reloading an edited design stays in the studio.
+ try{window.history.replaceState(null,'',location.href.split('#')[0])}catch{}
+ $('export').click()
+ if(!$('showCap').hidden)$('showCap').click()
+}

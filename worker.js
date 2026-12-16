@@ -1,3 +1,4 @@
+import {makeCapReview} from './cap-process.js'
 import {assemblyMeshes} from './assembly-meshes.js'
 import {partsList} from './parts.js'
 import {inspectDesign,checkPlacement} from './checks.js'
@@ -67,7 +68,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   const u=uKey(d),f=u?fork(d):null
   const open=openBack(d),style=lid(d),cap=capSize(d),blocksNeeded=open&&!u&&blockDepth(d.thickness)>0
   if(style!=='overlay')d={...d,bevel_enabled:false}
-  const planning=mode==='kit'||mode==='guide'||mode==='filament'||mode==='aids'||mode==='assembly'
+  const planning=mode==='kit'||mode==='guide'||mode==='filament'||mode==='aids'||mode==='assembly'||mode==='cap'
   if(planning&&check.layoutError)throw Error(check.layoutError)
   const list=planning?partsList(d,data):undefined
   const job={...data,list}
@@ -83,6 +84,15 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   }
   if(mode==='guide'&&stock)return sendGuide()
   const build=await ready
+  if(mode==='cap'){
+   const review=makeCapReview(build,d,job,plan,inch)
+   const buffers=new Set()
+   for(const obj of [review.final,review.marker?.seated,...review.states.flatMap(s=>[s.part,s.kerf,s.offcut])]){
+    if(obj){buffers.add(obj.triVerts.buffer);buffers.add(obj.vertProperties.buffer)}
+   }
+   if(review.marker)buffers.add(review.marker.file.buffer)
+   return postMessage({id,mode,review,inch},[...buffers])
+  }
   if(mode==='assembly'){
    const {payload,transfer}=assemblyMeshes(build,d,job,plan||layoutPlan)
    return postMessage({id,mode,...payload},transfer)

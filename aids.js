@@ -1,3 +1,4 @@
+import {capMarker,markerInset} from './cap-marker.js'
 import {keyRuns} from './keyRuns.js'
 import {shoePath,band,benchChannels,beltSpec,rockerSpec} from './belt.js'
 import {inches} from './units.js'
@@ -162,12 +163,12 @@ export function shopPlan(d,data,groups,plan){
    stopGauge(g,ref,norm,w,h)
    // Minimum trim is 3 mm per dimension. Even a rounded-down tape mark
    // loses less than 1/16 in. Reference just inside each rough edge.
-   const inset=inch?25.4/32:1
+   const inset=markerInset(inch)
    targets=norm.map(([x,y])=>[x+inset,y+inset])
    const blank=plan?.cutBlanks.find(p=>p.id===g.ids[0])
    wood=blank&&!plan.cnc?[blank.w,blank.h]:[w+3,h+3]
    name=g.outline.length+'-sided cap marker'
-   details='Use the rough cap blank, outside up. Keep the left and near edges square. The outline starts '+mm(inset)+' from each. Connect consecutive marks around the perimeter. Do not trim to the bounding box first.'
+   details='Seat on the rough blank, outside up. The outline starts '+mm(inset)+' from the left and near edges. Prick the corners. Use the short slots where present for optional pencil marks. Remove the guide and rule through the corner marks.'
   }else{
    const [left,depth]=norm[key?5:2],right=norm[key?4:3][0]
    const y=key?h-depth:depth
@@ -184,6 +185,7 @@ export function shopPlan(d,data,groups,plan){
   const width=Math.max(16,...targets.map(p=>p[0]+3)),depth=Math.max(13,...targets.map(p=>p[1]+3))
   const path=[[-3,-3],[width,-3],[width,depth],[-3,depth]]
   add({type:slot?'slot':key?'notch':'cap',name,path,targets,wood,stock:g.stock,height:2,lip:Math.min(3,g.stock*.75),
+   ...(cap?capMarker(targets,bed):{}),
    refs:[ref],uses:g.ids.length,count:1,note:details})
  })
  // A full run references its original lower-left corner exactly once.

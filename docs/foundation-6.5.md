@@ -1,4 +1,4 @@
-# Hex Studio 6.5 · First local review
+# Hex Studio 6.5 · Local review 04
 
 ## A quick check in the studio
 
@@ -31,6 +31,12 @@ Use Node 24 and the locked pnpm dependencies. Run serially.
 - `node build.js` then `node browser.test.js` exercises the bundled app with mouse and emulated touch. Windows uses installed Chrome. On Linux install Chromium with `pnpm exec playwright install --with-deps chromium`.
 - `node build.js --review --local` writes a numbered standalone HTML file. Optionally set `HEX_REVIEW_DIR`, `HEX_REVIEW_DESIGN` and `HEX_REVIEW_UNITS` (in or mm). Pass the resulting path to `node browser.test.js` to check the actual file.
 
-## Next step
+## Review 04 · First workpiece
 
-Use each part's ID and board position to link a blank to its finished component. Model intermediate cutting operations and their reference faces before animating them. The viewer currently shows assembly states. Exploded offsets are for inspection. They do not prove an insertion path, tool clearance, joint strength or a machining sequence. The PDF still owns the cutting illustrations, and some shape-specific drawing logic remains in the guide.
+Choose **Panel construction → Saw** with a regular hexagon, then **Export to real life → Preview hex cap**. The local link ending in `#cap` opens the preview once. Use the chapter buttons, scrubber, arrow keys or Play. Compare the stock just before each cut with the retained piece and remaining offcut. The orange band shows material removed by the kerf.
+
+The **Layout** chapter includes the actual printable marker. Lift it to check both registration lips. Transfer the six points and use the short slots for optional pencil marks. The dashes button changes the marks shown on the wood. Both methods use one STL. Print lips up at 100% and check the corner spacing on scrap. Remove the marker before cutting. If the bed is too small, use the matching full-size paper pattern.
+
+`cap-process.js` follows the first regular hex cap by part ID, board, strip and blank coordinates. `cad.js` splits the retained stock at each plane, accounts for kerf perpendicular to the cut and checks the final profile against the unnumbered CAD solid. The last frames use the production mesh including any recess. `cap-marker.js` supplies the guide dimensions to the preview, printable aids and PDF.
+
+This review models the changing workpiece. The offcut moves out for inspection. It does not validate a machine setup, insertion path or clamping force. The next small step is to check registration for repeat corner cuts after the original square ends are gone.

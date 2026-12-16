@@ -149,6 +149,7 @@
     <div id="budget" hidden><b></b><div></div><details><summary>Materials &amp; setups</summary><div id="breakdown"></div></details></div>
     <button class="primary" id="kit" aria-describedby="reason checks">Download STL kit</button>
     <button id="showAssembly" type="button">Preview assembly</button>
+    <button id="showCap" type="button" hidden>Preview hex cap</button>
     <button id="guide">Download build guide PDF</button>
     <div id="fitBox" hidden><button id="testFit" aria-describedby="fitNote">Download test fit</button><small id="fitNote"></small></div>
     <div id="checks" role="status"></div>
@@ -233,6 +234,39 @@
   <div id="status"><i data-lucide="check"></i><span id="saved">Saved in this browser</span></div>
  </aside>
 </main>
+<dialog id="capReview" aria-labelledby="capTitle">
+ <header><div><small id="capName"></small><h2 id="capTitle">Making a hexagonal cap</h2></div>
+  <button type="button" id="capClose">Close</button>
+ </header>
+ <nav id="capPhases" aria-label="Cap operations"></nav>
+ <div class="capWork">
+  <div id="capStage">
+   <div class="capCameras">
+    <button data-cap-view="Angle">Angle</button><button data-cap-view="Face">Face</button><button data-cap-view="Back">Back</button>
+   </div>
+   <div id="capLegend"></div>
+  </div>
+  <section>
+   <div aria-live="polite"><small id="capKicker"></small><h3 id="capOperation"></h3></div>
+   <p id="capDetail"></p>
+   <div id="capDiagram"></div>
+   <div id="capMeasures"></div>
+   <div id="capAction">
+    <button type="button" id="capCompare"></button>
+    <button type="button" id="capDashes" aria-pressed="true">Pencil dashes</button>
+    <button type="button" id="capPrint">Marker STL ↓</button>
+   </div>
+   <small id="capFoot"></small>
+  </section>
+ </div>
+ <div class="capTransport">
+  <button id="capPlay" type="button">Play</button>
+  <button id="capPrev" type="button" aria-label="Previous operation">←</button>
+  <input id="capStep" aria-label="Cap operation" type="range" min="1" step="1">
+  <span id="capCount"></span>
+  <button id="capNext" type="button" aria-label="Next operation">→</button>
+ </div>
+</dialog>
 <dialog id="assembly" aria-labelledby="assemblyTitle">
  <div class="assemblyHead"><div><small id="assemblyName"></small><h2 id="assemblyTitle">Assembly</h2></div>
  <button type="button" id="assemblyClose" aria-label="Close assembly preview">Close</button></div>

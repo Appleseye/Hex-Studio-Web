@@ -141,6 +141,35 @@ export async function kernel(){
   }finally{for(const o of owned.reverse())o.delete()}
  }
  build.keyPath=d=>deepPrint(d)?snugPath(d):keyShape(d)
+ // Cut a single retained workpiece in bench coordinates. The kerf is
+ // measured normal to the plane, including on inclined cuts.
+ build.sawSequence=(size,origin,cuts,reference,placement)=>{
+  const owned=[],keep=o=>(owned.push(o),o)
+  function snapshot(s){
+   if(s.isEmpty())return null
+   const {triVerts,vertProperties}=s.getMesh()
+   return {triVerts,vertProperties,volume:s.volume()}
+  }
+  try{
+   let stock=keep(keep(M.cube(size)).translate(origin))
+   const states=[{part:snapshot(stock)}]
+   for(const {normal,distance,kerf} of cuts){
+    const [piece,removed]=stock.splitByPlane(normal,distance).map(keep)
+    const [dust,rest]=removed.splitByPlane(normal,distance-kerf).map(keep)
+    if(piece.isEmpty()||removed.isEmpty())throw Error('Check cut position against the remaining stock.')
+    states.push({part:snapshot(piece),kerf:snapshot(dust),offcut:snapshot(rest)})
+    stock=piece
+   }
+   // Compare actual occupied space, since two different shapes can have
+   // the same volume. The reference has no engraving at this step.
+   const target=keep(new M(new m.Mesh(reference)))
+   const aligned=keep(keep(target.rotate([0,0,placement.angle])).translate(placement.delta))
+   const mismatch=keep(stock.subtract(aligned)).volume()+keep(aligned.subtract(stock)).volume()
+   if(!Number.isFinite(mismatch)||mismatch>Math.max(.01,stock.volume()*1e-5))
+    throw Error('Cut sequence and finished cap disagree. Check the cap profile.')
+   return {states,mismatch}
+  }finally{for(const obj of owned.reverse())obj.delete()}
+ }
  // A scaled hex gives the test wall short stiffening returns. Keep the
  // production flange, shoulder, pocket and print orientation unchanged.
  build.fitPlate=(d,pair,samples)=>{
@@ -193,6 +222,14 @@ export async function kernel(){
    }
    // Conical entrances are on the bed face. The smaller bore meets the wood.
    const holes=targets.map(([x,y])=>keep(keep(M.cylinder(height+lift+.2,shoe?reliefRadius:1.08,shoe?reliefRadius:.46,32)).translate([x,y,-.1])))
+   if(spec.window)holes.push(keep(slab(spec.window,height+.2).translate([0,0,-.1])))
+   // Taper towards the stock like the corner holes. Print broad entrances down.
+   for(const [[x,y],[u,v]] of spec.dashes||[]){
+    const angle=Math.atan2(v-y,u-x)*180/Math.PI
+    const tool=keep(keep(new C([[[0,0],[1,0],[1,1],[0,1]]])).translate([-.5,-.5]))
+    const slot=keep(keep(tool.scale([Math.hypot(u-x,v-y),2.16])).extrude(height+.2,0,0,[1,.92/2.16]))
+    holes.push(keep(keep(slot.rotate([0,0,angle])).translate([(x+u)/2,(y+v)/2,-.1])))
+   }
    const half=shoe?reliefSlot(spec.count):0
    if(half)holes.push(keep(keep(M.cube([spec.arm+1,2*half,height+lift+.2])).translate([0,-half,-.1])))
    if(holes.length)body=keep(body.subtract(keep(M.union(holes))))

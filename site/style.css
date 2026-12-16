@@ -52,7 +52,7 @@ p{margin:5px 0 18px}#individual{border-bottom:1px solid var(--line);margin-botto
 #tip,#toast{position:absolute;background:#161319;border:1px solid #58474f;padding:8px 12px;border-radius:7px;pointer-events:none;font-size:13px}
 #toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);box-shadow:0 4px 16px #0007;z-index:5}
 dialog{width:min(450px,94vw);border-radius:16px;border:1px solid #54434b;background:#1d191f;padding:26px;color:var(--ink)}
-dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;font-weight:600}dialog p{font-size:15px}dialog:where(:not(#assembly)) button:not(#close){width:100%;margin-top:10px;border:1px solid #4e4149}a{color:var(--peach)}
+dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;font-weight:600}dialog p{font-size:15px}dialog:where(:not(#assembly,#capReview)) button:not(#close){width:100%;margin-top:10px;border:1px solid #4e4149}a{color:var(--peach)}
 #fallback{padding:100px 25px}#shapePanel>label{margin-top:18px}
 @media(max-width:1120px){.trayTitle{display:none}.tray{gap:8px;padding:12px}#studies{gap:6px}#studies button{min-width:100px;padding-right:7px}.bottom:has(.views:not([hidden])) #hint{display:none}}
 @media(max-width:850px){main{display:block;height:auto}#workspace{height:max(500px,62dvh)}aside{border-left:0;border-top:1px solid var(--line)}#panel{overflow:visible}.project{padding:15px 20px}.name input{font-size:24px}.tray{padding:9px 12px}#studies button,#new{height:49px}header{padding:0 12px;gap:2px;height:58px}header button{padding:8px}header button span,.history{display:none}.brand{margin:0;font-size:19px;gap:6px}.brand img{width:28px}button.primary{padding:9px 12px}.modes{top:12px}.glass button{padding:8px 10px}.bottom{left:50%;right:auto;transform:translateX(-50%);bottom:10px}#hint{white-space:nowrap;max-width:none}.tools{left:8px;top:72px}#drawing:not(:last-child){min-width:0}.split{flex-direction:column}#stage.split{padding:58px 0 52px}.split .tools{display:flex;top:2px;left:4px}.split .tools button{padding:5px}.split .tools button:hover:after{display:none}}
@@ -552,4 +552,66 @@ aside input:checked[type=checkbox]{background:#94432c}
  #assemblyStage{height:clamp(190px,calc(94dvh - 310px),530px)}
  #assemblyStatus{font-size:14px}
  #assembly .assemblyOptions{gap:6px}
+}
+#showCap{width:100%;justify-content:center;min-height:42px;margin:0 0 8px;border-radius:3px;color:#fff1df;background:#47312e}
+#showCap:hover:enabled{background:#633f36}
+#capReview{width:min(1150px,96vw);max-width:96vw;max-height:96dvh;padding:0;overflow:auto;border-radius:12px;background:#211e23;color:#fbf4e8;box-shadow:0 22px 130px #090508bb;border:1px solid #695650}
+#capReview::backdrop{background:#09080de0}
+#capReview>header{position:static;justify-content:space-between;height:auto;gap:8px;padding:15px 21px;background:#211e23;border:none}
+#capReview small{display:block;line-height:1.4;color:#d5c9bc;font-size:12px}
+#capReview h2{color:#fff4e8;font-size:clamp(18px,2.3vw,24px);margin:2px 0 0;letter-spacing:-.025em}
+#capName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(60vw,600px)}
+#capReview button{display:flex;width:auto;justify-content:center;align-items:center;min-height:36px;border-radius:5px;margin:0;padding:7px 12px;background:#302a30;color:#fbeede;border:1px solid #54474a;font:14px Space,system-ui;cursor:pointer;white-space:nowrap}
+#capReview button[aria-pressed=true],#capReview button:hover:enabled{color:#ffdec7;background:#623930;border-color:#96604e}
+#capReview button:disabled{opacity:.36;cursor:default}
+#capReview button:focus-visible,#capStep:focus-visible{outline:2px solid #ffa575;outline-offset:-2px}
+#capPhases{display:flex;gap:1px;border-block:1px solid #524147;background:#433438}
+#capReview #capPhases button{border:0;border-radius:0;flex:1;padding:10px 2px;color:#d0bfb6;background:#292429}
+#capReview #capPhases button[aria-pressed=true]{box-shadow:inset 0 -3px #ffad78;color:#ffdbc0;background:#4b312e}
+#capPhases button:hover:enabled{box-shadow:inset 0 -2px #96604e}
+.capWork{display:grid;grid-template-columns:minmax(0,1fr) clamp(270px,29%,325px);min-height:clamp(475px,67dvh,655px)}
+#capStage{position:relative;min-width:0;isolation:isolate;background:radial-gradient(ellipse at 48% 44%,#553337,#301a23 64%,#1d121b)}
+#capStage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.capCameras,#capLegend{position:absolute;left:50%;transform:translateX(-50%);z-index:1;white-space:nowrap}
+.capCameras{display:flex;top:12px;gap:2px;border-radius:7px;padding:3px;background:#170f15b8}
+#capReview .capCameras button{background:transparent;border-color:transparent;padding:6px 11px;font-size:13px}
+#capReview .capCameras button[aria-pressed=true]{background:#664039}
+#capLegend{bottom:14px;pointer-events:none;color:#ffceaa;font-size:13px;letter-spacing:.015em}
+#capReview section{display:flex;flex-direction:column;padding:23px 19px;gap:13px;border-left:1px solid #4b3b3b;min-width:0;background:#282329}
+#capReview #capKicker{color:#ffb886;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+#capReview h3{margin:7px 0 0;line-height:1.1;font-size:23px;letter-spacing:-.02em;color:#fff1dc}
+#capDetail{font-size:15px;line-height:1.5;color:#e4d8cf;margin:0}
+#capDiagram:empty,#capAction:not(:has(button:not([hidden]))){display:none}
+#capDiagram{background:#362930;border-radius:6px}
+#capDiagram svg{display:block;width:100%;height:86px}
+#capMeasures>div{display:flex;align-items:baseline;justify-content:space-between;gap:5px;padding:8px 0;border-top:1px solid #514449;font-size:13px;color:#d4c5bf}
+#capMeasures b{color:#fff1df;text-align:right;font-size:14px}
+#capAction{display:flex;gap:6px;flex-wrap:wrap}
+#capReview #capAction button{font-size:13px;flex:1;padding:7px 9px}
+#capReview #capPrint{color:#c4edff;background:#203c48;border-color:#386076}
+#capFoot{margin-top:auto}
+.capTransport{display:flex;align-items:center;gap:12px;padding:13px 20px;border-top:1px solid #4c3e40}
+#capReview #capPlay{min-width:76px;color:#281b18;background:#ffbd93;border-color:#ffbd93;font-weight:bold}
+#capReview #capPrev,#capReview #capNext{font-size:19px;min-width:44px}
+#capStep{flex:1;min-width:0;cursor:ew-resize;accent-color:#ffc194;margin:0}
+#capCount{font-size:14px;color:#f7d1b3;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:760px){
+ #capReview{max-height:98dvh}
+ #capReview>header{padding:10px 12px}
+ #capReview #capPhases button{font-size:12px;padding:7px 2px}
+ .capWork{display:block;min-height:0}
+ #capStage{height:clamp(240px,39dvh,430px)}
+ #capLegend{font-size:11px;bottom:8px}
+ #capReview section{border-left:0;padding:12px 14px;gap:9px;min-height:255px}
+ #capReview h3{font-size:18px;margin-top:4px}
+ #capDetail{font-size:13px;line-height:1.35}
+ #capMeasures{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap}
+ #capMeasures>div{display:block;padding:4px 0;font-size:12px}
+ #capMeasures b{display:block;font-size:13px;text-align:left}
+ #capReview #capFoot{font-size:11px}
+ #capDiagram svg{height:60px}
+ .capTransport{gap:7px;padding:8px;position:sticky;bottom:0;background:#211e23;z-index:2}
+ #capReview #capPlay{min-width:58px;padding:5px}
+ #capReview #capPrev,#capReview #capNext{min-width:37px;height:42px;padding:5px}
+ #capCount{font-size:12px}
 }
