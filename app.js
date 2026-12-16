@@ -1155,7 +1155,7 @@ function showFilament(result){
   'Per plate · Standard / Reinforced\n'+standard.plates.map((v,i)=>String(i+1).padStart(2,'0')+'   '+usage(v)+'   /   '+usage(reinforced.plates[i])).join('\n'),
   assumptions(data.joint.integrated)].join('\n\n')
 }
-let capLoading=false,capView
+let capLoading=false,capView,startCorners=false
 function capReady(){
  capLoading=false
  $('processLabel').textContent='Preview build process'
@@ -1434,7 +1434,8 @@ worker.onmessage=({data:result})=>{
   if(result.error){exportNotice(result.error,true);return}
   try{
    $('capReview').showModal()
-   capView=capPlayer($('capReview'),result.review,d,inch,(bytes,label)=>download(bytes,filename()+'-'+label+'.stl'))
+   capView=capPlayer($('capReview'),result.review,d,inch,(bytes,label)=>download(bytes,filename()+'-'+label+'.stl'),startCorners)
+   startCorners=false
   }catch(error){
    $('capReview').close()
    exportNotice('Cap preview unavailable. '+error.message,true)
@@ -1511,8 +1512,9 @@ window.addEventListener('keydown',e=>{
 })
 createIcons({icons:{Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye}})
 refresh('Angle');changeMode(scene&&d.tiles.length?'3D':'Draw')
-if(['#cap','#export'].includes(location.hash)&&document.querySelector('.localReview')){
- const cap=location.hash==='#cap'
+if(['#cap','#corners','#export'].includes(location.hash)&&document.querySelector('.localReview')){
+ const cap=location.hash!=='#export'
+ startCorners=location.hash==='#corners'
  // Consume the one-time preview link. Reloading an edited design stays in the studio.
  try{window.history.replaceState(null,'',location.href.split('#')[0])}catch{}
  $('export').click()

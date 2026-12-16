@@ -906,7 +906,7 @@ function markerPages(d,jigs,add){
   strip:['Key strip','Whole strip, as shown on the board map.','Square each center dot across the strip.','Keep the reference end. Allow for kerf beyond the line.'],
   slot:['Wall slot','Trimmed wall, outside up. Open rim toward you.','Join the two dots and square both down to the rim.','Mark slotted walls only, before cutting the miters.'],
   notch:['Key opening','Trimmed key, open end toward you.','Join the dots and square both down to the near edge.','Turn the key end for end to match the profile page.'],
-  setup:['Cap corner gauge','Alternative to the cap marker. Trim the rectangle first.','Seat the lips at the waste corner. Trace the sloped edge.','Reverse the blank for the opposite hand.'],
+  setup:['Cap corner gauge','Trim the blank to its finished rectangle.','Seat both lips at the waste corner. Check the slope.','Mark all corners before cutting. Lift the gauge clear.'],
   profile:['Wall end check','After mitering, view the open rim end-on.','Seat both tabs on the outside face. Match one long point.','Check the other tip and both slopes before repeating.']
  }
  pages.forEach((rows,i)=>{

@@ -52,8 +52,8 @@ export function capOperations(d,bin,p,kerf,inch){
  step('Layout','Register the marking jig',{kind:'register'})
  step('Layout','Prick the corners',{kind:'transfer'})
  step('Layout','Strike the perimeter',{kind:'rule'})
- // Two parallel flats first, then the four corners in pairs. The remaining
- // square edge is never assumed to exist after its corner has been cut.
+ // Establish both flats and square the ends at the actual tip marks.
+ // The rough allowance is asymmetric. Neither rough end is a stop datum.
  const edges=outline.map(([[x,y],[u,v]],i)=>{
   const len=Math.hypot(u-x,v-y)
   const nx=(y-v)/len,ny=(u-x)/len
@@ -62,10 +62,25 @@ export function capOperations(d,bin,p,kerf,inch){
  const flats=edges.filter(e=>Math.abs(e.nx)<1e-6).sort((u,v)=>u.my-v.my)
  const corners=edges.filter(e=>!flats.includes(e)).sort((u,v)=>Math.abs(u.mx-v.mx)<1e-5?u.my-v.my:u.mx-v.mx)
  if(flats.length!==2||corners.length!==4)throw Error('This cap needs a different cutting sequence.')
- for(const [j,e] of [...flats,...corners].entries()){
-  const title=['True the first flat','Size across the flats'][j]||'Trim to the line'
+ const left=Math.min(...marks.map(p=>p[0])),right=Math.max(...marks.map(p=>p[0]))
+ const bottom=flats[0].my,top=flats[1].my
+ for(const [j,e] of flats.entries()){
+  const title=['True the first flat','Size across the flats'][j]
   cut('Outline',title+' · S'+String(e.i+1).padStart(2,'0'),[e.nx,e.ny,0],e.c,
-   {kind:'outline',line:e.line,edge:e.i,sloped:j>=2,number:j+1})
+   {kind:'outline',line:[[0,e.my,t],[w,e.my,t]],edge:e.i,number:j+1})
+ }
+ for(const [i,v] of [left,right].entries()){
+  const sign=i?-1:1
+  cut('Outline',i?'Size to the tip span':'Square the first end',[sign,0,0],sign*v,
+   {kind:'end',line:[[v,bottom,t],[v,top,t]],second:!!i})
+ }
+ const cornersPlan=cornerStations(corners,flats,left,right,bottom,top)
+ step('Corners','Check the corner layout',{kind:'gauge',setup:cornersPlan[0]})
+ for(const [i,e] of corners.entries()){
+  const station=cornersPlan[i],label='S'+String(e.i+1).padStart(2,'0')
+  step('Corners',station.action+' · '+label,{kind:'seat',station,edge:e.i})
+  cut('Corners','Trim '+label,[e.nx,e.ny,0],e.c,
+   {kind:'outline',line:e.line,edge:e.i,sloped:true,station})
  }
  const miter=lid(d)==='miter',bevel=lid(d)==='overlay'&&d.bevel_enabled&&d.bevel_width>0
  if(miter||bevel){
@@ -85,6 +100,33 @@ export function capOperations(d,bin,p,kerf,inch){
  step('Finish','Finished cap · '+p.id,{kind:'finished'})
  if(miter)step('Finish','Match the miters',{kind:'match'})
  return {cuts,steps,marks,inset,numbered,miter,bevel,edge:edges[0].len}
+}
+
+// One fixed sled frame. The fence is y=0, the finished kerf bank meets it
+// at x=run. Stock moves by half turns only, never by a mirror transform.
+function cornerStations(corners,flats,left,right,bottom,top){
+ const width=right-left,height=top-bottom
+ const run=flats[0].line[0][0]-left
+ const rise=height/2
+ return corners.map((edge,i)=>{
+  const flipX=edge.mx>(left+right)/2,flipY=edge.my>(bottom+top)/2
+  const stop=flipX?'B':'A'
+  // The wedge seats on the lower finished slope at the far end. The
+  // stop dimension ends at the toe on the fence, never the pointed tip.
+  const bearing=flipX?corners[+flipY].i:null
+  const station={index:i,stop,bearing,flat:flats[+flipY].i,flipX,flipY,faceDown:flipX!==flipY,
+   action:['Set the square stop','Flip across the flats','Set the angled stop','Repeat at stop B'][i],
+   left,right,bottom,top,width,height,run,rise,
+   travel:width-run-(flipX?run:0)}
+  const line=edge.line.map(p=>toStation(station,p)).sort((p,q)=>p[1]-q[1])
+  if(Math.hypot(line[0][0]-run,line[0][1],line[1][0],line[1][1]-rise)>1e-5)
+   throw Error('The four cap corners do not share a cut line.')
+  return station
+ })
+}
+
+export function toStation(s,[x,y,z],t=0){
+ return [s.flipX?s.right-x:x-s.left,s.flipY?s.top-y:y-s.bottom,s.faceDown?t-z:z]
 }
 
 function meshInFrame(mesh,transform){
@@ -118,13 +160,23 @@ export function makeCapReview(build,d,job,plan,inch){
  const code='P'+String(pattern+1).padStart(3,'0')
  const {list}=shopPlan({...d,inch},job,patterns,plan)
  const spec=list.find(j=>j.type==='cap'&&j.refs.includes(code))
- let marker=null
+ const gaugeSpec=list.find(j=>j.type==='setup'&&j.refs.includes(code))
+ function benchTool(tool){
+  const mesh=build.aid(tool)
+  // Reverse the bed rotation, then flip about Y to seat the lips.
+  const seated=meshInFrame(mesh,(a,b,v)=>[tool.rotate?-b:-a,tool.rotate?-a:b,t+tool.height-v])
+  return {seated,file:binary(mesh),id:tool.id}
+ }
+ let marker=null,gauge=null
+ if(gaugeSpec){
+  const {run,rise}=ops.steps.find(s=>s.station).station
+  const [[a,b],[u,v]]=gaugeSpec.guide
+  if(Math.hypot(a-run,b,u,v-rise)>1e-5)throw Error('Check the corner gauge against the trimmed blank.')
+  gauge=benchTool(gaugeSpec)
+ }
  if(spec){
   if(!ops.marks.every(([x,y])=>spec.targets.some(([u,v])=>Math.hypot(u-x,v-y)<1e-4)))throw Error('Check the corner pattern against the cap.')
-  const mesh=build.aid(spec)
-  // Reverse the bed rotation, then flip about Y to seat the lips on the stock.
-  const seated=meshInFrame(mesh,(a,b,v)=>[spec.rotate?-b:-a,spec.rotate?-a:b,t+spec.height-v])
-  marker={seated,file:binary(mesh),id:spec.id,dashes:spec.dashes,open:!!spec.window}
+  marker={...benchTool(spec),dashes:spec.dashes,open:!!spec.window}
  }else{
   const register=ops.steps.find(s=>s.kind==='register')
   register.title='Use the paper pattern'
@@ -148,6 +200,6 @@ export function makeCapReview(build,d,job,plan,inch){
   }
   return {id:wall.id,side:wall.side,mesh:{...meshInFrame(mesh,toBench),fiber}}
  }):[]
- return {...ops,board,boards,walls,id,code,states,mismatch,marker,final,kerf:plan.gap,
+ return {...ops,board,boards,walls,id,code,states,mismatch,marker,gauge,final,kerf:plan.gap,
   blank:{x,y,w,h,t,strip:p.strip,netW:p.netW,netH:p.netH},tile:p.tile}
 }

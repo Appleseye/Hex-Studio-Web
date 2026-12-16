@@ -1,4 +1,12 @@
-# Hex Studio 6.5 · Local review 04b
+# Hex Studio 6.5 · Local review 05
+
+## Review 05 · Repeatable hex corners
+
+In **Preview build process → Corners**, check the gauge on the trimmed rectangle. The first two cuts reference a square end. The last two seat against a finished slope. **Replay turn** repeats the change of orientation. The local link ending in `#corners` starts at stop A.
+
+The finished tip span is W. Measure along the sled fence from the finished edge of the kerf to the point where the stop meets the fence. The square stop is 3W/4 away. The angled stop is W/2 away. Its bearing face follows the completed slope, 60° to the fence. At both stops the reference line runs from the quarter mark to the midpoint of the end. Rounded values are for identification. Transfer from the full-size layout when setting a stop.
+
+The mint edges mark contact on the fence and stop. The blue gauge is a removable layout check and uses the same STL as the jig kit. The sled and stops are schematic. The tests check registration on the actual intermediate solids and clearance during the illustrated turns. They cannot verify your saw, workholding or guard clearance.
 
 ## Review 04b · Shop marks
 
@@ -55,4 +63,4 @@ The **Layout** chapter includes the actual printable marker. Lift it to check bo
 
 `cap-process.js` follows the first regular hex cap by part ID, board, strip and blank coordinates. `cad.js` splits the retained stock at each plane, accounts for kerf perpendicular to the cut and checks the final profile against the unnumbered CAD solid. The last frames use the production mesh including any recess. `cap-marker.js` supplies the guide dimensions to the preview, printable aids and PDF.
 
-This review models the changing workpiece. The offcut moves out for inspection. It does not validate a machine setup, insertion path or clamping force. The next small step is to check registration for repeat corner cuts after the original square ends are gone.
+The offcut moves out for inspection. The preview does not validate a machine setup, insertion path or clamping force.

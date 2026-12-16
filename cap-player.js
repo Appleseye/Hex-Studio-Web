@@ -2,6 +2,7 @@ import * as T from 'three'
 import {studioOrbit} from './orbit.js'
 import {studioMaterial} from './scene.js'
 import {shopPencil,miterMark} from './shop-marks.js'
+import {stationView,seatWork,turnWork} from './cap-station.js'
 import {shopSize,stockSize,roughMark,tapeMark} from './units.js'
 
 // Diagrams use the workpiece's real section. The dimension scale can
@@ -18,9 +19,9 @@ function profileDiagram(t,bw,bh,back){
  '<text x="210" y="67" text-anchor="end" font-size="12" fill="#251716">Inside</text></svg>'
 }
 
-export function capPlayer(dialog,r,d,inch,save){
+export function capPlayer(dialog,r,d,inch,save,startCorners=false){
  const $=name=>dialog.querySelector('#cap'+name)
- const stage=$('Stage'),slider=$('Step'),{steps,states,blank,marker,board,marks}=r
+ const stage=$('Stage'),slider=$('Step'),{steps,states,blank,marker,gauge,board,marks}=r
  const {w,h,t,x,y}=blank
  const unit=inch?' in':' mm',size=n=>stockSize(n,inch)
  const dim=(...vv)=>vv.map(n=>shopSize(n,inch).replace('~','≈')).join(' × ')+unit
@@ -37,12 +38,12 @@ export function capPlayer(dialog,r,d,inch,save){
  camera.up.set(0,0,1);stage.append(canvas)
  const orbit=studioOrbit(camera,canvas),world=new T.Scene(),root=new T.Group()
  const abort=new AbortController(),listen=(el,type,fn)=>el.addEventListener(type,fn,{signal:abort.signal})
- let raf=0,index=0,timer=0,dashes=true,compare=false,pose='Angle',lastGroup
+ let raf=0,index=startCorners?Math.max(0,steps.findIndex(s=>s.kind==='seat')):0,timer=0,dashes=true,compare=false,pose='Angle',lastGroup
  const resources=[],use=v=>(resources.push(v),v),cache=new Map()
- let observer
+ let observer,turnFrame=0,stationWork
  const queue=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;renderer.render(world,camera)})}
  function dispose(){
-  clearTimeout(timer);abort.abort();observer?.disconnect();cancelAnimationFrame(raf)
+  clearTimeout(timer);abort.abort();observer?.disconnect();cancelAnimationFrame(raf);cancelAnimationFrame(turnFrame)
   orbit.dispose();resources.forEach(m=>m.dispose());renderer.dispose();renderer.forceContextLoss();canvas.remove()
   $('Phases').replaceChildren()
  }
@@ -54,6 +55,7 @@ export function capPlayer(dialog,r,d,inch,save){
   // finish chosen for the finished sculpture and its assembly preview.
   const wood={...d,wood:'Walnut',sheen:'Matte',stain:'Espresso',strength:68,lightRig:'Studio'}
   const pencil=shopPencil(use)
+  const sled=stationView(use)
   const material=use(studioMaterial(null,d.width,new Float32Array(6).fill(-1),true,wood))
   const pen=use(new T.LineBasicMaterial({color:0x25130d,transparent:true,opacity:.68}))
   const blue=use(new T.MeshStandardMaterial({color:0x78cde6,roughness:.63,flatShading:true}))
@@ -155,18 +157,20 @@ export function capPlayer(dialog,r,d,inch,save){
    $('Name').textContent=heading+(stockBoard===board?capHeading:stockName(stockBoard)+'  /  Stock layout')
    $('Board').hidden=kind!=='stock'||r.boards.length===1
    $('Board').value=String(stockBoard.number)
-   $('Ink').hidden=kind==='match'&&compare||!r.miter&&['mark','finished'].includes(kind)
+   $('Ink').hidden=kind==='match'&&compare||!r.miter&&['mark','finished'].includes(kind)||!!step.station?.faceDown
    $('Ink').setAttribute('aria-pressed',String(ink))
    $('Kicker').textContent=phase+'   /   '+(index+1)+' of '+steps.length
    $('Operation').textContent=step.title
    $('Measures').replaceChildren()
    $('Diagram').innerHTML=step.miter||phase==='Bevel'?profileDiagram(t,step.miter?t:d.bevel_width,step.miter?t:d.bevel_height,step.miter):''
-   const cut=step.cut!=null,mayCompare=cut||marker&&(kind==='register'||kind==='transfer')||kind==='mark'||kind==='match'
+   const cut=step.cut!=null,mayCompare=cut||marker&&(kind==='register'||kind==='transfer')||kind==='mark'||kind==='match'||gauge&&kind==='gauge'
    $('Compare').hidden=!mayCompare
-   $('Compare').textContent=kind==='match'?(compare?'Show match marks':'Seat cap'):kind==='register'?(compare?'Seat marker':'Lift marker'):
+   $('Turn').hidden=kind!=='seat'||!step.station.index
+   $('Compare').textContent=kind==='gauge'?(compare?'Seat gauge':'Lift gauge'):kind==='match'?(compare?'Show match marks':'Seat cap'):kind==='register'?(compare?'Seat marker':'Lift marker'):
     kind==='transfer'?(compare?'Show marks':'Show marker'):compare?'Show result':cut?'Before cut':'Before recess'
    $('Compare').setAttribute('aria-pressed',String(compare))
-   $('Print').hidden=!marker||(!layout&&kind!=='finished')
+   $('Print').hidden=kind==='gauge'?!gauge:!marker||(!layout&&kind!=='finished')
+   $('Print').textContent=kind==='gauge'?'Gauge STL ↓':'Marker STL ↓'
    $('Dashes').hidden=!marker?.dashes.length||kind!=='transfer'
    $('Dashes').setAttribute('aria-pressed',String(dashes))
    $('Foot').textContent=layout&&marker?'Marking jig · Print at 100%, lips up. Verify on scrap and remove before cutting.':
@@ -206,11 +210,37 @@ export function capPlayer(dialog,r,d,inch,save){
     text='Strike the six sides through the prick marks. Check the three long diagonals for equal length.'
     badge('Point to point',dim(blank.netW));badge('Across flats',dim(blank.netH))
     legend='Ivory · Finished perimeter'
+   }else if(kind==='end'){
+    text=step.second?'Trim the opposite end through the second tip mark. Check both diagonals of the rectangle for square.':
+     'Square the end to S01 through the tip mark. The cap marker references the rough blank, so the rough end still carries trim.'
+    badge('Tip span',dim(blank.netW));badge('Across flats',dim(blank.netH))
+   }else if(kind==='gauge'){
+    text=gauge?'On the bench, seat the gauge on the trimmed rectangle. Its edge should meet the quarter mark on the flat and the midpoint of the end.':
+     'Verify the line from the quarter mark on the flat to the midpoint of the squared end. Check the other three corners against the same layout.'
+    badge('Quarter span',dim(step.setup.run));badge('End midpoint',dim(step.setup.rise))
+    if(gauge)badge('Corner gauge',gauge.id)
+    legend=gauge?'Blue · Printed gauge     /     Gold · Finished edge':'Gold · Finished edge'
+    $('Foot').textContent=gauge?'Optional layout check. Lift the gauge clear before moving the blank to the sled.':'Use the full-size pattern. No corner gauge is required.'
+   }else if(step.station){
+    const s=step.station,side=sides[step.edge],flat=sides[s.flat],bearing=s.bearing==null?'square end':sides[s.bearing]
+    text=kind==='seat'?[
+     'Register '+flat+' on the sled fence. Align '+side+' with the finished edge of the kerf. Bring stop A to the far square end.',
+     'Roll the blank over its long axis. Register '+flat+' at the fence. The far end still bears on A. Leave the stop set.',
+     'Lift and turn the blank 180°. Replace A with B. Register '+bearing+' on the angled face and '+flat+' on the fence. Measure to the toe of B.',
+     'Roll the blank back over. Seat '+flat+' on the fence and '+bearing+' against B. Leave the stop set.'
+    ][s.index]:[
+     'Check the first slope against the pattern. The cut runs from the quarter mark to the midpoint of the end.',
+     'Both slopes should meet at one point halfway between the flats. The next setup registers on a full slope.',
+     'Check the width across '+side+' and '+sides[(step.edge+3)%6]+'. It should match the width across '+sides[0]+' and '+sides[3]+'.',
+     'Check all three widths across flats and the three tip spans before repeating the setup on the batch.'
+    ][s.index]
+    badge('Fence',flat);badge('Stop '+s.stop,bearing);badge('Kerf edge to stop toe',dim(s.travel))
+    $('Foot').textContent=kind==='seat'?'30° off square. Disconnect power for setup. Check hold-downs and guard clearance.'+(dim(s.travel).includes('≈')?' Set from the layout, not the rounded value.':''):
+     'Dimensions run along the fence from the finished edge of the kerf. No kerf allowance added.'
+    legend=(s.faceDown?'Show face down':'Show face up')+'     /     Mint · Contact     /     Gold · Cut line'
    }else if(kind==='outline'){
-    text=step.sloped?'Trim the corner to the layout line. Check the angle against the parallel flats.':
-     step.number===1?'True the reference flat to the layout line. This establishes S01.':'Bring the opposite flat parallel to S01 at the finished width.'
-    badge('Side',sides[step.edge]);badge(step.sloped?'Side length':'Across flats',dim(step.sloped?r.edge:blank.netH))
-    badge('Angle to flat',step.sloped?'60°':'Parallel')
+    text=step.number===1?'True the reference flat to the layout line. This establishes S01.':'Bring the opposite flat parallel to S01 at the finished width.'
+    badge('Side',sides[step.edge]);badge('Across flats',dim(blank.netH))
    }else if(kind==='profile'||kind==='inspect'){
     text=step.miter?'Back-bevel to 45° with the long point at the show face. The short point is one stock thickness inboard.':
      'Bevel the show face to the section dimensions. The back retains the full footprint.'
@@ -232,7 +262,7 @@ export function capPlayer(dialog,r,d,inch,save){
     legend='Finished cap · '+r.id
     $('Foot').textContent='Profile checked against the CAD solid before engraving.'
    }
-   $('Legend').textContent=cut?(compare?'Gold · Cut line':'Orange · Kerf'+(states[step.state].offcut?(kind==='separate'?'     /     Remaining stock':'     /     Offcut'):'') ):legend
+   $('Legend').textContent=cut&&!step.station?(compare?'Gold · Cut line':'Orange · Kerf'+(states[step.state].offcut?(kind==='separate'?'     /     Remaining stock':'     /     Offcut'):'') ):legend
    $('Detail').textContent=text
   }
   let bounds
@@ -254,7 +284,9 @@ export function capPlayer(dialog,r,d,inch,save){
   function cameras(){
    for(const b of dialog.querySelectorAll('[data-cap-view]'))b.setAttribute('aria-pressed',String(b.dataset.capView===(['Board','Seat','Match'].includes(pose)?'Angle':pose)))
   }
-  function show(force=false){
+  function show(force=false,animate=false){
+   cancelAnimationFrame(turnFrame);turnFrame=0;stationWork=null
+   $('Turn').disabled=false
    root.clear()
    const step=steps[index],{kind,phase,state,cut}=step,stock=states[state]
    const previous=cut!=null?states[state-1].part:stock.part
@@ -262,7 +294,7 @@ export function capPlayer(dialog,r,d,inch,save){
    const part=matching||kind==='finished'||kind==='mark'&&!compare?r.final:compare?previous:stock.part
    if(kind!=='stock')stockBoard=board
    const body=stockBoard!==board?boardMesh(stockBoard):solid(part)
-   const frameGroup=matching?(compare?'seated':'pairs'):kind==='stock'?'board':kind==='separate'?state:
+   const frameGroup=step.station?'sled':kind==='gauge'?'gauge':matching?(compare?'seated':'pairs'):kind==='stock'?'board':kind==='separate'?state:
     kind==='register'&&marker?'jig':
     kind==='mark'?'id':kind==='finished'?'done':step.miter?'reverse':'outside'
    if(kind==='stock'){
@@ -299,6 +331,16 @@ export function capPlayer(dialog,r,d,inch,save){
    if(kind==='blank'){
     tick([0,h],[0,0],t,gold,2*lw);tick([0,0],[w,0],t,gold,2*lw)
    }
+   if(kind==='gauge'){
+    const {left,bottom,run,rise}=step.setup
+    loop(marks,t,chalk,lw)
+    tick([left+run,bottom],[left,bottom+rise],t+.04,gold,2*lw)
+    if(gauge){
+     const jig=solid(gauge.seated,blue)
+     jig.position.set(left,bottom,compare?w*.2:0)
+    }
+   }
+   if(kind==='seat')loop(marks,t,chalk,lw)
    if(marker&&(kind==='register'||kind==='transfer'&&compare)){
     const jig=solid(marker.seated,blue)
     if(kind==='register'&&compare){
@@ -326,7 +368,7 @@ export function capPlayer(dialog,r,d,inch,save){
      const saw=solid(stock.kerf,dust)
      if(saw)saw.position.set(...n).multiplyScalar(-lw*.5)
     }
-    if(kind==='outline')loop(marks,t,chalk,lw)
+    if(kind==='outline'||kind==='end')loop(marks,t,chalk,lw)
     const [a,b]=step.line
     if(step.miter){
      // Draw the retained short edge on the underside of the actual solid.
@@ -334,16 +376,25 @@ export function capPlayer(dialog,r,d,inch,save){
      const shorten=t/Math.sqrt(3)/r.edge
      const short=(p,q)=>[p[0]+u+(q[0]-p[0])*shorten,p[1]+v+(q[1]-p[1])*shorten]
      tick(short(a,b),short(b,a),-.23,gold,2*lw)
-    }else tick(a,b,t+.04,gold,Math.max(1.9*lw,kind==='separate'?Math.max(...previousDimensions(previous))/300:0))
+    }else if(!step.station)tick(a,b,t+.04,gold,Math.max(1.9*lw,kind==='separate'?Math.max(...previousDimensions(previous))/300:0))
    }
    const source=kind==='separate'?previous:body.geometry
    bounds=source.boundingBox?.clone()||new T.Box3().setFromArray(source.vertProperties)
-   if(matching)bounds=new T.Box3().setFromObject(root)
+   if(step.station){
+    const s=step.station,work=new T.Group()
+    work.add(...root.children);seatWork(work,s,t)
+    const fixture=sled(s,t,r.kerf,dim(s.travel))
+    root.add(work,fixture)
+    tick([s.run,0],[0,s.rise],t+.08,gold,1.9*lw)
+    stationWork={work,fixture,layout:root.children.at(-1)}
+    bounds=new T.Box3(new T.Vector3(-s.width*.14,-s.width*.15,-s.width*.04),
+     new T.Vector3(s.width*1.15,s.height+s.width*.07,t))
+   }else if(matching)bounds=new T.Box3().setFromObject(root)
    else if(!['stock','separate'].includes(kind)){
     bounds=new T.Box3(new T.Vector3(-w*.055,-h*.055,0),new T.Vector3(w*1.055,h*1.055,t+(frameGroup==='jig'?w*.22+2:phase==='Layout'?2:0)))
    }
    if(lastGroup!==frameGroup||force){
-    pose=matching?(compare?'Angle':'Match'):frameGroup==='jig'?'Seat':kind==='stock'||kind==='separate'?'Board':kind==='mark'?'Back':step.miter?'Back':
+    pose=frameGroup==='gauge'&&gauge?'Seat':matching?(compare?'Angle':'Match'):frameGroup==='jig'?'Seat':kind==='stock'||kind==='separate'?'Board':kind==='mark'?'Back':step.miter?'Back':
      kind==='finished'||phase==='Bevel'?'Angle':'Face'
     lastGroup=frameGroup
     fit()
@@ -354,19 +405,45 @@ export function capPlayer(dialog,r,d,inch,save){
    slider.style.setProperty('--fill',100*index/(steps.length-1)+'%')
    $('Count').textContent=(index+1)+' / '+steps.length
    $('Prev').disabled=!index;$('Next').disabled=index===steps.length-1
+   if(animate&&!$('Turn').hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches)replay()
+  }
+  function replay(){
+   const {work,fixture,layout}=stationWork
+   const previous=steps[index-1].station,next=steps[index].station
+   const first=sled(previous,t,r.kerf,dim(previous.travel))
+   const starting=performance.now()
+   $('Turn').disabled=true
+   function frame(now){
+    const u=Math.min(1,Math.max(0,(now-starting)/1850))
+    turnWork(work,previous,next,t,u)
+    if(first!==fixture){
+     if(u<.5){root.remove(fixture);if(!first.parent)root.add(first)}
+     else{root.remove(first);if(!fixture.parent)root.add(fixture)}
+    }
+    layout.visible=u===1
+    queue()
+    if(u<1)turnFrame=requestAnimationFrame(frame)
+    else{turnFrame=0;$('Turn').disabled=false}
+   }
+   frame(starting)
   }
   function previousDimensions(mesh){
    return new T.Box3().setFromArray(mesh.vertProperties).getSize(new T.Vector3()).toArray()
   }
-  function stop(){clearTimeout(timer);timer=0;$('Play').textContent=index===steps.length-1?'Replay':'Play'}
-  function go(n,force=false){
-   stop();index=Math.min(steps.length-1,Math.max(0,n));compare=false;show(force);stop()
+  function stop(){
+   clearTimeout(timer);timer=0
+   if(turnFrame)show()
+   $('Play').textContent=index===steps.length-1?'Replay':'Play'
+  }
+  function go(n,force=false,animate=false){
+   stop();index=Math.min(steps.length-1,Math.max(0,n));compare=false;show(force,animate)
+   $('Play').textContent=index===steps.length-1?'Replay':'Play'
   }
   function play(){
    if(index===steps.length-1){stop();return}
    $('Play').textContent='Pause'
    timer=setTimeout(()=>{
-    index++;compare=false;show();play()
+    index++;compare=false;show(false,true);play()
    },steps[index].kind==='profile'||steps[index].sloped?1700:3600)
   }
   slider.max=steps.length
@@ -375,7 +452,8 @@ export function capPlayer(dialog,r,d,inch,save){
   })
   listen($('Ink'),'click',()=>{stop();ink=!ink;show()})
   listen(slider,'input',()=>go(+slider.value-1))
-  listen($('Next'),'click',()=>go(index+1))
+  listen($('Next'),'click',()=>go(index+1,false,true))
+  listen($('Turn'),'click',()=>{stop();replay()})
   listen($('Prev'),'click',()=>go(index-1))
   listen($('Play'),'click',()=>{if(timer)return stop();if(index===steps.length-1)go(0);play()})
   listen($('Compare'),'click',()=>{
@@ -384,10 +462,14 @@ export function capPlayer(dialog,r,d,inch,save){
    show(steps[index].kind==='register'&&compare&&Math.abs(camera.getWorldDirection(new T.Vector3()).z)>.95)
   })
   listen($('Dashes'),'click',()=>{stop();dashes=!dashes;compare=false;show()})
-  listen($('Print'),'click',()=>{stop();save(marker.file,r.code+'-'+marker.id+'-cap-marker')})
+  listen($('Print'),'click',()=>{
+   stop()
+   const corner=steps[index].kind==='gauge',tool=corner?gauge:marker
+   save(tool.file,r.code+'-'+tool.id+(corner?'-corner-gauge':'-cap-marker'))
+  })
   listen(dialog,'keydown',e=>{
    if(e.target===slider||e.target===$('Board')||e.ctrlKey||e.metaKey||e.altKey)return
-   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();go(index+(e.key==='ArrowRight'?1:-1))}
+   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();go(index+(e.key==='ArrowRight'?1:-1),false,e.key==='ArrowRight')}
   })
   for(const [i,step] of steps.entries()){
    if(groups.has(step.phase))continue

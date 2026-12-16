@@ -83,7 +83,45 @@ try{
    assert.equal(await el('capDashes').getAttribute('aria-pressed'),'false')
    await chapter('Outline')
    await click('capNext');await click('capNext')
-   await shot(prefix+'-cap-corner')
+   assert.match(await el('capOperation').textContent(),/Square the first end/)
+   await click('capNext')
+   await chapter('Corners')
+   await fits()
+   assert.match(await el('capOperation').textContent(),/Check the corner layout/)
+   if(await el('capPrint').isVisible()){
+    assert.match(await el('capPrint').textContent(),/Gauge STL/)
+    const gauge=await download('capPrint')
+    assert.equal(gauge.length,84+50*gauge.readUInt32LE(80))
+    assert.ok(!gauge.equals(stl))
+    await click('capCompare')
+    await shot(prefix+'-gauge')
+   }
+   for(const [i,id] of ['S06','S05','S02','S03'].entries()){
+    await click('capNext')
+    await fits()
+    assert.match(await el('capOperation').textContent(),new RegExp(id+'$'))
+    assert.ok((await el('capMeasures').textContent()).includes(i<2?'Stop A':'Stop B'))
+    assert.equal(await el('capInk').isHidden(),i===1||i===2)
+    assert.equal(await el('capTurn').isVisible(),i>0)
+    if(i===2){
+     await page.waitForFunction(()=>!document.querySelector('#capTurn').disabled)
+     if(prefix==='review'){
+      await click('capTurn')
+      assert.ok(await el('capTurn').isDisabled())
+      await page.waitForFunction(()=>!document.querySelector('#capTurn').disabled)
+     }
+    }
+    if(i===0||i===2)await shot(prefix+'-stop-'+i)
+    await click('capNext')
+    assert.equal(await el('capOperation').textContent(),'Trim '+id)
+    if(i===2){
+     await page.locator('[data-cap-view="Angle"]').click()
+     await shot(prefix+'-corner-result')
+     await click('capCompare')
+     assert.equal(await el('capCompare').textContent(),'Show result')
+     await page.locator('[data-cap-view="Face"]').click()
+    }
+   }
    await chapter(miter?'Miter':'Bevel')
    await shot(prefix+'-cap-layout')
    await click('capNext')
@@ -112,7 +150,7 @@ try{
    await click('capClose')
    await page.locator('#capStage canvas').waitFor({state:'detached'})
   }
-  await page.goto(url+(offline?(mobile?'#export':'#cap'):''))
+  await page.goto(url+(offline?(mobile?'#export':'#corners'):''))
   await page.waitForFunction(()=>document.querySelector('#counts').textContent.length>0)
   assert.equal(await el('fallback').isVisible(),false)
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
@@ -128,6 +166,8 @@ try{
    assert.equal(await el('name').inputValue(),await page.locator('#reviewDefaults').evaluate(el=>JSON.parse(el.textContent).example.name))
    if(!mobile){
     await page.locator('#capStage canvas').waitFor({timeout:15000})
+    assert.match(await el('capOperation').textContent(),/Set the square stop/)
+    await el('capStep').press('Home')
     await capCheck('review',true,true)
     await click('dismiss')
     await shot('review-home')

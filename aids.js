@@ -147,7 +147,7 @@ export function shopPlan(d,data,groups,plan){
   const path=[[-3,-3],[a,-3],...corner,[-3,b]]
   add({type:'setup',name:shape(norm.length)+' / Stop setup',path,targets:[],wood:[w,h],stock:g.stock,
    height:3,lip:Math.min(3,g.stock*.75),refs:[ref],count:1,uses:g.ids.length,
-   note:'Trim the rectangle to '+mm(w)+' × '+mm(h)+'. Seat both lips over '+(tri?'an apex-side':'one')+' corner. Trace the waste boundary. Reverse the blank for mirrored corners. With power disconnected, set the sled stop from a marked sample. Remove the gauge before cutting. Check the first cap against the pattern.',
+   note:'Trim the rectangle to '+mm(w)+' × '+mm(h)+'. Seat both lips over '+(tri?'an apex-side':'one')+' corner. Check the layout and remove the gauge. '+(hex?'At 30° off square, register the first pair on the far square end. For the last pair, index a finished slope against an angled stop. Set both stops from a marked sample. ':'Reverse the blank for mirrored corners. ')+'Disconnect power for setup. Check the first cap against the pattern.',
    guide:corner,legend:(hex?'Quarter point of the long edge to midpoint of the short edge. ':'From the same corner · '+mm(a)+' along the near edge, '+mm(b)+' along the left. ')+angles+' from square to the near edge.'})
  }
  if(d.sheetMode!=='cnc')groups.forEach((g,i)=>{

@@ -87,10 +87,11 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   if(mode==='cap'){
    const review=makeCapReview(build,d,job,plan,inch)
    const buffers=new Set()
-   for(const obj of [review.final,review.marker?.seated,...review.states.flatMap(s=>[s.part,s.kerf,s.offcut])]){
+   for(const obj of [review.final,review.marker?.seated,review.gauge?.seated,...review.states.flatMap(s=>[s.part,s.kerf,s.offcut])]){
     if(obj){buffers.add(obj.triVerts.buffer);buffers.add(obj.vertProperties.buffer)}
    }
    if(review.marker)buffers.add(review.marker.file.buffer)
+   if(review.gauge)buffers.add(review.gauge.file.buffer)
    for(const {mesh} of review.walls){
     buffers.add(mesh.triVerts.buffer);buffers.add(mesh.vertProperties.buffer);buffers.add(mesh.fiber.buffer)
    }

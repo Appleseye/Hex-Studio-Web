@@ -12,13 +12,15 @@ import {families} from './periodic.js'
 import {sheetPlan} from './sheets.js'
 import {simplerHeights} from './estimate.js'
 import {miterMark} from './shop-marks.js'
+import {seatWork,stopFace,turnWork} from './cap-station.js'
+import {toStation} from './cap-process.js'
 import {wallSet} from './fabrication.js'
 import {platePlan} from './plates.js'
 
 import {studioOrbit} from './orbit.js'
 import {gridScale,gridMarks} from './ruler.js'
 import {sequence} from './assembly.js'
-import {OrthographicCamera,Vector3,Triangle} from 'three'
+import {Group,OrthographicCamera,Vector3,Triangle} from 'three'
 
 // Only offer changes that reduce the actual number of shop heights. The
 // proposed settings must still fit the stock, and pinned heights stay pinned.
@@ -334,6 +336,69 @@ for(const {inch=false,...v} of examples){
   }
  }
  assert.equal(steps.filter(s=>s.kind==='outline').length,6)
+ assert.equal(steps.filter(s=>s.kind==='end').length,2)
+ const corners=steps.filter(s=>s.kind==='seat')
+ assert.equal(corners.length,4)
+ assert.deepEqual(corners.map(s=>s.station.bearing),[null,null,5,4])
+ assert.deepEqual(corners.map(s=>s.station.flat),[0,3,0,3])
+ const close=(x,y)=>assert.ok(Math.abs(x-y)<.001,x+' differs from '+y)
+ for(const [i,seat] of corners.entries()){
+  const s=seat.station,cut=steps[steps.indexOf(seat)+1],{width,height,run,rise}=s
+  assert.equal(cut.station,s)
+  assert.equal(cut.state,seat.state+1)
+  const frame=new Group()
+  seatWork(frame,s,blank.t);frame.updateMatrix()
+  close(frame.matrix.determinant(),1)
+  close(run,width/4);close(rise,height/2);close(s.travel,width*(i<2?.75:.5))
+  const [toe,end]=stopFace(s)
+  close(toe[0],run+s.travel)
+  if(i>0){
+   const a=corners[i-1].station,p=states[seat.state].part.vertProperties
+   const toolHeight=Math.min(width*.05,blank.t*.8)
+   for(const u of [0,.22,.3,.4,.5,.6,.7,.78,.999999]){
+    turnWork(frame,a,s,blank.t,u);frame.updateMatrix()
+    close(frame.matrix.determinant(),1)
+    for(let k=0;k<p.length;k+=3){
+     const original=p.slice(k,k+3),v=new Vector3(...original).applyMatrix4(frame.matrix)
+     if(u>=.22&&u<=.78)assert.ok(v.z>toolHeight)
+     if(u===0||u>.99)close(v.distanceTo(new Vector3(...toStation(u?s:a,original,blank.t))),0)
+    }
+   }
+   seatWork(frame,s,blank.t);frame.updateMatrix()
+  }
+  // Confirm both intended bearing faces exist on the real piece, before
+  // and after the cut, and no other part of the wood penetrates either one.
+  for(const state of [seat.state,cut.state]){
+   const {vertProperties:p}=states[state].part
+   const verts=[]
+   for(let k=0;k<p.length;k+=3){
+    const xyz=p.slice(k,k+3),v=toStation(s,xyz,blank.t)
+    const projected=new Vector3(...xyz).applyMatrix4(frame.matrix)
+    close(projected.distanceTo(new Vector3(...v)),0)
+    const [x,y,z]=v
+    assert.ok(y>=-.001&&z>=-.001&&z<=blank.t+.001)
+    assert.ok(x<=toe[0]+(end[0]-toe[0])*y/end[1]+.001)
+    verts.push([x,y])
+   }
+   const contact=(fn,axis,lo,hi)=>{
+    const pts=verts.filter(p=>Math.abs(fn(...p))<.001).map(p=>p[axis])
+    assert.ok(Math.min(...pts)<=lo+.001&&Math.max(...pts)>=hi-.001)
+   }
+   contact((x,y)=>y,0,run,toe[0])
+   contact((x,y)=>x-toe[0]-(end[0]-toe[0])*y/end[1],1,0,end[1])
+   if(state===cut.state)contact((x,y)=>x+run*y/rise-run,1,0,rise)
+  }
+ }
+ if(r.gauge){
+  const v=r.gauge.seated.vertProperties,s=corners[0].station
+  const surface=[]
+  for(let i=0;i<v.length;i+=3){
+   if(v[i+2]<blank.t-.001)assert.ok(v[i]<=.001||v[i+1]<=.001)
+   else surface.push([v[i],v[i+1]])
+  }
+  assert.ok(surface.some(([x,y])=>Math.hypot(x-s.run,y)<.001))
+  assert.ok(surface.some(([x,y])=>Math.hypot(x,y-s.rise)<.001))
+ }
  assert.equal(steps.filter(s=>s.kind==='profile').length,r.miter||r.bevel?6:0)
  assert.equal(steps.some(s=>s.kind==='mark'),!!(d.numbers&&!d.plate))
  assert.ok(r.mismatch<.05)
@@ -376,4 +441,4 @@ for(const {inch=false,...v} of examples){
   }))
  }
 }
-console.log('Cap solids, kerf, registration, pencil slots, bed fit and paper fallback passed')
+console.log('Cap solids, four corner setups, contact, turning clearance, kerf, marker and paper fallback passed')
