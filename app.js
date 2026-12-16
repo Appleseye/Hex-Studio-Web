@@ -1158,13 +1158,13 @@ function showFilament(result){
 let capLoading=false,capView
 function capReady(){
  capLoading=false
- $('showCap').textContent='Preview hex cap'
+ $('processLabel').textContent='Preview build process'
  $('showCap').disabled=$('kit').disabled||!scene
 }
 $('showCap').onclick=()=>{
  capLoading=true
  $('showCap').disabled=true
- $('showCap').textContent='Preparing cuts…'
+ $('processLabel').textContent='Preparing build…'
  worker.postMessage({id:rev,mode:'cap',d,inch})
 }
 $('capClose').onclick=()=>$('capReview').close()

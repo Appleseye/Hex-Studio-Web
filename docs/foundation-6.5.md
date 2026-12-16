@@ -1,4 +1,10 @@
-# Hex Studio 6.5 · Local review 04a
+# Hex Studio 6.5 · Local review 04b
+
+## Review 04b · Shop marks
+
+For saw-cut panels with a regular hexagon, **Preview build process** follows the first hexagonal cap. The **Stock** chapter shows the full layout on walnut. Select another board or sheet to check the other blanks. The stock layout uses the guide’s key strips, which stay intact until the key operation. Choose **Shop marks** to hide the temporary IDs.
+
+With a mitered cap, scrub to the end of **Finish**. Read the side numbers on the wall tops and the matching back bevels, then choose **Seat cap**. The cap is face down in the comparison, so its numbering runs in the opposite direction. The marks also appear on mitered panels under **Preview assembly → Explode tile**. Only the optional recessed tile number changes the manufactured cap.
 
 ## Review 04a · Export review
 
@@ -43,7 +49,7 @@ Use Node 24 and the locked pnpm dependencies. Run serially.
 
 ## Review 04 · First workpiece
 
-Choose **Panel construction → Saw** with a regular hexagon, then **Export to real life → Preview hex cap**. The local link ending in `#cap` opens the preview once. Use the chapter buttons, scrubber, arrow keys or Play. Compare the stock just before each cut with the retained piece and remaining offcut. The orange band shows material removed by the kerf.
+Choose **Panel construction → Saw** with a regular hexagon, then **Export to real life → Preview build process**. The local link ending in `#cap` opens the preview once. Use the chapter buttons, scrubber, arrow keys or Play. Compare the stock just before each cut with the retained piece and remaining offcut. The orange band shows material removed by the kerf.
 
 The **Layout** chapter includes the actual printable marker. Lift it to check both registration lips. Transfer the six points and use the short slots for optional pencil marks. The dashes button changes the marks shown on the wood. Both methods use one STL. Print lips up at 100% and check the corner spacing on scrap. Remove the marker before cutting. If the bed is too small, use the matching full-size paper pattern.
 

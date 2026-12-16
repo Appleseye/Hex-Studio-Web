@@ -168,7 +168,7 @@ export function shopPlan(d,data,groups,plan){
    const blank=plan?.cutBlanks.find(p=>p.id===g.ids[0])
    wood=blank&&!plan.cnc?[blank.w,blank.h]:[w+3,h+3]
    name=g.outline.length+'-sided cap marker'
-   details='Seat on the rough blank, outside up. The outline starts '+mm(inset)+' from the left and near edges. Prick the corners. Use the short slots where present for optional pencil marks. Remove the guide and rule through the corner marks.'
+   details='Show face up. Register both fences at the reference corner. Perimeter inset '+mm(inset)+'. Prick the corners and pencil through the slots if needed. Lift the jig and strike the perimeter.'
   }else{
    const [left,depth]=norm[key?5:2],right=norm[key?4:3][0]
    const y=key?h-depth:depth
@@ -201,7 +201,7 @@ export function shopPlan(d,data,groups,plan){
   add({type:'strip',name:'Key strip / '+blanks.length+' blanks',path,targets,wood,stock,height:2.4,lip:Math.min(3,stock*.75),
    vertical,pattern:code,outlines:blanks.map(b=>b.outline),refs:[board+sheet+' / R'+String(strip).padStart(2,'0')+' · '+code+' · '+blanks.map(b=>b.id).join(' ')],uses:blanks.length,count:1,
    legend:'Rough run '+mm(w)+' × '+mm(h)+' · kerf '+mm(run.gap)+' included. '+(vertical?'Bottom to top.':'Left to right.'),
-   note:'Seat against the square lower-left corner of the intact strip as drawn. Mark each cut at its midpoint'+(blanks[0].marks.length===3?' and both inside corners of each opening':'')+'. Remove the marker. Square through the center marks. Keep the zero side, with each kerf beyond the line. Use a stop instead of the ticks if the saw kerf is narrower. Replan for a wider cut.'})
+   note:'Register at the square reference corner of the intact strip as drawn. Mark each cut at its midpoint'+(blanks[0].marks.length===3?' and both inside corners of each opening':'')+'. Lift the jig and square through the marks. Allow for the kerf beyond each line, away from zero. Use a stop if the saw kerf is narrower. Replan for a wider cut.'})
  }
  // Check the actual end profile after miters, independent of wall height,
  // slot style and grain. Compare against the first approved part for repeats.
@@ -245,7 +245,7 @@ export function aidFiles(build,d,data,groups,prefix='',plan){
  const head=['PRINTABLE SHOP AIDS   /   PROTOTYPES','Usable bed '+bed.map(mm).join(' × ')+'. Print at 100% in the supplied orientation.',
   'Check the first print against the actual stock and paper pattern. Unrated positioning aids only. Keep clear of cutting tools.',
   'Stop setup gauges cover waste on a trimmed blank. Remove before cutting. Keep the rip fence out of a crosscut.',
-  'Markers print lips up. Flip over and seat both lips against the left and near edges. Prick through the small ends of the tapered holes. Check a scrap first.',
+  'Print markers lips up. Register both lips at the square reference corner. Prick through the tapered holes. Verify on scrap.',
   'P numbers refer to paper patterns. T numbers are tiles. Matching setups share one STL. Quantities are for one work station.',
   'Use one shoe per corner. Both bands share the same shoe. Number grooves from the bench up. Raised shoes are a separate single-band alternative.',
   'For belted shoes use thin flat webbing in the outside channel. Dry-check buckle clearance and slip. Seat each corner before taking up slack.',

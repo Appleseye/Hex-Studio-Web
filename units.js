@@ -30,6 +30,13 @@ export function roughMark(mm,inch){
  const step=inch?25.4/16:.1,v=Math.floor(mm/step+1e-7)*step
  return (Math.abs(v-mm)>.00001?'~':'')+(inch?inches(v):+v.toFixed(1))
 }
+// Absolute marks and rough blank sizes are rounded independently. Use the
+// original stock datum rather than adding rounded lengths and kerfs.
+export function tapeMark(value,inch){
+ const tick=inch?25.4/32:.1
+ const v=Math.floor(value/tick+1e-7)*tick
+ return (Math.abs(value-v)>.00001?'~':'')+(inch?inches(v):+v.toFixed(1))
+}
 // Saw layouts share the same tape marks across the guide, drawings and
 // templates. Keep small details, measured stock and mating surfaces precise.
 export const sawInches=d=>d.inch&&d.method==='panel'&&d.sheetMode!=='cnc'

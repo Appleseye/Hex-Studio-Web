@@ -607,7 +607,8 @@ aside input:checked[type=checkbox]{background:#94432c}
  #assemblyStatus{font-size:14px}
  #assembly .assemblyOptions{gap:6px}
 }
-#showCap{width:100%;justify-content:center;min-height:42px;margin:0 0 8px;border-radius:3px;color:#fff1df;background:#47312e}
+#showCap{width:100%;justify-content:center;flex-wrap:wrap;gap:3px 10px;min-height:42px;margin:0 0 8px;border-radius:3px;color:#fff1df;background:#47312e}
+#review #showCap small{font-weight:400;color:#f5c7a3;font-size:12px}
 #showCap:hover:enabled{background:#633f36}
 #capReview{width:min(1150px,96vw);max-width:96vw;max-height:96dvh;padding:0;overflow:auto;border-radius:12px;background:#211e23;color:#fbf4e8;box-shadow:0 22px 130px #090508bb;border:1px solid #695650}
 #capReview::backdrop{background:#09080de0}
@@ -630,7 +631,9 @@ aside input:checked[type=checkbox]{background:#94432c}
 .capCameras{display:flex;top:12px;gap:2px;border-radius:7px;padding:3px;background:#170f15b8}
 #capReview .capCameras button{background:transparent;border-color:transparent;padding:6px 11px;font-size:13px}
 #capReview .capCameras button[aria-pressed=true]{background:#664039}
-#capLegend{bottom:14px;pointer-events:none;color:#ffceaa;font-size:13px;letter-spacing:.015em}
+#capLegend{bottom:14px;pointer-events:none;color:#ffceaa;font-size:13px;letter-spacing:.015em;white-space:normal;width:94%;text-align:center;text-wrap:balance;line-height:1.25}
+#capBoard{margin:0;color:#fff1dc;border-color:#705449;background:#382d31}
+#capReview #capAction #capInk[aria-pressed=true]{color:#ffe8b8;border-color:#9b795a;background:#4b362a}
 #capReview section{display:flex;flex-direction:column;padding:23px 19px;gap:13px;border-left:1px solid #4b3b3b;min-width:0;background:#282329}
 #capReview #capKicker{color:#ffb886;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
 #capReview h3{margin:7px 0 0;line-height:1.1;font-size:23px;letter-spacing:-.02em;color:#fff1dc}

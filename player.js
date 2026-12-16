@@ -4,6 +4,8 @@ import {studioMaterial,woodCoordinates,shadeTriangles} from './scene.js'
 import {studioOrbit} from './orbit.js'
 import {stockSize} from './units.js'
 import {lighting} from './wood.js'
+import {lid,panelID,wallSet} from './fabrication.js'
+import {shopPencil,miterMark} from './shop-marks.js'
 
 // Allocate geometry and a second context only while the assembly viewer is open.
 // The worker supplies the same machined meshes as the kit, in tile coordinates.
@@ -22,6 +24,24 @@ export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},in
  const highlight=new T.LineBasicMaterial({color:0xffc28d,depthWrite:false})
  const pen=new T.LineBasicMaterial({color:0x24131a,opacity:.52,transparent:true,depthWrite:false})
  const resources=new Set([pen,highlight]),meshes=new Map(),variants=new Map()
+ let pencil,matchInk=true
+ const marked=[]
+ function matchMarks(tile){
+  for(const mesh of marked)mesh.removeFromParent()
+  marked.length=0
+  const available=exploded&&panel&&lid(d)==='miter'
+  $('Marks').hidden=!available
+  $('Marks').setAttribute('aria-pressed',String(matchInk))
+  if(!available||!matchInk)return
+  pencil??=shopPencil(r=>{resources.add(r);return r})
+  const cap=meshes.get('C'+(tile.i+1)),sides=wallSet(tile,d)
+  for(const [i,a] of tile.points.entries()){
+   const b=tile.points[(i+1)%tile.n]
+   const wall=meshes.get(panelID(tile.i+1,i+1))
+   const mark=(parent,back)=>pencil(parent,...miterMark(a,b,tile.h,d.thickness,i,back,sides[i].profile))
+   marked.push(mark(cap,true),mark(wall,false))
+  }
+ }
  const render=()=>renderer.render(world,camera)
  const observer=new ResizeObserver(()=>fit())
  function dispose(){
@@ -95,6 +115,7 @@ export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},in
   const note=current.tile?stockSize(tile.h,inch)+' high':current.ids.join('  ')
   $('Source').textContent=all?number(meshes.size,'part'):[note,origin].filter(Boolean).join(' · ')
   const active=new Set(current.ids)
+  matchMarks(tile)
   for(const [id,m] of meshes){
    const {initial,offset}=m.userData
    m.visible=exploded?active.has(id):current.visible.has(id)
@@ -178,6 +199,7 @@ export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},in
    $('Source').textContent=[id,origin,strip&&panel&&d.sheetMode!=='cnc'?'Strip '+strip:''].filter(Boolean).join(' · ')
   })
   $('Explode').onclick=()=>{exploded=!exploded;orientation=exploded?'Angle':assemblyPose;show()}
+  $('Marks').onclick=()=>{matchInk=!matchInk;show()}
   for(const b of dialog.querySelectorAll('[data-pose]'))b.onclick=()=>{orientation=b.dataset.pose;fit(orientation)}
   orbit.addEventListener('change',queue)
   orbit.addEventListener('start',()=>{

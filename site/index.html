@@ -230,8 +230,10 @@
       </div>
       <div>
        <h3>Preview &amp; files</h3>
+       <button id="showCap" type="button" hidden aria-haspopup="dialog" aria-controls="capReview">
+        <span id="processLabel">Preview build process</span><small>Hex cap study</small>
+       </button>
        <button id="showAssembly" type="button">Preview assembly</button>
-       <button id="showCap" type="button" hidden>Preview hex cap</button>
        <button id="guide">Download build guide PDF</button>
        <div id="fitBox" hidden><button id="testFit" aria-describedby="fitNote">Download test fit</button><small id="fitNote"></small></div>
        <p id="kitContents"></p>
@@ -262,7 +264,7 @@
  </aside>
 </main>
 <dialog id="capReview" aria-labelledby="capTitle">
- <header><div><small id="capName"></small><h2 id="capTitle">Making a hexagonal cap</h2></div>
+ <header><div><small id="capName"></small><h2 id="capTitle">Build process · Hexagonal cap</h2></div>
   <button type="button" id="capClose">Close</button>
  </header>
  <nav id="capPhases" aria-label="Cap operations"></nav>
@@ -276,10 +278,12 @@
   <section>
    <div aria-live="polite"><small id="capKicker"></small><h3 id="capOperation"></h3></div>
    <p id="capDetail"></p>
+   <select id="capBoard" aria-label="Stock layout" hidden></select>
    <div id="capDiagram"></div>
    <div id="capMeasures"></div>
    <div id="capAction">
     <button type="button" id="capCompare"></button>
+    <button type="button" id="capInk" aria-pressed="true">Shop marks</button>
     <button type="button" id="capDashes" aria-pressed="true">Pencil dashes</button>
     <button type="button" id="capPrint">Marker STL ↓</button>
    </div>
@@ -312,6 +316,7 @@
   <div class="assemblyOptions">
    <button type="button" id="assemblyAll">Show complete</button>
    <button type="button" id="assemblyExplode" aria-pressed="false">Explode tile</button>
+   <button type="button" id="assemblyMarks" aria-pressed="true" hidden>Match marks</button>
    <span id="assemblySource" aria-live="polite"></span>
   </div>
   <small>Drag to orbit · Tap a part for its ID</small>

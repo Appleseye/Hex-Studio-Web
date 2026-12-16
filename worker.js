@@ -91,6 +91,9 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
     if(obj){buffers.add(obj.triVerts.buffer);buffers.add(obj.vertProperties.buffer)}
    }
    if(review.marker)buffers.add(review.marker.file.buffer)
+   for(const {mesh} of review.walls){
+    buffers.add(mesh.triVerts.buffer);buffers.add(mesh.vertProperties.buffer);buffers.add(mesh.fiber.buffer)
+   }
    return postMessage({id,mode,review,inch},[...buffers])
   }
   if(mode==='assembly'){

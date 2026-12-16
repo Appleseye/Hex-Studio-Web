@@ -11,12 +11,14 @@ import {construction,frameAt} from './process.js'
 import {families} from './periodic.js'
 import {sheetPlan} from './sheets.js'
 import {simplerHeights} from './estimate.js'
+import {miterMark} from './shop-marks.js'
+import {wallSet} from './fabrication.js'
 import {platePlan} from './plates.js'
 
 import {studioOrbit} from './orbit.js'
 import {gridScale,gridMarks} from './ruler.js'
 import {sequence} from './assembly.js'
-import {OrthographicCamera,Vector3} from 'three'
+import {OrthographicCamera,Vector3,Triangle} from 'three'
 
 // Only offer changes that reduce the actual number of shop heights. The
 // proposed settings must still fit the stock, and pinned heights stay pinned.
@@ -187,6 +189,17 @@ for(const layout of [undefined,'square','triangle','mixed','strip','weave',...Ob
   const d=validate(applyJointChoice({...gallery(layout)[0],...(layout==='voronoi'?{seed:1,irregularity:45}:{}),width:layout==='voronoi'?320:130,bed_x:580,bed_y:580,minimum:64,maximum:120,...v}))
   const data=resolve(d),check=inspectDesign(d,data)
   assert.deepEqual(check.issues,[],String(layout)+' '+d.method)
+  if(d.method==='panel'&&d.lid==='miter')for(const tile of data.parts){
+   const walls=wallSet(tile,d)
+   for(const [i,a] of tile.points.entries()){
+    const b=tile.points[(i+1)%tile.n],wall=walls[i]
+    const [,center,axis,,width,height]=miterMark(a,b,tile.h,d.thickness,i,false,wall.profile)
+    assert.ok([...center,...axis,width,height].every(Number.isFinite)&&width>0&&height>0)
+    const along=((center[0]-a[0])*(b[0]-a[0])+(center[1]-a[1])*(b[1]-a[1]))/wall.length
+    assert.ok(along-width/2>=.88*wall.profile[3][0]-1e-6&&
+     along+width/2<=wall.length-.88*(wall.length-wall.profile[2][0])+1e-6)
+   }
+  }
   const kit=kitPlan(check.fit,data)
   assert.throws(()=>kit.verify({}),/Missing kit file/)
   assert.equal(kit.keep('99 - Reference/example.svg'),false)
@@ -287,6 +300,39 @@ for(const {inch=false,...v} of examples){
  await onmessage({data:{mode:'cap',id:7,d,inch}})
  assert.ok(result?.review,result?.error)
  const r=result.review,{blank,states,marker,steps,cuts}=r
+ const layout=resolve(d),list=partsList(inspectDesign(d,layout).fit,layout)
+ const ids=r.boards.flatMap(b=>b.map.flatMap(p=>p.keys?.map(k=>k.id)??[p.id]))
+ assert.deepEqual(ids.sort(),[...list.byId.keys()].sort())
+ assert.equal(r.board,r.boards.find(b=>b.map.some(p=>p.id===r.id)))
+ assert.equal(r.walls.length,r.miter?6:0)
+ assert.equal(steps.at(-1).kind,r.miter?'match':'finished')
+ for(const step of steps.filter(s=>s.kind==='separate')){
+  const coord=step.axis==='squared end'?0:1
+  const line=step.line[0][coord]+(coord?blank.y:blank.x)
+  assert.ok(Math.abs(line-step.offset-(step.reference?r.kerf:0))<1e-5)
+ }
+ for(const {mesh,side,id} of r.walls){
+  const a=r.marks[side],b=r.marks[(side+1)%r.marks.length]
+  const [text,center,,v]=miterMark(a,b,blank.t,blank.t,side,false)
+  const [opposite,other,,back]=miterMark(a,b,blank.t,blank.t,side,true)
+  assert.ok(id.endsWith('-'+text))
+  assert.equal(text,opposite)
+  assert.deepEqual(center,other)
+  assert.deepEqual(v,back.map(c=>-c))
+  assert.equal(mesh.fiber.length,mesh.vertProperties.length/3*2)
+  assert.ok(mesh.fiber.every(Number.isFinite))
+  // Both contact faces must pass through the same pencil mark.
+  const point=new Vector3(...center)
+  for(const part of [mesh,r.final]){
+   const vertex=i=>new Vector3().fromArray(part.vertProperties,part.triVerts[i]*3)
+   let distance=Infinity
+   for(let i=0;i<part.triVerts.length;i+=3){
+    const tri=new Triangle(vertex(i),vertex(i+1),vertex(i+2))
+    distance=Math.min(distance,point.distanceTo(tri.closestPointToPoint(point,new Vector3())))
+   }
+   assert.ok(distance<.001,id+' match mark misses the miter')
+  }
+ }
  assert.equal(steps.filter(s=>s.kind==='outline').length,6)
  assert.equal(steps.filter(s=>s.kind==='profile').length,r.miter||r.bevel?6:0)
  assert.equal(steps.some(s=>s.kind==='mark'),!!(d.numbers&&!d.plate))

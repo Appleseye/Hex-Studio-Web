@@ -17,7 +17,7 @@ export {sequence}
 import {base,capSize,fitFork,forKey,fork,lid,openBack,seatLocations,straight,uKey,wallSet,panelID,blockDepth} from './fabrication.js'
 import {panelFamilies,cutFrame} from './groups.js'
 import {patternsFor} from './templates.js'
-import {paperInches,sawInches,roughMark,inches} from './units.js'
+import {paperInches,sawInches,roughMark,inches,tapeMark} from './units.js'
 import {butterfly,keyScale,samplePath,keyDepth,keySize} from './joints.js'
 
 const geoKey=values=>JSON.stringify(values,(_,v)=>typeof v==="number"?+v.toFixed(7):v)
@@ -426,16 +426,9 @@ function dimension(a,b,text){
  const tick=([i,j])=>line([i-4,j+4],[i+4,j-4],accent,1.4)
  return line(a,b,accent,1)+tick(a)+tick(b)+mono(vertical?x-10:(x+u)/2,vertical?(y+v)/2+4:y-8,text,14,accent,vertical?'end':'middle')
 }
-// A 1/32 inch (or 0.1 mm) tick can lose less than one tick from a
-// rough blank, even with off-grid kerfs. Each blank has >= 3 mm trim.
-function tape(d,value){
- const tick=d.inch?25.4/32:.1
- const v=Math.floor(value/tick+1e-7)*tick
- return (Math.abs(value-v)>.00001?'~':'')+(d.inch?inches(v):+v.toFixed(1))
-}
 function boardReference(d,bin,ids,add,runs){
  const strips=sawMarks(bin),vertical=bin.across
- const from=vertical?'left':'bottom',along=vertical?'bottom':'left'
+ const from=vertical?'left':'bottom'
  const axis=vertical?'Vertical':'Horizontal'
  const sheet=(bin.lumber?'Board ':'Sheet ')+pad(bin.number)+'   /   '
  const sets=batch(strips,11)
@@ -475,12 +468,12 @@ function boardReference(d,bin,ids,add,runs){
   art+=mono(538,171,'STRIP',14)+mono(626,171,'MARK  /  '+unit(d).toUpperCase(),14,accent)+mono(739,171,'WIDTH',14)+mono(840,171,'PATTERNS',14)
   rows.forEach((r,j)=>{
    const y=207+j*34,parts=[...new Set(r.cuts.map(part))]
-   art+=line([538,y-21],[950,y-21])+mono(538,y,section(r.id),15,navy)+label(626,y,tape(d,r.end),18,accent,true,105)+
+   art+=line([538,y-21],[950,y-21])+mono(538,y,section(r.id),15,navy)+label(626,y,tapeMark(r.end,d.inch),18,accent,true,105)+
     label(739,y,roughMark(r.width,d.inch),16,navy,false,96)+label(840,y,parts.length>3?parts.length+' patterns':parts.join(' '),14,grey,false,111)
   })
-  art+=label(45,615,kerf+' included. Keep the '+from+' side of each mark.',16,navy,true,466)+
+  art+=label(45,615,kerf+' included. Kerf beyond the mark, away from zero.',16,navy,true,466)+
    label(538,615,'~ marks use a little of the spare trim.',15,grey,false,417)
-  add('Stock',sheet+'Blank layout'+page(i,sets),axis+' strips. Mark every line from the '+from+' edge. The dark square is zero.',art)
+  add('Stock',sheet+'Blank layout'+page(i,sets),axis+' strips. Reference the '+from+' edge at zero. Strike the cut lines and label all blanks before breakdown.',art)
  })
 
  // Reuse a mark list only when every blank, pattern and position agrees.
@@ -529,7 +522,7 @@ function boardReference(d,bin,ids,add,runs){
      mono((a+e)/2,top+36,kept,Math.min(14,(w-5)/(.61*kept.length)),color,'middle')
     // Never imply that a finished end of a board needs an extra saw cut.
     const endEdge=last&&k===s.rows.length-1&&tail<1e-5
-    const mark=tape(d,p.end)
+    const mark=tapeMark(p.end,d.inch)
     art+=mono(e,y+15,mark,Math.min(17,89/(.61*mark.length)),endEdge?navy:accent,e>917?'end':'middle')+
      line([e,y+19],[e,bottom+3],endEdge?navy:accent,2)+
      poly([[e-4,top-6],[e+4,top-6],[e,top]],endEdge?navy:accent,endEdge?navy:accent,.1)
@@ -542,10 +535,10 @@ function boardReference(d,bin,ids,add,runs){
     else if(!last)art+=go(x+9,top+24,30)
    }
   })
-  art+=label(45,611,kerf+' included. Keep the left side of each orange line.',15,navy,true,474)+
+  art+=label(45,611,kerf+' included. Orange marks the finished side of the kerf.',15,navy,true,474)+
    label(541,611,runs.length?'Grey = offcut. Keep each key strip whole. Sizes govern.':'Grey = offcut. Use the marked sizes. Diagram is schematic.',14,grey,false,413)
   add('Stock',sheet+'Crosscut marks'+page(i,pages),
-   (vertical?'Turn the bottom end of each strip to the left. ':'Keep the original left end at zero. ')+'Mark all cuts from that end before separating the blanks.',art)
+   (vertical?'Register the original bottom end at zero. ':'Register the original left end at zero. ')+'Lay out all crosscuts from that end. Label each blank by ID.',art)
  })
 }
 function cutRows(d,rows){
@@ -934,7 +927,7 @@ function markerPages(d,jigs,add){
   })
   art+=label(45,627,'First check on scrap. Remove the jig before cutting. Match J and P numbers in Jig bench for other sizes.',15,navy,true,901)
   add('Profiles','Printed jigs   /   '+(rows.some(v=>v[0].targets.length)?'Marking the blanks':'Checks and alternatives')+(pages.length>1?'   ·   '+(i+1)+' of '+pages.length:''),
-   rows.some(v=>v[0].targets.length)?'Teal corner = left and near edges. Seat both lips. Prick through each hole, lift the jig and draw the lines on the wood.':
+   rows.some(v=>v[0].targets.length)?'Register both fences at the teal corner. Prick through the jig, then strike the lines through the marks.':
     'Check the fit on a sample. Remove the gauge before any cuts. A trimmed cap blank and a rough cap blank use different references.',art)
  })
 }
@@ -1242,10 +1235,10 @@ function foldPage(d,t,shoe){
   line([470,161],[470,622])
  if(!shoe)return art+mono(501,170,'03   /   CHECK FROM ABOVE',14,accent)+
   foldedRing(t,d,724,347,355,290,1)+
-  label(501,529,'Keep S01 at the front.',17,navy,true,448)+
+  label(501,529,'Index the cap to wall S01.',17,navy,true,448)+
   label(501,556,'Check for twist and gaps on a flat surface.',16,grey,false,449)+
   label(501,580,lid(d)==='miter'?'The bevels should meet along each full edge.':'Check that the cap seats without rocking.',15,grey,false,449)+
-  label(501,604,'Use the same alignment during glue-up.',15,grey,false,449)
+  label(501,604,'Match-mark the wall tops and cap underside at dry fit.',15,grey,false,449)
  art+=mono(501,170,'03   /   SEAT ONE SHOE AT EACH SEAM',14,accent)+
   seatSection(shoe)+
   label(502,441,'Dark green flats bear on the wood.',17,navy,true,446)+
@@ -1345,7 +1338,7 @@ function boardCard(d,bin,ids){
   const cuts=r.cuts,p=cuts[0],item=items.get(p.id),pattern=ids.get(p.id).code
   if(cuts.length>3||cuts.some(q=>ids.get(q.id).code!==pattern||Math.abs(q.width-r.width)>1e-5||
    Math.abs(q.length-p.length)>1e-5||items.get(q.id).turn!==item.turn||items.get(q.id).run?.blanks.length!==item.run?.blanks.length))return
-  const marks=cuts.map(q=>Math.abs(q.end-span)<1e-5?'End':tape(d,q.end))
+  const marks=cuts.map(q=>Math.abs(q.end-span)<1e-5?'End':tapeMark(q.end,d.inch))
   const desc=item.run?'Key strip ×'+item.run.blanks.length:kindName[p.kind]
   const key=geoKey([pattern,desc,r.width,p.length,marks,item.turn])
   if(lots.at(-1)?.key!==key)lots.push({key,pattern,desc,p,marks,first:r.id,count:0})
@@ -1374,7 +1367,7 @@ function boardPage(d,{rows,lots,bin,refs},add){
  const strips=rows.length,unitName=unit(d)
  const title=(refs.length===1?kind+' '+pad(refs[0]):kind+'s '+refs.map(pad).join(', '))+'   /   Blank sizes and marks'
  let art=mono(45,166,'Blank layout   /   '+unitName.toUpperCase(),14,accent)+
-  label(276,166,'Mark each right edge from the original left end. Kerf included.',16,navy,true,532)+
+  label(276,166,'Lay out from the squared end at zero. Kerf included.',16,navy,true,532)+
   mono(952,166,plural(strips,'strip'),14,grey,'end')
  // Never reset the datum on the second line. Each arrow touches the
  // retained edge, with its dimension directly below on the same axis.
@@ -1392,7 +1385,7 @@ function boardPage(d,{rows,lots,bin,refs},add){
   const mid=(x+right)/2
   art+=box(mid-19,top+h/2-9,38,18,'#ffffff')+mono(mid,top+h/2+4,'R'+pad(r.id),13,navy,'middle')+
    line([right,top],[right,bottom],end?grey:accent,1.6)
-  const mark=end?'End':tape(d,r.end)
+  const mark=end?'End':tapeMark(r.end,d.inch)
   if(!end)art+=line([right,bottom],[right,bottom+9],accent,1.4)+
    poly([[right,bottom],[right-3,bottom+5],[right+3,bottom+5]],accent,accent,.2)
   art+='<g data-strip="'+r.id+'" data-mark="'+mark+'">'+stripMark(right,bottom+22,mark)+'</g>'
@@ -1409,7 +1402,7 @@ function boardPage(d,{rows,lots,bin,refs},add){
    mono(392,y,l.count*l.marks.length,16,navy)+label(461,y,roughSize(d,l.p.width,l.p.length),16,navy,true,219)+
    label(689,y,l.marks.join(',   '),17,accent,true,265)
  }
- art+=label(45,612,'Quantities per '+kind.toLowerCase()+'. Crosscut marks apply to each strip. Keep key strips whole. ~ uses spare trim.',15,grey)
+ art+=label(45,612,'Quantities per '+kind.toLowerCase()+'. Mark each blank by ID before cutting. Leave key strips intact. ~ uses spare trim.',15,grey)
  add('Stock',title,precise(d,bin.boardW,bin.boardH)+'   /   '+precise(d,bin.stock)+' stock   /   '+precise(d,d.kerf??3)+' kerf   /   Face up. Grain runs left to right.',art)
 }
 
@@ -1691,7 +1684,7 @@ export function guidePages(d,data,plan,patterns){
    }
    add('Tile assembly','Tile assembly   /   '+plural(t.n,'side'),plan.cnc?
     (t.joints?'Use the cap mark for S01. Match the wall IDs in counterclockwise order around each cap, outside face up.':'Match the tile number on each cap and wall. Count sides counterclockwise from S01. Keep S01 marked for layout.'):t.joints?'Typical assembly. Individual wall lengths and corner angles follow the numbered tile drawings.':
-    plural(family.length,'tile')+' with this footprint. Mark S01 at the front. Match it to the tick on the layout after assembly.',
+    plural(family.length,'tile')+' with this footprint. Mark S01 at the layout tick. Match-mark wall tops and cap underside at dry fit.',
     tileBuild(d,t,ids))
   }
   if(plan.cnc){
