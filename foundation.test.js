@@ -10,12 +10,36 @@ import {partsList} from './parts.js'
 import {construction,frameAt} from './process.js'
 import {families} from './periodic.js'
 import {sheetPlan} from './sheets.js'
+import {simplerHeights} from './estimate.js'
 import {platePlan} from './plates.js'
 
 import {studioOrbit} from './orbit.js'
 import {gridScale,gridMarks} from './ruler.js'
 import {sequence} from './assembly.js'
 import {OrthographicCamera,Vector3} from 'three'
+
+// Only offer changes that reduce the actual number of shop heights. The
+// proposed settings must still fit the stock, and pinned heights stay pinned.
+{
+ const design=validate({...gallery()[0],tiles:Array.from({length:17},(_,q)=>({q,r:0})),
+  width:112,minimum:50.8,maximum:101.6,pattern:'Staircase',levels:17,increment:undefined,step:0,
+  method:'panel',plate:false,lid:'overlay',capStock:'wall',thickness:6.35,join:'auto',
+  stockForm:'board',boardLength:810,boardWidth:550,kerf:3.175,bit:6.35,bevel_enabled:true})
+ const tip=(d,inch=true)=>simplerHeights(d,resolve(d),inch)
+ const original=JSON.stringify(design)
+ for(const [inch,pitch,count] of [[true,6.35,9],[false,5,11]]){
+  const result=tip(design,inch)
+  assert.equal(result.before,17)
+  assert.equal(result.after,count)
+  assert.equal(result.increment,pitch)
+ }
+ assert.equal(JSON.stringify(design),original)
+ const custom={...design,tiles:design.tiles.map((t,i)=>i===1?{...t,height:99}:t)}
+ assert.equal(tip(custom).after,10)
+ assert.equal(tip({...design,boardWidth:50}),undefined)
+ assert.equal(tip({...design,method:'print'}),undefined)
+ assert.equal(tip({...design,tiles:design.tiles.map((t,i)=>({...t,height:60+i}))}),undefined)
+}
 
 // Check the path during the drag. A free trackball can return to its start
 // yet tilt the horizon mid-drag, especially after several separate gestures.

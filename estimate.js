@@ -8,6 +8,31 @@ const area=p=>Math.abs(p.reduce((sum,[x,y],i)=>{
 },0))/2
 import {shopLayout} from './keyRuns.js'
 import {sheetPlan} from './sheets.js'
+import {resolve} from './model.js'
+import {inspectDesign,checkPlacement} from './checks.js'
+
+// Compare actual finished heights, including overrides. Use the same increments
+// as Shape and keep the smallest useful change that passes the export checks.
+export const heightPitches=inch=>inch?[3.175,6.35,12.7,25.4]:[2,5,10,20]
+export function simplerHeights(d,{parts},inch){
+ if(d.method!=='panel'||d.maximum<=d.minimum)return
+ const count=list=>new Set(list.map(t=>t.h)).size
+ const before=count(parts)
+ if(before<4||d.tiles.every(t=>t.height!=null))return
+ for(const increment of heightPitches(inch)){
+  if(increment<=(d.increment||d.step||0)+1e-6)continue
+  const trial={...d,levels:undefined,step:0,increment}
+  const data=resolve(trial),after=count(data.parts)
+  if(after<2||before-after<Math.ceil(before/5))continue
+  const change=Math.max(...parts.map((t,i)=>Math.abs(t.h-data.parts[i].h)))
+  if(change>(d.maximum-d.minimum)/8+.0001)continue
+  const check=inspectDesign(trial,data)
+  if(check.layoutError||check.issues.length||check.badBevel)continue
+  if(checkPlacement(sheetPlan(check.fit,data)))continue
+  return {before,after,increment,change}
+ }
+}
+
 export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edges})){
  d=fitFork(d,parts,edges)
  const w=d.thickness??3,open=openBack(d),u=uKey(d),keys=edges.length
@@ -54,7 +79,6 @@ export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edge
  const mass=volume/1e9*650
  const tips=[]
  if(lid(d)==='miter')tips.push('A full cap avoids the 45° top cuts.')
- if(cuts.size>parts.length)tips.push('Try Stepped with fewer height levels to batch more walls.')
  if(stops.size===1)tips.push('All seats share one center offset.')
  if(blocks)tips.push('U-keys remove the backing blocks if there is room.')
  return [

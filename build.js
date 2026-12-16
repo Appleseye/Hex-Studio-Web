@@ -40,7 +40,7 @@ for(const file of ['style.css','app.js']){
  html=html.replace(file,publish(file))
 }
 if(process.argv.includes('--local')){
- const label='V6.5 · 04'
+ const label='V6.5 · 04a'
  html=html.replace('<title>Hex Studio · V6</title>','<title>Local review '+label+' · Hex Studio</title>')
   .replace('<span class="version">V6</span>','<span class="localReview">Local review<b>'+label+'</b></span>')
 }
@@ -58,7 +58,7 @@ if(review&&process.argv.includes('--local')&&process.env.HEX_REVIEW_DESIGN){
  const {restoreDesign}=await import('./model.js')
  const example=JSON.parse(readFileSync(process.env.HEX_REVIEW_DESIGN,'utf8'))
  restoreDesign(example)
- const defaults={example,inch:process.env.HEX_REVIEW_UNITS==='in'}
+ const defaults={example,inch:process.env.HEX_REVIEW_UNITS!=='mm'}
  exampleData='<script type="application/json" id="reviewDefaults">'+JSON.stringify(defaults).replaceAll('<','\\u003c')+'</script>'
 }
 if(review||process.argv.includes('--offline')){
@@ -66,11 +66,18 @@ if(review||process.argv.includes('--offline')){
  if(review){
   const dir=process.env.HEX_REVIEW_DIR||'../V6/Local reviews'
   mkdirSync(dir,{recursive:true})
-  let n=0
-  do{
-   version=process.argv.includes('--local')?'V6.5 - '+String(++n).padStart(2,'0'):'V6.'+String(++n).padStart(3,'0')
+  const revision=process.argv.find(arg=>arg.startsWith('--revision='))
+  if(revision){
+   if(!process.argv.includes('--local')||!/^--revision=\d{2,3}[a-z]$/.test(revision))throw Error('Expected a local patch revision such as 04a.')
+   version='V6.5 - '+revision.split('=')[1]
    path=dir+'/Hex Studio - Local review '+version+'.html'
-  }while(existsSync(path))
+  }else{
+   let n=0
+   do{
+    version=process.argv.includes('--local')?'V6.5 - '+String(++n).padStart(2,'0'):'V6.'+String(++n).padStart(3,'0')
+    path=dir+'/Hex Studio - Local review '+version+'.html'
+   }while(existsSync(path))
+  }
  }
  const data=(name,type)=>'data:'+type+';base64,'+readFileSync('dist/'+name).toString('base64')
  const embed=src=>'decodeWasm("'+readFileSync('dist/'+src).toString('base64')+'")'

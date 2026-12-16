@@ -9,7 +9,7 @@
  <button id="open" title="Open a Hex Studio design"><i data-lucide="folder-open"></i><span>Open</span></button>
  <input hidden type="file" id="file" accept=".json">
  <button id="save" title="Save design file"><i data-lucide="save"></i><span>Save</span></button>
- <button id="export" class="primary" aria-label="Export to real life" aria-controls="review"><i data-lucide="download"></i><b>Export<span> to real life</span></b></button>
+ <button id="export" class="primary" aria-label="Export to real life" aria-haspopup="dialog" aria-controls="exportDialog"><i data-lucide="download"></i><b>Export<span> to real life</span></b></button>
 </header>
 <main>
  <section id="workspace">
@@ -129,41 +129,6 @@
      <small>Numbers match the assembly map. Turn them off for an unmarked finish or when space is tight.</small>
     </details>
     <button id="inspect">Inspect underside</button>
-   <section id="review" tabindex="-1" hidden>
-    <div class="row"><b>Export review</b><button id="dismiss">Close</button></div>
-    <div id="correction" role="status" hidden><b>Before export</b><div id="reason"></div><button id="fix"></button></div>
-    <div id="aidBox" hidden>
-     <label class="toggle">Include printable jigs<input type="checkbox" id="aids" autocomplete="off"></label>
-     <small>Preview corner shoes, marking jigs and miter checks. Test on scrap with light hand tension. Rockers are for dry fitting only.</small>
-     <button id="seeJigs">Inspect jigs in 3D</button>
-    </div>
-    <div id="printerBox"  hidden>
-     <label for="machine">Printer</label><select id="machine"></select>
-    <details id="bedCheck"><summary id="bedTitle">Printer space in mm</summary><div id="printer"></div></details>
-     <small id="plateNote"></small>
-     <details id="filament" hidden>
-      <summary id="plaTotal"></summary>
-      <div id="plaDetails"></div>
-     </details>
-    </div>
-    <div id="budget" hidden><b></b><div></div><details><summary>Materials &amp; setups</summary><div id="breakdown"></div></details></div>
-    <button class="primary" id="kit" aria-describedby="reason checks">Download STL kit</button>
-    <button id="showAssembly" type="button">Preview assembly</button>
-    <button id="showCap" type="button" hidden>Preview hex cap</button>
-    <button id="guide">Download build guide PDF</button>
-    <div id="fitBox" hidden><button id="testFit" aria-describedby="fitNote">Download test fit</button><small id="fitNote"></small></div>
-    <div id="checks" role="status"></div>
-    <p id="methodHelp"></p>
-    <p id="kitContents"></p>
-    <details id="fileHelp">
-     <summary>How do I open these files?</summary>
-     <p>Extract the ZIP first. Open the <b>00 - Start here</b> PDF for your build.</p>
-     <p><b>JSON · Editable design</b><br>Choose <b>Open</b> in Hex Studio and select the <b>.hex.json</b> file in <b>90 - Edit in Studio</b>. Save your current work first.</p>
-     <p><b>CSV · Tables</b><br>For kits with tables, open a blank <a href="https://sheets.google.com/" target="_blank" rel="noopener noreferrer">Google Sheets</a> spreadsheet on a computer. Choose <b>File → Import → Upload</b> and select a CSV. Choose <b>Insert new sheets</b>, set the separator to <b>Comma</b>, then click <b>Import data</b>. Repeat for each table.</p>
-     <p><b>DXF · 2D drawings</b><br>A shop can import these outlines into CAD or CAM. STEP files contain 3D models. The shop creates its own toolpaths.</p>
-    </details>
-    <label class="toggle"><span id="referenceLabel">Include extra reference files</span><input type="checkbox" id="references" autocomplete="off"></label>
-   </section>
    </div>
    <div id="individual" hidden><div class="row"><b id="tileName"></b><button id="resetTile">Use pattern</button><button id="deselect" title="Deselect"><i data-lucide="x"></i></button></div><div id="height"></div></div>
    <div id="shapePanel">
@@ -229,9 +194,71 @@
      <div id="solids" role="group" aria-label="Solid colors"></div>
     </div>
    </div>
-   <button id="exportBottom" class="primary" aria-controls="review"><i data-lucide="download"></i>Export to real life</button>
+   <button id="exportBottom" class="primary" aria-haspopup="dialog" aria-controls="exportDialog"><i data-lucide="download"></i>Export to real life</button>
   </div>
   <div id="status"><i data-lucide="check"></i><span id="saved">Saved in this browser</span></div>
+  <dialog id="exportDialog" aria-labelledby="reviewTitle" aria-describedby="reviewName">
+   <section id="review" hidden>
+    <div class="reviewHead">
+     <div><span id="reviewMethod"></span><h2 id="reviewTitle">Export review</h2></div>
+     <button id="dismiss" aria-label="Close export review" title="Close (Esc)" autofocus><i data-lucide="x"></i></button>
+    </div>
+    <div class="reviewBody">
+     <div class="reviewSummary">
+      <strong id="reviewName"></strong>
+      <span id="reviewCounts"></span><span id="reviewSize" title="Width × depth × height"></span>
+     </div>
+     <div id="correction" role="status" hidden><b>Before export</b><div id="reason"></div><button id="fix"></button></div>
+     <div class="reviewColumns">
+      <div>
+       <h3>Build details</h3>
+       <div id="reviewSolid" hidden><b id="solidWeight"></b><div id="solidJoint"></div></div>
+       <div id="budget" hidden><b></b><div></div><details><summary>Materials &amp; setups</summary><div id="breakdown"></div></details></div>
+       <div id="printerBox"  hidden>
+        <label for="machine">Printer</label><select id="machine"></select>
+       <details id="bedCheck"><summary id="bedTitle">Printer space in mm</summary><div id="printer"></div></details>
+        <small id="plateNote"></small>
+        <details id="filament" hidden>
+         <summary id="plaTotal"></summary>
+         <div id="plaDetails"></div>
+        </details>
+       </div>
+       <div id="heightTip" hidden><b id="heightSaving"></b><p id="heightChange"></p><button id="tryHeight"></button></div>
+       <p id="methodHelp"></p>
+       <p id="supportNote" hidden></p>
+       <details id="reviewNotes"><summary>Build checks</summary><div id="checks"></div></details>
+      </div>
+      <div>
+       <h3>Preview &amp; files</h3>
+       <button id="showAssembly" type="button">Preview assembly</button>
+       <button id="showCap" type="button" hidden>Preview hex cap</button>
+       <button id="guide">Download build guide PDF</button>
+       <div id="fitBox" hidden><button id="testFit" aria-describedby="fitNote">Download test fit</button><small id="fitNote"></small></div>
+       <p id="kitContents"></p>
+       <div id="aidBox" hidden>
+        <label class="toggle">Include printable jigs<input type="checkbox" id="aids" autocomplete="off"></label>
+        <small>Preview corner shoes, marking jigs and miter checks. Test on scrap with light hand tension. Rockers are for dry fitting only.</small>
+        <button id="seeJigs">Inspect jigs in 3D</button>
+       </div>
+       <label class="toggle"><span id="referenceLabel">Include extra reference files</span><input type="checkbox" id="references" autocomplete="off"></label>
+       <details id="fileHelp">
+        <summary>How do I open these files?</summary>
+        <p>Extract the ZIP first. Open the <b>00 - Start here</b> PDF for your build.</p>
+        <p><b>JSON · Editable design</b><br>Choose <b>Open</b> in Hex Studio and select the <b>.hex.json</b> file in <b>90 - Edit in Studio</b>. Save your current work first.</p>
+        <p><b>CSV · Tables</b><br>For kits with tables, open a blank <a href="https://sheets.google.com/" target="_blank" rel="noopener noreferrer">Google Sheets</a> spreadsheet on a computer. Choose <b>File → Import → Upload</b> and select a CSV. Choose <b>Insert new sheets</b>, set the separator to <b>Comma</b>, then click <b>Import data</b>. Repeat for each table.</p>
+        <p><b>DXF · 2D drawings</b><br>A shop can import these outlines into CAD or CAM. STEP files contain 3D models. The shop creates its own toolpaths.</p>
+       </details>
+      </div>
+     </div>
+    </div>
+    <div id="exportStatus" role="status"></div>
+    <div class="reviewFoot">
+     <button id="editShape">Edit shape</button>
+     <button id="editBuild">Edit build</button>
+     <button class="primary" id="kit" aria-describedby="reason kitContents">Download STL kit</button>
+    </div>
+   </section>
+  </dialog>
  </aside>
 </main>
 <dialog id="capReview" aria-labelledby="capTitle">

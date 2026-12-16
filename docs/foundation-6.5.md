@@ -1,4 +1,14 @@
-# Hex Studio 6.5 · Local review 04
+# Hex Studio 6.5 · Local review 04a
+
+## Review 04a · Export review
+
+**Export to real life** opens a centered review from any tab. Escape closes the current preview first, then the review. **Edit shape** and **Edit build** return to the corresponding controls. If a build check fails, the first correction links to the relevant setting. Fresh sessions start in inches. Saved preferences and explicitly metric review examples still work.
+
+Panel kits can offer a single alternative height increment. Try it in Shape and use **Undo** to compare. The estimate counts the actual finished heights, including individual overrides. It does not predict the number of unique wall cuts or boards saved.
+
+The comparison tries the Shape presets from smallest to largest. It requires at least four initial heights, at least two remaining, a reduction of at least 20%, and a maximum height change within one eighth of the design range. It checks fit and blank placement again. These limits only filter suggestions.
+
+Use `node build.js --review --local --revision=04a` for a lettered follow-up. The output cannot overwrite an earlier file. Open a local review with `#export` to start in the review window once.
 
 ## A quick check in the studio
 

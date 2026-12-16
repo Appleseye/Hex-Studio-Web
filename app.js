@@ -11,7 +11,7 @@ import {surfaces as finishes,finishSample} from './surfaces.js'
 import {printers,platePlan,margin,gap} from './plates.js'
 import {woods,stains,tone} from './wood.js'
 import {sheetPlan,boardLimits} from './sheets.js'
-import {estimate} from './estimate.js'
+import {estimate,heightPitches,simplerHeights} from './estimate.js'
 import {assumptions,usage} from './filament.js'
 import {navigationPreference} from './navigation.js'
 import {bodyGroups,panelFamilies} from './groups.js'
@@ -29,7 +29,7 @@ import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
 // Optional first-run example for a standalone review. Stored edits always win.
 const defaults=$('reviewDefaults')&&JSON.parse($('reviewDefaults').textContent)
-let inch=!!defaults?.inch,snap=16,metricSnap=0
+let inch=defaults?.inch??true,snap=16,metricSnap=0
 try{
  const saved=localStorage.getItem(storagePrefix+'metricSnap')
  if([...$('metricSnap').options].some(o=>o.value===saved))metricSnap=+saved
@@ -397,7 +397,6 @@ $('new').onclick=()=>{
  changeMode('Draw')
 }
 function tab(id){
- if(id!=='build')$('review').hidden=true
  for(const button of document.querySelectorAll('.tabs button')){
   const active=button.id===id
   button.classList.toggle('active',active)
@@ -513,8 +512,16 @@ function field(parent,k,label,step=1,unit='mm'){
   number.value=converted?inches(v):k==='width'||k==='edge'?+v.toFixed(5):v;slider.value=v;slider.style.setProperty('--fill',100*(slider.value-range.min)/(range.max-range.min)+'%')}}
  $(parent).append(div)
 }
-for(const [name,x,y,z] of printers)$('machine').add(new Option(name+' · '+x+' × '+y+' × '+z+' mm',[x,y,z].join()))
-$('machine').add(new Option('Custom bed…',''))
+function printerChoices(){
+ const select=$('machine')
+ if(select.dataset.inch===String(inch))return
+ select.dataset.inch=String(inch)
+ select.replaceChildren(...printers.map(([name,...xyz])=>{
+  const size=xyz.map(v=>inch?+(v/25.4).toFixed(2):v).join(' × ')+(inch?' in':' mm')
+  const model=name.endsWith(' mm bed')?'Generic':name
+  return new Option(model+' · '+size,xyz.join())
+ }),new Option('Custom bed…',''))
+}
 $('machine').onchange=()=>{
  const choice=$('machine').value
  $('bedCheck').open=!choice
@@ -758,9 +765,12 @@ function solidControls(){
  const material=d.material||'Aluminum',density=densities[material]
  $('material').value=material
  const mass=data.parts.reduce((s,t)=>s+stockVolume(t),0)*density/1e9
+ const weight=inch?(mass*2.20462262).toFixed(2)+' lb':mass.toFixed(2)+' kg'
  const dims=sizes[data.joint.id].map(x=>inch?inches(x):x).join(' × ')+(inch?' in':' mm')
  $('keyInfo').textContent=data.joint.error||(!data.edges.length?'No shared edges.':dims+' · '+data.edges.length+' keys · '+(value.startsWith('auto')?'Auto checks fit only. ':'')+'Alignment only. Support each tile independently.')
- $('stockInfo').textContent=material+' before cuts, excluding keys · ~'+(inch?(mass*2.20462262).toFixed(2)+' lb':mass.toFixed(2)+' kg')+' at '+density+' kg/m³'
+ $('stockInfo').textContent=material+' before cuts, excluding keys · ~'+weight+' at '+density+' kg/m³'
+ $('solidWeight').textContent=material+' · ~'+weight+' before cuts, excluding keys'
+ $('solidJoint').textContent=data.edges.length&&!data.joint.error?'Butterfly keys · '+dims+' each':''
 }
 $('stockForm').onchange=e=>changeDesign('stockForm',e.target.value)
 for(const id of ['boardWidth','boardLength'])$(id).onchange=e=>{
@@ -851,6 +861,7 @@ function controls(){
  $('imperial').setAttribute('aria-pressed',String(inch))
  $('stockHelp').textContent=inch?'Enter the actual thickness, e.g. 3/4 or 23/32.':'Enter the actual thickness in mm. 3/4 in = 19.05 mm.'
  $('stockLabel').textContent='Wall thickness ('+(inch?'in':'mm')+')'
+ printerChoices()
  $('bedTitle').textContent='Edit bed · '+[d.bed_x,d.bed_y,d.bed_z].map(display).join(' × ')+(inch?' in':' mm')
  $('machine').value=[d.bed_x,d.bed_y,d.bed_z].join()
  if($('machine').selectedIndex<0)$('machine').value=''
@@ -902,12 +913,12 @@ function controls(){
   const active=$('layouts').querySelector('.active')
   $('activeLayout').replaceChildren(active.firstChild.cloneNode(true),active.querySelector('span').cloneNode(true))
  }
- if(!$('review').hidden)review()
  $('undo').disabled=!history.canUndo;$('redo').disabled=!history.canRedo
  $('name').value=d.name;$('export').disabled=!d.tiles.length||!!pending
  $('exportBottom').disabled=$('export').disabled
  $('counts').textContent=d.tiles.length+(d.tiles.length===1?' tile':' tiles')+'   ·   '+data.edges.length+(data.joint?.integrated?' built-in tab':' key')+(data.edges.length===1?'':'s')
  $('dimensions').textContent=d.tiles.length?dimensions(data.parts):'—'
+ if(!$('review').hidden)review()
  renderStudies()
  const tiles=chosen()
  $('individual').hidden=!tiles.length||$('shapePanel').hidden
@@ -949,9 +960,9 @@ function controls(){
   const presets=$('pitches')
   if(presets.dataset.unit!==unit){
    presets.dataset.unit=unit
-   presets.replaceChildren(...(inch?[.125,.25,.5,1]:[2,5,10,20]).map(v=>{
+   presets.replaceChildren(...heightPitches(inch).map(v=>{
     const b=document.createElement('button')
-    b.dataset.pitch=mm(v);b.textContent=(inch?inches(mm(v)):v)+' '+unit
+    b.dataset.pitch=v;b.textContent=stockSize(v,inch)
     return b
    }))
   }
@@ -1031,7 +1042,7 @@ function refresh(reset=false,changed){
   if(assessment)assessment.fit={...assessment.fit,[changed]:d[changed]}
  }else{
   data=resolve(d)
-  assessment=boardPlan=null
+  assessment=boardPlan=heightComparison=null
  }
  rev++;controls();hover()
  needFit=reset||needFit
@@ -1187,10 +1198,67 @@ function benchReady(){
  $('seeJigs').textContent='Inspect jigs in 3D'
  $('seeJigs').disabled=$('kit').disabled
 }
+const exportDialog=$('exportDialog')
+function closeReview(){
+ $('review').hidden=true
+ exportDialog.close()
+}
+function focusEditor(id){
+ if(id==='drawing'){changeMode('Draw');return}
+ const shape=id==='shape'||id.startsWith('r-')||id==='increment'
+ tab(shape?'shape':'build')
+ if(id==='numbers')$('markOptions').open=true
+ let target=$(id)
+ if(!target?.getClientRects().length)target=shape?$('r-edge'):$('method')
+ if(!target?.getClientRects().length)target=$(shape?'shape':'build')
+ target.scrollIntoView({block:'nearest'})
+ target.focus({preventScroll:true})
+}
+function editFromReview(id){
+ closeReview()
+ focusEditor(id)
+}
+function exportNotice(text,error=false){
+ if(!exportDialog.open){if(text)message(text);return}
+ $('exportStatus').classList.toggle('error',error)
+ $('exportStatus').textContent=text
+}
+let heightComparison
+function heightOption(available){
+ // Changing kit extras or waiting for the worker must not re-plan the boards.
+ if(available&&heightComparison?.inch!==inch){
+  heightComparison={inch}
+  // An optional comparison must never block downloading the current design.
+  try{heightComparison.tip=simplerHeights(d,data,inch)}
+  catch(error){console.warn('Height comparison unavailable',error)}
+ }
+ const tip=available&&heightComparison.tip
+ $('heightTip').hidden=!tip
+ if(!tip)return
+ const {before,after,increment,change}=tip
+ const saved=before-after
+ $('heightSaving').textContent=saved+' fewer wall height'+(saved===1?'':'s')
+ $('heightChange').textContent=before+' heights → '+after+' with '+stockSize(increment,inch)+' steps. Largest change ≈ '+stockSize(+change.toFixed(4),inch)+'.'
+ $('tryHeight').textContent='Try in Shape'
+ $('tryHeight').disabled=!!pending
+ $('tryHeight').onclick=()=>{
+  begin();remember()
+  if(d.levels)lastLevels=d.levels
+  d.step=0;d.levels=undefined;d.increment=increment
+  closeReview()
+  refresh()
+  focusEditor('increment')
+  message('Using '+after+' heights. Undo to restore '+before+'.')
+ }
+}
 function review(){
  const builtIn=data.joint?.integrated
  const method=$('method').value,print=method==='print',panel=method==='panel'
- $('sideStock').hidden=!panel
+ $('reviewName').textContent=d.name
+ $('reviewCounts').textContent=$('counts').textContent
+ $('reviewSize').textContent=$('dimensions').textContent
+ $('reviewSolid').hidden=method!=='cnc'
+ $('reviewMethod').textContent=$('method').selectedOptions[0].text+(print?'':isCNC(d)?' · CNC':panel?' · Saw':' · Manual')
  $('printerBox').hidden=!print&&!(panel&&$('aids').checked)
  $('plateNote').hidden=!print
  $('fitBox').hidden=!print
@@ -1204,7 +1272,7 @@ function review(){
  $('referenceLabel').textContent=kit.extras
  $('kitContents').textContent=kit.description
  if(!pending)$('kit').textContent=kit.button
- if(!panel)$('methodHelp').textContent=print?builtIn?'Print face down. Inspect the ramp in your slicer and test before printing the set.':'Print face down. For older 6.2 mm pockets, reprint from the original ZIP.':'Check stock and fit on a sample before making the set.'
+ if(!panel)$('methodHelp').textContent=print?builtIn?'Print face down. Inspect the ramp in your slicer and test before printing the set.':'Print face down. Check the joint with a test fit before printing the set.':'Check stock and fit on a sample before making the set.'
  const {parts,edges}=data
  const {groups,panel:panelIssues,fit,badBevel,conflicts}=checks()
  let large=[]
@@ -1220,18 +1288,17 @@ function review(){
  let issue
  const flag=(id,label,reason)=>{issue??={id,label,reason}}
  if(groups!==1)flag('drawing','Edit footprint',groups?'The design has '+groups+' separate groups. Connect them along shared edges or remove isolated tiles.':'Draw at least one tile.')
- const lines=[parts.length+(parts.length===1?' tile':' tiles')+' / '+edges.length+(builtIn?' built-in tab':' key')+(edges.length===1?'':'s')]
+ const lines=[]
+ let support=''
  const bodies=panel?panelFamilies(parts).length:bodyGroups(parts).length
  if(bodies<parts.length)lines.push(panel?bodies+' panel outline'+(bodies===1?'':'s')+'. Each tile has its own cut heights and seat locations.':bodies+' distinct bodies before numbering. Matching tiles share a drawing.')
- if(parts.length)lines.push([0,1].map(i=>{
-  const pos=parts.flatMap(t=>t.points.map(p=>(i?t.y:t.x)+p[i]))
-  return display(+(Math.max(...pos)-Math.min(...pos)).toFixed(3))
- }).join(' x ')+(inch?' in':' mm')+' assembled footprint')
  if(d.layout==='voronoi')lines.push(uKey(d)?'Only seams with room for a slot in both walls receive keys. Try thinner stock if groups separate.':'Keys use only seams with room for the connection on both sides. Increase seed spacing if groups separate.')
 
  let invalid=false
  if(panel){
-  $('methodHelp').textContent=$('lid').selectedOptions[0].text+' · '+stockSize(capSize(d),inch)+' / '+$('join').selectedOptions[0].text+'. Check measured stock and test a pair before cutting the batch.'
+  const connection=edges.length?(keySummary(fit)||$('join').selectedOptions[0].text):''
+  $('methodHelp').textContent=stockSize(d.thickness??3,inch)+' walls · '+stockSize(capSize(d),inch)+' cap · '+$('lid').selectedOptions[0].text+
+   (connection?'\n'+connection:'')+'\nCheck measured stock and test one joint before cutting the batch.'
   if(badBevel)lines.push('Bevel height must be less than the '+stockSize(capSize(d),inch)+' cap thickness. Reduce it in Shape or choose thicker cap stock.')
   const {short,blocked,low,marks}=panelIssues,f=uKey(d)?fork(fit):null
   if(badBevel)flag('r-bevel_height','Edit bevel height',lines.at(-1))
@@ -1243,13 +1310,13 @@ function review(){
    'Blocks would collide on tiles '+blocked.join(', ')+'. Enable the bottom plate or resize.')
   if(marks.length)showIssue('numbers','Review underside numbers','No room for IDs on tiles '+marks.join(', ')+'. Disable numbers or increase width.')
   invalid=badBevel||marks.length>0||short.length>0||blocked.length>0||low.length>0
-  if(f&&edges.length&&!invalid)lines.push(keySummary(fit)+' · one slot setup · '+stockSize(f.slot,inch)+' wide × '+stockSize(f.depth,inch)+' from rim.'+(fit.uCount&&f.web<1.5*f.w-1e-6?' Reduced bridge. Test a scrap joint before cutting the batch.':''))
+  if(f&&edges.length&&!invalid)lines.push('One slot setup · '+stockSize(f.slot,inch)+' wide × '+stockSize(f.depth,inch)+' from rim.'+(fit.uCount&&f.web<1.5*f.w-1e-6?' Reduced bridge. Test a scrap joint before cutting the batch.':''))
   if(f&&edges.length&&!invalid){
    if(!f.clearance)lines.push('Nominal fit. Test one pair on scrap. Choose Extra clearance if tight.')
    const spans=fit.plan.filter(p=>p.bridge)
    if(fit.flatCount)lines.push('Glue flat keys flush across both walls. Use the key schedule for placement.')
    if(spans.length)lines.push('Support these single links · '+spans.map(p=>'T'+(p.i+1)+'–T'+(p.j+1)).join(', ')+'. Support both sides independently.')
-   lines.push('Alignment only. No load rating.')
+   support='Keys are for alignment only. Support each tile independently.'
   }
   if(openBack(d)&&!uKey(d)&&blockDepth(d.thickness))lines.push(2*edges.length+' backing blocks')
  }
@@ -1261,10 +1328,12 @@ function review(){
  if(method==='cnc'){
   if(data.joint.error){invalid=true;flag('keySize','Review key size',data.joint.error)}
   if(data.joint.error)lines.push(data.joint.error)
-  else if(edges.length)lines.push('No load rating. Do not lift or hang the assembly by its keys.')
+  else if(edges.length)support='No load rating. Do not lift or hang the assembly by its keys.'
  }
- if(builtIn&&edges.length)lines.push('No loose keys. Assemble upright in guide order. Tabs slide apart vertically. Support every tile.')
- else if(print&&edges.length)lines.push('Alignment only. Support the entire sculpture independently. Do not lift or hang it by the keys.')
+ if(builtIn&&edges.length)support='Assemble upright in guide order. Tabs slide apart vertically. Support every tile.'
+ else if(print&&edges.length)support='Keys are for alignment only. Do not lift or hang the sculpture by them.'
+ $('supportNote').hidden=!support
+ $('supportNote').textContent=support
  if(print&&data.joint.error){
   invalid=true
   flag(data.joint.problem.field,'Edit dimensions',data.joint.error)
@@ -1298,14 +1367,15 @@ function review(){
  $('fix').onclick=()=>{
   if(!issue)return
   const {id}=issue
-  if(id==='drawing'){changeMode('Draw');$('review').hidden=true;return}
-  if(id.startsWith('r-'))tab('shape')
-  if(id==='numbers')$('markOptions').open=true
-  const field=$(id)
-  field.scrollIntoView({block:'center'})
-  field.focus({preventScroll:true})
+  if(id==='machine'){
+   $('bedCheck').open=true
+   $('machine').focus()
+   $('machine').scrollIntoView({block:'center'})
+  }else editFromReview(id)
  }
  $('checks').textContent=lines.filter(v=>v!==issue?.reason).map(labelMM).join('\n')
+ $('reviewNotes').hidden=!$('checks').textContent
+ heightOption(panel&&!issue&&!invalid)
  $('kit').disabled=!!pending||groups!==1||invalid||(print&&!!large.length)
  requestFilament(print&&groups===1&&!invalid&&!large.length)
  $('showAssembly').disabled=assemblyLoading||$('kit').disabled||!scene
@@ -1315,15 +1385,18 @@ function review(){
  $('guide').disabled=guideLoading||$('kit').disabled
 }
 $('exportBottom').onclick=$('export').onclick=()=>{
- tab('build')
- const box=$('review')
- box.hidden=false;review()
- box.focus({preventScroll:true})
- box.scrollIntoView({block:'start',behavior:'instant'})
- if(!matchMedia('(prefers-reduced-motion:reduce)').matches)box.animate([{boxShadow:'0 0 0 3px #a55133'},{boxShadow:'0 0 0 0 transparent'}],{duration:950})
+ $('review').hidden=false
+ exportDialog.showModal()
+ exportNotice('')
+ review()
+ exportDialog.querySelector('.reviewBody').scrollTop=0
 }
-$('dismiss').onclick=()=>{$('review').hidden=true;$('buildBox').scrollIntoView({block:'nearest'})}
+$('dismiss').onclick=closeReview
+exportDialog.oncancel=e=>{e.preventDefault();closeReview()}
+$('editShape').onclick=()=>editFromReview('shape')
+$('editBuild').onclick=()=>editFromReview('build')
 $('testFit').onclick=()=>{
+ exportNotice('')
  pending=exportSnapshot()
  const stem=pending.file.slice(0,-4)
  pending={...pending,fit:true,file:stem+'-test-fit.zip'}
@@ -1331,6 +1404,7 @@ $('testFit').onclick=()=>{
  worker.postMessage({id:rev,d,mode:'fit',inch,stem})
 }
 $('guide').onclick=()=>{
+ exportNotice('')
  guideLoading=true
  $('guide').disabled=true
  $('guide').textContent='Preparing guide…'
@@ -1342,6 +1416,7 @@ function guideReady(){
  $('guide').disabled=$('kit').disabled
 }
 $('kit').onclick=()=>{
+ exportNotice('')
  pending=exportSnapshot();controls();$('kit').textContent=isCNC(d)?'Loading CAD engine…':'Building kit…';$('saved').textContent='Building export...'
  worker.postMessage({id:rev,d,mode:'kit',inch,aids:$('aids').checked,references:$('references').checked,stem:pending.file.slice(0,-4)})
 }
@@ -1349,39 +1424,39 @@ function failed(){
  assemblyReady();benchReady();capReady()
  estimating=false;filamentRevision=-1
  guideReady()
- previewBusy=false;queuedRevision=0;pending=null;$('saved').textContent='Geometry unavailable · Save your design';message('Could not build the mesh. Save your design and reload.');controls()
+ previewBusy=false;queuedRevision=0;pending=null;$('saved').textContent='Geometry unavailable · Save your design';exportNotice('Could not build the mesh. Save your design and reload.',true);controls()
 }
 worker.onerror=failed
 worker.onmessage=({data:result})=>{
  if(result.mode==='cap'){
   capReady()
   if(result.id!==rev||$('review').hidden||result.inch!=null&&result.inch!==inch)return
-  if(result.error){$('checks').textContent=result.error;return}
+  if(result.error){exportNotice(result.error,true);return}
   try{
    $('capReview').showModal()
    capView=capPlayer($('capReview'),result.review,d,inch,(bytes,label)=>download(bytes,filename()+'-'+label+'.stl'))
   }catch(error){
    $('capReview').close()
-   $('checks').textContent='Cap preview unavailable. '+error.message
+   exportNotice('Cap preview unavailable. '+error.message,true)
   }
   return
  }
  if(result.mode==='assembly'){
   assemblyReady()
   if(result.id!==rev||$('review').hidden)return
-  if(result.error){$('checks').textContent=result.error;return}
+  if(result.error){exportNotice(result.error,true);return}
   try{
    $('assembly').showModal()
    assemblyView=assemblyPlayer($('assembly'),result,d,data,inch,finishSurface)
   }catch(error){
    $('assembly').close()
-   $('checks').textContent='Assembly preview unavailable. '+error.message
+   exportNotice('Assembly preview unavailable. '+error.message,true)
   }
   return
  }
  if(result.mode==='aids'){
   benchReady()
-  if(result.error){$('checks').textContent=result.error;return}
+  if(result.error){exportNotice(result.error,true);return}
   if(result.id!==rev||$('review').hidden)return
   $('bench').showModal()
   $('bench').querySelector('iframe').srcdoc=result.html
@@ -1390,8 +1465,9 @@ worker.onmessage=({data:result})=>{
  if(result.mode==='filament'){showFilament(result);return}
  if(result.mode==='guide'){
   guideReady()
-  if(result.error){$('checks').textContent=String(result.error).slice(0,220);return}
+  if(result.error){exportNotice(String(result.error).slice(0,220),true);return}
   download(result.file,result.name)
+  exportNotice('Build guide downloaded.')
   return
  }
  if(result.mode==='progress'){$('kit').textContent=result.progress;return}
@@ -1404,7 +1480,7 @@ worker.onmessage=({data:result})=>{
   console.warn(result.error)
   if(result.mode==='kit'||result.mode==='fit'){
    pending=null;controls();$('saved').textContent='Export stopped'
-   $('checks').textContent=String(result.error).slice(0,220)
+   exportNotice(String(result.error).slice(0,220),true)
    requestDetails()
   }else if(!pending&&result.id===rev){$('saved').textContent='Preview incomplete';message(String(result.error).slice(0,160))}
   return
@@ -1416,12 +1492,12 @@ worker.onmessage=({data:result})=>{
   download(result.file,pending.file)
   store.complete(pending)
   pending=null;controls()
-  $('saved').textContent='Export ready';message('Download created')
+  $('saved').textContent='Export ready';exportNotice(result.mode==='fit'?'Test fit downloaded.':'Kit downloaded.')
   requestDetails()
  }
 }
 window.addEventListener('keydown',e=>{
- if($('bench').open||$('assembly').open||$('capReview').open)return
+ if(exportDialog.open||$('bench').open||$('assembly').open||$('capReview').open)return
  if(immersive()&&e.key==='Escape'){leave();return}
  if(immersive()&&mode==='3D')return
  if(immersive()&&e.key.toLowerCase()==='s')return
@@ -1435,9 +1511,10 @@ window.addEventListener('keydown',e=>{
 })
 createIcons({icons:{Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye}})
 refresh('Angle');changeMode(scene&&d.tiles.length?'3D':'Draw')
-if(location.hash==='#cap'&&document.querySelector('.localReview')){
+if(['#cap','#export'].includes(location.hash)&&document.querySelector('.localReview')){
+ const cap=location.hash==='#cap'
  // Consume the one-time preview link. Reloading an edited design stays in the studio.
  try{window.history.replaceState(null,'',location.href.split('#')[0])}catch{}
  $('export').click()
- if(!$('showCap').hidden)$('showCap').click()
+ if(cap&&!$('showCap').hidden)$('showCap').click()
 }

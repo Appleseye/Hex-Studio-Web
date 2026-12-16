@@ -93,13 +93,18 @@ try{
    await click('capClose')
    await page.locator('#capStage canvas').waitFor({state:'detached'})
   }
-  await page.goto(url+(offline&&!mobile?'#cap':''))
+  await page.goto(url+(offline?(mobile?'#export':'#cap'):''))
   await page.waitForFunction(()=>document.querySelector('#counts').textContent.length>0)
   assert.equal(await el('fallback').isVisible(),false)
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
   const local=await page.locator('.localReview').count()
   if(offline)assert.equal(local,1)
   assert.equal(await page.locator('#studies button').count()>0,true)
+  if(!offline)assert.equal(await el('imperial').getAttribute('aria-pressed'),'true')
+  if(offline&&mobile){
+   assert.ok(await el('exportDialog').isVisible())
+   await click('dismiss')
+  }
   if(await page.locator('#reviewDefaults').count()){
    assert.equal(await el('name').inputValue(),await page.locator('#reviewDefaults').evaluate(el=>JSON.parse(el.textContent).example.name))
    if(!mobile){
@@ -108,6 +113,7 @@ try{
     await click('dismiss')
     await shot('review-home')
     await click('export')
+    await shot('review-export')
     await click('showAssembly')
     await page.locator('#assemblyStage canvas').waitFor()
     await shot('review-overview')
@@ -119,9 +125,10 @@ try{
      await shot('review-exploded')
     }
     await click('assemblyClose')
+    await click('dismiss')
    }
-   await click('metric')
   }
+  await click('metric')
   if(local)assert.match(await page.title(),/V6.5/)
   await el('file').setInputFiles({name:'Workshop.hex.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))})
   await page.waitForFunction(()=>document.querySelector('#name').value==='Workshop')
@@ -209,6 +216,23 @@ try{
   assert.equal(await light.last().getAttribute('aria-pressed'),'true')
   await light.first().click()
   await click('export')
+  assert.equal(await el('finish').getAttribute('aria-pressed'),'true')
+  assert.ok(await el('exportDialog').evaluate(dialog=>{
+   const r=dialog.getBoundingClientRect(),body=dialog.querySelector('.reviewBody')
+   return dialog.matches(':modal')&&Math.abs(r.left+r.right-innerWidth)<2&&Math.abs(r.top+r.bottom-innerHeight)<2&&
+    body.scrollWidth<=body.clientWidth+1&&dialog.scrollWidth<=dialog.clientWidth+1&&dialog.scrollHeight<=dialog.clientHeight+1
+  }))
+  await shot(prefix+'-export')
+  await page.keyboard.press('Escape')
+  await el('exportDialog').waitFor({state:'hidden'})
+  assert.equal(await el('finish').getAttribute('aria-pressed'),'true')
+  await click(mobile?'exportBottom':'export')
+  await click('editBuild')
+  assert.equal(await el('build').getAttribute('aria-pressed'),'true')
+  await click('export')
+  await click('editShape')
+  assert.equal(await el('shape').getAttribute('aria-pressed'),'true')
+  await click('export')
   await capCheck(prefix,!mobile)
   const view=async()=>{
    if(await el('showAssembly').isDisabled())throw Error(await el('checks').textContent())
@@ -256,6 +280,7 @@ try{
    const copy=JSON.parse(new TextDecoder().decode(json))
    assert.equal(copy.bevel_enabled,true)
    assert.ok(!('bevelPaused' in copy))
+   await click('dismiss')
    await el('file').setInputFiles({name:'Saved.hex.json',mimeType:'application/json',buffer:Buffer.from(json)})
    await el('shapePanel').waitFor()
    await click('build')
@@ -265,22 +290,47 @@ try{
     const machined=Object.keys(unzipSync(await download('kit')))
     for(const type of ['.step','.dxf'])assert.ok(machined.some(n=>n.startsWith('01 - CNC/Sheet')&&n.endsWith(type)))
     console.log('Standalone CNC STEP and DXF download passed')
+    await click('dismiss')
    }
    for(const method of ['cnc','print']){
     await el('method').selectOption(method)
     assert.equal(await el('bevel_enabled').isChecked(),true)
     await click('export')
+    await shot(prefix+'-export-'+method)
+    assert.equal(await el('reviewSolid').isVisible(),method==='cnc')
+    if(method==='print'){
+     assert.match(await el('machine').locator('option:checked').textContent(),/ in$/)
+     await el('machine').selectOption('256,256,256')
+     await el('bedTitle').click()
+     assert.ok(await el('r-bed_x').isVisible())
+     await click('bedTitle')
+    }
     await view()
     await click('assemblyPrev')
     assert.equal(await el('assemblyExplode').isVisible(),false)
     await page.keyboard.press('Escape')
     await page.locator('#assemblyStage canvas').waitFor({state:'detached'})
+    assert.ok(await el('exportDialog').isVisible())
+    if(method==='cnc')await click('dismiss')
    }
    const plates=Object.keys(unzipSync(await download('kit')))
    assert.ok(plates.some(n=>n.startsWith('01 - Print plates/')&&n.endsWith('.stl')))
    assert.ok(plates.every(n=>!n.startsWith('99 - Reference')))
    const testFit=Object.keys(unzipSync(await download('testFit')))
    assert.ok(testFit.some(n=>n.endsWith('joint-test.stl')))
+   await click('dismiss')
+   const batch={...fixture,name:'Treads',tiles:Array.from({length:17},(_,q)=>({q,r:0})),minimum:50.8,maximum:101.6,pattern:'Staircase',levels:17,step:0,increment:undefined}
+   await el('file').setInputFiles({name:'Treads.hex.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(batch))})
+   await page.waitForFunction(()=>document.querySelector('#name').value==='Treads')
+   await click('export')
+   assert.match(await el('heightChange').textContent(),/17 heights → 9 with 1\/4 in/)
+   await shot(prefix+'-heights')
+   await click('tryHeight')
+   assert.equal(await el('increment').inputValue(),'1/4')
+   await click('undo')
+   await click('export')
+   assert.equal(await el('heightSaving').textContent(),'8 fewer wall heights')
+   await click('dismiss')
    await el('file').setInputFiles({name:'Separate.hex.json',mimeType:'application/json',
     buffer:Buffer.from(JSON.stringify({...fixture,name:'Separate',tiles:[{q:0,r:0},{q:4,r:3}]}))})
    await page.waitForFunction(()=>document.querySelector('#name').value==='Separate')
@@ -289,7 +339,7 @@ try{
    assert.ok(await el('showAssembly').isDisabled())
    await click('fix')
    assert.ok(await el('grid').isVisible())
-  }
+  }else await click('dismiss')
   await click('new')
   const canvas=el('grid')
   const tap=async target=>mobile?target.tap():target.click()
