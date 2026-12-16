@@ -40,9 +40,9 @@ for(const file of ['style.css','app.js']){
  html=html.replace(file,publish(file))
 }
 if(process.argv.includes('--local')){
- const label='V6.5 · 04b'
- html=html.replace('<title>Hex Studio · V6</title>','<title>Local review '+label+' · Hex Studio</title>')
-  .replace('<span class="version">V6</span>','<span class="localReview">Local review<b>'+label+'</b></span>')
+ const label='V6.5 · 05'
+ html=html.replace('<title>Hex Studio · V6.5</title>','<title>Local review '+label+' · Hex Studio</title>')
+  .replace('<span class="version">V6.5</span>','<span class="localReview">Local review<b>'+label+'</b></span>')
 }
 writeFileSync('dist/index.html',html)
 
@@ -85,8 +85,8 @@ if(review||process.argv.includes('--offline')){
  const inline=await build({define,entryPoints:['worker.js'],format:'esm',bundle:true,minify:true,external:['node:*'],write:false})
  const worker=decode+'globalThis.stepWasm=()=>'+embed('replicad_single.wasm')+';globalThis.embeddedWasm='+embed('manifold.wasm')+';'+inline.outputFiles[0].text.replaceAll('import.meta.url','self.location.href')
  const page=readFileSync('site/index.html','utf8')
-  .replace('<title>Hex Studio · V6</title>',title=>review?'<title>Local review '+version+' · Hex Studio</title>':title)
-  .replace('<span class="version">V6</span>',badge=>review?'<span class="localReview">Local review<b>'+version+'</b></span>':badge)
+  .replace('<title>Hex Studio · V6.5</title>',title=>review?'<title>Local review '+version+' · Hex Studio</title>':title)
+  .replace('<span class="version">V6.5</span>',badge=>review?'<span class="localReview">Local review<b>'+version+'</b></span>':badge)
   .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+readFileSync('site/style.css','utf8').replace('display.woff2',data('display.woff2','font/woff2'))+'</style>')
   .replaceAll('mark.svg',data('mark.svg','image/svg+xml'))
   .replace('<script type="module" src="app.js"></script>',()=>exampleData+'<script type="module">globalThis.offlineWorker=URL.createObjectURL(new Blob(['+JSON.stringify(worker).replaceAll("<","\\u003c")+'],{type:"text/javascript"}));globalThis.thumbs='+JSON.stringify(Object.fromEntries(['Vortex','Caldera','Drift'].map(n=>[n,data(n.toLowerCase()+'.jpg','image/jpeg')])))+';globalThis.credits="'+data('licenses.txt','text/plain')+'";'+readFileSync('dist/app.js','utf8')+'</script>')

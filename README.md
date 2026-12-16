@@ -29,7 +29,7 @@ The numbers under a tiling describe the polygons meeting at one corner. For exam
 <details>
 <summary><strong>Navigation, measurements and shortcuts</strong></summary>
 
-**Inspect scale** — The dimensions below the design name show assembled width, depth and height in your selected units. In **Background**, turn on the floor or either vertical grid. Fine lines are 10 mm apart, with a bold line every 50 mm.
+**Inspect scale** — The dimensions below the design name show assembled width, depth and height in your selected units. In **Background**, turn on the floor or either vertical grid. Fine lines are ½ inch or 10 mm apart, with a bold line every 3 inches or 60 mm.
 
 Switch **mm / in** beside the assembled dimensions. Type a fraction like `2 1/2` or adjust metric or inch snapping in **Shape**.
 
@@ -38,6 +38,8 @@ Switch **mm / in** beside the assembled dimensions. Type a fraction like `2 1/2`
 </details>
 
 ## Make a physical piece
+
+In **Export to real life**, choose **Preview assembly** to step through the build. For a saw-cut panel design with a regular hexagon, **Preview build process → Corners** shows how the first cap registers against each stop as the blank changes shape. Choose **Replay turn** to see the next orientation again. The sled is schematic. Check workholding and clearance on your own equipment.
 
 Choose a method in **Build**, then select **Export to real life → Download build guide PDF**. Each kit includes the illustrated guide and an editable design. Extract the ZIP and open the **00 - Start here** PDF. Match the IDs to the assembly diagrams. See [how to open a saved design or import tables into Google Sheets](docs/workshop.md#opening-your-files).
 
