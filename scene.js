@@ -309,6 +309,7 @@ export function createScene(host,select,hover,onOrbit){
  const draw=()=>{
   request=0
   if(!host.clientWidth)return
+  cam.updateMatrixWorld()
   const elevation=cam.matrixWorld.elements[10]
   const fade=T.MathUtils.smoothstep(elevation,0,.1)
   floor.visible=fade>0

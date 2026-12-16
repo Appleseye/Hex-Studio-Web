@@ -12,53 +12,74 @@ import {families} from './periodic.js'
 import {sheetPlan} from './sheets.js'
 import {platePlan} from './plates.js'
 
-import {dragOrientation,studioOrbit} from './orbit.js'
+import {studioOrbit} from './orbit.js'
 import {gridScale,gridMarks} from './ruler.js'
 import {sequence} from './assembly.js'
-import {OrthographicCamera,Quaternion,Vector3} from 'three'
+import {OrthographicCamera,Vector3} from 'three'
 
-// A single sweep of the mouse must be reversible even straight over a pole.
+// Check the path during the drag. A free trackball can return to its start
+// yet tilt the horizon mid-drag, especially after several separate gestures.
 {
- const start=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),.8)
- let last=start
- for(let i=1;i<=360;i++){
-  const a=i*Math.PI/180
-  const q=dragOrientation(start,150*(1-Math.cos(a)),150*Math.sin(a),600)
-  assert.ok(last.angleTo(q)<.018)
-  last=q
- }
- assert.ok(last.angleTo(start)<1e-7)
- const over=dragOrientation(new Quaternion(),0,500,600)
- assert.ok(new Vector3(0,0,1).applyQuaternion(over).z<0)
-
  const camera=new OrthographicCamera(-400,400,300,-300,.01,4000)
- camera.position.z=1000;camera.updateMatrixWorld()
+ camera.up.set(0,0,1)
+ camera.position.set(0,-1000,0)
  const canvas=Object.assign(new EventTarget(),{style:{},clientWidth:800,clientHeight:600,
-  setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0,width:800,height:600})})
+  setPointerCapture(){},releasePointerCapture(){},getBoundingClientRect:()=>({left:0,top:0,width:800,height:600})})
+ // Reproduce bubbling of captured pointer moves to the owner document.
+ canvas.ownerDocument=canvas
  globalThis.matchMedia=()=>({matches:false})
  const orbit=studioOrbit(camera,canvas)
  delete globalThis.matchMedia
  let picks=0
  orbit.addEventListener('pick',()=>picks++)
  const send=(name,x,y,id=1,extras={})=>canvas.dispatchEvent(Object.assign(new Event(name),{
-  pointerId:id,isPrimary:id===1,clientX:x,clientY:y,button:0,...extras}))
- send('pointerdown',400,300);send('pointermove',400,580);send('pointermove',400,300);send('pointerup',400,300)
+  pointerType:'mouse',pointerId:id,isPrimary:id===1,clientX:x,clientY:y,pageX:x,pageY:y,button:0,...extras}))
+ const expected=(dx,dy)=>{
+  const rate=2*Math.PI*.68/600
+  const yaw=-dx*rate,pitch=dy*rate
+  const wanted=new Vector3(Math.sin(yaw)*Math.cos(pitch),-Math.cos(yaw)*Math.cos(pitch),Math.sin(pitch))
+  camera.updateMatrixWorld()
+  const position=camera.position.clone().sub(orbit.target)
+  assert.ok(Math.abs(position.length()-1000)<1e-6)
+  assert.ok(position.normalize().distanceTo(wanted)<1e-8)
+  assert.ok(Math.abs(camera.matrixWorld.elements[2])<1e-8,'horizontal axis must stay level')
+  assert.ok(camera.matrixWorld.elements[6]>0,'world up must stay up')
+ }
+ for(const width of [800,320]){
+  canvas.clientWidth=width
+  send('pointerdown',100,300)
+  for(let i=1;i<=360;i++){
+   const a=i*Math.PI/180,x=90*(1-Math.cos(a)),y=90*Math.sin(a)
+   send('pointermove',100+x,300+y)
+   expected(x,y)
+  }
+  send('pointerup',100,300)
+ }
+ canvas.clientWidth=800
+ let dx=0,dy=0
+ for(const [x,y] of [[135,88],[-104,12],[100,-200],[-131,100]]){
+  send('pointerdown',400,300);send('pointermove',400+x,300+y);send('pointerup',400+x,300+y)
+  expected(dx+=x,dy+=y)
+ }
  assert.equal(picks,0)
- assert.ok(camera.position.distanceTo(new Vector3(0,0,1000))<1e-8)
  send('pointerdown',400,300);send('pointerup',400,300);assert.equal(picks,1)
- send('pointerdown',200,300);send('pointerdown',600,300,2)
- send('pointermove',650,300,2)
- assert.equal(camera.zoom,1.125)
- assert.ok(Math.abs(new Vector3(0,0,0).project(camera).x-.0625)<1e-8)
+ const touch=(name,x,id)=>send(name,x,300,id,{pointerType:'touch'})
+ touch('pointerdown',200,1);touch('pointerdown',600,2)
+ touch('pointermove',650,2)
+ assert.ok(Math.abs(camera.zoom-1.125)<1e-8)
+ assert.ok(orbit.target.x<0)
  const pose=camera.quaternion.clone()
- send('pointerup',650,300,2);send('pointermove',200,300);send('pointercancel',200,300)
- assert.equal(pose.angleTo(camera.quaternion),0)
+ touch('pointerup',650,2);touch('pointermove',200,1);touch('pointercancel',200,1)
+ assert.ok(pose.angleTo(camera.quaternion)<1e-7)
  assert.equal(picks,1)
  const cursor=new Vector3(.5,.25,0)
+ camera.updateMatrixWorld()
  const point=cursor.clone().unproject(camera)
  send('wheel',600,225,1,{deltaMode:0,deltaX:0,deltaY:-100})
+ camera.updateMatrixWorld()
  assert.ok(cursor.distanceTo(point.project(camera))<1e-8)
  orbit.dispose()
+ camera.quaternion.identity()
 
  const origin=new Vector3(-150,125,0),extent=new Vector3(300,250,200)
  camera.zoom=1;camera.updateProjectionMatrix()
@@ -76,7 +97,7 @@ import {OrthographicCamera,Quaternion,Vector3} from 'three'
  assert.deepEqual(marks.filter(m=>m.first).map(m=>m.axis),['X','Y','Z'])
  for(const [i,p] of marks.entries())for(const q of marks.slice(0,i))assert.ok(Math.abs(p.x-q.x)>p.r+q.r||Math.abs(p.y-q.y)>18)
 }
-console.log('Orbit loops, pole crossings, picking, pinch, zoom anchoring and grid measurements passed')
+console.log('Upright orbit paths, repeated drags, picking, pinch, zoom anchoring and grid measurements passed')
 
 {
  const strip=Array.from({length:17},(_,i)=>({i,x:(i+8)%17,y:0}))

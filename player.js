@@ -68,7 +68,7 @@ export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},in
   const perPixel=1.09*Math.max(size.x/Math.max(1,w-28),size.y/Math.max(1,h-83))
   const y=24*perPixel
   Object.assign(camera,{left:-perPixel*w/2,right:perPixel*w/2,top:perPixel*h/2+y,bottom:-perPixel*h/2+y})
-  camera.updateProjectionMatrix();orbit.update()
+  camera.updateProjectionMatrix();orbit.update();queue()
  }
  const label=n=>'T'+String(n).padStart(2,'0')
  const sourceOf=ids=>{
