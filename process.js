@@ -18,17 +18,19 @@ export function construction(d,data,plan){
  }
  if(plan&&!plan.oversize?.length&&!plan.large?.length&&sources.size!==list.items.length)throw Error('Missing parts in the layout')
  const frames=[],assembled=new Set()
- const append=(kind,ids,step,tile)=>{
+ const append=(kind,ids,step,tile,anchor,forTile)=>{
   for(const id of ids){
    if(!list.byId.has(id)||assembled.has(id))throw Error('Unknown or repeated assembly part '+id)
    assembled.add(id)
   }
-  frames.push({kind,ids,step,tile})
+  frames.push({kind,ids,step,tile,anchor,forTile})
  }
  for(const [index,step] of steps.entries()){
-  for(const i of step.added)append('tile',list.tiles[i].items.map(p=>p.id),index,i+1)
-  const ids=step.keys.filter(k=>!list.seams[k].integrated).map(k=>list.seams[k].id)
-  if(ids.length)append('keys',ids,index)
+  for(const {i,anchor,keys} of step.placements){
+   append('tile',list.tiles[i].items.map(p=>p.id),index,i+1,anchor===undefined?undefined:anchor+1)
+   const ids=keys.filter(k=>!list.seams[k].integrated).map(k=>list.seams[k].id)
+   if(ids.length)append('keys',ids,index,undefined,undefined,i+1)
+  }
  }
  if(assembled.size!==list.items.length)throw Error('Incomplete assembly sequence')
  return {list,steps,sources,frames,seams:list.seams}

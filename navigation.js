@@ -11,7 +11,7 @@ export function navigationPreference(select){
 }
 
 // Wheel events carry no device ID. Keep a sequence together through inertia.
-export function navigation(canvas,pan,orbit,pinch){
+export function navigation(canvas,pan,orbit,pinch,signal){
  let last=-Infinity,pad=false,scale=0
  canvas.addEventListener('wheel',e=>{
   if(e.ctrlKey||e.metaKey||scale){
@@ -29,13 +29,13 @@ export function navigation(canvas,pan,orbit,pinch){
   e.preventDefault();e.stopImmediatePropagation()
   if(e.shiftKey&&orbit)orbit(x,y)
   else pan(-x,-y)
- },{capture:true,passive:false})
+ },{capture:true,passive:false,signal})
  // Safari exposes pinch as a gesture instead of a Ctrl-wheel sequence.
  if(!matchMedia('(any-pointer: fine)').matches)return
- canvas.addEventListener('gesturestart',e=>{e.preventDefault();scale=e.scale||1})
+ canvas.addEventListener('gesturestart',e=>{e.preventDefault();scale=e.scale||1},{signal})
  canvas.addEventListener('gesturechange',e=>{
   e.preventDefault()
   if(scale&&e.scale>0){pinch(e.scale/scale,e);scale=e.scale}
- })
- canvas.addEventListener('gestureend',()=>{scale=0})
+ },{signal})
+ canvas.addEventListener('gestureend',()=>{scale=0},{signal})
 }

@@ -4,7 +4,7 @@ export const surfaces=[
  ['Matte','A fine powder finish with a soft edge highlight.'],
  ['Smooth PEI','A satin plate face with fine first-layer tracks and 0.2 mm wall layers.'],
  ['Textured PEI','A pebbled plate imprint with the same 0.2 mm wall layers.'],
- ['Polished stone','Folded mineral bands, pale veins and a polished surface.'],
+ ['Polished stone','Soft mineral shading under a polished surface.'],
  ['Brushed metal','Directional grain with a broad band of reflected light.'],
  ['Chrome','A tinted mirror reflecting the studio windows and horizon.']
 ]
@@ -20,9 +20,9 @@ export function finishSample(i){
   if(i===1)v+=.32*shine**4+.06*Math.sin((x+y)*1.75)
   if(i===2)v+=.33*noise+.41*rand(x>>2,y>>2)
   if(i===3){
-   const fold=x*.032+y*.056+Math.sin(x*.063+.3*Math.cos(y*.17))+.18*Math.sin(y*.31)+noise*.13
-   const band=Math.abs(Math.sin(fold))
-   rgb=[103,111,110];v=.57+shine*.44+.35*band+Math.exp(-band*16)*1.6+.09*noise
+   const cloud=Math.sin(x*.037+y*.045+.5*Math.sin(y*.11))+.3*Math.cos(x*.07-y*.04)
+   const seam=x-1.45*y-58+5*Math.sin(y*.10)+noise*1.4
+   rgb=[114,123,121];v=.84+shine*.22+.16*shine**8+.036*cloud+.12*Math.exp(-Math.abs(seam)*.46)+.02*noise
   }
   if(i===4){rgb=[190,179,163];v=.47+.84*shine+.20*rand(x>>5,y)+.08*noise}
   if(i===5){
@@ -75,7 +75,7 @@ export function surfaceShader(shader,mode,height){
    return env+(window*(1.-.86*mullion)+lid)*vec3(1.62,1.64,1.70)+warm*vec3(1.9,1.35,.94);
   }
   float veinLine(float v,float thickness,float aa){
-   return softBand(v,thickness,aa+.004)*thickness/(thickness+aa*.52);
+   return softBand(v,thickness,aa+.001)*thickness/(thickness+aa*.52);
   }
  `+shader.fragmentShader.replace('#include <opaque_fragment>',`
   vec3 worldN=inverseTransformDirection(normal,viewMatrix);
@@ -86,7 +86,7 @@ export function surfaceShader(shader,mode,height){
   // Project the reflected ray onto a studio dome centered on the whole assembly.
   vec3 eye=(finishPoint-roomCenter)/roomRadius;
   float offset=dot(eye,ray);
-  vec3 probe=normalize(eye+ray*(sqrt(1.96-dot(eye,eye)+offset*offset)-offset));
+  vec3 probe=normalize(eye+ray*(sqrt(max(0.,1.96-dot(eye,eye)+offset*offset))-offset));
   float mask=clamp(vColor.r,0.,1.);
   vec3 base=outgoingLight;
   vec3 tint=max(diffuseColor.rgb,vec3(.0001));
@@ -106,30 +106,36 @@ export function surfaceShader(shader,mode,height){
     vec3 refl=room(probe,.23);
     outgoingLight=base*(.89+.04*tracks)+mask*(.064+.05*fres+.014*tracks)*refl;
    }else if(bed){
-    float bumps=(mineral(vec3(mm.xy*1.45,1.))-.5)*(1.-smoothstep(.4,1.75,px));
-    float pits=smoothstep(.12,.33,-bumps-.36*speck);
-    float glint=smoothstep(.14,.36,bumps+.5*speck+.05*broad);
-    outgoingLight=base*(.94+.41*bumps+.29*speck-.28*pits)+mask*(.014+.048*broad+.21*glint);
+    // Filter the shading of the pebbles, not their inputs. Driving the
+    // threshold with attenuated noise makes all the glints vanish at once.
+    float grit=mineral(vec3(mm.xy*2.45,3.17))-.5;
+    float bumps=mineral(vec3(mm.xy*1.45,1.))-.5;
+    float pits=smoothstep(.12,.33,-bumps-.36*grit);
+    float glint=smoothstep(.14,.36,bumps+.5*grit+.05*broad);
+    float fine=1./(1.+pow(px/.43,2.6));
+    // A low contrast, object-locked grain remains at normal viewing scale.
+    // Its layers overlap in screen size and converge to a diffuse sheen.
+    float mid=(mineral(vec3(mm.xy*.53,8.3))-.5)/(1.+pow(px/1.32,2.6));
+    float coarse=(mineral(vec3(mm.xy*.185,6.7))-.5)/(1.+pow(px/3.85,2.6));
+    float grain=.29*mid+.14*coarse;
+    vec3 average=base*.895+mask*(.043+.064*broad);
+    vec3 detail=base*(.94+.41*bumps+.29*grit-.28*pits)+mask*(.014+.048*broad+.21*glint);
+    outgoingLight=mix(average,detail,fine)+(base+.1*mask)*grain*(1.-.76*fine);
    }else{
     float wallGrain=(mineral(vec3(mm.z*1.5,1.,2.))-.5)*(1.-smoothstep(.5,1.7,px));
     outgoingLight=base*(1.+(layer+.079*wallGrain)*(1.-abs(worldN.z)))+mask*(.012+.025*broad+.064*fres);
    }
   }else if(surfaceMode==3){
-   // A separate cut through a continuous stone field for each tile.
-   vec3 p=(finishPoint+vec3(0.,0.,faceZ*.46))*.032;
-   p=vec3(.74*p.x+.66*p.y,.74*p.y-.66*p.x,p.z);
-   vec3 warp=vec3(mineral(p*.86),mineral(p*.96+17.),mineral(p*.7+31.));
-   vec3 q=p*vec3(.61,1.46,.87)+1.9*warp;
-   float body=mineral(q)+.43*mineral(q*2.4)+.17*mineral(q*5.5)+.07*mineral(q*12.);
-   float ribbon=body-.84+.23*(warp.x-.5);
-   float aa=clamp(fwidth(ribbon)*.55,.001,.15);
-   float vein=veinLine(ribbon,.013,aa);
-   float hair=veinLine(ribbon+.13*(mineral(q*3.6)-.15),.008,aa);
-   float seam=veinLine(body-.65,.017,aa);
-   float halo=softBand(ribbon,.018,.13);
-   vec3 stone=base*(.68+.42*body+.13*speck-.47*seam-.25*halo);
-   stone=mix(stone,vec3(.92,.84,.69)*(.63+.34*body)*mask,clamp(.68*vein+.51*hair+.05*halo,0.,1.));
-   outgoingLight=stone+room(probe,.095)*(.045+.19*fres)*mask;
+   // Broad variations stay in the palette. One fine mineral seam, softened
+   // below pixel size, runs through a much larger volume than a single tile.
+   vec3 p=finishPoint*.012;
+   vec3 q=vec3(.83*p.x+.56*p.y,.83*p.y-.56*p.x,p.z);
+   float cloud=mineral(q)+.28*mineral(q*2.7);
+   float fault=q.y+.39*q.z+.53*cloud+.056*mineral(q*5.)+.012*mineral(q*14.);
+   float vein=veinLine(abs(fract(fault*.37)-.5),.001,.37*fwidth(fault));
+   vec3 stone=base*(.994+.10*(cloud-.64)+.025*speck);
+   stone+=vein*mask*(.008+.064*sqrt(tint));
+   outgoingLight=stone+room(probe,.21)*(.016+.105*fres)*mask;
   }else{
    bool brushed=surfaceMode==4;
    vec3 tangent=abs(worldN.z)>.75?vec3(1.,0.,0.):normalize(cross(worldN,vec3(0.,0.,1.)));

@@ -50,7 +50,7 @@ export function designStorage(getStorage=()=>globalThis.localStorage){
  function revision(d,filename,{inch,references,aids}){
   const method=d.method||'print'
   const name=filename+(method==='print'?'':method==='cnc'&&!isCNC(d)?'-solid':'-'+method),key=storagePrefix+'export:'+name.toLowerCase()
-  const snapshot=(d.method==='panel'?(d.sheetMode==='cnc'?'kit-24/':'kit-25/'):'kit-10/')+JSON.stringify(validate(d))+(inch?'in':'mm')+(references?'/refs':'')+(d.method==='panel'&&aids?'/aids':'')
+  const snapshot=(d.method==='panel'?(d.sheetMode==='cnc'?'kit-26/':'kit-27/'):'kit-11/')+JSON.stringify(validate(d))+(inch?'in':'mm')+(references?'/refs':'')+(d.method==='panel'&&aids?'/aids':'')
   let last=revisions.get(key)
   try{const saved=JSON.parse(getStorage().getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
   const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1

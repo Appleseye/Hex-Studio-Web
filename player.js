@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {frameAt} from './process.js'
-import {studioMaterial,woodCoordinates,shadeTriangles,studioOrbit} from './scene.js'
+import {studioMaterial,woodCoordinates,shadeTriangles} from './scene.js'
+import {studioOrbit} from './orbit.js'
 import {stockSize} from './units.js'
 import {lighting} from './wood.js'
 
@@ -15,12 +16,16 @@ export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},in
  const camera=new T.OrthographicCamera(-1,1,1,-1,.01,1e5)
  camera.up.set(0,0,1)
  stage.append(canvas)
- const orbit=studioOrbit(camera,canvas,()=>render())
- const resources=new Set(),meshes=new Map(),variants=new Map()
+ const orbit=studioOrbit(camera,canvas)
+ let request=0
+ const queue=()=>{if(!request)request=requestAnimationFrame(()=>{request=0;render()})}
+ const highlight=new T.LineBasicMaterial({color:0xffc28d,depthWrite:false})
+ const pen=new T.LineBasicMaterial({color:0x24131a,opacity:.52,transparent:true,depthWrite:false})
+ const resources=new Set([pen,highlight]),meshes=new Map(),variants=new Map()
  const render=()=>renderer.render(world,camera)
  const observer=new ResizeObserver(()=>fit())
  function dispose(){
-  observer.disconnect()
+  observer.disconnect();cancelAnimationFrame(request)
   for(const el of dialog.querySelectorAll('button:not(#assemblyClose),input')){el.onclick=null;el.oninput=null}
   orbit.dispose()
   for(const res of resources)res.dispose()
@@ -28,7 +33,8 @@ export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},in
  }
  // The finished overview is separate from the final installation step.
  const last=frames.length
- let exploded=false,orientation='Angle',index=last
+ let exploded=false,orientation='Angle',index=last,framing=null
+ const assemblyPose=parts[0].tabs?'Top':'Base'
  const surface={value:finish,center:{value:new T.Vector3()},radius:{value:d.width}}
  const number=(n,kind)=>n+' '+kind+(n===1?'':'s')
  const view={Angle:[.63,-.93,.86],Top:[0,-.00001,1],Base:[0,-.00001,-1]}
@@ -38,7 +44,8 @@ export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},in
   for(const b of dialog.querySelectorAll('[data-pose]'))b.setAttribute('aria-pressed',String(b.dataset.pose===orientation))
   renderer.setSize(w,h,false)
   const bounds=new T.Box3()
-  for(const m of meshes.values())if(m.visible)bounds.expandByObject(m)
+  // Hold a common frame throughout the build, including the unplaced tiles.
+  for(const m of meshes.values())if(!exploded||m.visible)bounds.expandByObject(m)
   const center=bounds.getCenter(new T.Vector3()),radius=Math.max(1,bounds.getSize(new T.Vector3()).length()/2)
   surface.center.value.copy(center)
   surface.radius.value=radius
@@ -46,17 +53,22 @@ export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},in
   if(dir.lengthSq()<.1)dir.set(...view.Angle)
   orbit.target.copy(center)
   camera.position.copy(center).addScaledVector(dir.normalize(),radius*4)
-  camera.far=radius*10;camera.zoom=1;camera.lookAt(center);camera.updateMatrixWorld()
+  camera.far=radius*10;camera.zoom=1
+  if(pose)camera.lookAt(center)
+  camera.updateMatrixWorld()
   const ext=new T.Box3()
-  for(const m of meshes.values())if(m.visible){
+  for(const m of meshes.values())if(!exploded||m.visible){
    const mat=new T.Matrix4().multiplyMatrices(camera.matrixWorldInverse,m.matrixWorld)
    ext.union(m.geometry.boundingBox.clone().applyMatrix4(mat))
   }
+  const shift=ext.getCenter(new T.Vector3())
+  shift.z=0;shift.applyQuaternion(camera.quaternion)
+  orbit.target.add(shift);camera.position.add(shift)
   const size=ext.getSize(new T.Vector3())
   const perPixel=1.09*Math.max(size.x/Math.max(1,w-28),size.y/Math.max(1,h-83))
   const y=24*perPixel
   Object.assign(camera,{left:-perPixel*w/2,right:perPixel*w/2,top:perPixel*h/2+y,bottom:-perPixel*h/2+y})
-  camera.updateProjectionMatrix();orbit.update();render()
+  camera.updateProjectionMatrix();orbit.update()
  }
  const label=n=>'T'+String(n).padStart(2,'0')
  const sourceOf=ids=>{
@@ -77,33 +89,41 @@ export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},in
   $('All').textContent=all?'Start assembly':'Show complete'
   $('Count').textContent=all?number(last,'stage'):(index+1)+' / '+last
   $('Status').textContent=all?'Complete · '+number(parts.length,'tile'):exploded?label(current.tile)+' · '+number(current.ids.length,'piece'):
-   'Guide step '+(current.step+1)+' · '+(current.tile?label(current.tile):number(current.ids.length,'key'))
+   'Guide step '+(current.step+1)+' · '+(current.tile?(current.anchor?label(current.tile)+' beside '+label(current.anchor):'Start with '+label(current.tile)):number(current.ids.length,'key')+' for '+label(current.forTile))
   slider.setAttribute('aria-valuetext',$('Status').textContent)
   const origin=sourceOf(current.ids)
-  $('Source').textContent=all?number(meshes.size,'part'):current.tile?[stockSize(tile.h,inch)+' high',origin].filter(Boolean).join(' · '):origin
+  const note=current.tile?stockSize(tile.h,inch)+' high':current.ids.join('  ')
+  $('Source').textContent=all?number(meshes.size,'part'):[note,origin].filter(Boolean).join(' · ')
   const active=new Set(current.ids)
   for(const [id,m] of meshes){
    const {initial,offset}=m.userData
    m.visible=exploded?active.has(id):current.visible.has(id)
    m.position.copy(initial)
    if(exploded)m.position.add(offset)
-   if(m.material.emissive)m.material.emissive.set(!all&&!exploded&&active.has(id)?0x472413:0)
+   const live=!all&&!exploded&&active.has(id)
+   if(m.material.emissive)m.material.emissive.set(live?0x512915:0)
+   if(m.userData.outline){
+    m.userData.outline.material=live?highlight:pen
+    m.userData.outline.visible=panel||live
+   }
   }
-  fit(orientation)
+  const next=exploded?'detail':all?'complete':'assembly'
+  if(framing!==next)fit(orientation)
+  else queue()
+  framing=next
  }
  try{
   world.add(root,new T.HemisphereLight(0xfff4ea,0xd4c0bc,1.2))
-  const lamp=lighting[d.wood&&d.lightRig||'Studio'],key=new T.DirectionalLight(lamp[0],lamp[1])
+  const lamp=lighting[d.lightRig||'Studio'],key=new T.DirectionalLight(lamp[0],lamp[1])
   key.position.set(lamp[2],lamp[3],1);world.add(key)
-  const pen=new T.LineBasicMaterial({color:0x24131a,opacity:.52,transparent:true,depthWrite:false})
-  resources.add(pen)
   function put(id,g,mat,position,offset){
    const obj=new T.Mesh(g,mat)
    obj.position.copy(position);obj.userData={id,initial:position,offset}
    if(panel){
     let lines=g.userData.lines
     if(!lines){lines=g.userData.lines=new T.EdgesGeometry(g,32);resources.add(lines)}
-    obj.add(new T.LineSegments(lines,pen))
+    const outline=new T.LineSegments(lines,pen)
+    obj.add(outline);obj.userData.outline=outline
    }
    resources.add(mat);root.add(obj);meshes.set(id,obj)
    return obj
@@ -141,16 +161,13 @@ export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},in
    index=Math.max(0,Math.min(last,n))
    exploded=false
    if(index===last)orientation='Angle'
-   else if(frames[index].kind==='keys')orientation='Base'
+   else if(framing!=='assembly')orientation=assemblyPose
    show()
   }
   $('Prev').onclick=()=>go(index-1);$('Next').onclick=()=>go(index+1)
   slider.oninput=()=>go(Number(slider.value)-1)
   $('All').onclick=()=>go(index===last?0:last)
-  let down=null
-  canvas.onpointerdown=e=>{down=e.isPrimary?[e.clientX,e.clientY]:null}
-  canvas.onpointerup=e=>{
-   if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return
+  orbit.addEventListener('pick',({pointer:e})=>{
    const r=canvas.getBoundingClientRect(),ray=new T.Raycaster()
    const x=2*(e.clientX-r.left)/r.width-1,y=1-2*(e.clientY-r.top)/r.height
    ray.setFromCamera({x,y},camera)
@@ -159,10 +176,10 @@ export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},in
    const {id}=hit.object.userData,placement=sources.get(id)
    const origin=sourceOf([id]),strip=placement?.strip
    $('Source').textContent=[id,origin,strip&&panel&&d.sheetMode!=='cnc'?'Strip '+strip:''].filter(Boolean).join(' · ')
-  }
-  $('Explode').onclick=()=>{exploded=!exploded;orientation='Angle';show()}
+  })
+  $('Explode').onclick=()=>{exploded=!exploded;orientation=exploded?'Angle':assemblyPose;show()}
   for(const b of dialog.querySelectorAll('[data-pose]'))b.onclick=()=>{orientation=b.dataset.pose;fit(orientation)}
-  orbit.addEventListener('change',render)
+  orbit.addEventListener('change',queue)
   orbit.addEventListener('start',()=>{
    orientation=null
    for(const b of dialog.querySelectorAll('[data-pose]'))b.setAttribute('aria-pressed','false')

@@ -311,9 +311,11 @@ button.primary:hover:enabled{background:#ffcca0}
  #keyContext{font-size:11px;padding:0 4px}
 }
 
-#planes{grid-column:1/-1;border-top:1px solid var(--line);margin-top:3px;padding-top:7px;display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#planes{grid-column:1/-1;border-top:1px solid var(--line);margin-top:3px;padding-top:7px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.gridRuler{pointer-events:none;position:absolute;inset:0;transition:opacity .2s}
+.gridRuler.moving{opacity:.24;transition-duration:.075s}
 #planes small{grid-column:1/-1;margin-left:8px}
-#planes button{justify-content:center;background:#ffffff09}
+#planes button{justify-content:center;background:#ffffff09;padding:9px 5px}
 #planes [aria-pressed=true]{background:#57382f;color:#ffc4a9}
 #surfaces{max-height:calc(100dvh - 210px);overflow:auto}
 @media(max-width:850px){#surfaces{max-height:min(278px,calc(42dvh - 64px))}}

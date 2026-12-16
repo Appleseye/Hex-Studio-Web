@@ -7,9 +7,9 @@ import {timber,finishUniforms} from './timber.js'
 import {panelID,straight} from './fabrication.js'
 import {woods,lighting,vertical} from './wood.js'
 import {fork,uKey,lid,capSize,supports,openBack,base,panels,blockDepth,backing} from './fabrication.js'
-import {navigation} from './navigation.js'
+import {gridRuler,gridScale} from './ruler.js'
+import {studioOrbit} from './orbit.js'
 import * as T from 'three'
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {key,profile,meshKey} from './model.js'
 
 // Match the CAD profile while the worker computes pockets and engravings.
@@ -173,24 +173,6 @@ export function shadeTriangles(g,t,d){
  g.setAttribute('color',new T.BufferAttribute(color,3))
 }
 
-export function studioOrbit(cam,canvas,queue){
- const orbit=new OrbitControls(cam,canvas)
- orbit.zoomToCursor=true;orbit.rotateSpeed=.68;orbit.minZoom=.15;orbit.maxZoom=24
- navigation(canvas,(dx,dy)=>orbit.pan(dx,dy),(dx,dy)=>{
-  const speed=2*Math.PI*orbit.rotateSpeed/canvas.clientHeight
-  orbit.rotateLeft(-dx*speed);orbit.rotateUp(-dy*speed)
- },(factor,e)=>{
-  const rect=canvas.getBoundingClientRect()
-  const anchor=new T.Vector3((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2,0)
-  const delta=anchor.clone().unproject(cam)
-  cam.zoom=T.MathUtils.clamp(cam.zoom*factor,orbit.minZoom,orbit.maxZoom)
-  cam.updateProjectionMatrix()
-  delta.sub(anchor.unproject(cam))
-  cam.position.add(delta);orbit.target.add(delta);orbit.update();queue()
- })
- return orbit
-}
-
 export function createScene(host,select,hover,onOrbit){
  const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'})
  renderer.setPixelRatio(Math.min(devicePixelRatio,2))
@@ -202,7 +184,7 @@ export function createScene(host,select,hover,onOrbit){
  const scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,1,10000)
  cam.up.set(0,0,1)
  cam.position.set(500,-700,600)
- const orbit=studioOrbit(cam,canvas,()=>queue())
+ const orbit=studioOrbit(cam,canvas)
  const tiles=new T.Group(),surface={value:0,center:{value:new T.Vector3()},radius:{value:1}}
  // Fixed studio key. A soft bounce under the bench keeps connectors visible.
  const light=new T.DirectionalLight(0xffeee0,3.05)
@@ -237,13 +219,21 @@ export function createScene(host,select,hover,onOrbit){
  // Fixed studio corner. Draw the guides behind solids even from the reverse side.
  const guides={},extentMM=new T.Vector3(),fadeMM=new T.Vector3()
  // Shared zero at the rear left of the footprint, on the bed.
- const origin=new T.Vector3()
+ const origin=new T.Vector3(),ruler=gridRuler(host),metric=gridScale(false)
+ const pitch=new T.Vector2(metric.minor,metric.major)
+ let inInches=false
+ function gridUnits(inch){
+  if(inInches===inch)return
+  inInches=inch
+  const scale=gridScale(inch)
+  ruler.units(scale);pitch.set(scale.minor,scale.major);queue()
+ }
  for(const id of ['xy','xz','yz']){
   const material=new T.ShaderMaterial({
    transparent:true,depthWrite:false,side:T.DoubleSide,
-   uniforms:{extentMM:{value:extentMM},fadeMM:{value:fadeMM},origin:{value:origin},axes:{value:id==='xy'?0:id==='xz'?1:2},ink:{value:new T.Color(0xffe9df)},vertical:{value:id!=='xy'}},
+   uniforms:{pitch:{value:pitch},extentMM:{value:extentMM},fadeMM:{value:fadeMM},origin:{value:origin},axes:{value:id==='xy'?0:id==='xz'?1:2},ink:{value:new T.Color(0xffe9df)},vertical:{value:id!=='xy'}},
    vertexShader:' varying vec3 mm; void main(){mm=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=.99999*gl_Position.w;}',
-   fragmentShader:`uniform vec3 extentMM,fadeMM,ink;uniform bool vertical; varying vec3 mm; uniform vec3 origin; uniform int axes;
+   fragmentShader:`uniform vec2 pitch; uniform vec3 extentMM,fadeMM,ink;uniform bool vertical; varying vec3 mm; uniform vec3 origin; uniform int axes;
     float line(float count){
      vec3 local=mm-origin;
      vec2 p=(axes==0?local.xy:axes==1?local.xz:local.yz)/count;
@@ -252,7 +242,7 @@ export function createScene(host,select,hover,onOrbit){
      return max(lines.x,lines.y);
     }
     void main(){
-     float alpha=(.11*line(10.)+.14*line(50.))*(vertical?.75:1.);
+     float alpha=(.10*line(pitch.x)+.17*line(pitch.y))*(vertical?.75:1.);
      vec3 p=mm-origin;
      vec3 over=max(vec3(p.x,-p.y,p.z)-extentMM,vec3(0.))/fadeMM;
      float fade=1.-smoothstep(0.,1.,length(over));
@@ -264,11 +254,11 @@ export function createScene(host,select,hover,onOrbit){
   if(id==='yz')guide.rotation.set(Math.PI/2,0,Math.PI/2,'ZXY')
   guide.visible=false;guides[id]=guide;scene.add(guide)
  }
- function plane(id,on){guides[id].visible=on;queue()}
- function gridTint(light){for(const g of Object.values(guides))g.material.uniforms.ink.value.set(light?0x352936:0xffe9df);queue()}
- // Keep the orbit pivot in model space. Offset the orthographic window
- // independently so an asymmetric silhouette stays centered when rotated.
- let framing=null,framedRotation=new T.Quaternion()
+ function plane(id,on){if(id==='labels')ruler.show(on);else guides[id].visible=on;queue()}
+ function gridTint(light){ruler.tint(light);for(const g of Object.values(guides))g.material.uniforms.ink.value.set(light?0x352936:0xffe9df);queue()}
+ // Measure the silhouette once on Fit. A changing silhouette must never
+ // move the pivot or change the orthographic window during a drag.
+ let framing=null
  function projectionBox(){
   const box=new T.Box3(),p=new T.Vector3()
   for(const mesh of tiles.children){
@@ -280,12 +270,8 @@ export function createScene(host,select,hover,onOrbit){
  }
  function centerWindow(){
   if(!framing||!width||!height)return
-  cam.updateMatrixWorld()
-  const offset=projectionBox().getCenter(new T.Vector3())
-  // Retain the translation produced by pan and cursor-centered zoom.
-  offset.sub(framing.clone().applyMatrix4(cam.matrixWorldInverse))
   const s=span/Math.min(width,height)/2
-  Object.assign(cam,{left:offset.x-s*width,right:offset.x+s*width,top:offset.y+s*height,bottom:offset.y-s*height})
+  Object.assign(cam,{left:-s*width,right:s*width,top:s*height,bottom:-s*height})
   cam.updateProjectionMatrix()
  }
  // Keep these markers in screen pixels and out of the exported geometry.
@@ -323,17 +309,21 @@ export function createScene(host,select,hover,onOrbit){
  const draw=()=>{
   request=0
   if(!host.clientWidth)return
-  if(framing&&!framedRotation.equals(cam.quaternion)){centerWindow();framedRotation.copy(cam.quaternion)}
-  floor.visible=cam.position.z>orbit.target.z
+  const elevation=cam.matrixWorld.elements[10]
+  const fade=T.MathUtils.smoothstep(elevation,0,.1)
+  floor.visible=fade>0
+  floor.material.opacity=.24*fade
+  contact.material.opacity=.64*fade
   const hideKeys=!connectors.children.length||cam.position.z>=orbit.target.z-.001
   if(keyPreview.hidden!==hideKeys)keyPreview.hidden=hideKeys
   contact.visible=floor.visible
-  if(focus)focus.visible=orbit.getPolarAngle()<Math.PI/2
+  if(focus)focus.visible=elevation>0
   renderer.render(scene,cam)
+  ruler.draw(cam,width,height,origin,extentMM,guides)
   placePins()
  }
  const queue=()=>{if(!request)request=requestAnimationFrame(draw)}
- orbit.addEventListener('change',queue)
+ orbit.addEventListener('change',()=>{ruler.motion();queue()})
  orbit.addEventListener('start',()=>{hover();onOrbit()})
  function resize(){
   width=host.clientWidth;height=host.clientHeight
@@ -349,12 +339,18 @@ export function createScene(host,select,hover,onOrbit){
   orbit.target.copy(center)
   cam.position.copy(center).addScaledVector(dir,Math.max(1500,bounds.getSize(new T.Vector3()).length()*2))
   cam.far=cam.position.distanceTo(center)*3
-  cam.zoom=1;orbit.update();cam.updateMatrixWorld()
-  const size=projectionBox().getSize(new T.Vector3()),w=host.clientWidth||600,h=host.clientHeight||500
+  if(view||!framing)cam.lookAt(center)
+  cam.zoom=1;cam.updateMatrixWorld()
+  const box=projectionBox()
+  const shift=box.getCenter(new T.Vector3())
+  shift.z=0;shift.applyQuaternion(cam.quaternion)
+  cam.position.add(shift);orbit.target.add(shift);orbit.update()
+  const size=box.getSize(new T.Vector3()),w=host.clientWidth||600,h=host.clientHeight||500
   const compact=getComputedStyle(host.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
-  span=Math.max(1,Math.max(size.x/Math.max(80,w-(compact?26:100)),size.y/Math.max(80,h-(compact?96:160)))*Math.min(w,h))
+  const margin=compact&&Object.values(guides).some(g=>g.visible)?84:26
+  span=Math.max(1,Math.max(size.x/Math.max(80,w-(compact?margin:100)),size.y/Math.max(80,h-(compact?96:160)))*Math.min(w,h))
   if(!parts.length)span=400
-  framing=center.clone();framedRotation.copy(cam.quaternion);resize()
+  framing=center.clone();resize()
  }
  function setSelected(k){
   selection=k
@@ -372,8 +368,8 @@ export function createScene(host,select,hover,onOrbit){
   queue()
  }
  function update(d,data,reset,meshes,check,board){
-  const rig=d.wood?lighting[d.lightRig||'Studio']:null
-  light.color.set(rig?.[0]??0xffeee0);light.intensity=rig?.[1]??3.05
+  const rig=lighting[d.lightRig||'Studio']
+  light.color.set(rig[0]);light.intensity=rig[1]
   parts=data.parts
   d=check.fit
   fitIssues(d,check)
@@ -488,7 +484,7 @@ export function createScene(host,select,hover,onOrbit){
   guides.yz.position.set(origin.x,my,z/2)
   light.target.position.copy(center)
   // Z is up. Camera changes never invalidate the shadow map.
-  light.position.set(rig?.[2]??-.78,rig?.[3]??.52,1).setLength(r*3).add(center)
+  light.position.set(rig[2],rig[3],1).setLength(r*3).add(center)
   Object.assign(light.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:.1,far:r*7})
   light.shadow.camera.updateProjectionMatrix()
   floor.position.x=center.x;floor.position.y=center.y
@@ -522,11 +518,8 @@ export function createScene(host,select,hover,onOrbit){
   ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},cam)
   return ray.intersectObjects(tiles.children,false)[0]?.object.userData.key
  }
- let start
- canvas.addEventListener('pointerdown',e=>{start=e.isPrimary?e:null})
- canvas.addEventListener('pointercancel',()=>{start=null})
- canvas.addEventListener('pointerup',e=>{if(start&&e.button===0&&Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)<4)select(hit(e));start=null})
+ orbit.addEventListener('pick',e=>select(hit(e.pointer)))
  canvas.addEventListener('pointermove',e=>{if(!e.buttons)hover(hit(e),e)})
  canvas.addEventListener('pointerleave',()=>hover())
- return {surface:value=>{surface.value=value;queue()},showKeys,known:()=>tiles.children.map(m=>m.userData.detail?m.userData.signature:null),plane,gridTint,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
+ return {surface:value=>{surface.value=value;queue()},showKeys,known:()=>tiles.children.map(m=>m.userData.detail?m.userData.signature:null),plane,gridTint,gridUnits,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
 }

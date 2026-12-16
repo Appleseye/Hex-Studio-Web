@@ -12,6 +12,84 @@ import {families} from './periodic.js'
 import {sheetPlan} from './sheets.js'
 import {platePlan} from './plates.js'
 
+import {dragOrientation,studioOrbit} from './orbit.js'
+import {gridScale,gridMarks} from './ruler.js'
+import {sequence} from './assembly.js'
+import {OrthographicCamera,Quaternion,Vector3} from 'three'
+
+// A single sweep of the mouse must be reversible even straight over a pole.
+{
+ const start=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),.8)
+ let last=start
+ for(let i=1;i<=360;i++){
+  const a=i*Math.PI/180
+  const q=dragOrientation(start,150*(1-Math.cos(a)),150*Math.sin(a),600)
+  assert.ok(last.angleTo(q)<.018)
+  last=q
+ }
+ assert.ok(last.angleTo(start)<1e-7)
+ const over=dragOrientation(new Quaternion(),0,500,600)
+ assert.ok(new Vector3(0,0,1).applyQuaternion(over).z<0)
+
+ const camera=new OrthographicCamera(-400,400,300,-300,.01,4000)
+ camera.position.z=1000;camera.updateMatrixWorld()
+ const canvas=Object.assign(new EventTarget(),{style:{},clientWidth:800,clientHeight:600,
+  setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0,width:800,height:600})})
+ globalThis.matchMedia=()=>({matches:false})
+ const orbit=studioOrbit(camera,canvas)
+ delete globalThis.matchMedia
+ let picks=0
+ orbit.addEventListener('pick',()=>picks++)
+ const send=(name,x,y,id=1,extras={})=>canvas.dispatchEvent(Object.assign(new Event(name),{
+  pointerId:id,isPrimary:id===1,clientX:x,clientY:y,button:0,...extras}))
+ send('pointerdown',400,300);send('pointermove',400,580);send('pointermove',400,300);send('pointerup',400,300)
+ assert.equal(picks,0)
+ assert.ok(camera.position.distanceTo(new Vector3(0,0,1000))<1e-8)
+ send('pointerdown',400,300);send('pointerup',400,300);assert.equal(picks,1)
+ send('pointerdown',200,300);send('pointerdown',600,300,2)
+ send('pointermove',650,300,2)
+ assert.equal(camera.zoom,1.125)
+ assert.ok(Math.abs(new Vector3(0,0,0).project(camera).x-.0625)<1e-8)
+ const pose=camera.quaternion.clone()
+ send('pointerup',650,300,2);send('pointermove',200,300);send('pointercancel',200,300)
+ assert.equal(pose.angleTo(camera.quaternion),0)
+ assert.equal(picks,1)
+ const cursor=new Vector3(.5,.25,0)
+ const point=cursor.clone().unproject(camera)
+ send('wheel',600,225,1,{deltaMode:0,deltaX:0,deltaY:-100})
+ assert.ok(cursor.distanceTo(point.project(camera))<1e-8)
+ orbit.dispose()
+
+ const origin=new Vector3(-150,125,0),extent=new Vector3(300,250,200)
+ camera.zoom=1;camera.updateProjectionMatrix()
+ camera.position.set(0,0,1000);camera.updateMatrixWorld()
+ for(const inch of [false,true]){
+  const scale=gridScale(inch)
+  assert.ok(Math.abs(scale.major-scale.minor*6)<1e-8)
+  assert.ok(Math.abs(scale.major-scale.step*(inch?25.4:1))<1e-8)
+  const marks=gridMarks(camera,800,600,origin,extent,{xy:true},scale)
+  assert.deepEqual(marks.filter(m=>m.first).map(m=>m.axis),['X','Y'])
+  for(const m of marks)assert.ok(Math.abs((m.axis==='X'?m.p.x-250:m.p.y-175)-m.n*scale.major)<1e-6)
+ }
+ camera.up.set(0,0,1);camera.position.set(530,-700,650);camera.lookAt(0,0,80);camera.updateMatrixWorld()
+ const marks=gridMarks(camera,800,600,origin,extent,{xy:true,xz:true,yz:true},gridScale(false))
+ assert.deepEqual(marks.filter(m=>m.first).map(m=>m.axis),['X','Y','Z'])
+ for(const [i,p] of marks.entries())for(const q of marks.slice(0,i))assert.ok(Math.abs(p.x-q.x)>p.r+q.r||Math.abs(p.y-q.y)>18)
+}
+console.log('Orbit loops, pole crossings, picking, pinch, zoom anchoring and grid measurements passed')
+
+{
+ const strip=Array.from({length:17},(_,i)=>({i,x:(i+8)%17,y:0}))
+ const edges=strip.flatMap(a=>strip.filter(b=>b.x===a.x+1).map(b=>[a.i,b.i]))
+ const walk=sequence({parts:strip,edges}).flatMap(s=>s.added.map(i=>strip[i].x))
+ assert.deepEqual(walk,Array.from({length:17},(_,i)=>i))
+ assert.throws(()=>sequence({parts:strip,edges:edges.slice(1)}),/separate groups/)
+ const parts=Array.from({length:25},(_,i)=>({i,x:i%5,y:Math.floor(i/5)}))
+ const grid=parts.flatMap(({i,x,y})=>[...(x?[[i-1,i]]:[]),...(y?[[i-5,i]]:[])])
+ const path=sequence({parts,edges:grid}).flatMap(s=>s.added)
+ for(let n=1;n<path.length;n++)assert.ok([1,5].includes(Math.abs(path[n]-path[n-1])))
+}
+
 const trio={...gallery()[0],name:'Test',tiles:[{q:0,r:0},{q:1,r:0},{q:0,r:1}],width:112,minimum:62,maximum:110,bevel_enabled:true}
 const panel={method:'panel',thickness:6.35,plate:false,lid:'miter',join:'auto',stockForm:'board',boardLength:810,boardWidth:550,kerf:3.175,bit:6.35}
 let doc=validate({...trio})
@@ -81,10 +159,30 @@ for(const layout of [undefined,'square','triangle','mixed','strip','weave',...Ob
   assert.deepEqual(frameAt(frames,frames.length-1).visible,new Set(list.byId.keys()))
   assert.throws(()=>frameAt(frames,-1),RangeError)
   const placed=new Set()
-  for(const step of steps){
-   step.added.forEach(i=>placed.add(i))
-   for(const k of step.keys)assert.ok(placed.has(list.seams[k].i)&&placed.has(list.seams[k].j))
+  let cursor=0
+  for(const [index,step] of steps.entries()){
+   assert.deepEqual(step.added,step.placements.map(p=>p.i))
+   assert.deepEqual(step.keys,step.placements.flatMap(p=>p.keys))
+   for(const {i,anchor,keys} of step.placements){
+    const frame=frames[cursor++]
+    assert.equal(frame.tile,i+1);assert.equal(frame.step,index)
+    if(placed.size){
+     assert.ok(placed.has(anchor));assert.equal(frame.anchor,anchor+1)
+     assert.ok(keys.some(k=>[list.seams[k].i,list.seams[k].j].includes(anchor)))
+    }
+    const closed=list.seams.filter(s=>s.i===i&&placed.has(s.j)||s.j===i&&placed.has(s.i))
+    assert.deepEqual(new Set(keys.map(k=>list.seams[k].id)),new Set(closed.map(s=>s.id)))
+    if(closed.some(s=>!s.integrated)){
+     const keyframe=frames[cursor++]
+     assert.equal(keyframe.forTile,i+1)
+     assert.equal(keyframe.step,index)
+     assert.deepEqual(keyframe.ids,keys.map(k=>list.seams[k].id))
+    }
+    placed.add(i)
+   }
+   assert.deepEqual(placed,step.done)
   }
+  assert.equal(cursor,frames.length)
   if(plan){
    for(const [id,source] of sources){
     const item=list.byId.get(id)

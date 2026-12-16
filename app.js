@@ -18,6 +18,7 @@ import {uKey,fork,lid,capSize,blockDepth,stockVolume,openBack} from './fabricati
 import {families,periodic} from './periodic.js'
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye} from 'lucide'
 import {restoreDesign,miniPrint,edgeFactor,testPair,heightLevels,neighborOffsets,minWidth,profile,xy,gradientPalette,resolve,key,patterns,palettes,clamp,ranges,limits} from './model.js'
+import {gridScale} from './ruler.js'
 import {createScene} from './scene.js'
 import {sizes,densities,keyDepth} from './joints.js'
 import {stockSize,levelInches,inches,parseInches,inchGrid,snapGrid} from './units.js'
@@ -186,17 +187,18 @@ for(const [name,[hot,mid]] of Object.entries(surfaces)){
 }
 const gridChoice=document.createElement('div')
 gridChoice.id='planes'
-gridChoice.innerHTML='<small>Grid spacing<br>10 mm per square · 50 mm bold</small>'
-for(const [id,label] of [['xy','Floor'],['xz','XZ'],['yz','YZ']]){
+gridChoice.innerHTML='<small></small>'
+for(const [id,label] of [['xy','Floor'],['xz','XZ'],['yz','YZ'],['labels','Labels']]){
  const button=document.createElement('button')
- button.textContent=label;button.title=id.toUpperCase()+' grid'
+ button.textContent=label;button.title=id==='labels'?'Mark major grid lines on each visible axis':id.toUpperCase()+' grid'
+ button.dataset.grid=id
  const pref=surfaceKey+':'+id
  function toggle(on){
   button.setAttribute('aria-pressed',String(on))
-  $('backdropButton').querySelector('[data-plane="'+id+'"]').classList.toggle('lit',on)
+  if(id!=='labels')$('backdropButton').querySelector('[data-plane="'+id+'"]').classList.toggle('lit',on)
   scene?.plane(id,on)
  }
- try{toggle(localStorage.getItem(pref)==='1')}catch{toggle(false)}
+ try{toggle((localStorage.getItem(pref)??(id==='labels'?'1':'0'))==='1')}catch{toggle(id==='labels')}
  button.onclick=()=>{
   const on=button.getAttribute('aria-pressed')!=='true'
   toggle(on)
@@ -851,7 +853,8 @@ function controls(){
  $('bedTitle').textContent='Edit bed · '+[d.bed_x,d.bed_y,d.bed_z].map(display).join(' × ')+(inch?' in':' mm')
  $('machine').value=[d.bed_x,d.bed_y,d.bed_z].join()
  if($('machine').selectedIndex<0)$('machine').value=''
- gridChoice.firstChild.textContent=inch?'0.394 in grid · 1.969 in bold':'10 mm grid · 50 mm bold'
+ gridChoice.firstChild.textContent=gridScale(inch).note
+ scene?.gridUnits(inch)
  const miter=lid(d)==='miter',linked=miter||typeof d.capStock!=='number'
  const top=capSize(d)
  $('capStock').disabled=miter

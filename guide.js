@@ -767,7 +767,7 @@ function mapArt(d,parts,seams,step,area,front=false){
  return out
 }
 
-function placement(d,parts,seams,step,index){
+function placement(d,parts,seams,step){
  if(parts[0].tabs)return mapArt(d,parts,seams,step,[333,399,545,407])+line([625,195],[625,610])+
   label(658,204,'Lower in this order',20,navy,true)+step.added.map((i,j)=>{
    const t=parts[i],y=251+42*j
@@ -775,24 +775,25 @@ function placement(d,parts,seams,step,index){
   }).join('')+label(658,523,'Finished face up',18,navy,true)+
   label(658,551,'Amber tiles go in now.',15,grey)+label(658,575,'Pale tan tiles stay in place.',15,grey)+
   label(658,599,'Lift in reverse order to disassemble.',15,grey)
- const sorted=step.keys.slice().sort((a,b)=>a-b)
- const row=(y,title,items)=>{
-  const rows=batch(items,6)
-  return {art:label(658,y,title,17,navy,true)+rows.map((a,i)=>mono(658,y+26+i*20,a.join('  '),13,grey)).join(''),height:42+20*rows.length}
+ let rows=''
+ for(const [j,{i,anchor,keys}] of step.placements.entries()){
+  const y=250+j*46
+  rows+=label(658,y,tileID(i),17,navy,true)+label(728,y,anchor===undefined?'Start':tileID(anchor),16,grey)
+  if(keys.length){
+   rows+=label(820,y,plural(keys.length,'key'),15,navy)
+   if(d.method==='panel')rows+=label(658,y+17,placementKeys(seams,keys),14,grey,false,295)
+  }
  }
- let y=220,right=''
- const add=(s,list)=>{if(list.length){const r=row(y,s,list);right+=r.art;y+=r.height}}
- add('Tile IDs',step.added.map(tileID))
- if(d.method!=='panel'&&sorted.length)right+=label(658,y,plural(sorted.length,'butterfly key'),17,navy,true)+label(658,y+26,'One per marked seam.',15,grey)
- if(d.method==='panel')for(const flat of [false,true]){
-  const keys=sorted.filter(k=>!!seams[k].flat===flat)
-  add(keys.length+' × '+(flat?'flat key  /  outlined':uKey(d)?'U-key  /  solid':straight(d)?'straight key':'butterfly key'),keys.map(k=>'K'+(k+1)))
- }
- return mapArt(d,parts,seams,step,[333,399,545,407])+line([625,195],[625,610])+right+
-  label(658,548,'Underside up',19,accent,true)+label(658,575,index?'Pale tiles are already in place.':'Amber tiles form the first group.',15,grey)+
-  label(658,599,d.method==='panel'&&!parts[0].joints?'Dark tick = S01. Keys sit on seams.':'Symbols mark the new connections.',15,grey)
+ return mapArt(d,parts,seams,step,[333,399,545,407])+line([625,195],[625,610])+
+  label(658,210,'Add',16,accent,true)+label(728,210,'Beside',16,accent,true)+label(820,210,'Fit',16,accent,true)+rows+
+  label(658,546,'Underside up',18,accent,true)+label(658,570,"Fit each row's keys before the next tile.",15,grey,false,297)+
+  label(658,594,'Amber = new. Tan = in place.'+(d.method==='panel'&&!parts[0].joints?' Tick = S01.':''),14,grey,false,297)+
+  (step.keys.some(k=>seams[k].flat)?label(658,615,'* Flat key (outlined).',14,grey):'')
 }
 
+function placementKeys(seams,keys){
+ return keys.map(k=>seams[k].id+(seams[k].flat?'*':'')).join('  ')
+}
 
 function assemblyRows(d,parts,ids,diagram){
  const builds=new Map()
@@ -1439,21 +1440,17 @@ function pairedLayout(d,parts,seams,pair,start){
  let art=line([500,161],[500,614])
  for(const [i,step] of pair.entries()){
   const x=45+i*470
-  art+=mono(x,178,'STEP '+pad(start+i+1),15,accent)+label(x+97,178,step.added.map(tileID).join('   '),16,navy,true,332)+
-   mapArt(d,parts,seams,step,[x+213,348,416,302])
-  let y=533
-  for(const flat of [false,true]){
-   const keys=step.keys.filter(k=>!!seams[k].flat===flat).sort((a,b)=>a-b)
-   if(!keys.length)continue
-   const kind=flat?'Flat':uKey(d)?'U-key':straight(d)?'Straight':'Butterfly'
-   for(const [j,row] of batch(keys,8).entries()){
-    if(!j)art+=label(x,y,kind+' ×'+keys.length,15,navy,true,105)
-    art+=mono(x+112,y,row.map(k=>'K'+(k+1)).join('  '),14,grey)
-    y+=20
-   }
+  art+=mono(x,178,'STEP '+pad(start+i+1),15,accent)+
+   label(x+92,178,plural(step.added.length,'tile')+'   /   '+plural(step.keys.length,'key'),16,navy,true)+
+   mapArt(d,parts,seams,step,[x+213,319,416,254])+
+   label(x,469,'ADD',13,accent,true)+label(x+63,469,'BESIDE',13,accent,true)+label(x+145,469,'FIT KEYS',13,accent,true)
+  for(const [j,{i,anchor,keys}] of step.placements.entries()){
+   const y=492+j*21
+   art+=label(x,y,tileID(i),15,navy,true)+label(x+63,y,anchor===undefined?'Start':tileID(anchor),15,grey)+
+    label(x+145,y,placementKeys(seams,keys),15,navy,false,275)
   }
  }
- return art+label(45,625,'Amber = new tiles. Pale tan = installed.'+(parts[0].joints?'':' Dark tick = S01.')+(seams.some(k=>k.flat)?' Outlined keys are flat.':'')+' Align the bottom edges.',15,grey)
+ return art+label(45,625,'Amber = new tiles. Tan = in place.'+(parts[0].joints?'':' Dark tick = S01.')+(seams.some(k=>k.flat)?' * Flat key (outlined).':'')+' Align the bottom edges.',15,grey)
 }
 // A single entry point per job. Use the same orientations and part IDs
 // as the fabrication files, including repeated bodies with different marks.
@@ -1710,16 +1707,16 @@ export function guidePages(d,data,plan,patterns){
  if(edges.length){
   if(builtIn)add('Assembly','Built-in butterfly tabs','Assemble on a flat surface with the finished faces up. Start with the first tile in the following layout.',tabSection(d))
   else if(!panel)add('Assembly','Key placement','Underside view of adjacent tiles. One key per shared pocket.',seamSection(d,edges.length))
-  const scale=fit(parts.flatMap(t=>move(t.points,t.x,t.y)),0,0,416,302).k
-  const pairable=panel&&parts.length<100&&edges.length<1000&&steps.length>1&&parts.every(t=>t.flat*scale>=36)&&steps.every(s=>s.keys.length<=24)
+  const scale=fit(parts.flatMap(t=>move(t.points,t.x,t.y)),0,0,416,254).k
+  const pairable=panel&&parts.length<100&&edges.length<1000&&steps.length>1&&parts.every(t=>t.flat*scale>=36)&&steps.every(s=>s.placements.every(p=>p.keys.length<=6))
   if(pairable)batch(steps,2).forEach((pair,i)=>{
    const first=2*i
-   if(pair.length===1)add('Assembly','Layout   /   '+(first+1)+' of '+steps.length,'Underside view. Align the bottom edges.',placement(d,parts,seams,pair[0],first))
-   else add('Assembly','Layout   /   '+(first+1)+' and '+(first+2)+' of '+steps.length,'Underside view. Work left to right. '+(d.numbers?'IDs correspond to the underside numbers.':'IDs are for placement only.'),pairedLayout(d,parts,seams,pair,first))
+   if(pair.length===1)add('Assembly','Layout   /   '+(first+1)+' of '+steps.length,'Underside view. Align the bottom edges.',placement(d,parts,seams,pair[0]))
+   else add('Assembly','Layout   /   '+(first+1)+' and '+(first+2)+' of '+steps.length,'Underside up. Fit the keys in each row before adding the next tile. '+(d.numbers?'IDs correspond to the underside numbers.':'IDs are for placement only.'),pairedLayout(d,parts,seams,pair,first))
   })
   else steps.forEach((step,i)=>add('Assembly','Layout   /   '+(i+1)+' of '+steps.length,
    (builtIn?'Top view. ':'Underside view. ')+(d.numbers?'IDs correspond to the underside numbers.':'IDs are for placement only.')+' All bottom edges share one plane.',
-   placement(d,parts,seams,step,i)))
+   placement(d,parts,seams,step)))
  }
  const [[l,r],[b,u]]=bounds(parts.flatMap(t=>move(t.points,t.x,t.y)))
  add('Assembly','Completed sculpture',plural(parts.length,'tile')+'    /    '+connections+'    /    '+size(d,r-l,u-b,Math.max(...parts.map(t=>t.h)))+' overall',

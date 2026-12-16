@@ -4,27 +4,101 @@ import {seatLocations} from './fabrication.js'
 // finished face on the bed, the ramp grows out of the wall gradually.
 export const tabSpec={reach:4,half:2.5,root:5.8,slope:1.1,clearance:.15}
 
-// Grow one connected cluster. The center is a starting suggestion only.
-// Assign a key to the step where its second tile appears.
-export function sequence({parts,edges},allowIslands=false){
- const done=new Set(),steps=[],adj=parts.map(()=>[])
+// Tab direction is part of an existing print. Preserve that ordering even
+// on a disconnected drawing while it is still being edited.
+function tabOrder(parts,adj){
+ const near=parts.map(t=>Math.hypot(t.x,t.y)),score=parts.map(()=>0),order=[]
+ while(order.length<parts.length){
+  let i=-1
+  for(const {i:j} of parts)if(score[j]>=0&&(i<0||score[j]>score[i]||score[j]===score[i]&&near[j]<near[i]))i=j
+  score[i]=-1;order.push(i)
+  for(const [j] of adj[i])if(score[j]>=0)score[j]++
+ }
+ return order
+}
+
+function neighbors(parts,edges){
+ const adj=parts.map(()=>[])
  for(const [k,[i,j]] of edges.entries()){adj[i].push([j,k]);adj[j].push([i,k])}
- const near=parts.map(t=>Math.hypot(t.x,t.y)),score=parts.map(()=>0)
- while(done.size<parts.length){
-  const size=done.size?Math.min(6,parts.length-done.size):Math.min(parts.length,3)
-  const added=[],keys=[]
-  for(let n=0;n<size;n++){
-   let i=-1
-   for(const t of parts){
-    const j=t.i
-    if(done.has(j))continue
-    if(i<0||score[j]>score[i]||score[j]===score[i]&&near[j]<near[i])i=j
-   }
-   if(!allowIslands&&done.size&&!score[i])throw Error('Join the separate groups before opening the guide.')
-   for(const [j,k] of adj[i])if(done.has(j))keys.push(k);else score[j]++
-   done.add(i);added.push(i)
+ return adj
+}
+
+// Start at an outside corner. Sweep the short rows in alternating directions.
+// Try several bearings because a ring, a branch and a rectangular grid have
+// different good starting edges. Each new run must touch the existing build.
+function sweep(parts,adj){
+ const dist=(a,b)=>Math.hypot(parts[b].x-parts[a].x,parts[b].y-parts[a].y)
+ let best,cost=Infinity
+ for(let k=0;k<12;k++){
+  const angle=k*Math.PI/6,c=Math.cos(angle),s=Math.sin(angle)
+  const along=parts.map(t=>t.x*c+t.y*s),across=parts.map(t=>t.y*c-t.x*s)
+  const earlier=(i,j)=>Math.abs(along[i]-along[j])>1e-6?along[i]<along[j]:across[i]<across[j]
+  const first=parts.reduce((a,{i})=>earlier(i,a)?i:a,0)
+  const order=[],open=new Set([first]),seen=new Set()
+  let length=0,returns=0,prev
+  const degree=adj.map(v=>v.length)
+  // Complete the nearby ends of a branch before advancing past them.
+  const prefer=(i,j)=>{
+   if(!degree[i]&&degree[j])return true
+   if(degree[i]&&!degree[j])return false
+   return earlier(i,j)
   }
-  steps.push({added,keys,done:new Set(done)})
+  while(open.size){
+   let i
+   // Keep the work at the last seam whenever possible. At a dead end
+   // resume from the closest unbuilt branch, never a disconnected island.
+   for(const [j] of adj[prev]||[])if(open.has(j)&&(i===undefined||prefer(j,i)))i=j
+   // Finish short offshoots around the same anchor before walking away.
+   // Never postpone the second of two adjacent tips to the end of a job.
+   if(prev!==undefined){
+    const here=adj[prev].filter(([j])=>seen.has(j)).map(([j])=>j)
+    for(const j of open)if(degree[j]===0&&adj[j].some(([u])=>here.includes(u))){
+     if(i===undefined||degree[i]>0||earlier(j,i))i=j
+    }
+   }
+   if(i===undefined)for(const j of open){
+    if(i===undefined){i=j;continue}
+    const delta=dist(prev,j)-dist(prev,i)
+    if(delta<-.000001||Math.abs(delta)<.000001&&earlier(j,i))i=j
+   }
+   if(prev!==undefined){
+    const step=dist(prev,i)
+    if(!adj[prev].some(([j])=>j===i))returns++
+    length+=step+Math.max(0,along[prev]-along[i])
+   }
+   order.push(i);seen.add(i);open.delete(i)
+   for(const [j] of adj[i])if(!seen.has(j)){degree[j]--;open.add(j)}
+   prev=i
+  }
+  if(order.length!==parts.length)throw Error('Join the separate groups before opening the guide.')
+  // Prefer fewer restarts, then less travel and backtracking.
+  const value=length*(1+3*returns/parts.length)+.25*(Math.max(...across)-Math.min(...across))
+  if(value<cost-.000001){cost=value;best=order}
+ }
+ return best
+}
+
+export function sequence({parts,edges}){
+ if(!parts.length)return []
+ const adj=neighbors(parts,edges),tabs=!!parts[0].tabs
+ const order=tabs?parts.slice().sort((a,b)=>a.install-b.install).map(t=>t.i):sweep(parts,adj)
+ const steps=[],done=new Set(),rank=new Map()
+ let step
+ for(const i of order){
+  const joins=adj[i].filter(([j])=>done.has(j)).sort(([a],[b])=>rank.get(b)-rank.get(a))
+  if(done.size&&!joins.length)throw Error('Join the separate groups before opening the guide.')
+  const anchor=joins[0]?.[0]
+  // A fork can continue from a recent neighbor within this same group.
+  // Record exactly which seams close as each piece goes in.
+  const nearby=step&&(step.added.includes(anchor)||step.placements[0].anchor===anchor)
+  if(!step||step.added.length===6||(!tabs&&!nearby)){
+   step={added:[],placements:[],keys:[],done:new Set(done)}
+   steps.push(step)
+  }
+  const keys=joins.map(([,k])=>k)
+  step.added.push(i);step.keys.push(...keys)
+  step.placements.push({i,anchor,keys})
+  rank.set(i,done.size);done.add(i);step.done.add(i)
  }
  return steps
 }
@@ -32,7 +106,7 @@ export function sequence({parts,edges},allowIslands=false){
 // Install upright. Every earlier neighbor owns the tab. The new tile
 // receives sockets on ALL already occupied seams, even in a closed loop.
 export function assignTabs(parts,edges){
- const order=sequence({parts,edges},true).flatMap(step=>step.added)
+ const order=tabOrder(parts,neighbors(parts,edges))
  order.forEach((i,k)=>{parts[i].tabs=[];parts[i].install=k+1})
  const seats=parts.map(t=>seatLocations(t,1))
  for(const [i,j,s] of edges){
