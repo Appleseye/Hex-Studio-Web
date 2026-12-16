@@ -1,0 +1,500 @@
+{
+  "layouts": {
+    "hex-print": [
+      36,
+      84,
+      1,
+      "b2e691509295a6f9d4c5",
+      "643b4d51759dff4d806e"
+    ],
+    "hex-manual": [
+      36,
+      84,
+      1,
+      "440e16fd410ccbf9fb2d",
+      "74234e98afe7498fb5da"
+    ],
+    "hex-mill": [
+      36,
+      84,
+      1,
+      "440e16fd410ccbf9fb2d",
+      "74234e98afe7498fb5da"
+    ],
+    "hex-saw": [
+      36,
+      84,
+      1,
+      "2c2ec35daf1e086d83d5",
+      "ea5c91d5f85ac467c9c6"
+    ],
+    "hex-router": [
+      36,
+      84,
+      1,
+      "2c2ec35daf1e086d83d5",
+      "ee5b3775bba9d359d84c"
+    ],
+    "square-print": [
+      9,
+      12,
+      1,
+      "531b6a202b0d79f1e3a4",
+      "f69e61b157da7bb400f6"
+    ],
+    "square-manual": [
+      9,
+      12,
+      1,
+      "31b3474f24adfd7ab283",
+      "74234e98afe7498fb5da"
+    ],
+    "square-mill": [
+      9,
+      12,
+      1,
+      "31b3474f24adfd7ab283",
+      "74234e98afe7498fb5da"
+    ],
+    "square-saw": [
+      9,
+      12,
+      1,
+      "ed0eb6a7c34e08524f72",
+      "695a283fccd0951e2f6e"
+    ],
+    "square-router": [
+      9,
+      12,
+      1,
+      "ed0eb6a7c34e08524f72",
+      "73b04d3535de8f8c4193"
+    ],
+    "triangle-print": [
+      16,
+      18,
+      1,
+      "fb725649a7a81526ed56",
+      "2b7190c7ce019562d049"
+    ],
+    "triangle-manual": [
+      16,
+      18,
+      1,
+      "2d547c32ba7e27074c6d",
+      "74234e98afe7498fb5da"
+    ],
+    "triangle-mill": [
+      16,
+      18,
+      1,
+      "2d547c32ba7e27074c6d",
+      "74234e98afe7498fb5da"
+    ],
+    "triangle-saw": [
+      16,
+      18,
+      1,
+      "466cdaba2cbb3f3d49d5",
+      "df5f41ce9a2015e2e54f"
+    ],
+    "triangle-router": [
+      16,
+      18,
+      1,
+      "466cdaba2cbb3f3d49d5",
+      "366b39f24f869420d513"
+    ],
+    "mixed-print": [
+      13,
+      28,
+      1,
+      "2a7d83373611928df4f1",
+      "d80105944819f7599299"
+    ],
+    "mixed-manual": [
+      13,
+      28,
+      1,
+      "2a801351273adc5b4c25",
+      "74234e98afe7498fb5da"
+    ],
+    "mixed-mill": [
+      13,
+      28,
+      1,
+      "2a801351273adc5b4c25",
+      "74234e98afe7498fb5da"
+    ],
+    "mixed-saw": [
+      13,
+      28,
+      1,
+      "c6108e37418f3ffbef16",
+      "c4f60402fa085d405905"
+    ],
+    "mixed-router": [
+      13,
+      28,
+      1,
+      "c6108e37418f3ffbef16",
+      "1854b08ee46e014a10b9"
+    ],
+    "strip-print": [
+      28,
+      39,
+      1,
+      "6d8c1235d159ddd1578f",
+      "70cfcb495b8d7407cd35"
+    ],
+    "strip-manual": [
+      28,
+      39,
+      1,
+      "28afdcd4967472bb24c3",
+      "74234e98afe7498fb5da"
+    ],
+    "strip-mill": [
+      28,
+      39,
+      1,
+      "28afdcd4967472bb24c3",
+      "74234e98afe7498fb5da"
+    ],
+    "strip-saw": [
+      28,
+      39,
+      1,
+      "fcd74abf652b0385a188",
+      "ca62ad94d6c0bcd5f719"
+    ],
+    "strip-router": [
+      28,
+      39,
+      1,
+      "fcd74abf652b0385a188",
+      "d19e55f9c4238e2022e6"
+    ],
+    "weave-print": [
+      31,
+      42,
+      1,
+      "1c4f6036bf1a6067abe9",
+      "4f53cda18c2baa0c0354"
+    ],
+    "weave-manual": [
+      31,
+      42,
+      1,
+      "b244ab7843cf7a9800a5",
+      "74234e98afe7498fb5da"
+    ],
+    "weave-mill": [
+      31,
+      42,
+      1,
+      "b244ab7843cf7a9800a5",
+      "74234e98afe7498fb5da"
+    ],
+    "weave-saw": [
+      31,
+      42,
+      1,
+      "299969f61d7f8e58ba8f",
+      "e4c4e7636fcb2a0df1f7"
+    ],
+    "weave-router": [
+      31,
+      42,
+      1,
+      "299969f61d7f8e58ba8f",
+      "5f677e01deb9bbfd8453"
+    ],
+    "twelve-print": [
+      13,
+      30,
+      1,
+      "fbf6074b78f91d4a303b",
+      "4f53cda18c2baa0c0354"
+    ],
+    "twelve-manual": [
+      13,
+      30,
+      1,
+      "63f6f2154de9428b51b2",
+      "74234e98afe7498fb5da"
+    ],
+    "twelve-mill": [
+      13,
+      30,
+      1,
+      "63f6f2154de9428b51b2",
+      "74234e98afe7498fb5da"
+    ],
+    "twelve-saw": [
+      13,
+      30,
+      1,
+      "f6b610aa6f0c45189ba3",
+      "7a9eaa16a9dd100d2356"
+    ],
+    "twelve-router": [
+      13,
+      30,
+      1,
+      "f6b610aa6f0c45189ba3",
+      "3d1c2d0f9c754b9bec56"
+    ],
+    "rhombi-print": [
+      19,
+      24,
+      1,
+      "5ff5b328e4833fe68790",
+      "4f53cda18c2baa0c0354"
+    ],
+    "rhombi-manual": [
+      19,
+      24,
+      1,
+      "4bda7d44aef67a45abb4",
+      "74234e98afe7498fb5da"
+    ],
+    "rhombi-mill": [
+      19,
+      24,
+      1,
+      "4bda7d44aef67a45abb4",
+      "74234e98afe7498fb5da"
+    ],
+    "rhombi-saw": [
+      19,
+      24,
+      1,
+      "5582eb74f2b44638a731",
+      "b9dcb7f474b6e0ab7f34"
+    ],
+    "rhombi-router": [
+      19,
+      24,
+      1,
+      "5582eb74f2b44638a731",
+      "dab9bd3b1bf1c88c3942"
+    ],
+    "grand-print": [
+      25,
+      60,
+      1,
+      "3b0cad4b896deecae4ed",
+      "4f53cda18c2baa0c0354"
+    ],
+    "grand-manual": [
+      25,
+      60,
+      1,
+      "bcbd98a126a418f311b2",
+      "74234e98afe7498fb5da"
+    ],
+    "grand-mill": [
+      25,
+      60,
+      1,
+      "bcbd98a126a418f311b2",
+      "74234e98afe7498fb5da"
+    ],
+    "grand-saw": [
+      25,
+      60,
+      1,
+      "dfb1784c58e91abac00f",
+      "8c1c2bc48c0446d66bf1"
+    ],
+    "grand-router": [
+      25,
+      60,
+      1,
+      "dfb1784c58e91abac00f",
+      "a79bf748874c83bc6d1f"
+    ],
+    "snubs-print": [
+      21,
+      28,
+      1,
+      "e413a9d312f3f8d376d4",
+      "44ddb1123b9f7ede9d4c"
+    ],
+    "snubs-manual": [
+      21,
+      28,
+      1,
+      "a2fa4bd363115a403f89",
+      "74234e98afe7498fb5da"
+    ],
+    "snubs-mill": [
+      21,
+      28,
+      1,
+      "a2fa4bd363115a403f89",
+      "74234e98afe7498fb5da"
+    ],
+    "snubs-saw": [
+      21,
+      28,
+      1,
+      "c534429a944d2c35a90b",
+      "913658cf08ee72e8053a"
+    ],
+    "snubs-router": [
+      21,
+      28,
+      1,
+      "c534429a944d2c35a90b",
+      "fd4fb5e38b772ac238db"
+    ],
+    "snubh-print": [
+      25,
+      30,
+      1,
+      "e15319ff6ba6f1aeeda7",
+      "4f53cda18c2baa0c0354"
+    ],
+    "snubh-manual": [
+      25,
+      30,
+      1,
+      "1ecdfe4d2209ab154e3e",
+      "74234e98afe7498fb5da"
+    ],
+    "snubh-mill": [
+      25,
+      30,
+      1,
+      "1ecdfe4d2209ab154e3e",
+      "74234e98afe7498fb5da"
+    ],
+    "snubh-saw": [
+      25,
+      30,
+      1,
+      "991bb483667bb0dec973",
+      "1787c2a6d1a7d8f7dee9"
+    ],
+    "snubh-router": [
+      25,
+      30,
+      1,
+      "991bb483667bb0dec973",
+      "edb338def5272fd5d6e8"
+    ],
+    "voronoi-print": [
+      21,
+      44,
+      1,
+      "2b8e4526fe9cdafdbd05",
+      "4f53cda18c2baa0c0354"
+    ],
+    "voronoi-manual": [
+      21,
+      44,
+      1,
+      "d0457c2f7509c3b90508",
+      "74234e98afe7498fb5da"
+    ],
+    "voronoi-mill": [
+      21,
+      44,
+      1,
+      "d0457c2f7509c3b90508",
+      "74234e98afe7498fb5da"
+    ],
+    "voronoi-saw": [
+      21,
+      46,
+      1,
+      "f611ce12791aeedc7aa2",
+      "ab2aa9b610d78ce2e45f"
+    ],
+    "voronoi-router": [
+      21,
+      46,
+      1,
+      "f611ce12791aeedc7aa2",
+      "73f419773e54412b3d88"
+    ]
+  },
+  "kits": {
+    "print": {
+      "files": 24,
+      "paths": "38d8811155e8d60fac31",
+      "shapes": "920981972202a044dbd0",
+      "lists": "f6dfda85e87b8ace0860",
+      "pages": [
+        6,
+        5
+      ]
+    },
+    "manual": {
+      "files": 23,
+      "paths": "8d5842f6c0beeddd0e0c",
+      "shapes": "6181c68341ade1f4e0bb",
+      "lists": "86c500306d2247b36cde",
+      "pages": [
+        7,
+        5,
+        6
+      ]
+    },
+    "mill": {
+      "files": 25,
+      "paths": "ce80be2436a0e6b90f54",
+      "shapes": "e1d6ecb2b4f15234882a",
+      "lists": "65de0e1b226276fdbcd8",
+      "pages": [
+        6,
+        5
+      ]
+    },
+    "saw": {
+      "files": 95,
+      "paths": "d47646d2d59406ca8f02",
+      "shapes": "ab8391abe5cc0009afeb",
+      "lists": "bb8a887d4e3b7be2cbd8",
+      "pages": [
+        17,
+        10,
+        11
+      ]
+    },
+    "router": {
+      "files": 82,
+      "paths": "8bcafa0d4a472837f6f7",
+      "shapes": "408ac406f7b90a2e82e0",
+      "lists": "b9619898c7a8dc441a2d",
+      "pages": [
+        10,
+        10,
+        10
+      ]
+    },
+    "blocks": {
+      "files": 87,
+      "paths": "e6a6efcb6e35d6ae2ae3",
+      "shapes": "ef8482068091bf793ad2",
+      "lists": "30c49264c129c5d1d589",
+      "pages": [
+        20,
+        13,
+        12
+      ]
+    },
+    "mini": {
+      "files": 19,
+      "paths": "cb7680c3dd617523c5a4",
+      "shapes": "3496ea090b835b4e6132",
+      "lists": "cc72d31ad54ae7dd26da",
+      "pages": [
+        6,
+        4
+      ]
+    }
+  }
+}

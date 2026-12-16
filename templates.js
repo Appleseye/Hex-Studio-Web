@@ -5,7 +5,7 @@ import {bodyGroups,cutFrame} from './groups.js'
 import {drawingPDF} from './pdf.js'
 import {keyPart,partsForCAM} from './cam.js'
 import {samplePath,keyDepth} from './joints.js'
-import {openBack,lid,uKey,straight,blockDepth} from './fabrication.js'
+import {openBack,lid,uKey,straight,blockDepth,backing} from './fabrication.js'
 import {stockSize,paperInches,sawInches} from './units.js'
 import {vertical} from './wood.js'
 
@@ -21,7 +21,7 @@ const shape=(p,c=ink)=>'<polygon points="'+p.map(([x,y])=>[round(x),round(y)].jo
 
 // Outside face up, cap edge up. A wall's flat template and saw setup
 // must both match before two instances can share a pattern.
-export function patternsFor(d,{parts,edges},inch=false){
+export function patternsFor(d,{parts,edges,list},inch=false){
  d=fitFork(d,parts,edges)
  const groups=new Map()
  function add(id,kind,stock,outline,note,detail=[],setup=[],view={}){
@@ -36,14 +36,14 @@ export function patternsFor(d,{parts,edges},inch=false){
   for(const {part:t,copies} of bodyGroups(parts)){
    const {rotate}=sheetFrame(t)
    const flip=p=>p.map(rotate).map(([x,y])=>[x,-y])
-   const [body]=partsForCAM({...d,numbers:false},t)
+   const [body]=partsForCAM({...d,numbers:false},t,null,list?.tiles[t.i])
    const detail=body.pockets.map(p=>flip(samplePath(p.path,Math.PI/80)))
    const note='Underside up as in view 02 / '+(detail.length?'green pockets '+stockSize(keyDepth(d),inch)+' deep':'no pockets')+(d.numbers?' / see drawing for ID orientation':'')
    for(const {id} of copies)add('T'+id,'Solid blank',t.h,flip(body.path),note,detail)
   }
  }else for(const t of parts){
   const id=t.i+1,{rotate}=cutFrame(t)
-  for(const p of partsForCAM({...d,numbers:false},t)){
+  for(const p of partsForCAM({...d,numbers:false},t,null,list?.tiles[t.i])){
    if(p.wall){
     const {length:w,h,left,right}=p.wall
     const face=rect(w,h)
@@ -68,7 +68,7 @@ export function patternsFor(d,{parts,edges},inch=false){
     const flip=poly=>poly.map(rotate).map(([x,y])=>[x,-y])
     add('B'+id,'Base',p.h,flip(p.path),'Underside up / green pockets '+stockSize(keyDepth(d),inch)+' deep',p.pockets.map(q=>flip(samplePath(q.path))))
    }else{
-    add('P'+id+'-'+(p.pockets[0].seat.side+1),'Backing block',blockDepth(d.thickness),rect(12,10),stockSize(12,inch)+' across rim / bond flush inside before cutting pocket')
+    add('P'+id+'-'+(p.pockets[0].seat.side+1),'Backing block',blockDepth(d.thickness),rect(backing.width,backing.height),stockSize(backing.width,inch)+' across rim / bond flush inside before cutting pocket')
    }
   }
  }

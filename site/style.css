@@ -52,7 +52,7 @@ p{margin:5px 0 18px}#individual{border-bottom:1px solid var(--line);margin-botto
 #tip,#toast{position:absolute;background:#161319;border:1px solid #58474f;padding:8px 12px;border-radius:7px;pointer-events:none;font-size:13px}
 #toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);box-shadow:0 4px 16px #0007;z-index:5}
 dialog{width:min(450px,94vw);border-radius:16px;border:1px solid #54434b;background:#1d191f;padding:26px;color:var(--ink)}
-dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;font-weight:600}dialog p{font-size:15px}dialog button:not(#close){width:100%;margin-top:10px;border:1px solid #4e4149}a{color:var(--peach)}
+dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;font-weight:600}dialog p{font-size:15px}dialog:where(:not(#assembly)) button:not(#close){width:100%;margin-top:10px;border:1px solid #4e4149}a{color:var(--peach)}
 #fallback{padding:100px 25px}#shapePanel>label{margin-top:18px}
 @media(max-width:1120px){.trayTitle{display:none}.tray{gap:8px;padding:12px}#studies{gap:6px}#studies button{min-width:100px;padding-right:7px}.bottom:has(.views:not([hidden])) #hint{display:none}}
 @media(max-width:850px){main{display:block;height:auto}#workspace{height:max(500px,62dvh)}aside{border-left:0;border-top:1px solid var(--line)}#panel{overflow:visible}.project{padding:15px 20px}.name input{font-size:24px}.tray{padding:9px 12px}#studies button,#new{height:49px}header{padding:0 12px;gap:2px;height:58px}header button{padding:8px}header button span,.history{display:none}.brand{margin:0;font-size:19px;gap:6px}.brand img{width:28px}button.primary{padding:9px 12px}.modes{top:12px}.glass button{padding:8px 10px}.bottom{left:50%;right:auto;transform:translateX(-50%);bottom:10px}#hint{white-space:nowrap;max-width:none}.tools{left:8px;top:72px}#drawing:not(:last-child){min-width:0}.split{flex-direction:column}#stage.split{padding:58px 0 52px}.split .tools{display:flex;top:2px;left:4px}.split .tools button{padding:5px}.split .tools button:hover:after{display:none}}
@@ -515,3 +515,39 @@ aside input:checked[type=checkbox]{background:#94432c}
 #bench #exitBench{display:block;border:none;color:#f9dfc2;height:44px;width:auto;margin:0 16px}
 #seeJigs{width:100%;border:1px solid #ad8b70;color:#733820;border-radius:4px;margin:10px 0;padding:10px}
 #aidBox{border-bottom:1px solid #c3ae97;margin-bottom:12px}
+
+#showAssembly{width:100%;margin:0 0 8px;min-height:42px;border-radius:3px;justify-content:center;background:#272329;color:#fff3e5}
+#showAssembly:hover:enabled{background:#433b40}
+#assembly{padding:0;width:min(1000px,96vw);max-width:96vw;max-height:96dvh;overflow:auto;border-color:#67514b;border-radius:10px;background:#201d21;color:#f7eddf;box-shadow:0 18px 90px #05030899}
+#assembly::backdrop{background:#0d0b10dc}
+#assembly h2{font-size:clamp(17px,2.4vw,23px);margin:0;overflow-wrap:anywhere;letter-spacing:-.025em}
+#assembly small{color:#d4c3b5;line-height:1.35}
+#assembly .assemblyHead{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#assembly>.assemblyHead{padding:12px 20px}
+#assembly>.assemblyHead>div{min-width:0}
+#assemblyName{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#assembly .assemblyControls input{margin:0}
+#assemblyViews button[aria-pressed=true]{color:#ffd2ac;background:#68392d}
+#assembly button{width:auto;margin:0;min-height:36px;border:1px solid #594b48;padding:8px 13px;justify-content:center;color:#f6eadd;background:transparent;border-radius:5px;font-size:14px;white-space:nowrap}
+#assembly button:hover:enabled,#assembly button[aria-pressed=true]{background:#68392d;border-color:#ab725e}
+#assembly button:disabled{opacity:.4}
+#assemblyStage{height:clamp(230px,calc(94dvh - 270px),620px);background:radial-gradient(ellipse at 52% 41%,#583338,#2c191f 64%,#190e15);position:relative}
+#assemblyStage canvas{width:100%;height:100%;display:block;touch-action:none}
+#assemblyViews{display:flex;position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1}
+#assemblyViews button{border:0}
+#assembly .assemblyStrip{padding:14px 20px}
+#assemblyCount{color:#f6c59e;white-space:nowrap;font-variant-numeric:tabular-nums}
+#assemblyStatus{font-size:16px;font-weight:550}
+#assembly .assemblyOptions,#assembly .assemblyControls{display:flex;align-items:center;gap:10px;margin:10px 0}
+#assembly .assemblyOptions{flex-wrap:wrap}
+#assemblyStep{flex:1;min-width:0;accent-color:#efaf7b;cursor:ew-resize}
+#assembly .assemblyControls button{font-size:20px;padding:6px 14px;min-width:46px}
+#assemblySource{margin-left:auto;font-size:13px;color:#f5cbac;overflow-wrap:anywhere}
+@media(max-width:600px){
+ #assembly>.assemblyHead,#assembly .assemblyStrip{padding:10px 12px}
+ #assembly button{min-height:42px;font-size:13px;padding:7px 10px}
+ #assemblySource{flex-basis:100%;min-height:19px}
+ #assemblyStage{height:clamp(190px,calc(94dvh - 310px),530px)}
+ #assemblyStatus{font-size:14px}
+ #assembly .assemblyOptions{gap:6px}
+}

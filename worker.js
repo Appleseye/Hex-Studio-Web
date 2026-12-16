@@ -1,26 +1,30 @@
+import {assemblyMeshes} from './assembly-meshes.js'
+import {partsList} from './parts.js'
+import {inspectDesign,checkPlacement} from './checks.js'
 import {inspector} from './inspector.js'
 import {aidFiles} from './aids.js'
 import {patternsFor} from './templates.js'
 import {guidePages} from './guide.js'
 import {filamentPlan,assumptions,report} from './filament.js'
-import {fitFork,forKey,base} from './fabrication.js'
+import {forKey,base} from './fabrication.js'
 import {keySchedules} from './drawings.js'
 import {stockSize} from './units.js'
 import {cutFrame} from './groups.js'
 import {platePlan,plateSTL} from './plates.js'
-import {kitPath} from './folders.js'
+import {kitPlan} from './folders.js'
+import {savedDesign} from './settings.js'
 import {templates} from './templates.js'
-import {isCNC,partsForCAM,camDXF,keyPart} from './cam.js'
+import {partsForCAM,camDXF,keyPart} from './cam.js'
 import {keyDepth} from './joints.js'
 import {finishSheets} from './machining.js'
 import {sheetFiles,sheetPlan} from './sheets.js'
 import {estimate} from './estimate.js'
-import {fork,uKey,seatLocations,straight,capSize,lid,blockDepth,wallSet,panelID,openBack,checkSupports,panels} from './fabrication.js'
+import {fork,uKey,seatLocations,straight,capSize,lid,blockDepth,wallSet,panelID,openBack} from './fabrication.js'
 import {kernel,binary} from './cad.js'
 import {blankSheets,wallSheets,capSheet,panelSchedule,forkSheet,panelSheet,drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
 import {panelFamilies,bodyGroups} from './groups.js'
 import {drawingPDF} from './pdf.js'
-import {markingConflicts,connectionGroups,testPair,validate,resolve,meshKey} from './model.js'
+import {testPair,validate,resolve,meshKey} from './model.js'
 import {zipSync,strToU8} from 'fflate'
 const ready=kernel()
 const benchSource=typeof JIG_SOURCE==='string'?JIG_SOURCE:''
@@ -51,50 +55,45 @@ function map(d,parts,under){
 onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=false}})=>{
  try{
   d=validate(d)
-  const {parts,edges,joint,buildIssue}=resolve(d)
-  if(buildIssue)throw Error(buildIssue)
+  const data=resolve(d),{parts,edges,joint}=data
+  const check=inspectDesign(d,data,{coupon:mode==='fit'})
+  if(check.issues.length)throw Error(check.issues[0].message)
   const builtIn=joint?.integrated
-  if(joint?.error)throw Error(joint.error)
-  const conflicts=mode==='fit'?[]:markingConflicts(d,parts)
-  if(conflicts.length)throw Error('No space for underside numbers on tiles '+conflicts.join(', ')+'. Disable numbers or enlarge the tiles.')
   const design=d
-  if(joint)d={...d,resolvedKey:joint.id}
+  d=check.fit
   const panel=d.method==='panel',stock=panel||d.method==='cnc'
-  const cnc=isCNC(d)
-  const production=panel&&cnc,manual=stock&&!panel&&!cnc
-  const profiles=references||cnc
-  d=fitFork(d,parts,edges)
+  const kit=kitPlan(d,data,{references,aids})
+  const {cnc,production,manual,profiles,lean}=kit
   const u=uKey(d),f=u?fork(d):null
   const open=openBack(d),style=lid(d),cap=capSize(d),blocksNeeded=open&&!u&&blockDepth(d.thickness)>0
-  // Retain dimensioned drawings for manual solids, irregular cuts and pocket setups.
-  const placements=panel&&!cnc&&edges.length>0&&(!u||!!parts[0].joints)
-  const detail=manual||placements||panel&&!cnc&&!!parts[0]?.joints
-  const options={detail,placements,mixed:d.uCount&&d.flatCount}
-  const lean=!references&&!detail
   if(style!=='overlay')d={...d,bevel_enabled:false}
-  if(open)for(const t of parts){panels(t,d.thickness,false);checkSupports(t,d.thickness,d)}
-  const planning=mode==='kit'||mode==='guide'||mode==='filament'||mode==='aids'
-  if(planning&&!parts.length)throw Error('Draw at least one tile before exporting.')
-  if(planning&&connectionGroups({parts,edges})>1)throw Error('Connect all tiles before exporting.')
-  const plan=planning&&panel?sheetPlan(d,{parts,edges}):null
-  if(plan?.oversize.length)throw Error('Oversize blanks '+plan.oversize.join(', '))
-  const layoutPlan=planning&&!stock?platePlan(d,{parts,edges}):null
-  if(layoutPlan?.large.length)throw Error('Tile '+layoutPlan.large[0].id+' exceeds the usable bed or build height.')
+  const planning=mode==='kit'||mode==='guide'||mode==='filament'||mode==='aids'||mode==='assembly'
+  if(planning&&check.layoutError)throw Error(check.layoutError)
+  const list=planning?partsList(d,data):undefined
+  const job={...data,list}
+  const plan=planning&&panel?sheetPlan(d,data,list):null
+  const layoutPlan=planning&&!stock?platePlan(d,data):null
+  const issue=checkPlacement(plan,layoutPlan)
+  if(issue)throw Error(issue.message)
   let filament
-  const guidePDF=groups=>drawingPDF(guidePages({...d,inch,includeAids:aids},{parts,edges,joint,filament},plan||layoutPlan,groups).map(p=>p.svg))
+  const guidePDF=groups=>drawingPDF(guidePages({...d,inch,includeAids:aids},{...job,filament},plan||layoutPlan,groups).map(p=>p.svg))
   const sendGuide=()=>{
    const file=guidePDF()
    return postMessage({mode,id,file,name:(stem||'Studio')+'-Build guide.pdf'},[file.buffer])
   }
   if(mode==='guide'&&stock)return sendGuide()
   const build=await ready
+  if(mode==='assembly'){
+   const {payload,transfer}=assemblyMeshes(build,d,job,plan||layoutPlan)
+   return postMessage({id,mode,...payload},transfer)
+  }
   const measure=v=>stockSize(v,inch)
   const prefix=stem?stem+'-':''
   if(stem&&!/^[\p{L}\p{N}_-]+-v\d+$/u.test(stem))throw Error('Invalid kit name')
   const tileName=id=>'tile-'+String(id).padStart(3,'0')
   if(mode==='aids'){
    if(!panel||!parts.length)throw Error('Choose a panel layout.')
-   const result=aidFiles(build,{...d,inch},{parts,edges},patternsFor(d,{parts,edges},inch),prefix,plan)
+   const result=aidFiles(build,{...d,inch},{parts,edges},patternsFor(d,job,inch),prefix,plan)
    return postMessage(benchSource?{mode,id,html:inspector(result,benchSource)}:{mode,id,...result})
   }
   if(mode==='fit'){
@@ -118,7 +117,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   const meshes=parts.map(t=>{
    if(panel&&references&&mode!=='preview'){
     pieces[t.i]=[]
-    return build(d,t,pieces[t.i])
+    return build(d,t,pieces[t.i],false,list.tiles[t.i])
    }
    const key=meshKey(d,t)
    if(mode==='preview'&&known?.[t.i]===key)return null
@@ -135,7 +134,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   }
   if(mode==='filament')return postMessage({mode,id,filament})
   if(mode==='guide')return sendGuide()
-  const files={'design.hex.json':strToU8(JSON.stringify(design,null,2))}
+  const files={'design.hex.json':strToU8(JSON.stringify(savedDesign(design),null,2))}
   if(!lean)Object.assign(files,{
   'front.svg':strToU8(map(d,parts,false)),'underside.svg':strToU8(map(d,parts,true)),
   'tiles.csv':strToU8('tile,q,r,height_mm,neighbors\n'+parts.map(t=>[t.i+1,t.q,t.r,t.h,edges.filter(([a,b])=>a===t.i||b===t.i).map(([a,b])=>1+(a===t.i?b:a)).join(' ')].join(',')).join('\n'))})
@@ -148,7 +147,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    })
    files['bevels.csv']=strToU8(rows.join('\n'))
   }
-  const patterns=production&&lean?{groups:patternsFor(d,{parts,edges},inch)}:panel||manual?templates(d,{parts,edges},inch,stem):null
+  const patterns=production&&lean?{groups:patternsFor(d,job,inch)}:panel||manual?templates(d,job,inch,stem):null
   const drawingOptions={...d,inch}
   if(panel&&references)files['Workshop summary.txt']=strToU8(d.name+' / Workshop summary\n\n'+estimate(d,{parts,edges},inch,plan).join('\n\n'))
   const sheets=lean?[]:[assembly(drawingOptions,parts,edges.length,groups.length)]
@@ -200,7 +199,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    if(!profiles)continue
    if(cnc){
     if(typeof self!=='undefined')postMessage({mode:'progress',id,progress:'Building STEP '+(i+1)+' / '+parts.length})
-    const items=partsForCAM(d,t,meshes[i])
+    const items=partsForCAM(d,t,meshes[i],list.tiles[i])
     if(!panel||references)await saveCAD(name,items)
     for(const item of items){
      if(item.name?.startsWith('block-')){
@@ -221,7 +220,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
      if(references)files['components/'+name+'/'+piece+'.stl']=binary(mesh,t.h)
      if(piece==='cap'&&!cnc){
       const capViews=views(mesh,t.h-cap)
-      const blank=style==='inset'?wallSet(t,d).map(s=>s.inner):t.points
+      const blank=list.tiles[t.i].panels[0].points
       const {rotate}=cutFrame(t),edges=lines=>lines.map(pair=>pair.map(rotate))
       files['profiles/'+name+'-cap.dxf']=strToU8(profileDXF(blank.map(rotate),{top:edges(capViews.top),base:edges(capViews.base),marks:open&&d.numbers?edges(capViews.marks):[]}))
      }
@@ -284,18 +283,15 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    const seats=['tile,reference_side,center_from_left_mm,'+(open?'depth_from_rim_mm':'depth_from_base_underside_mm')+',key'+(u?',slot_width_mm':'')+',cut_in']
    const blocks=[(production?'id,':'')+'tile,side,center_from_left_mm,width_mm,depth_mm,height_mm']
    const rows=['tile,piece,outer_mm,inner_mm,height_mm,left_from_square_deg,right_from_square_deg,thickness_mm']
-   for(const t of parts){
-    const sides=wallSet(t,d)
-    for(const [label,h] of (open?[['cap',cap]]:[['cap',cap],['base',base]]))rows.push([t.i+1,label,'','','','','',h].join(','))
-    for(const b of seatLocations(t,d.thickness))seats.push([t.i+1,panelID(t.i+1,b.side+1),+b.offset.toFixed(5),u?f.depth:keyDepth(d),u?(d.flatSides[t.i].has(b.side)?'flat-key':'u-key'):straight(d)?'straight':'butterfly',...(u?[f.slot]:[]),open?'rim':'base'].join(','))
-    if(blocksNeeded)for(const b of checkSupports(t,d.thickness,d)){
-     blocks.push([...(production?['P'+(t.i+1)+'-'+(b.side+1)]:[]),t.i+1,panelID(t.i+1,b.side+1),+b.offset.toFixed(5),12,+(blockDepth(d.thickness)).toFixed(5),10].join(','))
-     rows.push([t.i+1,'block-'+panelID(t.i+1,b.side+1),12,12,10,0,0,+(blockDepth(d.thickness)).toFixed(5)].join(','))
+   for(const {t,panels,pads,seats:locations,walls} of list.tiles){
+    for(const p of panels)rows.push([t.i+1,p.kind,'','','','','',p.stock].join(','))
+    for(const b of locations)seats.push([t.i+1,panelID(t.i+1,b.side+1),+b.offset.toFixed(5),u?f.depth:keyDepth(d),u?(d.flatSides[t.i].has(b.side)?'flat-key':'u-key'):straight(d)?'straight':'butterfly',...(u?[f.slot]:[]),open?'rim':'base'].join(','))
+    for(const p of pads){
+     blocks.push([...(production?[p.id]:[]),p.tile,panelID(p.tile,p.side+1),+p.seat.offset.toFixed(5),p.w,+p.stock.toFixed(5),p.h].join(','))
+     rows.push([p.tile,p.localName,p.w,p.w,p.h,0,0,+p.stock.toFixed(5)].join(','))
     }
-    sides.forEach((s,i)=>{
-     const label=panelID(t.i+1,i+1)
+    walls.forEach(({id:label,wall:s,seat})=>{
      if(u&&profiles&&!cnc){
-      const seat=seatLocations(t,d.thickness).find(b=>b.side===i)
       const x=seat?.offset
       const face=[[0,0],...(seat?[[x-f.slot/2,0],[x-f.slot/2,f.depth],[x+f.slot/2,f.depth],[x+f.slot/2,0]]:[]),[s.length,0],[s.length,s.h],[0,s.h]]
       files['wall-faces/'+label+'.dxf']=strToU8(profileDXF(face,{top:[],base:[],label}))
@@ -311,7 +307,10 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
     table.sort((a,b)=>order(a)-order(b))
     table.unshift(header)
    }
-   if(!u&&edges.length)rows.push([(straight(d)?'Straight':'Butterfly')+' key x '+edges.length,straight(d)?'straight-key':'butterfly-key',16,'',straight(d)?8:8.13,0,0,straight(d)?6:6.2].join(','))
+   if(!u&&list.keys.length){
+    const key=list.keys[0]
+    rows.push([(straight(d)?'Straight':'Butterfly')+' key x '+list.keys.length,key.variant+'-key',key.w,'',key.h,0,0,key.stock].join(','))
+   }
    if(u&&d.uCount)rows.push(['U-key x '+d.uCount,'u-key',f.width,f.gap,f.height,0,0,f.keyStock].join(','))
    if(u&&d.flatCount)rows.push(['Flat key x '+d.flatCount,'flat-key',fork(forKey(d,true)).width,'',f.web,0,0,f.keyStock].join(','))
    files['seats.csv']=strToU8(seats.join('\n'))
@@ -362,9 +361,10 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    ${cnc?'<p>STEP and DXF coordinates are in millimeters. Read the Start here file for setup directions. Ignore REF layers.</p>':'<p>DXF profiles are 1:1 in assembled XY, viewed from above. Isolate one layer at a time. STOCK is the nominal closed outline. FACE and BASE are separate surface boundaries and can overlap STOCK. Flip Y for the face-down tile STL. These are references, not toolpaths. Confirm depth, fit, cutter radii and access before machining.</p>'}</header>`+pages.join(''))
   const named={}
 
+  kit.verify(files)
   for(const [path,bytes] of Object.entries(files)){
-   const dest=kitPath(path,prefix,d.method,cnc,options)
-   if(!references&&(dest.startsWith('99 - ')||dest.startsWith('02 - Replacement parts/')))continue
+   const dest=kit.path(path,prefix)
+   if(!kit.keep(dest))continue
    let data=bytes
    if(path==='Drawing set.html'||path==='parts.csv'){
     let s=new TextDecoder().decode(bytes)
@@ -373,7 +373,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
      if(!i)return row
      const cols=row.split(',')
      cols[0]=prefix+cols[0]
-     cols[3]=kitPath(cols[3],prefix,d.method,cnc,options)
+     cols[3]=kit.path(cols[3],prefix)
      return cols.join(',')
     }).join('\n')
     data=strToU8(s)

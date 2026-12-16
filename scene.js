@@ -1,13 +1,12 @@
-import {fitFork,forKey,checkSupports,wallSet,seatLocations,keySummary} from './fabrication.js'
+import {forKey,seatLocations,keySummary} from './fabrication.js'
 import {keyPart} from './cam.js'
 import {surfaceShader} from './surfaces.js'
 import {cutFrame} from './groups.js'
 import {bondLines,keyDepth,samplePath} from './joints.js'
 import {timber,finishUniforms} from './timber.js'
-import {sheetPlan} from './sheets.js'
 import {panelID,straight} from './fabrication.js'
 import {woods,lighting,vertical} from './wood.js'
-import {fork,uKey,lid,capSize,supports,openBack,base,panels,blockDepth} from './fabrication.js'
+import {fork,uKey,lid,capSize,supports,openBack,base,panels,blockDepth,backing} from './fabrication.js'
 import {navigation} from './navigation.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -39,7 +38,7 @@ export function previewGeometry(d,h,t=profile(d.layout,{q:0},d.width)){
 }
 
 // Map face-up sheet coordinates in millimeters to each finished wall.
-function woodCoordinates(g,t,d,placements){
+export function woodCoordinates(g,t,d,placements,piece){
  const capBlank=placements.get('C'+(t.i+1)),baseBlank=placements.get('B'+(t.i+1))
  const {rotate}=cutFrame(t)
  const pos=g.attributes.position,n=g.attributes.normal,uv=new Float32Array(pos.count*2)
@@ -54,19 +53,21 @@ function woodCoordinates(g,t,d,placements){
  for(let j=0;j<pos.count;j+=3){
   let side,best=.82
   for(const wall of walls){
+   if(piece&&wall.blank?.id!==piece)continue
    const dot=n.getX(j)*wall.v-n.getY(j)*wall.u
    // Opposite faces of a regular polygon have parallel grain axes.
    // Break ties by distance to the actual side, including inner walls.
    const dist=Math.abs((pos.getX(j)-wall.x)*wall.v-(pos.getY(j)-wall.y)*wall.u)
    const score=Math.abs(dot)-.03*dist/t.flat
-   if(score>best){side=wall;best=score}
+   if(piece||score>best){side=wall;best=score}
   }
   for(let k=j;k<j+3;k++){
    const x=pos.getX(k),y=pos.getY(k),z=pos.getZ(k)
    const a=side?side.offset+(x-side.x)*side.u+(y-side.y)*side.v:x
-   const blank=side?side.blank:z<base&&baseBlank?baseBlank:capBlank
+   const blank=piece?placements.get(piece):side?side.blank:z<base&&baseBlank?baseBlank:capBlank
    if(blank){
-    const [along,height]=side?[a-side.offset,z-(openBack(d)?0:base)]:rotate([x,y]).map((v,i)=>v-blank.origin[i])
+    const face=blank.origin?rotate([x,y]).map((v,i)=>v-blank.origin[i]):[x,y]
+    const [along,height]=side?[a-side.offset,z-(openBack(d)?0:base)]:face
     uv[k*2]=blank.x+(blank.turn?(blank.netW??blank.w)-height:along)+blank.sheet*319
     uv[k*2+1]=blank.y+(blank.turn?along:height)+blank.sheet*173
     continue
@@ -77,7 +78,7 @@ function woodCoordinates(g,t,d,placements){
  }
  g.setAttribute('fiber',new T.BufferAttribute(uv,2))
 }
-function studioMaterial(t,width,neighbors,detailed,d,surface){
+export function studioMaterial(t,width,neighbors,detailed,d,surface){
  const material=new T.MeshStandardMaterial({color:d.wood?woods[d.wood][0]:t.color,roughness:.68,flatShading:true,vertexColors:detailed})
  if(d.wood)material.userData.finish=finishUniforms(d)
  material.customProgramCacheKey=()=>d.wood?'timber':'plain'
@@ -145,17 +146,34 @@ export function panelKeys(d,{parts,edges}){
  return groups
 }
 
-export function createScene(host,select,hover,onOrbit){
- const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'})
- renderer.setPixelRatio(Math.min(devicePixelRatio,2))
- renderer.shadowMap.enabled=true
- renderer.shadowMap.type=T.PCFShadowMap
- renderer.shadowMap.autoUpdate=false
- const canvas=renderer.domElement
- host.append(canvas)
- const scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,1,10000)
- cam.up.set(0,0,1)
- cam.position.set(500,-700,600)
+export function shadeTriangles(g,t,d){
+ // Bake cavity shading into the actual triangles. This keeps IDs and
+ // socket floors legible even when the camera looks straight inside.
+ const pos=g.attributes.position,norm=g.attributes.normal
+ const depth=uKey(d)?fork(d).depth:keyDepth({...d,resolvedKey:t.resolvedKey})
+ const socketShade=d.method==='panel'?.35:.075
+ const color=new Float32Array(pos.count*3)
+ for(let j=0;j<pos.count;j+=3){
+  const z=(pos.getZ(j)+pos.getZ(j+1)+pos.getZ(j+2))/3
+  const nx=norm.getX(j),ny=norm.getY(j),nz=norm.getZ(j)
+  const interior=nx*pos.getX(j)+ny*pos.getY(j)<t.flat/2-.7
+  let light=1
+  if(nz<-.99){
+   light=z<.01?1.45:Math.abs(z-depth)<.01?socketShade:Math.abs(z-(openBack(d)?t.h-capSize(d)+.6:d.method==='cnc'||d.method==='panel'?.6:t.h-1.8))<.01?.035:.72
+  }else if(nz<.1&&interior)light=.33
+  else if(nz>0&&nz<1)light=1+.18*Math.sin(Math.PI*nz)
+  for(let v=j;v<j+3;v++){
+   const shade=light*(Math.abs(nz)<.1?.64+.36*pos.getZ(v)/t.h:1)
+   if(!d.wood&&light===.035&&parseInt(t.color.slice(3,5),16)<120){
+    const c=new T.Color(t.color)
+    color.set([.9/c.r,.74/c.g,.55/c.b],v*3)
+   }else color.fill(shade,v*3,v*3+3)
+  }
+ }
+ g.setAttribute('color',new T.BufferAttribute(color,3))
+}
+
+export function studioOrbit(cam,canvas,queue){
  const orbit=new OrbitControls(cam,canvas)
  orbit.zoomToCursor=true;orbit.rotateSpeed=.68;orbit.minZoom=.15;orbit.maxZoom=24
  navigation(canvas,(dx,dy)=>orbit.pan(dx,dy),(dx,dy)=>{
@@ -170,6 +188,21 @@ export function createScene(host,select,hover,onOrbit){
   delta.sub(anchor.unproject(cam))
   cam.position.add(delta);orbit.target.add(delta);orbit.update();queue()
  })
+ return orbit
+}
+
+export function createScene(host,select,hover,onOrbit){
+ const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'})
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2))
+ renderer.shadowMap.enabled=true
+ renderer.shadowMap.type=T.PCFShadowMap
+ renderer.shadowMap.autoUpdate=false
+ const canvas=renderer.domElement
+ host.append(canvas)
+ const scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,1,10000)
+ cam.up.set(0,0,1)
+ cam.position.set(500,-700,600)
+ const orbit=studioOrbit(cam,canvas,()=>queue())
  const tiles=new T.Group(),surface={value:0,center:{value:new T.Vector3()},radius:{value:1}}
  // Fixed studio key. A soft bounce under the bench keeps connectors visible.
  const light=new T.DirectionalLight(0xffeee0,3.05)
@@ -180,12 +213,12 @@ export function createScene(host,select,hover,onOrbit){
  const connectors=new T.Group()
  const keyPreview=host.querySelector('#keyPreview'),keyView=host.querySelector('#keyView'),keyContext=host.querySelector('#keyContext')
  connectors.visible=false
- let keyLabel='',backing='',empty=''
+ let keyLabel='',blockLabel='',empty=''
  function showKeys(on){
   connectors.visible=on
   keyView.dataset.installed=String(on)
   keyView.textContent=(on?'Hide ':'Show ')+keyLabel
-  keyContext.textContent=backing||(on?'':empty)
+  keyContext.textContent=blockLabel||(on?'':empty)
   queue()
  }
  const bounce=new T.HemisphereLight(0x000000,0xffead8,.62)
@@ -261,12 +294,11 @@ export function createScene(host,select,hover,onOrbit){
  notice.setAttribute('role','status')
  host.append(pins,notice)
  let issues=[]
- function fitIssues(d){
+ function fitIssues(d,check){
   issues=[];pins.replaceChildren();notice.textContent=''
   if(!uKey(d))return
-  for(const t of parts){
-   try{wallSet(t,d);checkSupports(t,d.thickness,d)}catch{issues.push({t})}
-  }
+  const ids=new Set(Object.values(check.panel).flat())
+  for(const t of parts)if(ids.has(t.i+1))issues.push({t})
   if(!issues.length)return
   notice.classList.add('blocked')
   notice.textContent='Keys hidden · Check '+issues.length+' marked tile'+(issues.length===1?'':'s')
@@ -339,19 +371,19 @@ export function createScene(host,select,hover,onOrbit){
   }
   queue()
  }
- function update(d,data,reset,meshes){
+ function update(d,data,reset,meshes,check,board){
   const rig=d.wood?lighting[d.lightRig||'Studio']:null
   light.color.set(rig?.[0]??0xffeee0);light.intensity=rig?.[1]??3.05
   parts=data.parts
-  d=fitFork(d,parts,data.edges)
-  fitIssues(d)
+  d=check.fit
+  fitIssues(d,check)
   const previous=new Map(tiles.children.map(m=>[m.userData.signature,m]))
   tiles.clear()
 
   const placements=new Map()
-  if(d.wood&&d.method==='panel')try{
-   for(const bin of sheetPlan(d,data).bins)for(const p of bin.items)placements.set(p.id,{...p,sheet:bin.number})
-  }catch{} // Incomplete designs still get a local grain preview.
+  if(board){
+   for(const bin of board.bins)for(const p of bin.items)placements.set(p.id,{...p,sheet:bin.number})
+  }
   const neighbors=parts.map(()=>new Float32Array(6))
   for(const [i,j,s] of data.edges){
    if(d.layout)continue
@@ -379,32 +411,7 @@ export function createScene(host,select,hover,onOrbit){
     g=g.toNonIndexed()
    }else g=previewGeometry(d,t.h,t)
    g.computeVertexNormals()
-   {
-    // Bake cavity shading into the actual triangles. This keeps IDs and
-    // socket floors legible even when the camera looks straight inside.
-    const pos=g.attributes.position,norm=g.attributes.normal
-    const depth=uKey(d)?fork(d).depth:keyDepth({...d,resolvedKey:t.resolvedKey})
-    const socketShade=d.method==='panel'?.35:.075
-    const color=new Float32Array(pos.count*3)
-    for(let j=0;j<pos.count;j+=3){
-     const z=(pos.getZ(j)+pos.getZ(j+1)+pos.getZ(j+2))/3
-     const nx=norm.getX(j),ny=norm.getY(j),nz=norm.getZ(j)
-     const interior=nx*pos.getX(j)+ny*pos.getY(j)<t.flat/2-.7
-     let light=1
-     if(nz<-.99){
-      light=z<.01?1.45:Math.abs(z-depth)<.01?socketShade:Math.abs(z-(openBack(d)?t.h-capSize(d)+.6:d.method==='cnc'||d.method==='panel'?.6:t.h-1.8))<.01?.035:.72
-     }else if(nz<.1&&interior)light=.33
-     else if(nz>0&&nz<1)light=1+.18*Math.sin(Math.PI*nz)
-     for(let v=j;v<j+3;v++){
-      const shade=light*(Math.abs(nz)<.1?.64+.36*pos.getZ(v)/t.h:1)
-      if(!d.wood&&light===.035&&parseInt(t.color.slice(3,5),16)<120){
-       const c=new T.Color(t.color)
-       color.set([.9/c.r,.74/c.g,.55/c.b],v*3)
-      }else color.fill(shade,v*3,v*3+3)
-     }
-    }
-    g.setAttribute('color',new T.BufferAttribute(color,3))
-   }
+   shadeTriangles(g,t,d)
    if(d.wood)woodCoordinates(g,t,d,placements)
    const material=studioMaterial(t,d.width,neighbors[t.i],true,{...d},surface)
    const m=new T.Mesh(g,material)
@@ -418,9 +425,9 @@ export function createScene(host,select,hover,onOrbit){
       if(openBack(d)&&detail){
        if(!uKey(d))for(const b of supports(t,d.thickness)){
         const [a,c,u,v]=b.corners
-        segments.push(...a,10,...c,10,...a,0,...a,10)
+        segments.push(...a,backing.height,...c,backing.height,...a,0,...a,backing.height)
         for(const [p,q] of bondLines(b.corners,d.thickness,straight(d)))segments.push(...p,0,...q,0)
-        for(const [p,q] of [[c,u],[u,v],[v,a]])segments.push(...p,0,...q,0,...p,0,...p,10)
+        for(const [p,q] of [[c,u],[u,v],[v,a]])segments.push(...p,0,...q,0,...p,0,...p,backing.height)
        }
        panels(t,d.thickness,false).forEach(({inner},i)=>{
         segments.push(...t.points[i],0,...inner,0,...inner,0,...inner,z1)
@@ -455,7 +462,7 @@ export function createScene(host,select,hover,onOrbit){
   if(d.method==='panel'&&data.edges.length&&!issues.length&&tiles.children.every(m=>m.userData.detail)){
    connectors.add(...panelKeys(d,data))
    const n=data.edges.length
-   backing=openBack(d)&&!uKey(d)&&blockDepth(d.thickness)?2*n+' backing blocks':''
+   blockLabel=openBack(d)&&!uKey(d)&&blockDepth(d.thickness)?2*n+' backing blocks':''
    empty=uKey(d)?'Empty slots':'Empty pockets'
    keyLabel=uKey(d)?keySummary(d):n+(straight(d)?' straight':' butterfly')+' key'+(n===1?'':'s')
    keyView.style.setProperty('--key-color',d.flatCount?d.uCount?'linear-gradient(90deg,#e1ad68 50%,#71dacc 50%)':'#71dacc':'#e1ad68')

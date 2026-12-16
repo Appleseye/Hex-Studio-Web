@@ -1,5 +1,6 @@
+import {buildFields} from './settings.js'
 import {capSize,fork,marksInside,markRects,openBack,seatLocations,uKey,rimJoin} from './fabrication.js'
-import {sizes,densities,selectKey,printLength,deepPrint,printPad,printIssue,panelPocketIssue} from './joints.js'
+import {sizes,densities,selectKey,printLength,deepPrint,printPad,printProblem,panelPocketIssue} from './joints.js'
 import {connect} from './voronoi.js'
 import {assignTabs} from './assembly.js'
 import {periodic} from './periodic.js'
@@ -165,12 +166,13 @@ export function miniPrint(d){
 }
 // File schema is shared by custom designs and presets. Never infer it from a study.
 const designFields=new Set([
- 'schema_version','name','pattern','palette','fluted','numbers','bevel_enabled','tiles','integrated',...Object.keys(limits),
- 'stockForm','boardWidth','boardLength','increment','capStock','keyStock','slotFit','solidMode','printSize','printJoint','keySize','material','levels','wood','stain','strength','sheen','lightRig','grain','sheetMode','cncGap','bit','kerf','wrap','lid','join','method','thickness','layout','plate'
+ ...buildFields,...Object.keys(limits),'schema_version','name','pattern','palette','fluted','numbers',
+ 'bevel_enabled','bevelPaused','tiles','increment','printSize','levels','layout'
 ])
 // Old saved files assumed a fixed 6 mm cap. Only migrate at the file/storage boundary.
 export function restoreDesign(input){
- const d=validate(input?.method==='panel'&&input.stockForm===undefined?{...input,stockForm:'board'}:input)
+ let d=validate(input?.method==='panel'&&input.stockForm===undefined?{...input,stockForm:'board'}:input)
+ if(input.bevel_enabled&&!d.bevel_enabled)d={...d,bevelPaused:true}
  // Existing miniature kits without a preference used separate keys.
  if(deepPrint(d)&&input.integrated===undefined&&resolve(d).joint.id===8)return {...d,integrated:false}
  if(d.method==='panel'&&input.capStock===undefined&&d.lid!=='miter')return {...d,capStock:6}
@@ -179,6 +181,7 @@ export function restoreDesign(input){
 export function validate(d){
  const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Check the .hex.json file.')}
  check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>designFields.has(k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
+ check(d.bevelPaused===undefined||d.bevelPaused===true&&d.method==='panel'&&['miter','inset'].includes(d.lid)&&!d.bevel_enabled)
  check(d.method===undefined||['print','cnc','panel'].includes(d.method))
  check(d.keySize===undefined||typeof d.keySize==='string'&&(Object.hasOwn(sizes,d.keySize)||['autoIn','autoMM'].includes(d.keySize)))
  check(d.material===undefined||typeof d.material==='string'&&Object.hasOwn(densities,d.material))
@@ -299,14 +302,15 @@ export function resolve(d){
   d.method==='panel'?panelPocketIssue(d,parts):d.method==='cnc'&&d.numbers&&parts.some(t=>t.h<=.6+(d.bevel_enabled?d.bevel_height:0))?'Increase height for the recessed numbers.':undefined
  if(joint)for(const t of parts)t.resolvedKey=joint.id
  if(deepPrint(d)){
-  const issue=printIssue(d,parts,joint.id)
-  if(issue)joint.error=issue
+  const issue=printProblem(d,parts,joint.id)
+  if(issue){joint.error=issue.message;joint.problem=issue}
  }
  if(compact&&d.integrated!==false&&!joint.error&&links.length){
   assignTabs(parts,links)
   joint.integrated=true
  }
- return {parts,edges:links,joint,buildIssue,layout:d.layout,seed:d.seed,irregularity:d.irregularity}
+ const buildField=stockIssue?(stockIssue.h<=d.bevel_height?'r-bevel_height':'r-bevel_width'):d.method==='panel'?'r-width':'r-minimum'
+ return {parts,edges:links,joint,buildIssue,buildField,layout:d.layout,seed:d.seed,irregularity:d.irregularity}
 }
 
 export function meshKey(d,t){

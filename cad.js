@@ -1,9 +1,10 @@
+import {panelTile} from './parts.js'
 import {shoePath,beltRidges,reliefRadius,reliefSlot} from './belt.js'
 import {jigMarks,grooveMarks} from './jigMarks.js'
 import init from 'manifold-3d'
 import {filamentModel} from './filament.js'
 import {tabSpec} from './assembly.js'
-import {markRects,fork,uKey,lid,capSize,straight,wallSet,blockDepth,openBack,panels,base as bottom,supports,panelID} from './fabrication.js'
+import {markRects,fork,uKey,lid,capSize,straight,wallSet,blockDepth,openBack,panels,base as bottom,backing} from './fabrication.js'
 import {printPad,deepPrint,keyDepth,keyScale,samplePath,butterfly,stripKey} from './joints.js'
 import {slotProfile,keyProfile} from './fabrication.js'
 export const radius=1.8
@@ -22,7 +23,7 @@ export async function kernel(){
   }
   return snugPaths.get(scale)
  }
- function build(d,t,pieces,clip=false){
+ function build(d,t,pieces,clip=false,record){
   if(t?.resolvedKey)d={...d,resolvedKey:t.resolvedKey}
   const owned=[],keep=o=>(owned.push(o),o)
   const section=p=>keep(new C([p]))
@@ -44,7 +45,7 @@ export async function kernel(){
    if(stock){
     union.push(add(body))
     if(d.method==='panel'){
-     const inside=section(wallSet(t,d).map(s=>s.inner))
+     const inside=section((record?.sides??wallSet(t,d)).map(s=>s.inner))
      if(openBack(d)){
       const hollow=move(keep(inside.extrude(h-cap+.02)),-.02)
       union[0]=keep(union[0].subtract(hollow))
@@ -58,7 +59,7 @@ export async function kernel(){
    // Keep the roof and the 45 degree transition. On short tiles the
    // ramp terminates in the face instead of extending beyond it.
    let pad
-   if(openBack(d))pad=cube([blockDepth(d.thickness)+.2,12,10],[a-d.thickness-blockDepth(d.thickness),-6,0])
+   if(openBack(d))pad=cube([blockDepth(d.thickness)+.2,backing.width,backing.height],[a-d.thickness-blockDepth(d.thickness),-backing.width/2,0])
    else if(!stock){
     const {reach,half,radius:r,roof}=printPad(keyScale(d))
     const footprint=[[a,-half],[a,half]]
@@ -111,7 +112,7 @@ export async function kernel(){
    if(pieces&&d.method==='panel'){
     // Build each blank in assembled coordinates. Apply the same recesses as
     // the bonded model, including seats crossing a wall and backing block.
-    const open=openBack(d),walls=wallSet(t,d)
+    const group=record??panelTile(d,t),walls=group.sides
     const prism=(points,z,height)=>move(keep(section(points).extrude(height)),z)
     const save=(name,blank)=>{
      const part=tools?keep(blank.subtract(tools)):blank
@@ -123,13 +124,11 @@ export async function kernel(){
     const inner=walls.map(s=>s.inner)
     save('cap',style==='miter'?hull([...inner.map(p=>at(p,h-cap)),...t.points.map(p=>at(p,h))]):
      style==='inset'?prism(inner,h-cap,cap):bh?add([lid,body[1]]):lid)
-    if(!open)save('base',keep(shell.extrude(bottom)))
-    walls.forEach((wall,i)=>{
-     const j=(i+1)%t.n
-     const quad=[t.points[i],t.points[j],walls[j].inner,wall.inner],z=open?0:bottom
-     save(panelID(t.i+1,i+1),style==='miter'?hull([...quad.map(p=>at(p,z)),...quad.map((p,k)=>at(p,k<2?h:h-cap))]):prism(quad,z,wall.h))
-    })
-    if(open&&!u)for(const b of supports(t,d.thickness))save('block-'+panelID(t.i+1,b.side+1),prism(b.corners,0,10))
+    if(group.panels[1])save('base',keep(shell.extrude(group.panels[1].stock)))
+    for(const {localName,points,z,wall} of group.walls){
+     save(localName,style==='miter'?hull([...points.map(p=>at(p,z)),...points.map((p,k)=>at(p,k<2?h:h-cap))]):prism(points,z,wall.h))
+    }
+    for(const pad of group.pads)save(pad.localName,prism(pad.points,pad.z,pad.h))
    }
    if(!result.volume())throw Error('Empty mesh')
    if(clip){

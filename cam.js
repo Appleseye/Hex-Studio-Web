@@ -1,4 +1,5 @@
-import {fork,uKey,lid,straight,wallSet,openBack,seatLocations,capSize,checkSupports,panelID} from './fabrication.js'
+import {fork,uKey,lid,straight,openBack,seatLocations} from './fabrication.js'
+import {panelTile} from './parts.js'
 import {butterfly,keyScale,keyDepth,stripKey} from './joints.js'
 import {slotProfile,keyProfile} from './fabrication.js'
 export const isCNC=d=>d.method==='cnc'&&d.solidMode!=='manual'||(d.method==='panel'&&d.sheetMode==='cnc')
@@ -40,18 +41,19 @@ const placed=(path,{x,y,angle})=>{
  const a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a)
  return path.map(([u,v,b])=>[x+c*u-s*v,y+s*u+c*v,b||0])
 }
-export function partsForCAM(d,t,mesh){
+export function partsForCAM(d,t,mesh,record){
  const panel=d.method==='panel',open=openBack(d),style=lid(d),h=t.h
- const walls=panel?wallSet(t,d):[],inner=walls.map(w=>w.inner)
- const outline=t.points,top=style==='inset'?inner:outline
+ const group=panel?(record??panelTile(d,t)):null
+ const inner=group?.sides.map(w=>w.inner),[topPiece,bottom]=group?.panels??[]
+ const top=topPiece?.points??t.points
  const bw=d.bevel_enabled&&style==='overlay'?d.bevel_width:0
- const cap={name:panel?'cap':'body',path:top,z:panel?h-capSize(d):0,h:panel?capSize(d):h}
+ const cap={name:panel?'cap':'body',path:top,z:topPiece?.z??0,h:topPiece?.stock??h}
  if(bw){cap.bevel=d.bevel_height;cap.face=top.map(p=>p.map(x=>x*(1-2*bw/t.flat)))}
  if(style==='miter')cap.bottom=inner
- const parts=[cap],base=panel&&!open?{name:'base',path:outline,h:9,z:0}:cap
+ const parts=[cap],base=bottom?{name:'base',path:bottom.points,h:bottom.stock,z:bottom.z}:cap
  if(base!==cap)parts.push(base)
  if(d.numbers)base.marks=marks(mesh,base.z+.6)
- const seats=seatLocations(t,d.thickness||1),u=uKey(d)
+ const seats=group?.seats??seatLocations(t,d.thickness||1),u=uKey(d)
  const wing=straight(d)?stripKey(d,.1):butterfly(keyScale(d),.1)
  // Clip the symmetric cutter at its waist for a closed, single-side DXF.
  const half=straight(d)?[[0,4.1],...(wing.length===8?wing.slice(5):[wing[3]]),wing[0],[0,-4.1]]:
@@ -59,11 +61,9 @@ export function partsForCAM(d,t,mesh){
  const pockets=seats.map(seat=>({seat,full:placed(wing,seat),path:placed(half,seat),depth:keyDepth(d)}))
  if(!open)base.pockets=pockets
  if(panel){
-  walls.forEach((s,i)=>{
-   const j=(i+1)%t.n,path=[outline[i],outline[j],inner[j],inner[i]],name=panelID(t.i+1,i+1)
-   const part={name,path,z:open?0:9,h:s.h}
+  for(const {localName:name,points:path,z,wall:s,seat} of group.walls){
+   const part={name,path,z,h:s.h}
    if(style==='miter')part.drop=d.thickness
-   const seat=seats.find(p=>p.side===i)
    if(open&&seat){
     if(u){
      const f=fork(d),{slot,depth}=f,a=seat.offset-slot/2
@@ -74,9 +74,9 @@ export function partsForCAM(d,t,mesh){
    }
    part.wall=s
    parts.push(part)
-  })
-  if(open&&!u)for(const b of checkSupports(t,d.thickness,d)){
-   parts.push({name:'block-'+panelID(t.i+1,b.side+1),z:0,h:10,path:b.corners,pockets:pockets.filter(p=>p.seat.side===b.side)})
+  }
+  for(const pad of group.pads){
+   parts.push({name:pad.localName,z:pad.z,h:pad.h,path:pad.points,pockets:pockets.filter(p=>p.seat.side===pad.side)})
   }
  }
  return parts

@@ -1,4 +1,5 @@
-const key='hexstudio:navigation'
+import {storagePrefix} from './settings.js'
+const key=storagePrefix+'navigation'
 let mode='auto'
 try{mode=localStorage.getItem(key)||mode}catch{}
 export function navigationPreference(select){

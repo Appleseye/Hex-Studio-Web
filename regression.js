@@ -1,0 +1,43 @@
+// Reference created against 23524ec. Never overwrite it during normal tests.
+import {createHash} from 'node:crypto'
+import {readFileSync,writeFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import {unzipSync} from 'fflate'
+import {gallery} from './gallery.js'
+import {families} from './periodic.js'
+import {resolve,validate,connectionGroups} from './model.js'
+import {sheetPlan} from './sheets.js'
+import {platePlan} from './plates.js'
+
+const stamp=value=>createHash('sha256').update(JSON.stringify(value,(_,x)=>typeof x==='number'?+x.toFixed(6):x)).digest('hex').slice(0,20)
+const layouts=[undefined,'square','triangle','mixed','strip','weave',...Object.keys(families),'voronoi']
+const panel={method:'panel',thickness:6.35,plate:false,lid:'miter',join:'flat',stockForm:'board',boardLength:810,boardWidth:550,kerf:3.175,bit:6.35}
+const variants={print:{method:'print',printJoint:'deep'},manual:{method:'cnc',solidMode:'manual'},mill:{method:'cnc',solidMode:'cnc'},saw:{...panel,sheetMode:'saw'},router:{...panel,sheetMode:'cnc'}}
+const refs={layouts:{},kits:{}}
+for(const layout of layouts){
+ const base={...gallery(layout)[0],...(layout==='voronoi'?{seed:1,irregularity:45}:{}),width:layout==='voronoi'?320:130,minimum:64,maximum:120}
+ for(const [method,opt] of Object.entries(variants)){
+  const d=validate({...base,...opt}),data=resolve(d)
+  const {parts,edges,joint}=data
+  const plan=d.method==='panel'?sheetPlan(d,data):method==='print'?platePlan(d,data):null
+  refs.layouts[(layout||'hex')+'-'+method]=[parts.length,edges.length,connectionGroups(data),stamp([parts.map(t=>[t.x,t.y,t.points,t.h,t.sides,t.tabs]),edges,joint]),stamp(plan?.bins.map(b=>b.items.map(i=>[i.id,i.x,i.y,i.w,i.h,i.shape]))||null)]
+ }
+}
+globalThis.onmessage=null
+let result
+globalThis.postMessage=m=>{if(m.mode!=='progress')result=m}
+await import('./worker.js')
+for(const [method,opt] of Object.entries({...variants,blocks:{...panel,join:'butterfly',thickness:3},mini:{...variants.print,integrated:true,width:28,minimum:16,maximum:20,numbers:false}})){
+ const d=validate({...gallery()[0],tiles:[{q:0,r:0},{q:1,r:0},{q:0,r:1}],width:112,minimum:62,maximum:110,name:'Baseline',...opt})
+ result=null
+ await onmessage({data:{id:1,mode:'kit',d,stem:'Baseline-v001',references:true,inch:method==='saw'}})
+ assert.ok(result?.file,method+' '+result?.error)
+ const zip=unzipSync(result.file)
+ const names=Object.keys(zip).sort()
+ const fingerprint=ext=>stamp(names.filter(n=>ext.test(n)).map(n=>[n,createHash('sha256').update(zip[n]).digest('hex')]))
+ refs.kits[method]={files:names.length,paths:stamp(names),shapes:fingerprint(/\.(stl|dxf)$/i),lists:fingerprint(/\.csv$/i),pages:names.filter(n=>/\.pdf$/i.test(n)).map(n=>(Buffer.from(zip[n]).toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length)}
+}
+const target=new URL('./baseline-23524ec.json',import.meta.url)
+if(process.argv.includes('--record'))writeFileSync(target,JSON.stringify(refs,null,2)+'\n',{flag:'wx'})
+else assert.deepEqual(refs,JSON.parse(readFileSync(target,'utf8')))
+console.log(Object.keys(refs.layouts).length+' geometry and placement snapshots, '+Object.keys(refs.kits).length+' exported kits matched.')

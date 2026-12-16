@@ -148,6 +148,7 @@
     </div>
     <div id="budget" hidden><b></b><div></div><details><summary>Materials &amp; setups</summary><div id="breakdown"></div></details></div>
     <button class="primary" id="kit" aria-describedby="reason checks">Download STL kit</button>
+    <button id="showAssembly" type="button">Preview assembly</button>
     <button id="guide">Download build guide PDF</button>
     <div id="fitBox" hidden><button id="testFit" aria-describedby="fitNote">Download test fit</button><small id="fitNote"></small></div>
     <div id="checks" role="status"></div>
@@ -198,6 +199,7 @@
      <div id="species"></div>
      <div id="woodFinish" hidden>
       <label>Wall grain<select id="grain"><option value="vertical">Vertical</option><option value="horizontal">Horizontal</option><option value="mixed">Mixed · alternate tiles</option></select></label>
+      <small id="grainEffect">Wall grain also changes how panels are laid out for cutting.</small>
       <div class="row"><small>Stain</small><small id="stainName"></small></div><div id="stains"></div>
       <div id="stainAmount"></div>
       <small>Surface finish</small>
@@ -229,6 +231,29 @@
   <div id="status"><i data-lucide="check"></i><span id="saved">Saved in this browser</span></div>
  </aside>
 </main>
+<dialog id="assembly" aria-labelledby="assemblyTitle">
+ <div class="assemblyHead"><div><small id="assemblyName"></small><h2 id="assemblyTitle">Assembly</h2></div>
+ <button type="button" id="assemblyClose" aria-label="Close assembly preview">Close</button></div>
+ <div id="assemblyStage">
+  <div class="glass" id="assemblyViews">
+   <button type="button" data-pose="Angle">Angle</button><button type="button" data-pose="Top">Top</button><button type="button" data-pose="Base">Underside</button>
+  </div>
+ </div>
+ <div class="assemblyStrip">
+  <div class="assemblyHead"><b id="assemblyStatus" aria-live="polite"></b><span id="assemblyCount"></span></div>
+  <div class="assemblyControls">
+   <button id="assemblyPrev" aria-label="Previous stage">←</button>
+   <input type="range" id="assemblyStep" aria-label="Assembly stage" min="1" step="1">
+   <button id="assemblyNext" aria-label="Next stage">→</button>
+  </div>
+  <div class="assemblyOptions">
+   <button type="button" id="assemblyAll">Show complete</button>
+   <button type="button" id="assemblyExplode" aria-pressed="false">Explode tile</button>
+   <span id="assemblySource" aria-live="polite"></span>
+  </div>
+  <small>Drag to orbit · Tap a part for its ID</small>
+ </div>
+</dialog>
 <dialog id="library" aria-labelledby="libTitle">
  <div class="libHead"><h2 id="libTitle">Choose a tiling</h2><button id="libClose" aria-label="Close layouts"><i data-lucide="x"></i></button></div>
  <div id="layouts"></div><small class="legend">Numbers show the sides of each polygon as you go around one corner.</small>

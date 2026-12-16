@@ -20,7 +20,10 @@ jobs:
           node-version: 24
       - run: npm install -g pnpm@11.25.0 --ignore-scripts
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: node test.js && node build.js
+      - run: node test.js && node foundation.test.js
+      - run: node build.js
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: node browser.test.js
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
         with:
           path: dist

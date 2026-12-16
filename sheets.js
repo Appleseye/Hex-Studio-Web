@@ -1,13 +1,9 @@
 import {cncPlan,setupFor} from './machining.js'
-import {keyProfile,slotProfile} from './fabrication.js'
-import {samplePath} from './joints.js'
 import {shopLayout} from './keyRuns.js'
-import {fitFork,base,forKey,inchKeys} from './fabrication.js'
-import {cutFrame} from './groups.js'
+import {inchKeys} from './fabrication.js'
+import {partsList} from './parts.js'
 import {contours,polyline} from './cam.js'
 import {stockSize,shopSize,paperInches,roughMark} from './units.js'
-import {vertical} from './wood.js'
-import {checkSupports,blockDepth,wallSet,capSize,lid,openBack,seatLocations,panelID,straight,uKey,fork} from './fabrication.js'
 
 export const sheetWidth=2438.4,sheetHeight=1219.2
 // X is always parallel to the grain. Switching rip direction never rotates the lumber.
@@ -16,49 +12,6 @@ export const boardLimits=d=>d.stockForm==='board'
  :{W:sheetWidth,H:sheetHeight,lumber:false}
 const round=x=>+x.toFixed(6)
 const rect=(w,h)=>[[0,0],[w,0],[w,h],[0,h]]
-function blank(id,stock,kind,points,group){
- const x=Math.min(...points.map(p=>p[0])),y=Math.min(...points.map(p=>p[1]))
- const shape=points.map(([a,b])=>[a-x,b-y])
- return {id,stock,kind,shape,group,w:Math.max(...shape.map(p=>p[0])),h:Math.max(...shape.map(p=>p[1]))}
-}
-function blanks(d,{parts,edges}){
- d=fitFork(d,parts,edges)
- const list=[],w=d.thickness??3,u=uKey(d)
- for(const t of parts){
-  const id=t.i+1,sides=wallSet(t,d)
-  const {rotate,degrees,c,s}=cutFrame(t)
-  const plate=(name,stock,kind,points)=>{
-   const path=points.map(rotate)
-   list.push({...blank(name+id,stock,kind,path),degrees,c,s,
-    back:kind==='cap'&&(lid(d)==='miter'||openBack(d)&&d.numbers),
-    front:kind==='cap'&&lid(d)==='overlay'&&!!(d.bevel_enabled&&d.bevel_width),
-    origin:path[0].map((_,i)=>Math.min(...path.map(p=>p[i])))})
-  }
-  plate('C',capSize(d),'cap',lid(d)==='inset'?sides.map(s=>s.inner):t.points)
-  if(!openBack(d))plate('B',base,'base',t.points)
-  if(openBack(d)&&!u)for(const b of checkSupports(t,w,d)){
-   list.push(blank('P'+id+'-'+(b.side+1),blockDepth(w),'pad',rect(12,10)))
-  }
-  const slots=u?seatLocations(t,w):[]
-  sides.forEach((s,i)=>{
-   const slot=slots.find(b=>b.side===i),p=rect(s.length,s.h)
-   if(slot){
-    const f=fork(d),path=slotProfile(slot.offset-f.slot/2,f)
-    p.splice(1,0,...(f.relief?samplePath(path):path))
-   }
-   const turn=vertical(d,t.i)
-   list.push({...blank(panelID(id,i+1),w,'wall',turn?p.map(([x,y])=>[s.h-y,x]):p,id),turn})
-  })
- }
- for(let i=0;i<edges.length;i++){
-  const f=u&&fork(forKey(d,d.plan[i].flat))
-  const p=u?(f.relief?samplePath(keyProfile(f)):f.outline):rect(16,straight(d)?8:8.13)
-  const key=blank('K'+(i+1),u?fork(d).keyStock:straight(d)?6:6.2,'key',p)
-  if(u||straight(d))key.repeatKey=u?(d.plan[i].flat?'flat':'u'):'straight'
-  list.push(key)
- }
- return list
-}
 // Rows are full rips, followed by crosscuts. CNC runs use the long grain axis.
 function pack(W,H,items,across,wrap,gap,margin,groupPlates=false,byHeight=false,span=across?H:W,isolateKeys=false){
  const width=span-2*margin,height=(across?W:H)-2*margin
@@ -144,12 +97,12 @@ function stockBounds(items,margin,{W,H,lumber}){
  }
  return {boardW:extent('x','w',W),boardH:extent('y','h',H)}
 }
-export function sheetPlan(d,data){
+export function sheetPlan(d,data,list=partsList(d,data)){
  const limits=boardLimits(d),{W,H,lumber}=limits
  const cnc=d.sheetMode==='cnc',machining=cnc?cncPlan(d,data.parts):null
  const gap=cnc?machining.gap:d.kerf??3,margin=cnc?Math.max(machining.bit,gap/2)+5:0
  const wrap=cnc&&d.wrap!==false,groups=new Map(),bins=[],splits=[],oversize=[]
- const stockBlanks=blanks(d,data),cutBlanks=cnc?stockBlanks:stockBlanks.map(rough)
+ const stockBlanks=list.items,cutBlanks=cnc?stockBlanks:stockBlanks.map(rough)
  for(const p of cutBlanks){
   if(!groups.has(p.stock))groups.set(p.stock,[])
   groups.get(p.stock).push(p)

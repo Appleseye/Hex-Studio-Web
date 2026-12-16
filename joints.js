@@ -31,15 +31,15 @@ export const keyNote=d=>d?.method==='cnc'?keySize(d).join(' x ')+' mm (length x 
 // Check every wall except the opening, the other pockets and the ID.
 // Reserve the full socket support on both sides so switching the joint
 // preference never changes the tile dimensions. Voronoi tests during connect.
-export function printIssue(d,parts,id){
+export function printProblem(d,parts,id){
  const pad=printPad(id/16),bevel=d.bevel_enabled&&d.bevel_width?d.bevel_height:0
  for(const t of parts){
   const tile='Tile '+(t.i+1)
-  if(t.flat<=4.8)return tile+' needs more width for two walls.'
-  if(t.h<=2.4)return tile+' needs more height for the top face.'
+  if(t.flat<=4.8)return {tile:t.i+1,field:'r-width',message:tile+' needs more width for two walls.'}
+  if(t.h<=2.4)return {tile:t.i+1,field:'r-minimum',message:tile+' needs more height for the top face.'}
   if(!t.sides.length)continue
-  if(t.h+1e-6<Math.max(keyDepth({resolvedKey:id})+2.4,pad.roof+bevel))return tile+' needs more height above the joint. Raise the tile or reduce the bevel.'
-  if(id===8&&!t.joints&&!fits(t,seatLocations(t,1),{},[id,0],pad,.1))return tile+' needs more width for the butterfly sockets.'
+  if(t.h+1e-6<Math.max(keyDepth({resolvedKey:id})+2.4,pad.roof+bevel))return {tile:t.i+1,field:'r-minimum',message:tile+' needs more height above the joint. Raise the tile or reduce the bevel.'}
+  if(id===8&&!t.joints&&!fits(t,seatLocations(t,1),{},[id,0],pad,.1))return {tile:t.i+1,field:'r-width',message:tile+' needs more width for the butterfly sockets.'}
  }
 }
 function fits(t,seats,d,[length,depth],pad,margin=Math.max(1,length*.04)){

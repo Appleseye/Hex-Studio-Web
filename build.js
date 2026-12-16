@@ -39,6 +39,11 @@ let html=readFileSync('dist/index.html','utf8')
 for(const file of ['style.css','app.js']){
  html=html.replace(file,publish(file))
 }
+if(process.argv.includes('--local')){
+ const label='V6.5 · 01'
+ html=html.replace('<title>Hex Studio · V6</title>','<title>Local review '+label+' · Hex Studio</title>')
+  .replace('<span class="version">V6</span>','<span class="localReview">Local review<b>'+label+'</b></span>')
+}
 writeFileSync('dist/index.html',html)
 
 // Build the example independently so its models load only on the CNC page.
@@ -48,14 +53,22 @@ const example='dist/cnc/index.html'
 writeFileSync(example,readFileSync(example,'utf8').replace('src="viewer.js"', 'src="'+publish('cnc/viewer.js').slice(4)+'"'))
 
 const review=process.argv.includes('--review')
+let exampleData=''
+if(review&&process.argv.includes('--local')&&process.env.HEX_REVIEW_DESIGN){
+ const {restoreDesign}=await import('./model.js')
+ const example=JSON.parse(readFileSync(process.env.HEX_REVIEW_DESIGN,'utf8'))
+ restoreDesign(example)
+ const defaults={example,inch:process.env.HEX_REVIEW_UNITS==='in'}
+ exampleData='<script type="application/json" id="reviewDefaults">'+JSON.stringify(defaults).replaceAll('<','\\u003c')+'</script>'
+}
 if(review||process.argv.includes('--offline')){
  let path=process.argv[process.argv.indexOf('--offline')+1]||'../V6/Hex Studio V6.html',version
  if(review){
-  const dir='../V6/Local reviews'
+  const dir=process.env.HEX_REVIEW_DIR||'../V6/Local reviews'
   mkdirSync(dir,{recursive:true})
   let n=0
   do{
-   version='V6.'+String(++n).padStart(3,'0')
+   version=process.argv.includes('--local')?'V6.5 - '+String(++n).padStart(2,'0'):'V6.'+String(++n).padStart(3,'0')
    path=dir+'/Hex Studio - Local review '+version+'.html'
   }while(existsSync(path))
  }
@@ -69,7 +82,7 @@ if(review||process.argv.includes('--offline')){
   .replace('<span class="version">V6</span>',badge=>review?'<span class="localReview">Local review<b>'+version+'</b></span>':badge)
   .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+readFileSync('site/style.css','utf8').replace('display.woff2',data('display.woff2','font/woff2'))+'</style>')
   .replaceAll('mark.svg',data('mark.svg','image/svg+xml'))
-  .replace('<script type="module" src="app.js"></script>',()=>'<script type="module">globalThis.offlineWorker=URL.createObjectURL(new Blob(['+JSON.stringify(worker).replaceAll("<","\\u003c")+'],{type:"text/javascript"}));globalThis.thumbs='+JSON.stringify(Object.fromEntries(['Vortex','Caldera','Drift'].map(n=>[n,data(n.toLowerCase()+'.jpg','image/jpeg')])))+';globalThis.credits="'+data('licenses.txt','text/plain')+'";'+readFileSync('dist/app.js','utf8')+'</script>')
+  .replace('<script type="module" src="app.js"></script>',()=>exampleData+'<script type="module">globalThis.offlineWorker=URL.createObjectURL(new Blob(['+JSON.stringify(worker).replaceAll("<","\\u003c")+'],{type:"text/javascript"}));globalThis.thumbs='+JSON.stringify(Object.fromEntries(['Vortex','Caldera','Drift'].map(n=>[n,data(n.toLowerCase()+'.jpg','image/jpeg')])))+';globalThis.credits="'+data('licenses.txt','text/plain')+'";'+readFileSync('dist/app.js','utf8')+'</script>')
  writeFileSync(path,page,review?{flag:'wx'}:{})
  console.log(path)
 }

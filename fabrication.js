@@ -1,5 +1,10 @@
 export const methods={print:'3D PRINT',cnc:'SOLID STOCK',panel:'PANEL CONSTRUCTION'}
 export const base=9
+export const backing=Object.freeze({width:12,height:10})
+// Error codes identify the physical constraint independently of the displayed text.
+function problem(code,message){
+ return Object.assign(new Error(message),{code})
+}
 export const openBack=d=>d.method==="panel"&&d.plate===false
 export const lid=d=>d.method==='panel'?d.lid||'overlay':'overlay'
 // All three open-rim profiles share one slot setup.
@@ -160,15 +165,15 @@ export function marksInside(t,outline,inset=0){
  })
 }
 export function wallSet(t,d){
- if(bevelConflict(d))throw Error('Bevel height must be less than cap thickness. Reduce the bevel or use thicker stock.')
+ if(bevelConflict(d))throw problem('bevel','Bevel height must be less than cap thickness. Reduce the bevel or use thicker stock.')
  const top=capSize(d)
  const walls=panels(t,d.thickness,d.plate,lid(d)==='overlay'?top:0)
- if(openBack(d)&&d.numbers&&!marksInside(t,walls.map(s=>s.inner)))throw Error('Tile '+(t.i+1)+' lacks room for its underside number. Enlarge tile or disable numbers.')
+ if(openBack(d)&&d.numbers&&!marksInside(t,walls.map(s=>s.inner)))throw problem('marks','Tile '+(t.i+1)+' lacks room for its underside number. Enlarge tile or disable numbers.')
  const inside=t.h-(openBack(d)?0:base)-top
  // Reserve backing-block height only where an actual block is required.
  const block=openBack(d)&&!uKey(d)&&t.sides.length&&blockDepth(d.thickness)>0
  const pocket=openBack(d)&&!uKey(d)&&t.sides.length>0
- if(inside<=0||block&&inside<10||pocket&&inside<=6.2)throw Error('Tile '+(t.i+1)+' needs more height for the cap or backing block.')
+ if(inside<=0||block&&inside<backing.height||pocket&&inside<=6.2)throw problem('low','Tile '+(t.i+1)+' needs more height for the cap or backing block.')
  return walls
 }
 export function stockVolume(t){
@@ -178,7 +183,7 @@ export function stockVolume(t){
  },0))*t.h/2
 }
 export function panels(t,thickness,plate=true,top=thickness){
- if(!Number.isFinite(thickness)||thickness<1||thickness>24)throw Error('Use 1 to 24 mm side stock.')
+ if(!Number.isFinite(thickness)||thickness<1||thickness>24)throw problem('short','Use 1 to 24 mm side stock.')
  const p=t.points
  const corners=p.map(([x,y],i)=>{
   const [a,b]=p[(i+t.n-1)%t.n],[c,d]=p[(i+1)%t.n]
@@ -189,7 +194,7 @@ export function panels(t,thickness,plate=true,top=thickness){
  })
  return corners.map(({length,angle,trim,inner},i)=>{
   const end=corners[(i+1)%t.n],short=length-trim-end.trim
-  if(short<.1)throw Error('Tile '+(t.i+1)+' has a short edge. Reduce side thickness or change the layout.')
+  if(short<.1)throw problem('short','Tile '+(t.i+1)+' has a short edge. Reduce side thickness or change the layout.')
   return {length,short,inner,left:angle,right:end.angle,h:t.h-(plate?base:0)-top,profile:[[0,0],[length,0],[length-end.trim,thickness],[trim,thickness]]}
  })
 }
@@ -203,7 +208,7 @@ export function seatLocations(t,thickness,u=false,slot=thickness+.2,leg=thicknes
   const nx=Math.cos(r),ny=Math.sin(r)
   const x=j?.x??nx*t.flat/2,y=j?.y??ny*t.flat/2
   const at=(depth,w)=>[x-depth*nx-w*ny,y-depth*ny+w*nx]
-  const half=u?slot/2:6,end=u?thickness+leg+.2:thickness+blockDepth(thickness)
+  const half=u?slot/2:backing.width/2,end=u?thickness+leg+.2:thickness+blockDepth(thickness)
   const corners=[at(thickness,-half),at(thickness,half),at(end,half),at(end,-half)]
   const side=t.points.findIndex(([a,b],i)=>{
    const [u,v]=t.points[(i+1)%t.n]
@@ -221,15 +226,15 @@ export function checkSupports(t,thickness,d){
  const f=u?fork(d):null
  const flat=d?.flatSides?.[t.i]
  const height=u&&(flat?.size===t.sides.length||d.join==='flat'?f.web:f.height)
- if(u&&t.sides.length&&t.h-capSize(d)+1e-5<height+1)throw Error('Tile '+(t.i+1)+' needs at least '+ +(height+capSize(d)+1).toFixed(5)+' mm height.')
+ if(u&&t.sides.length&&t.h-capSize(d)+1e-5<height+1)throw problem('low','Tile '+(t.i+1)+' needs at least '+ +(height+capSize(d)+1).toFixed(5)+' mm height.')
  const blocks=u?seatLocations(t,thickness,true,f.slot,f.leg).filter(p=>{
   if(d.join!=='flat'&&!flat?.has(p.side))return true
   // Even without a prong the full through-slot must stay within both miters.
   const wall=panels(t,thickness,false)[p.side]
-  if(p.offset-f.slot/2<=wall.profile[3][0]||p.offset+f.slot/2>=wall.profile[2][0])throw Error('Tile '+(t.i+1)+' slot reaches a miter. Choose thinner key stock.')
+  if(p.offset-f.slot/2<=wall.profile[3][0]||p.offset+f.slot/2>=wall.profile[2][0])throw problem('blocked','Tile '+(t.i+1)+' slot reaches a miter. Choose thinner key stock.')
   return false
  }):supports(t,thickness)
- const fail=()=>{throw Error('Tile '+(t.i+1)+' lacks space for a joint. Use a bottom plate or enlarge the tile.')}
+ const fail=()=>{throw problem('blocked','Tile '+(t.i+1)+' lacks space for a joint. Use a bottom plate or enlarge the tile.')}
  for(const [i,{corners,side}] of blocks.entries()){
   t.points.forEach(([a,b],j)=>{
    if(j===side)return

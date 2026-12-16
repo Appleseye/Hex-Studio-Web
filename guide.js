@@ -1,3 +1,4 @@
+import {construction} from './process.js'
 import {margin,gap} from './plates.js'
 import {usage,report} from './filament.js'
 import {keyPart,partsForCAM} from './cam.js'
@@ -736,13 +737,6 @@ function profileRows(d,rows){
  }).join('')
 }
 
-function keyLocations(d,{parts,edges}){
- const seats=parts.map(t=>seatLocations(t,d.thickness||1))
- return edges.map(([i,j,s],k)=>{
-  const t=parts[i],p=seats[i][t.sides.indexOf(s)]
-  return {x:t.x+p.x,y:t.y+p.y,a:p.angle*Math.PI/180,size:Math.min(t.flat,parts[j].flat),flat:d.plan?.[k]?.flat}
- })
-}
 function mapArt(d,parts,seams,step,area,front=false){
  const sign=front||parts[0].tabs?-1:1,points=t=>move(t.points,t.x,t.y).map(([x,y])=>[x,y*sign])
  const f=fit(parts.flatMap(points),...area)
@@ -1620,7 +1614,7 @@ export function guidePages(d,data,plan,patterns){
  d=fitFork(data.joint?{...d,resolvedKey:data.joint.id}:d,parts,edges)
  const panel=d.method==='panel',print=!panel&&d.method!=='cnc'
  const method=(panel?(plan.cnc?'CNC PANELS':'PANELS'):print?'3D PRINT':'SOLID STOCK')+'   /   '+(d.inch?'INCHES':'MILLIMETERS')
- const pages=[],steps=sequence(data),seams=keyLocations(d,data)
+ const pages=[],{steps,seams}=construction(d,data,plan)
  const builtIn=!!parts[0].tabs,connections=plural(edges.length,builtIn?'built-in tab':'key')
  const name=String(d.name||'Untitled').replace(/[\x00-\x1f]/g,' ').slice(0,38)
  const add=(stage,title,sub,art)=>pages.push({title,stage,art:heading(title,sub)+art})
