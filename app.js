@@ -25,7 +25,7 @@ import {sizes,densities,keyDepth} from './joints.js'
 import {stockSize,levelInches,inches,parseInches,inchGrid,snapGrid} from './units.js'
 import {cncNotes} from './machining.js'
 import {isCNC} from './cam.js'
-import {cncIssue,cncSpace,machines} from './cnc-space.js'
+import {cncCheck,cncSpace,machines} from './cnc-space.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
 // Optional first-run example for a standalone review. Stored edits always win.
@@ -780,15 +780,25 @@ $('cncProfile').replaceChildren(new Option('No machine limits',''),...Object.ent
 $('cncProfile').onchange=e=>{
  const id=e.target.value,space=cncSpace(d)||[304.8,304.8,76.2]
  begin();remember()
- if(id==='custom')cncAxes.forEach((key,i)=>d[key]=space[i])
+ // Seed a new custom setup from the current router only once. Saved limits
+ // may reserve room for workholding even on a larger machine.
+ if(id==='custom')cncAxes.forEach((key,i)=>d[key]??=space[i])
  if(id)d.cncProfile=id
  else delete d.cncProfile
  refresh()
 }
-for(const key of cncAxes)$(key).onchange=e=>{
- const v=mm(inch?parseInches(e.target.value):Number(e.target.value))
- if(!Number.isFinite(v)||v<=0||v>1e5){message('Enter a positive travel up to '+stockSize(1e5,inch)+'.');controls();return}
- changeDesign(key,v)
+for(const key of cncAxes){
+ const field=$(key)
+ field.onkeydown=e=>{if(e.key==='Enter')field.blur()}
+ field.onchange=()=>{
+  const v=mm(inch?parseInches(field.value):Number(field.value))
+  if(!Number.isFinite(v)||v<=0||v>1e5){
+   field.value=inch?inches(d[key]):d[key]
+   message('Invalid travel. '+key.at(-1)+' stays at '+stockSize(d[key],inch)+'. Enter a positive value up to '+stockSize(1e5,inch)+'.')
+   return
+  }
+  changeDesign(key,v)
+ }
 }
 function cncControls(){
  $('cncBox').hidden=!isCNC(d)
@@ -1330,9 +1340,11 @@ function review(){
  let invalid=false
  const machineCheck=plan=>{
   if(!isCNC(fit)||!fit.cncProfile)return
-  const error=cncIssue(fit,data,plan)
+  const {error,turn}=cncCheck(fit,data,plan)
   if(error){invalid=true;flag('cncProfile','Review CNC limits',error)}
+  if(turn)$('methodHelp').textContent=turn
   $('reviewMethod').textContent+=' · '+(machines[fit.cncProfile]?.[0]||'Custom')+' · '+cncDims(cncSpace(fit))
+  return error
  }
  if(!panel)machineCheck()
  if(panel){
@@ -1387,16 +1399,18 @@ function review(){
  $('budget').hidden=!panel||invalid||!parts.length
  if(!$('budget').hidden){
   const plan=boards()
-  machineCheck(plan)
+  const limitError=machineCheck(plan)
   if(plan.cnc&&!plan.oversize.length)lines.push(...cncNotes(fit,plan,v=>stockSize(v,inch)))
   if(plan.oversize.length){
    invalid=true
    const minDim=n=>stockSize(Math.ceil(n*(inch?64/25.4:10)-1e-6)/(inch?64/25.4:10),inch)
    const ids=plan.oversize.slice(0,4).join(', ')+(plan.oversize.length>4?' and '+(plan.oversize.length-4)+' more':'')
-   lines.push('Oversize blanks · '+ids+'. Minimum stock for this grain direction · '+minDim(plan.neededWidth)+' wide × '+minDim(plan.neededLength)+' long. Choose larger stock, change grain or reduce part size.')
+   lines.push('Oversize blanks · '+ids+'. '+(limitError?
+    'Minimum area with cutter margins · X '+minDim(plan.neededLength)+' × Y '+minDim(plan.neededWidth)+'.':
+    'Minimum stock for this grain direction · '+minDim(plan.neededWidth)+' wide × '+minDim(plan.neededLength)+' long. Choose larger stock, change grain or reduce part size.'))
   }
   if(plan.oversize.length)flag(checkPlacement(plan).field,plan.limits.lumber?'Review board size':'Edit dimensions',lines.at(-1))
-  if(plan.wrap)lines.push(plan.splits.length?plan.splits.length+' wall runs split. See breakdown.':'All wall runs continuous.')
+  if(plan.wrap&&!plan.oversize.length)lines.push(plan.splits.length?plan.splits.length+' wall runs split. See breakdown.':'All wall runs continuous.')
   const [stock,area,...more]=estimate(d,data,inch,plan)
   $('budget').firstElementChild.textContent=stock
   $('budget').children[1].textContent=area

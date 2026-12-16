@@ -19,6 +19,7 @@ import {panelFamilies,cutFrame} from './groups.js'
 import {patternsFor} from './templates.js'
 import {paperInches,sawInches,roughMark,inches,tapeMark} from './units.js'
 import {butterfly,keyScale,samplePath,keyDepth,keySize} from './joints.js'
+import {cncCheck} from './cnc-space.js'
 
 const geoKey=values=>JSON.stringify(values,(_,v)=>typeof v==="number"?+v.toFixed(7):v)
 const round=x=>+x.toFixed(3)
@@ -268,19 +269,23 @@ function cncBoard(d,bin,add){
    art+=line(lerp(.22),lerp(.78),accent,2.8)
   }
   const [x,y]=point([p.x+p.w/2,p.y+p.h/2]),w=p.w*view.k,h=p.h*view.k
-  const stacked=wall&&w<63&&h>w*.64,lines=stacked?p.id.split('-'):[p.id]
-  const font=Math.min(15,(w-3)/(.64*lines[0].length),h/(lines.length*1.3))
-  // A U has no material in its center. Put its ID on the bridge where it fits.
-  const bridge=p.repeatKey==='u'?fork(d).web*view.k:0
-  const cy=bridge?y+(back?-1:1)*(h-bridge)/2:y
-  const writeID=size=>lines.map((s,i)=>mono(x,cy+size*(.32+1.07*(i-(lines.length-1)/2)),s,size,navy,'middle')).join('')
-  if(font<10||bridge&&bridge<font){
+  // Keep labels clear of the slot and its reliefs, including turned walls
+  // and the mirrored release face. U-key IDs sit on the bridge.
+  const slot=wall&&p.seat&&uKey(d)?fork(d):null
+  const inset=slot?(slot.depth+(slot.relief||0))*view.k:0
+  const bridge=p.repeatKey==='u'?fork(d):null
+  const usableW=w-(p.turn?inset:0)
+  const usableH=bridge?(bridge.web-(bridge.relief||0))*view.k:h-(p.turn?0:inset)
+  const cx=x-(w-usableW)/2,cy=y+(back?1:-1)*(bridge?-1:1)*(h-usableH)/2
+  const stacked=wall&&usableW<63&&usableH>usableW*.64,lines=stacked?p.id.split('-'):[p.id]
+  const font=Math.min(15,(usableW-3)/(.64*lines[0].length),usableH/(lines.length*1.3))
+  const writeID=size=>lines.map((s,i)=>mono(cx,cy+size*(.32+1.07*(i-(lines.length-1)/2)),s,size,navy,'middle')).join('')
+  if(font<10){
    // Label the outer columns in the free space beside a narrow nest.
    const side=x<348?-1:1,edge=x+side*w/2,end=348+side*211
    const clear=side*(end-edge)>30&&!items.some(q=>q!==p&&
     q.y<p.y+p.h/2&&q.y+q.h>p.y+p.h/2&&side*(q.x-p.x)>0)
-   const tiny=Math.min(font,bridge||Infinity)
-   const fallback=tiny>=3?writeID(tiny):''
+   const fallback=font>=3?writeID(font):''
    if(clear)tags[side>0?1:0].push({x:edge,y,id:p.id,fallback})
    else{art+=fallback;small=true}
   }else art+=writeID(font)
@@ -1508,6 +1513,7 @@ function printHandoff(d,{parts,edges,filament},{bins},add){
 function solidHandoff(d,data,patterns,add){
  const {parts,edges}=data
  const manual=d.solidMode==='manual',n=edges.length
+ const {turn}=cncCheck(d,data)
  const bevel=d.bevel_enabled&&d.bevel_width
  const face=bevel?(d.layout==='voronoi'?'Top bevel width varies along the outline. Height '+precise(d,d.bevel_height)+'.':
   'Top bevel   '+precise(d,d.bevel_width,d.bevel_height)+' wide × high.'):'Keep the top edges square.'
@@ -1516,7 +1522,7 @@ function solidHandoff(d,data,patterns,add){
   manual?['Open Patterns and drawings','Match each P number to the index in Templates - Letter.pdf. Make the quantity shown once.',
    'Print selected pages at Actual size on US Letter and check both scale bars.']:
    ['Open CNC models','Make one of each tile STEP.'+(n?' Repeat the single key model '+n+' times total.':''),'Import solids in millimeters. Each model has its own origin, finished face up.'],
-  ['Finished dimensions', 'Sizes give the bounding rectangle and finished thickness. Allow extra stock for your setup.',face+' '+marks],
+  ['Finished dimensions',turn||'Sizes give the bounding rectangle and finished thickness. Allow extra stock for your setup.',face+' '+marks],
   manual?['Underside   /   View 02','Use Drawing set.pdf, view 02. Keep the underside up when transferring green pocket outlines.',
    'Use the dimensioned drawing for angles, pocket depths and orientation. The finished face is opposite.']:
    ['CAM setup','Register the top and underside to the same datum. Check cutter access, inside radii and stock allowance.',

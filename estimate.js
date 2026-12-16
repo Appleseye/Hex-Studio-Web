@@ -83,7 +83,7 @@ export function estimate(d,{parts,edges},inch=false,plan=sheetPlan(d,{parts,edge
  if(blocks)tips.push('U-keys remove the backing blocks if there is room.')
  return [
   (walls+parts.length*(open?1:2)+keys+blocks)+' pieces   ·   ~'+(mass*(inch?2.20462:1)).toFixed(1)+(inch?' lb':' kg'),
-  (oversize?'Oversize stock needed':total+' '+noun+(total===1?'':'s'))+'   ·   '+(blankArea/(inch?92903.04:1e6)).toFixed(1)+(inch?' ft²':' m²')+' of blanks',
+  (oversize?'Blanks exceed layout limits':total+' '+noun+(total===1?'':'s'))+'   ·   '+(blankArea/(inch?92903.04:1e6)).toFixed(1)+(inch?' ft²':' m²')+' of blanks',
   walls+' walls · '+parts.length+' caps'+(open?'':' · '+parts.length+' bases')+' · '+keys+' keys'+(blocks?' · '+blocks+' blocks':''),
   cuts.size+' unique wall cuts · '+caps.size+' cap patterns · '+keys*2+' seats',
   ...stockLines,

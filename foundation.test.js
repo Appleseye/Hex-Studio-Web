@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {gallery} from './gallery.js'
-import {cncIssue,cncSpace} from './cnc-space.js'
+import {cncCheck,cncIssue,cncSpace} from './cnc-space.js'
 import {resolve,validate,restoreDesign} from './model.js'
 import {applyJointChoice,historyFor} from './editor.js'
 import {kitPlan} from './folders.js'
@@ -201,6 +201,15 @@ let tested=0
  assert.equal(sheetPlan({...custom,sheetMode:'saw'},data).limits.W,2438.4)
  assert.match(cncIssue({...custom,method:'cnc'},data),/Tile/)
  assert.equal(cncIssue({...custom,method:'cnc',solidMode:'manual'},data),undefined)
+ const solid={...custom,method:'cnc',cncX:115,cncY:135,cncZ:120}
+ assert.match(cncCheck(solid,data).turn,/Rotate T1, T2, T3/)
+ assert.deepEqual(cncCheck({...solid,cncX:135,cncY:115},data),{})
+ assert.match(cncIssue({...solid,cncY:115},data),/XY travel/)
+ assert.match(cncIssue({...solid,cncZ:30},data),/Z travel/)
+ const narrow={...custom,cncZ:10,cncY:90}
+ assert.match(cncIssue(narrow,data,sheetPlan(narrow,data)),/CNC Y travel/)
+ assert.equal(cncIssue({...narrow,method:'print'},data),undefined)
+ assert.equal(cncIssue({...narrow,sheetMode:'saw'},data,sheetPlan({...narrow,sheetMode:'saw'},data)),undefined)
 }
 for(const layout of [undefined,'square','triangle','mixed','strip','weave',...Object.keys(families),'voronoi']){
  for(const v of variants){
