@@ -1,4 +1,5 @@
 import {buildFields} from './settings.js'
+import {machines} from './cnc-space.js'
 import {capSize,fork,marksInside,markRects,openBack,seatLocations,uKey,rimJoin} from './fabrication.js'
 import {sizes,densities,selectKey,printLength,deepPrint,printPad,printProblem,panelPocketIssue} from './joints.js'
 import {connect} from './voronoi.js'
@@ -199,6 +200,8 @@ export function validate(d){
  check(d.stockForm===undefined||['board','sheet'].includes(d.stockForm))
  for(const value of [d.boardWidth,d.boardLength])check(value===undefined||Number.isFinite(value)&&value>0&&value<=1e5)
  check(d.sheetMode===undefined||['saw','cnc'].includes(d.sheetMode))
+ check(d.cncProfile===undefined||typeof d.cncProfile==='string'&&(d.cncProfile==='custom'||Object.hasOwn(machines,d.cncProfile)))
+ for(const v of [d.cncX,d.cncY,d.cncZ])check(v===undefined&&d.cncProfile!=='custom'||Number.isFinite(v)&&v>0&&v<=1e5)
  check(d.wrap===undefined||typeof d.wrap==='boolean')
  check(d.cncGap===undefined||Number.isFinite(d.cncGap)&&d.cncGap>=0&&d.cncGap<=300)
  for(const value of [d.kerf,d.bit])check(value===undefined||Number.isFinite(value)&&value>=.1&&value<=30)

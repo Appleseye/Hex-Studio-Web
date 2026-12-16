@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {gallery} from './gallery.js'
+import {cncIssue,cncSpace} from './cnc-space.js'
 import {resolve,validate,restoreDesign} from './model.js'
 import {applyJointChoice,historyFor} from './editor.js'
 import {kitPlan} from './folders.js'
@@ -186,6 +187,21 @@ assert.equal(checkPlacement({limits:{lumber:true,H:90},neededWidth:95,oversize:[
 const variants=[{method:'print',printJoint:'deep'},{method:'cnc',solidMode:'manual'},{method:'cnc',solidMode:'cnc'},
  {...panel,sheetMode:'saw'},{...panel,sheetMode:'cnc'}]
 let tested=0
+{
+ const d=validate({...trio,...panel,sheetMode:'cnc',cncProfile:'sd110',stockForm:'sheet'})
+ const data=resolve(d),p=sheetPlan(d,data)
+ assert.deepEqual(cncSpace(d),[304.8,330.2,76.2])
+ assert.ok(p.bins.length>1&&!p.oversize.length)
+ assert.ok(p.bins.every(b=>b.boardW<=304.8&&b.boardH<=330.2))
+ assert.equal(cncIssue(d,data,p),undefined)
+ const custom=validate({...d,cncProfile:'custom',cncX:304.8,cncY:304.8,cncZ:5})
+ assert.match(cncIssue(custom,data,sheetPlan(custom,data)),/stock/)
+ assert.throws(()=>validate({...custom,cncX:0}))
+ assert.ok(sheetPlan({...custom,cncX:30},data).oversize.length)
+ assert.equal(sheetPlan({...custom,sheetMode:'saw'},data).limits.W,2438.4)
+ assert.match(cncIssue({...custom,method:'cnc'},data),/Tile/)
+ assert.equal(cncIssue({...custom,method:'cnc',solidMode:'manual'},data),undefined)
+}
 for(const layout of [undefined,'square','triangle','mixed','strip','weave',...Object.keys(families),'voronoi']){
  for(const v of variants){
   const d=validate(applyJointChoice({...gallery(layout)[0],...(layout==='voronoi'?{seed:1,irregularity:45}:{}),width:layout==='voronoi'?320:130,bed_x:580,bed_y:580,minimum:64,maximum:120,...v}))

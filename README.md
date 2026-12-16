@@ -39,6 +39,8 @@ Switch **mm / in** beside the assembled dimensions. Type a fraction like `2 1/2`
 
 ## Make a physical piece
 
+For CNC panels or solid stock, choose a **CNC machine** in Build. The Shark SD110 and SD120 presets use [Next Wave’s published travel](https://nextwavecnc.com/shark-cnc-comparison/). Switch to **Custom travel** to reserve room for your setup. Panel layouts use the smaller of the available stock and machine travel on each axis. Precut larger stock to the listed sizes. Solid stock checks individual part bounds. Verify cutter reach, clamps and clearances in CAM.
+
 In **Export to real life**, choose **Preview assembly** to step through the build. For a saw-cut panel design with a regular hexagon, **Preview build process → Corners** shows how the first cap registers against each stop as the blank changes shape. Choose **Replay turn** to see the next orientation again. The sled is schematic. Check workholding and clearance on your own equipment.
 
 Choose a method in **Build**, then select **Export to real life → Download build guide PDF**. Each kit includes the illustrated guide and an editable design. Extract the ZIP and open the **00 - Start here** PDF. Match the IDs to the assembly diagrams. See [how to open a saved design or import tables into Google Sheets](docs/workshop.md#opening-your-files).

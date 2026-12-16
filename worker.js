@@ -2,6 +2,7 @@ import {makeCapReview} from './cap-process.js'
 import {assemblyMeshes} from './assembly-meshes.js'
 import {partsList} from './parts.js'
 import {inspectDesign,checkPlacement} from './checks.js'
+import {cncIssue} from './cnc-space.js'
 import {inspector} from './inspector.js'
 import {aidFiles} from './aids.js'
 import {patternsFor} from './templates.js'
@@ -75,6 +76,8 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   const plan=planning&&panel?sheetPlan(d,data,list):null
   const layoutPlan=planning&&!stock?platePlan(d,data):null
   const issue=checkPlacement(plan,layoutPlan)
+  const machineError=planning&&cncIssue(d,data,plan)
+  if(machineError)throw Error(machineError)
   if(issue)throw Error(issue.message)
   let filament
   const guidePDF=groups=>drawingPDF(guidePages({...d,inch,includeAids:aids},{...job,filament},plan||layoutPlan,groups).map(p=>p.svg))

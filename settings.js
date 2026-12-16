@@ -1,5 +1,6 @@
 // Saved on the design and carried over when switching to a new study.
 export const buildFields=Object.freeze([
+ 'cncProfile','cncX','cncY','cncZ',
  'stockForm','boardWidth','boardLength','method','material','solidMode',
  'bed_x','bed_y','bed_z','printJoint','integrated','keySize',
  'plate','thickness','capStock','lid','join','wood','stain','strength','sheen','lightRig','grain',

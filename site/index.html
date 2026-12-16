@@ -122,6 +122,15 @@
      <small id="slotInfo"></small>
     </div>
     </div>
+    <div id="cncBox" hidden>
+     <label>CNC machine<select id="cncProfile"></select></label>
+     <div id="cncAxes" hidden>
+      <label class="row"><span>X · length</span><input type="text" id="cncX"></label>
+      <label class="row"><span>Y · width</span><input type="text" id="cncY"></label>
+      <label class="row"><span>Z · height</span><input type="text" id="cncZ"></label>
+     </div>
+     <small id="cncHint"></small>
+    </div>
     <label class="toggle" id="showKeyOption" hidden>Show installed keys<input id="showKeys" type="checkbox" autocomplete="off"></label>
     <small id="stockInfo"></small>
     <details id="markOptions"><summary>Underside numbers <span id="markState"></span></summary>

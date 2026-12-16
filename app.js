@@ -25,6 +25,7 @@ import {sizes,densities,keyDepth} from './joints.js'
 import {stockSize,levelInches,inches,parseInches,inchGrid,snapGrid} from './units.js'
 import {cncNotes} from './machining.js'
 import {isCNC} from './cam.js'
+import {cncIssue,cncSpace,machines} from './cnc-space.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
 // Optional first-run example for a standalone review. Stored edits always win.
@@ -773,6 +774,37 @@ function solidControls(){
  $('solidJoint').textContent=data.edges.length&&!data.joint.error?'Butterfly keys · '+dims+' each':''
 }
 $('stockForm').onchange=e=>changeDesign('stockForm',e.target.value)
+const cncAxes=['cncX','cncY','cncZ']
+const cncDims=values=>values.map(v=>inch?inches(v):+v.toFixed(4)).join(' × ')+(inch?' in':' mm')
+$('cncProfile').replaceChildren(new Option('No machine limits',''),...Object.entries(machines).map(([id,[name]])=>new Option(name,id)),new Option('Custom travel','custom'))
+$('cncProfile').onchange=e=>{
+ const id=e.target.value,space=cncSpace(d)||[304.8,304.8,76.2]
+ begin();remember()
+ if(id==='custom')cncAxes.forEach((key,i)=>d[key]=space[i])
+ if(id)d.cncProfile=id
+ else delete d.cncProfile
+ refresh()
+}
+for(const key of cncAxes)$(key).onchange=e=>{
+ const v=mm(inch?parseInches(e.target.value):Number(e.target.value))
+ if(!Number.isFinite(v)||v<=0||v>1e5){message('Enter a positive travel up to '+stockSize(1e5,inch)+'.');controls();return}
+ changeDesign(key,v)
+}
+function cncControls(){
+ $('cncBox').hidden=!isCNC(d)
+ if(!isCNC(d))return
+ $('cncProfile').value=d.cncProfile||''
+ $('cncAxes').hidden=d.cncProfile!=='custom'
+ const space=cncSpace(d)
+ if(!space){$('cncHint').textContent='Select a router or enter usable X, Y and Z travel.';return}
+ cncAxes.forEach((key,i)=>{
+  $(key).previousElementSibling.textContent=['X · length','Y · width','Z · height'][i]+(inch?' (in)':' (mm)')
+  if(document.activeElement!==$(key))$(key).value=inch?inches(space[i]):+space[i].toFixed(6)
+ })
+ const {W,H}=boardLimits(d)
+ const note=d.method==='panel'?'Precut stock to at most '+cncDims([Math.min(W,space[0]),Math.min(H,space[1])])+'. Grain follows X.':'Individual part bounds only. Allow for cutter clearance.'
+ $('cncHint').textContent='XYZ · '+cncDims(space)+'. '+note+' Check clamps and tool reach in CAM.'
+}
 for(const id of ['boardWidth','boardLength'])$(id).onchange=e=>{
  const value=mm(inch?parseInches(e.target.value):Number(e.target.value))
  if(!Number.isFinite(value)||value<=0||value>1e5){message('Enter a positive board dimension up to '+stockSize(1e5,inch)+'.');controls();return}
@@ -798,6 +830,7 @@ function units(on){
 $('metric').onclick=()=>units(false)
 $('imperial').onclick=()=>units(true)
 function controls(){
+ cncControls()
  const cnc=d.sheetMode==='cnc'
  highlight('sheen','choice',d.sheen||'Satin')
  highlight('lightRig','choice',d.lightRig||'Studio')
@@ -1295,6 +1328,13 @@ function review(){
  if(d.layout==='voronoi')lines.push(uKey(d)?'Only seams with room for a slot in both walls receive keys. Try thinner stock if groups separate.':'Keys use only seams with room for the connection on both sides. Increase seed spacing if groups separate.')
 
  let invalid=false
+ const machineCheck=plan=>{
+  if(!isCNC(fit)||!fit.cncProfile)return
+  const error=cncIssue(fit,data,plan)
+  if(error){invalid=true;flag('cncProfile','Review CNC limits',error)}
+  $('reviewMethod').textContent+=' · '+(machines[fit.cncProfile]?.[0]||'Custom')+' · '+cncDims(cncSpace(fit))
+ }
+ if(!panel)machineCheck()
  if(panel){
   const connection=edges.length?(keySummary(fit)||$('join').selectedOptions[0].text):''
   $('methodHelp').textContent=stockSize(d.thickness??3,inch)+' walls · '+stockSize(capSize(d),inch)+' cap · '+$('lid').selectedOptions[0].text+
@@ -1347,6 +1387,7 @@ function review(){
  $('budget').hidden=!panel||invalid||!parts.length
  if(!$('budget').hidden){
   const plan=boards()
+  machineCheck(plan)
   if(plan.cnc&&!plan.oversize.length)lines.push(...cncNotes(fit,plan,v=>stockSize(v,inch)))
   if(plan.oversize.length){
    invalid=true

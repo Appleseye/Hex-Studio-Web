@@ -1,4 +1,5 @@
 import {cncPlan,setupFor} from './machining.js'
+import {cncSpace} from './cnc-space.js'
 import {shopLayout} from './keyRuns.js'
 import {inchKeys} from './fabrication.js'
 import {partsList} from './parts.js'
@@ -98,7 +99,12 @@ function stockBounds(items,margin,{W,H,lumber}){
  return {boardW:extent('x','w',W),boardH:extent('y','h',H)}
 }
 export function sheetPlan(d,data,list=partsList(d,data)){
- const limits=boardLimits(d),{W,H,lumber}=limits
+ const limits=boardLimits(d),travel=d.sheetMode==='cnc'&&cncSpace(d)
+ if(travel){
+  limits.W=Math.min(limits.W,travel[0])
+  limits.H=Math.min(limits.H,travel[1])
+ }
+ const {W,H,lumber}=limits
  const cnc=d.sheetMode==='cnc',machining=cnc?cncPlan(d,data.parts):null
  const gap=cnc?machining.gap:d.kerf??3,margin=cnc?Math.max(machining.bit,gap/2)+5:0
  const wrap=cnc&&d.wrap!==false,groups=new Map(),bins=[],splits=[],oversize=[]
