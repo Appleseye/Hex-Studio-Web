@@ -166,7 +166,7 @@ export function surfaceShader(shader,mode,height){
   }
   float peak=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
   if(peak>.78)outgoingLight*=(.78+.21*(1.-exp(-4.76*(peak-.78))))/peak;
-  // Recessed ID floors keep their contrast under every finish.
-  if(worldN.z<-.99 && (vColor.r<.05||vColor.r>1.6))outgoingLight=base;
+  // Preserve contrast on both recessed floors and the flanks of V lettering.
+  if(worldN.z<-.15 && (vColor.r<.05||vColor.r>1.6))outgoingLight=base;
   #include <opaque_fragment>`)
 }

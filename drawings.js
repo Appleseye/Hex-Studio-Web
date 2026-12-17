@@ -1,6 +1,6 @@
 import {tabSpec} from './assembly.js'
 import {cutFrame} from './groups.js'
-import {cutterNote} from './cam.js'
+import {cutterNote,isCNC} from './cam.js'
 import {paperInches,sawInches,stockSize as stockLabel} from './units.js'
 import {bondLines,deepPrint,keyDepth,keyScale,samplePath} from './joints.js'
 import {keyProfile,slotProfile,bevelWidths} from './fabrication.js'
@@ -126,6 +126,9 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
   copies=copies?.map(copy=>({...copy,angle:markAngle(frame,copy.angle)}))
  }
  const data=views(mesh),{bounds,top,base,section}=data
+ const id=t&&d.numbers&&isCNC(d)&&t.engraving
+ const idNote=id?'ID   '+id.angle+'° V / '+stockSize(id.depth,d)+' deep':
+  'ID recess   '+(d.numbers?(d.method==='panel'?stockSize(.6,d):length(d,.6))+' deep':'none')
  const seams=[]
  if(t&&d.method==='panel'){
   const frame=sheetFrame(t)
@@ -162,7 +165,7 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
   'Face   '+length(d,2.4)+' before marking',
   'Bevel   '+(d.bevel_enabled&&d.bevel_width?length(d,d.bevel_width)+' nominal x '+length(d,d.bevel_height)+' high':'none'),
   'Key seats   '+(t.joints||t.sides).length+' / '+(d.method==='panel'?stockSize(keyDepth(d),d):length(d,keyDepth(d)))+' deep / '+(d.method==='panel'?stockSize(.1,d):length(d,deepPrint(d)?.05:.1))+' offset',
-  'Number recess   '+(d.numbers?(d.method==='panel'?stockSize(.6,d):length(d,.6))+' deep':'none')
+  idNote
  ]:['Envelope   '+size+ ' '+unit(d),'Straight extrusion   '+length(d,bounds[2][1])+' thick','Waist   '+length(d,2*Math.abs(outer.find(([x],i)=>x<0&&outer[(i+1)%outer.length][0]>0)[1]))+' wide','Plan fillets   R'+length(d,1.8*keyScale(d))+' nominal','Check fit before making the batch']
  let detail=''
  if(!t&&deepPrint(d))notes.splice(2,2,'Snug profile / +'+stockSize(.05,d)+' per side','Socket clearance / '+stockSize(.05,d)+' per side')
@@ -179,7 +182,7 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
    path('M'+x+' 542V514M867 '+(y-3)+'V514M870 545H911M870 '+y+'H911',red,.7)+
    dimension(exact,x,867,520,min)+
    '<g transform="translate(908 0) rotate(-90)">'+dimension(exact,-y,-545,0,d.bevel_height)+'</g>'
-  notes.splice(1,4,'Face   '+length(d,2.4)+' before recess','Recess   '+(d.numbers?precise(.6)+' deep':'none'),'Key seats   '+(t.joints||t.sides).length,'Pocket depth   '+precise(keyDepth(d)),'Fit offset   '+precise(deepPrint(d)?.05:.1))
+  notes.splice(1,4,'Face   '+length(d,2.4)+' before recess',idNote,'Key seats   '+(t.joints||t.sides).length,'Pocket depth   '+precise(keyDepth(d)),'Fit offset   '+precise(deepPrint(d)?.05:.1))
  }
  if(t&&d.method==='panel'&&!detail)notes[2]='Top joint   '+style+(style==='miter'?' / 45 deg':'')
  if(t&&(d.method==='cnc'||d.method==='panel')){
@@ -190,11 +193,11 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
   const f=fork(d)
   if(!t&&d.flatProfile)notes.splice(1,4,'Stock   '+precise(f.keyStock),'Length   '+precise(f.width),'Height   '+precise(f.web),'Center across both walls. Glue flush.')
   else if(!t)notes.splice(1,4,'Opening   '+length(d,f.gap)+' wide','Prongs   '+length(d,f.leg)+' wide x '+length(d,f.prong)+' high','Bridge   '+length(d,f.web)+' high','Stock   '+length(d,f.keyStock)+' thick')
-  else notes.splice(2,notes.length-2,'Rim slots   '+t.sides.length,'Through wall / '+stockSize(f.slot,d)+' wide','Depth from rim   '+stockSize(f.depth,d),'ID recess   '+(d.numbers?stockSize(.6,d):'none'))
+  else notes.splice(2,notes.length-2,'Rim slots   '+t.sides.length,'Through wall / '+stockSize(f.slot,d)+' wide','Depth from rim   '+stockSize(f.depth,d),idNote)
  }
  if(t&&!t.sides.length){
   notes.splice(2,notes.length-2,detail?'Bevel   see enlarged detail':d.method==='panel'?'Top joint   '+style:'Bevel   none',
-   'No connections on this tile','ID recess   '+(d.numbers?(d.method==='panel'?stockSize(.6,d):length(d,.6))+' deep':'none'))
+   'No connections on this tile',idNote)
  }
  if(t?.tabs&&t.sides.length){
   const i=notes.findIndex(line=>line.startsWith('Key seats'))
@@ -489,7 +492,9 @@ export function capSheet(family,d){
  rows.map((v,i)=>text(490,110+i*25,v,15)).join('')+vertices+
  (regular?text(490,337,'EDGE SECTION   /   OUTSIDE FACE UP',13)+path(edge,'#007e86',2)+gauge+text(568,461,style==='miter'?'45 deg   /   inset '+stockSize(stock,d)+' per edge':bevel?'Bevel on top only':'Square edge',13):'')+
  note(528,'1   Make '+family.length+' cap'+(family.length===1?'':'s')+' from '+stockSize(stock,d)+' stock. '+(regular?'Match the cap IDs to the tile IDs in the following '+n+'-side cut list.':'Join numbered vertices in order, then close to point 1.'))+
- note(563,'2   '+cut)+note(598,'3   '+(openBack(d)&&d.numbers?'Recess each tile ID '+stockSize(.6,d)+' deep on the underside before bonding. Align with the underside map.':'Mark each cap inside with its matching tile ID before assembly.'))+
+ note(563,'2   '+cut)+note(598,'3   '+(openBack(d)&&d.numbers?t.engraving?
+  'Trace the tile ID on face B with a '+t.engraving.angle+'° point, '+stockSize(t.engraving.depth,d)+' deep. Use the ID_CENTER lines.':
+  'Recess each tile ID '+stockSize(.6,d)+' deep on the underside before bonding. Align with the underside map.':'Mark each cap inside with its matching tile ID before assembly.'))+
  note(633,'4   Dry fit on the matching walls. Confirm grain direction and ID before bonding.')+
  note(670,'Dimensions are finished sizes. Blank X and Y follow the sheet layout. Allow for kerf outside the part.')+'</svg>'
 }

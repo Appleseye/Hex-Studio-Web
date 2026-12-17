@@ -2,6 +2,7 @@ import {panelTile} from './parts.js'
 import {shoePath,beltRidges,reliefRadius,reliefSlot} from './belt.js'
 import {jigMarks,grooveMarks} from './jigMarks.js'
 import init from 'manifold-3d'
+import {engraving} from './engraving.js'
 import {filamentModel} from './filament.js'
 import {tabSpec} from './assembly.js'
 import {markRects,fork,uKey,lid,capSize,straight,wallSet,blockDepth,openBack,panels,base as bottom,backing} from './fabrication.js'
@@ -105,8 +106,18 @@ export async function kernel(){
    }
    // Seven-segment recesses face the underside. The short bar defines orientation.
    if(d.numbers){
-    const z=openBack(d)?h-cap-.02:stock?-.02:h-2.42
-    cuts.push(add(markRects(t).map(([x,y,w,l])=>cube([w,l,.62],[x-w/2,y-l/2,z]))))
+    const z=openBack(d)?h-cap:stock?0:h-2.4
+    const id=engraving(d,t)
+    if(id){
+     // A translated cone swept between the two tip positions. Extend
+     // below the face so the Boolean has no coincident cap.
+     const cone=keep(M.cylinder(id.depth+.02,id.radius*(1+.02/id.depth),0,24))
+     const tip=([x,y])=>keep(cone.translate([x,y,z-.02]))
+     for(const line of id.strokes)cuts.push(hull(line.map(tip)))
+    }else{
+     const start=openBack(d)?h-cap-.02:stock?-.02:h-2.42
+     cuts.push(add(markRects(t).map(([x,y,w,l])=>cube([w,l,.62],[x-w/2,y-l/2,start]))))
+    }
    }
    const base=add(union),tools=cuts.length?add(cuts):null,result=tools?keep(base.subtract(tools)):base
    if(pieces&&d.method==='panel'){

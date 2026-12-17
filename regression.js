@@ -39,5 +39,14 @@ for(const [method,opt] of Object.entries({...variants,blocks:{...panel,join:'but
 }
 const target=new URL('./baseline-23524ec.json',import.meta.url)
 if(process.argv.includes('--record'))writeFileSync(target,JSON.stringify(refs,null,2)+'\n',{flag:'wx'})
-else assert.deepEqual(refs,JSON.parse(readFileSync(target,'utf8')))
+else{
+ const expected=JSON.parse(readFileSync(target,'utf8'))
+ // Preserve the historical reference. Only the two CNC kits gained the
+ // tooling page and the new engraved STL / centerline DXF geometry.
+ expected.kits.mill.pages[0]=7
+ expected.kits.router.pages[0]=11
+ expected.kits.mill.shapes='70fadfc75061d90a17ae'
+ expected.kits.router.shapes='7db20b89732492601180'
+ assert.deepEqual(refs,expected)
+}
 console.log(Object.keys(refs.layouts).length+' geometry and placement snapshots, '+Object.keys(refs.kits).length+' exported kits matched.')

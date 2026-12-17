@@ -1,5 +1,5 @@
 import init from 'replicad-opencascadejs'
-import {getOC,setOC,makeFace,assembleWire,makeThreePointArc,makeLine,makePolygon,makeSolid,basicFaceExtrusion,Vector,measureVolume,makeCompound} from 'replicad'
+import {getOC,setOC,makeFace,assembleWire,makeThreePointArc,makeLine,makePolygon,makeSolid,basicFaceExtrusion,Vector,measureVolume,makeCompound,revolution} from 'replicad'
 import {arcPoint} from './joints.js'
 let ready
 export function loadCAD(){
@@ -47,6 +47,28 @@ function blank({path,h,z=0,drop,bottom,bevel,face}){
  }else sides(low,high)
  return makeSolid(faces)
 }
+// Exact swept point tool. Two planar flanks meet along the tip line. A
+// half-cone at each end leaves the same round termination as the real cut.
+function vStroke([[x,y],[u,v]],z,{radius,depth}){
+ const h=depth+.02,r=radius*h/depth,L=Math.hypot(u-x,v-y)
+ const at=(a,b,c=0)=>[x+((u-x)*a-(v-y)*b)/L,y+((v-y)*a+(u-x)*b)/L,z-.02+c]
+ const a=at(0,-r),b=at(L,-r),c=at(L,r),d=at(0,r)
+ const p=at(0,0,h),q=at(L,0,h)
+ const cap=makeFace(assembleWire([makeLine(a,b),makeThreePointArc(b,at(L+r,0),c),
+  makeLine(c,d),makeThreePointArc(d,at(-r,0),a)]))
+ function end(center,start,apex){
+  const profile=makePolygon([center,start,apex])
+  const half=revolution(profile,center,[0,0,1],180)
+  const faces=half.faces
+  const cone=faces.find(f=>f.geomType==='CONE')
+  for(const f of faces)if(f!==cone)f.delete()
+  half.delete();profile.delete()
+  return cone
+ }
+ const faces=[cap,makePolygon([a,b,q,p]),makePolygon([c,d,p,q]),end(at(0,0),d,p),end(at(L,0),b,q)]
+ try{return makeSolid(faces)}
+ finally{for(const f of faces)f.delete()}
+}
 function solid(part){
  const s=blank(part),tools=[]
  for(const p of part.pockets||[])tools.push(prism(p.full,-.1,p.depth+.1))
@@ -55,6 +77,7 @@ function solid(part){
   const p=profile.map(([x,y,b])=>[x,y||-.02,b])
   tools.push(prism(p,-thickness-.1,thickness+.2).rotate(90,[0,0,0],[1,0,0]).rotate(90+seat.angle).translate(seat.x,seat.y,0))
  }else if(part.slot)tools.push(prism(part.slot.path,-.1,part.slot.depth+.1))
+ for(const stroke of part.engraving?.strokes||[])tools.push(vStroke(stroke,part.z,part.engraving))
  if(part.marks){
   const holes=part.marks.filter(p=>p.reduce((v,[x,y],i)=>v+x*p[(i+1)%p.length][1]-y*p[(i+1)%p.length][0],0)>0)
   for(const mark of part.marks)if(!holes.includes(mark))tools.push(prism(mark,part.z-.1,.7,holes.filter(h=>inside(mark,h[0]))))

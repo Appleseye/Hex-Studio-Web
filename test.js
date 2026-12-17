@@ -17,6 +17,7 @@ import {gallery,sample,studies} from './gallery.js'
 import {validate,resolve,patterns} from './model.js'
 import {kernel,binary} from './cad.js'
 import {views,drawing,assembly} from './drawings.js'
+import {checkEngraving} from './test-engraving.js'
 
 function checkDrawing(mesh,t,d){
  const {top,base,section,bounds}=views(mesh)
@@ -605,7 +606,8 @@ for(const method of ['cnc','panel','print']){
  const z=Array.from(mesh.vertProperties).filter((_,i)=>i%3===2)
  const level=h=>z.some(v=>Math.abs(v-h)<.0001)
  assert(level(method==='print'?11.6:6.2))
- assert.equal(level(.6),method!=='print')
+ if(method==='cnc')assert(level(t.engraving.depth))
+ else assert.equal(level(.6),method==='panel')
  assert.equal(level(9),method==='panel')
  assert.equal(level(t.h-2.4),method==='print')
  assert(stockVolume(t)>0)
@@ -1011,7 +1013,9 @@ for(const [method,sheetMode,solidMode] of [['print','saw'],['cnc','saw'],['cnc',
   const finish=strFromU8(files[sheetPath+'sheet-001-B-finish.dxf'])
   assert.equal(finish.split('SLOT_THROUGH').length-1,2)
   assert(finish.includes('REF_MITER_60DEG')&&finish.includes('REF_MITER_90DEG'))
-  assert(finish.includes('ENGRAVE_0.6MM')&&finish.includes('\r\n42\r\n1\r\n'))
+  assert(finish.includes('ID_CENTER_60DEG_0.5MM')&&finish.includes('\r\n42\r\n1\r\n'))
+  assert(!finish.includes('ENGRAVE_0.6MM'))
+  await checkEngraving(files[sheetPath+'sheet-001-B-finish.step'],finish,60,-.5,doc.thickness,9)
   await globalThis.onmessage({data:{d:doc,mode:'kit',stem:'Sample-v005',references:true}})
   assert(!result.error,result.error)
   const full=unzipSync(result.file)
@@ -1022,7 +1026,7 @@ for(const [method,sheetMode,solidMode] of [['print','saw'],['cnc','saw'],['cnc',
   const sheet=strFromU8(readKit(result.file)['sheet-layout/Sample-v005-sheet-001.dxf'])
   assert.equal(sheet.split('SLOT_THROUGH').length-1,2)
   assert.equal(sheet.split('CUT_OUTSIDE_BLANK').length-1,12)
-  assert(sheet.includes('ENGRAVE_BOTTOM_0.6MM')&&sheet.includes('REF_MITER_DO_NOT_CUT'))
+  assert(sheet.includes('ID_CENTER_60DEG_0.5MM')&&sheet.includes('REF_MITER_DO_NOT_CUT'))
   continue
  }
  assert(!has('sheet-layout.csv')&&!has('Pattern index.csv')&&!has('.txt'))
@@ -1061,6 +1065,24 @@ for(const [method,sheetMode,solidMode] of [['print','saw'],['cnc','saw'],['cnc',
 import {shopSize,levelInches,inches,parseInches,inchGrid,snapGrid,paperInches,roughMark} from './units.js'
 import {writeSTEP} from './step.js'
 import {keyPart,partsForCAM,camDXF} from './cam.js'
+// Two-digit engraving with islands and a separate orientation bar.
+{
+ const d=validate({...sample('square'),method:'cnc',solidMode:'cnc',numbers:true,
+  tiles:[{q:0,r:0}],width:80,bevel_enabled:true,bevel_width:1,bevel_height:1})
+ const t={...resolve(d).parts[0],i:87}
+ const [part]=partsForCAM(d,t)
+ const mesh=build(d,t)
+ closed(mesh)
+ const {bytes}=await writeSTEP([part])
+ const volume=await checkEngraving(bytes,camDXF(part),90,.3,0,15)
+ const plain=await writeSTEP([{...part,engraving:null}])
+ const {strokes}=part.engraving
+ // Rectangular travel sweeps a triangle. Each pair of ends forms one cone.
+ const expected=strokes.reduce((v,[[x,y],[u,w]])=>v+.09*Math.hypot(u-x,w-y)+Math.PI*.009,0)
+ assert.ok(Math.abs(plain.volume-volume-expected)<.00001)
+ assert.ok(Math.abs(meshVolume(mesh)-volume)<.025)
+ assert.notEqual(meshKey(d,t),meshKey(d,{...t,engraving:undefined}))
+}
 import {sizes,keyDepth} from './joints.js'
 for(const n of [8,16,64])for(const [lo,hi] of [[44,600],[44/Math.sqrt(3),120/Math.sqrt(3)],[24,180],[110,120],[.2,2]]){
  const grid=inchGrid(lo,hi,n)
@@ -1498,6 +1520,7 @@ console.log('Custom export comparison passed across six manufacturing configurat
  }
  const a=file('sheet-001-A-bevel.dxf'),b=file('sheet-001-B-finish.dxf')
  assert(a.includes('REF_BEVEL_90DEG')&&!a.includes('SLOT_THROUGH')&&!a.includes('PROFILE_OUTSIDE'))
+ assert(!a.includes('ID_CENTER_')&&b.includes('ID_CENTER_60DEG_0.5MM'))
  assert(b.includes('REF_MITER_60DEG')&&b.includes('PROFILE_OUTSIDE')&&!b.includes('REF_BEVEL_90DEG'))
  const rows=file('edge-operations.csv').trim().split('\n').slice(1).map(line=>line.split(','))
  assert.equal(rows.filter(r=>r[1]==='A').length,12)

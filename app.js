@@ -899,6 +899,7 @@ function controls(){
  $('metricSnapRow').hidden=inch
  $('metricSnap').value=String(metricSnap)
  $('markState').textContent=d.numbers?'On':'Off'
+ $('markLabel').textContent=isCNC(d)?'V-engrave tile IDs':'Recess tile IDs'
  $('snapRow').hidden=!inch
  $('inchSnap').value=String(snap)
  $('metric').setAttribute('aria-pressed',String(!inch))
@@ -1307,8 +1308,10 @@ function reviewTools(list){
   li.append(b,job)
   return li
  }))
+ const m=list.marking
  $('toolNotes').textContent=[...list.rows.map(r=>r.name+' · '+r.detail),...list.notes,
-  list.idOnly?'To skip the ID cutter, turn off Recess tile IDs under Build.':'',list.check].filter(Boolean).join('\n\n')
+  m&&('IDs · '+m.angle+'° point · '+m.depthText+' deep × '+m.widthText+' wide. '+m.instruction+' '+m.tip),
+  list.idOnly?'To skip the ID cutter, turn off V-engrave tile IDs under Build.':'',list.check].filter(Boolean).join('\n\n')
 }
 function review(){
  const builtIn=data.joint?.integrated

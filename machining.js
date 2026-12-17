@@ -1,4 +1,6 @@
-import {capSize,lid,openBack,straight,uKey,fork,wallSet,panelID,bevelWidths} from './fabrication.js'
+import {openBack,straight,uKey,fork} from './fabrication.js'
+import {edgeSpecs,idLayer} from './engraving.js'
+export {edgeSpecs}
 import {polyline} from './cam.js'
 
 const deg=180/Math.PI
@@ -6,28 +8,7 @@ const round=v=>+v.toFixed(7)
 const mm=v=>+v.toFixed(5)
 export const stepBatchSize=72
 const tag=n=>'sheet-'+String(n).padStart(3,'0')
-const edge=(path,i)=>[path[i],path[(i+1)%path.length]]
 const rect=(w,h)=>[[0,0],[w,0],[w,h],[0,h]]
-
-// Measure perpendicular to each long point line. A scaled Voronoi face can
-// have a different run on every edge even though the bevel drop is constant.
-export function edgeSpecs(d,t,walls=wallSet(t,d)){
- const result=[]
- const bevel=lid(d)==='overlay'&&d.bevel_enabled&&d.bevel_width?bevelWidths(d,t):null
- const add=(id,kind,side,depth,run,a,b)=>{
-  if(run>1e-8)result.push({id,kind,side,depth,run,angle:Math.atan2(run,depth)*deg,a,b})
- }
- walls.forEach((s,i)=>{
-  const w=s.length,h=s.h,stock=d.thickness,id=panelID(t.i+1,i+1)
-  add(id,'left','B',stock,s.profile[3][0],[0,0],[0,h])
-  add(id,'right','B',stock,w-s.profile[2][0],[w,0],[w,h])
-  if(lid(d)==='miter')add(id,'top','B',stock,stock,[0,h],[w,h])
-  const [p,q]=edge(t.points,i),name='C'+(t.i+1),kind='edge-'+(i+1)
-  if(lid(d)==='miter')add(name,kind,'B',capSize(d),stock,p,q)
-  if(bevel)add(name,kind,'A',d.bevel_height,bevel[i],p,q)
- })
- return result
-}
 
 export function cncPlan(d,parts){
  const edges=parts.flatMap(t=>edgeSpecs(d,t))
@@ -104,7 +85,7 @@ function setupDXF(bin,items,side,release,edges,rows){
   const sloped=ops.some(e=>e.side==='B')
   if(release||p.front)polyline(dx,release&&!sloped?'PROFILE_OUTSIDE':'REF_LONG_FACE_DO_NOT_CUT',outline.map(at))
   if(side==='B'){
-   for(const path of item.marks||[])polyline(dx,'ENGRAVE_0.6MM',path.map(at))
+   for(const path of item.engraving?.strokes||[])polyline(dx,idLayer(item.engraving),path.map(at))
    if(item.slotFace)polyline(dx,'SLOT_THROUGH',item.slotFace.map(at))
    if(p.kind==='base')for(const q of item.pockets||[])polyline(dx,'POCKET_'+q.depth+'MM',q.path.map(at))
   }

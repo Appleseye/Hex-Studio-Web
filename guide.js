@@ -331,24 +331,35 @@ function toolIcon({kind,angle},x,y){
   const w=Math.min(20,23*Math.tan(angle*Math.PI/360)),h=w/Math.tan(angle*Math.PI/360)
   return shaft+poly([[x-w,y-2],[x+w,y-2],[x,y-2+h]],steel,edge)+line([x,y-2+h],[x+w,y-2],accent,2)
  }
- const w=kind==='id'?3:7
+ const w=7
  const bottom=kind==='ball'?Array.from({length:13},(_,i)=>[x+w*Math.cos(i*Math.PI/12),y+13+w*Math.sin(i*Math.PI/12)]):[[x+w,y+20],[x-w,y+20]]
  return shaft+poly([[x-w,y-2],[x+w,y-2],...bottom],steel,edge)+
   line([x-w,y+7],[x+w,y-1],edge)+line([x-w,y+14],[x+w,y+6],edge)+
   bottom.slice(1).map((p,i)=>line(bottom[i],p,accent,2)).join('')
 }
 
+function idSection(m,y){
+ const k=Math.min(31/m.depth,42/m.radius),r=m.radius*k,h=m.depth*k
+ const x=121,a=[x-r,y],b=[x,y+h],c=[x+r,y]
+ return poly([[49,y],a,b,c,[193,y],[193,y+42],[49,y+42]],'#e8d0ab',navy,1)+
+  line(a,b,accent,2.3)+line(b,c,accent,2.3)+line([x,y-8],[x,y+h],grey,1,true)+
+  mono(x,y+64,'ID SECTION',13,grey,'middle')+
+  label(221,y+5,'Underside IDs    /    '+m.angle+'° point    /    '+m.depthText+' deep × '+m.widthText+' wide',18,navy,true,727)+
+  label(221,y+32,m.instruction,16,navy,false,726)+label(221,y+57,m.tip,16,grey,false,726)
+}
 function toolingPage(d,data,plan,add){
- const {summary,rows,context,notes,warning,check}=tooling(d,data,plan,d.inch)
+ const {summary,rows,context,notes,warning,check,marking}=tooling(d,data,plan,d.inch)
  const footer=[warning,...notes,check].filter(Boolean)
- const last=617-26*(footer.length-1),pitch=Math.min(93,(last-220)/rows.length)
+ const last=617-26*(footer.length-1),pitch=Math.min(93,(last-220-(marking?110:0))/rows.length)
  let art=mono(45,174,'CUTTER',14,accent)+mono(376,174,'OPERATIONS   /   DIMENSIONS',14,accent)
  for(const [i,r] of rows.entries()){
   const top=192+i*pitch,y=top+pitch/2
   art+=line([45,top],[954,top])+toolIcon(r,70,y)+label(113,y+6,r.name,19,navy,true,245)+
    label(376,y-3,r.job,17,navy,true,570)+label(376,y+19,r.detail,16,grey,false,570)
  }
- art+=line([45,192+rows.length*pitch],[954,192+rows.length*pitch])
+ const bottom=192+rows.length*pitch
+ art+=line([45,bottom],[954,bottom])
+ if(marking)art+=idSection(marking,bottom+23)+line([45,bottom+106],[954,bottom+106])
  for(const [i,s] of footer.entries())art+=label(45,last+26*i,s,16,s===warning?accent:navy,s===warning||s===check,900)
  add('Tooling','Suggested tooling',summary+'    /    '+context+'    /    Confirm against your tool library.',art)
  return rows.some(r=>r.kind==='ball')
@@ -361,7 +372,8 @@ function cncHandoff(d,plan,add){
   ['Stock and faces','Open Setup data / setups.csv. Match stock size and face order to each Sheet folder.'],
   ['Coordinates','XY zero is the lower left of the working face. Z zero is the stock bottom. Grain runs along X.'],
   ['Solids','Import the finish STEP at 1:1 with its saved coordinates. Keep all groups on a sheet together.'],
-  ['Features','Use the matching DXF for feature locations. REF layers locate edges. Exclude them from cutting.'],
+  ['Features',d.numbers?'Trace ID_CENTER lines on face B. Use the DXF as supplied. Exclude REF layers from cutting.':
+   'Use the matching DXF for feature locations. REF layers locate edges. Exclude them from cutting.'],
   ['Slopes','Use edge-operations.csv for endpoints, drop and run. Match the finished STEP surfaces.'],
   ['Part IDs','Use part-positions.csv to locate small parts by face, lower-left coordinates and STEP group.']
  ]
@@ -426,7 +438,7 @@ function cncPage(d,plan,surface){
  const rows=[
   ['01   Register',flips.length?'On two-face sheets, bevel A first. Keep stock intact. Flip about X. Use the B files as supplied.':'One working face per board. Check setups.csv. B shows the inside of walls and underside of caps or bases.'],
   ['02   Rough', 'Confirm stock and retain every part through release. Rough with allowance. Leave the long points intact.'],
-  ['03   Detail',uKey(d)&&d.plan?.length?'Clear slots through the walls. Check the first key and paired slots before repeating.':d.numbers?'Machine face details while the stock is intact. Preserve the islands in the recessed IDs.':'Complete any face work while the stock is intact. Check all through cuts for early release.'],
+  ['03   Detail',uKey(d)&&d.plan?.length?'Clear slots through the walls. Check the first key and paired slots before repeating.':d.numbers?'Engrave the ID centerlines on B before part release. Use the point depth on the tooling page.':'Complete any face work while the stock is intact. Check all through cuts for early release.'],
   ['04   Finish','Match the sloped faces in STEP. Check the tooling page and verify tip clearance in CAM.'],
   ['05   Release','A full-depth slope can free a piece. Check retention on small parts. Dry-fit before bonding.']
  ]
@@ -1549,7 +1561,9 @@ function solidHandoff(d,data,patterns,add){
  const bevel=d.bevel_enabled&&d.bevel_width
  const face=bevel?(d.layout==='voronoi'?'Top bevel width varies along the outline. Height '+precise(d,d.bevel_height)+'.':
   'Top bevel   '+precise(d,d.bevel_width,d.bevel_height)+' wide × high.'):'Keep the top edges square.'
- const marks=d.numbers?'Recess tile IDs '+precise(d,.6)+' from the underside.':'Mark the tile IDs temporarily before assembly.'
+ const id=parts[0].engraving
+ const marks=!d.numbers?'Mark the tile IDs temporarily before assembly.':manual?'Recess tile IDs '+precise(d,.6)+' from the underside.':
+  'Underside IDs   '+id.angle+'° point, '+precise(d,id.depth)+' deep.'
  const rows=[
   manual?['Open Patterns and drawings','Match each P number to the index in Templates - Letter.pdf. Make the quantity shown once.',
    'Print selected pages at Actual size on US Letter and check both scale bars.']:
@@ -1558,7 +1572,8 @@ function solidHandoff(d,data,patterns,add){
   manual?['Underside   /   View 02','Use Drawing set.pdf, view 02. Keep the underside up when transferring green pocket outlines.',
    'Use the dimensioned drawing for angles, pocket depths and orientation. The finished face is opposite.']:
    ['CAM setup','Register the top and underside to the same datum. Check cutter access, inside radii and stock allowance.',
-    'Program toolpaths in CAM. Optional DXFs are top views in millimeters. Mirror Y for a flip about X. Ignore REF layers.'],
+    d.numbers?'Trace the groove tips in STEP at model depth, or use ID_CENTER in the optional top-view DXF. Flip Y with the part.':
+     'Program toolpaths in CAM. Optional DXFs are top views in millimeters. Mirror Y for a flip about X. Ignore REF layers.'],
   n?['First joint   /   '+plural(n,'butterfly key'),
    'Key length × thickness   '+precise(d,...keySize(d))+'     /     Pocket depth   '+precise(d,keyDepth(d))+'     /     Contour clearance   '+precise(d,.1),
    'Test two matching pockets and one key in scrap before making the batch. Support each tile independently.']:

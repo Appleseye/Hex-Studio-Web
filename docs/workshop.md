@@ -213,7 +213,11 @@ Straight keys are 16 × 8 × 6 mm glued strips with 0.1 mm clearance per side in
 
 ## CNC handoff
 
-**Suggested tooling** appears in Export review and in the build guide for CNC panels and CNC solid stock. Each row lists one cutter and the cuts it covers. Open **Cutting sizes & setup** in the review for reach, angle and clearance checks. Recessed IDs have flat floors and tight corners. To omit that cutter, turn off **Build → Underside numbers → Recess tile IDs** before exporting and transfer the IDs from the map.
+**Suggested tooling** appears in Export review and in the build guide for CNC panels and CNC solid stock. Each row lists one cutter and the cuts it covers. Open **Cutting sizes & setup** for reach, angle and clearance checks.
+
+**Underside IDs** share a pointed V cutter with the edge work when possible. If the edges need no suitable V cutter, the guide lists a separate 60° engraving tool. The depth is measured from the marked face. The line width assumes a sharp tip. Check the tip geometry in the tool library and verify the mark on scrap. To leave the underside blank, switch off **Build → Underside numbers → V-engrave tile IDs**.
+
+In CAM, [trace the open centerlines](https://help.autodesk.com/cloudhelp/ENU/Fusion-CAM/files/2D-TRACE-STEPS.htm) once with zero sideways offset. Each stroke ends separately. The short bar goes below the number. Choose either the valley edges of the STEP at model depth or the **ID_CENTER** lines of the DXF at the stated depth from the surface. Applying the depth a second time would cut too deep. DXF layer names include the angle and depth in millimeters. Panel sheet B coordinates already include the flip. For individual solid-stock DXFs, apply the same flip as the part in CAM.
 
 The planner combines profiling and key work when the cutter fits and the stock is shallow. Three cutter diameters is a planning threshold. Check the actual flute length, stick-out, holder, workholding and machine travel in CAM. A smaller profile cutter leaves the original layout spacing intact. V angles are included angles. The minimum cutting diameter assumes a sharp point. For irregular slopes or several different angles, the guide suggests a single [3D finishing tool](https://help.autodesk.com/cloudhelp/ENU/Fusion-CAM/files/3D-SCALLOP-STEPS.htm). Simulate each face and check a scrap joint before committing the sheet.
 
@@ -236,7 +240,7 @@ Use the setup DXFs alongside the nested solids. The sheet-layout and individual 
 
 The first CNC export fetches the CAD engine (about 23 MB before compression). STEP generation runs locally. Individual tile files use a local origin, top up. For CNC panels these are optional references. The sheet models already contain all required pieces, including the keys. STEP uses planar faces and analytic circular arcs. The studio preview and optional STL approximate curves with chords.
 
-Use **CUT_OUTSIDE** for profiles, **CUT_OUTSIDE_BLANK** for rectangular blanks, **SLOT_THROUGH** for wall slots, and **POCKET_BOTTOM** or **ENGRAVE_BOTTOM** for the indicated depth in millimeters. Keep ID islands.
+Use **CUT_OUTSIDE** for profiles, **CUT_OUTSIDE_BLANK** for rectangular blanks, **SLOT_THROUGH** for wall slots and **POCKET_BOTTOM** for pockets. **ID_CENTER** contains open lines for the point of the engraving tool.
 
 Plan views use assembled XY. When flipping around X, mirror Y for the underside setup. Wall faces are viewed from outside with the cap up. Ignore **REF** layers. For open-backed pocket joints, machine the rim after bonding supports. Rim slot corners and number recesses may require smaller tools or secondary finishing. Verify tooling, actual stock, setup and fit in CAM before fabrication.
 

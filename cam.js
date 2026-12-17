@@ -2,7 +2,8 @@ import {fork,uKey,lid,straight,openBack,seatLocations} from './fabrication.js'
 import {panelTile} from './parts.js'
 import {butterfly,keyScale,keyDepth,stripKey} from './joints.js'
 import {slotProfile,keyProfile} from './fabrication.js'
-export const isCNC=d=>d.method==='cnc'&&d.solidMode!=='manual'||(d.method==='panel'&&d.sheetMode==='cnc')
+import {engraving,idLayer} from './engraving.js'
+export {isCNC} from './engraving.js'
 const rect=(x,y)=>[[-x,-y],[x,-y],[x,y],[-x,y]]
 export function keyPart(d){
  const path=uKey(d)?keyProfile(fork(d)):straight(d)?stripKey(d):butterfly(keyScale(d))
@@ -52,7 +53,10 @@ export function partsForCAM(d,t,mesh,record){
  if(style==='miter')cap.bottom=inner
  const parts=[cap],base=bottom?{name:'base',path:bottom.points,h:bottom.stock,z:bottom.z}:cap
  if(base!==cap)parts.push(base)
- if(d.numbers)base.marks=marks(mesh,base.z+.6)
+ if(d.numbers){
+  base.engraving=engraving(d,t)
+  if(!base.engraving)base.marks=marks(mesh,base.z+.6)
+ }
  const seats=group?.seats??seatLocations(t,d.thickness||1),u=uKey(d)
  const wing=straight(d)?stripKey(d,.1):butterfly(keyScale(d),.1)
  // Clip the symmetric cutter at its waist for a closed, single-side DXF.
@@ -82,6 +86,13 @@ export function partsForCAM(d,t,mesh,record){
  return parts
 }
 export function polyline(data,layer,path){
+ if(path.length===2&&layer.startsWith('ID_CENTER_')){
+  const [[x,y],[u,v]]=path
+  if(!Number.isFinite(x+y+u+v)||Math.hypot(x-u,y-v)<1e-6)throw Error('Invalid ID stroke')
+  const mm=n=>+n.toFixed(8)
+  data.push(0,'LINE',100,'AcDbEntity',8,layer,100,'AcDbLine',10,mm(x),20,mm(y),30,0,11,mm(u),21,mm(v),31,0)
+  return
+ }
  if(path.length<3)throw Error('Incomplete '+layer)
  data.push(0,'LWPOLYLINE',100,'AcDbEntity',8,layer,100,'AcDbPolyline',90,path.length,70,1)
  for(const [x,y,b] of path){
@@ -108,7 +119,7 @@ export function contours(part,add){
   add('CUT_OUTSIDE',part.path)
   if(part.face)add('REF_BEVEL_'+part.bevel+'MM_DO_NOT_CUT',part.face)
   if(part.bottom)add('REF_MITER_DO_NOT_CUT',part.bottom)
-  for(const path of part.marks||[])add('ENGRAVE_BOTTOM_0.6MM',path)
+  for(const path of part.engraving?.strokes||[])add(idLayer(part.engraving),path)
   for(const p of part.pockets||[])add('POCKET_BOTTOM_'+p.depth+'MM',p.path)
  }
 }

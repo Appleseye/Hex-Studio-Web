@@ -1,4 +1,5 @@
 import {buildFields} from './settings.js'
+import {engravingProfile} from './engraving.js'
 import {machines} from './cnc-space.js'
 import {capSize,fork,marksInside,markRects,openBack,seatLocations,uKey,rimJoin} from './fabrication.js'
 import {sizes,densities,selectKey,printLength,deepPrint,printPad,printProblem,panelPocketIssue} from './joints.js'
@@ -300,9 +301,11 @@ export function resolve(d){
  const compact=deepPrint(d)&&(small||d.printSize==='compact')
  const links=d.layout==='voronoi'?connect(parts,width,periodic(d.layout,d),uKey(d)?fork(d):null,compact):edges
  const joint=d.method==='cnc'?selectKey(d,parts):deepPrint(d)?{id:compact?8:printLength(d,parts)}:undefined
+ const engraving=engravingProfile(d,parts)
+ if(engraving)for(const t of parts)t.engraving=engraving
  const stockIssue=!deepPrint(d)&&parts.find(t=>d.bevel_enabled&&d.bevel_width&&(t.h<=d.bevel_height||t.flat<=2*d.bevel_width))
  const buildIssue=stockIssue?'Tile '+(stockIssue.i+1)+' is too small for this bevel. Reduce the bevel in Shape.':
-  d.method==='panel'?panelPocketIssue(d,parts):d.method==='cnc'&&d.numbers&&parts.some(t=>t.h<=.6+(d.bevel_enabled?d.bevel_height:0))?'Increase height for the recessed numbers.':undefined
+  d.method==='panel'?panelPocketIssue(d,parts):d.method==='cnc'&&d.numbers&&parts.some(t=>t.h<=(engraving?.depth??.6)+(d.bevel_enabled?d.bevel_height:0))?'Increase height for the recessed numbers.':undefined
  if(joint)for(const t of parts)t.resolvedKey=joint.id
  if(deepPrint(d)){
   const issue=printProblem(d,parts,joint.id)
@@ -318,5 +321,6 @@ export function resolve(d){
 
 export function meshKey(d,t){
  const tabs=t.tabs?'built-in:'+t.tabs.join(','):'loose'
- return [tabs,d.method==='panel'?capSize(d):'',d.forkLimit,d.keyStock,d.slotFit,d.sheetMode,d.bit,t.resolvedKey,d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
+ const mark=d.numbers&&t.engraving?t.engraving.angle+'@'+t.engraving.depth:''
+ return [tabs,mark,d.method==='panel'?capSize(d):'',d.forkLimit,d.keyStock,d.slotFit,d.sheetMode,d.bit,t.resolvedKey,d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
 }

@@ -1,6 +1,6 @@
-import {isCNC} from './cam.js'
+import {isCNC,slopePlan} from './engraving.js'
 import {machines,machineName} from './cnc-space.js'
-import {bevelWidths,fork,markRects,openBack,straight,uKey} from './fabrication.js'
+import {fork,openBack,straight,uKey} from './fabrication.js'
 import {keyDepth,keyRadius,keyScale} from './joints.js'
 import {stockSize} from './units.js'
 
@@ -8,32 +8,8 @@ import {stockSize} from './units.js'
 // collet and the shop's tool library. Never feed these choices back into CAD.
 const imperial=[1,2,3,4,6,8,10,12,16,20,24,32].map(n=>25.4*n/64)
 const metric=[.5,.8,1,1.5,2,2.5,3,4,5,6,8,10,12]
-const commonV=[30,45,60,90,120]
 const maxOf=(items,f)=>items.reduce((m,p)=>Math.max(m,f(p)),0)
 
-function slopes(d,parts,plan){
- const groups=new Map()
- function add(job,run,depth){
-  if(run<=1e-8)return
-  const angle=2*Math.atan2(run,depth)*180/Math.PI
-  // Do not round a near match into a different cutting angle.
-  const included=commonV.find(a=>Math.abs(a-angle)<1e-5)
-  if(!groups.has(included))groups.set(included,{jobs:new Set(),depth:0,run:0})
-  const g=groups.get(included)
-  g.jobs.add(job)
-  g.depth=Math.max(g.depth,depth)
-  g.run=Math.max(g.run,run)
- }
- if(plan){
-  for(const e of plan.machining.edges){
-   const job=e.side==='A'?'Cap bevels':e.kind==='top'?'Wall tops':e.kind.startsWith('edge-')?'Cap miters':'Wall ends'
-   add(job,e.run,e.depth)
-  }
- }else if(d.bevel_enabled&&d.bevel_width){
-  for(const t of parts)for(const run of bevelWidths(d,t))add('Top bevels',run,d.bevel_height)
- }
- return groups
-}
 
 // Both callers supply the resolved design (including the actual key and
 // fitted slots) and, for panels, the very same nest used by the STEP writer.
@@ -84,8 +60,7 @@ export function tooling(d,{parts,edges},plan,inch){
  if(fine&&!share)flatRow(fine,job,reach)
  if(share&&panel&&flat<profile)notes.push('The '+dim(profile)+' layout bit is optional for roughing. Spacing stays unchanged.')
 
- const groups=slopes(d,parts,panel?plan:null)
- const surface=groups.size&&(groups.has(undefined)||groups.size>2||plan?.machining.variable)
+ const {groups,surface}=slopePlan(d,parts,panel?plan.machining.edges:null)
  if(surface){
   const all=[...groups.values()]
   const jobs=[...new Set(all.flatMap(g=>[...g.jobs]))]
@@ -101,21 +76,33 @@ export function tooling(d,{parts,edges},plan,inch){
   add('v',angle+'° '+(stock==='Wood'?'V-bit':'chamfer mill'),[...g.jobs].join(' · '),
    'Drop '+dim(g.depth)+' · min. cutting diameter '+span,{angle,depth:g.depth,span:2*g.run})
  }
- if(groups.size&&!surface)notes.push('Angles are included. Diameters assume a sharp point. Allow extra width for a flat tip.')
+ if(groups.size&&!surface)notes.push('Angles are included. Minimum diameters assume a sharp point.')
 
- if(d.numbers){
-  const stroke=Math.min(...markRects(parts[0]).map(([, ,w,h])=>Math.min(w,h)))
-  const micro=pick(stroke*.95)
-  const reused=rows.find(r=>r.kind==='flat'&&r.diameter<=stroke*.95)
-  const mark='Underside IDs · '+dim(.6)+' deep'
-  if(reused)reused.job+=' · '+mark
-  else add('id',dim(micro)+' flat end mill',mark,'For recessed IDs only · inside corners will round',{diameter:micro})
-  if(reused)notes.push('Inside corners on the recessed IDs will round.')
+ const id=d.numbers&&parts[0].engraving
+ let idOnly=false
+ if(id){
+  const {angle,depth,radius}=id
+  const reused=rows.find(r=>r.kind==='v'&&r.angle===angle)
+  const name=angle+'° '+(stock==='Wood'?'V-bit':'engraving mill')
+  const job='Underside IDs · '+dim(depth)+' deep'
+  if(reused){
+   reused.job+=' · Underside IDs ('+dim(depth)+' deep)'
+   reused.detail='Edge '+reused.detail.toLowerCase()
+   reused.name=angle+'° pointed '+(stock==='Wood'?'V-bit':'chamfer mill')
+  }else{
+   idOnly=true
+   add('v',name,job,'Pointed tip · ID strokes only',{angle,depth,span:2*radius})
+  }
  }
- const idOnly=rows.some(r=>r.kind==='id'),count=rows.length-Number(idOnly)
+ const marking=id?{
+  ...id,depthText:dim(id.depth),widthText:inch?dim(2*id.radius):+(2*id.radius).toFixed(3)+' mm',
+  instruction:'Trace each centerline once with zero side offset. Measure depth from the marked face.',
+  tip:'Use a sharp point. A flat tip changes the groove. Test on scrap first.'
+ }:null
+ const count=rows.length-Number(idOnly)
  const summary=count+(count===1?' bit':' bits')+(idOnly?' + 1 for IDs':'')
  const warning=shark&&stock==='Steel'?'Steel is outside the listed Shark materials. Confirm machine suitability before programming.':
   stock==='Aluminum'?'Use tooling rated for aluminum. Confirm lubrication and chip removal for your machine.':''
- return {rows,notes,summary,warning,idOnly,context:machineName(d)+' · '+stock,
+ return {rows,notes,summary,warning,idOnly,marking,context:machineName(d)+' · '+stock,
   check:'Verify collet fit, cutting length, workholding and holder clearance in CAM.'}
 }

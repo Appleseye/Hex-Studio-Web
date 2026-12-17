@@ -12,6 +12,7 @@ import {construction,frameAt} from './process.js'
 import {families} from './periodic.js'
 import {sheetPlan} from './sheets.js'
 import {tooling} from './tooling.js'
+import {engraving} from './engraving.js'
 import {guidePages} from './guide.js'
 import {simplerHeights} from './estimate.js'
 import {miterMark} from './shop-marks.js'
@@ -230,23 +231,36 @@ let tested=0
   return result
  }
  const basic=check()
- assert.deepEqual(basic.rows.map(r=>r.kind),['flat','v','v','id'])
+ assert.deepEqual(basic.rows.map(r=>r.kind),['flat','v','v'])
+ assert.equal(basic.summary,'3 bits')
+ assert.equal(basic.idOnly,false)
+ assert.match(basic.rows[1].job,/Underside IDs/)
  assert.equal(basic.rows[0].diameter,2.38125) // 3/32 in
  assert.deepEqual(basic.rows.slice(1,3).map(r=>r.angle),[60,90])
  assert.equal(basic.rows[2].span,12.7)
- assert.equal(check({numbers:false}).summary,'3 bits')
+ const plain=check({numbers:false})
+ assert.equal(plain.summary,'3 bits')
+ assert.doesNotMatch(JSON.stringify(plain),/Underside IDs|centerline/)
  assert.doesNotMatch(check({join:'flat'}).rows[0].job,/U-key/)
  assert.match(check({join:'straight'}).rows[0].job,/rim pockets after bonding/)
  assert.match(check({join:'butterfly',plate:true}).rows[0].job,/base pockets/)
  assert.match(check({thickness:1}).notes.join(' '),/second operation/)
  assert.equal(check({lid:'overlay',capStock:12}).rows.filter(r=>r.kind==='flat').length,2)
  const custom=check({lid:'overlay',bevel_width:.6,bevel_height:1.3},false)
- assert.deepEqual(custom.rows.map(r=>r.kind),['flat','ball','id'])
+ assert.deepEqual(custom.rows.map(r=>r.kind),['flat','ball','v'])
+ assert.equal(custom.idOnly,true)
+ assert.equal(custom.rows[2].angle,60)
  assert.equal(custom.rows[0].diameter,basic.rows[0].diameter)
  const solid={method:'cnc',solidMode:'cnc',material:'Steel',keySize:'m12',bevel_enabled:false,minimum:24,maximum:36}
  const metal=check(solid)
  assert.match(metal.warning,/Steel/)
- assert.deepEqual(metal.rows.map(r=>r.diameter),[6.35,25.4*3/32,25.4/64])
+ assert.deepEqual(metal.rows.slice(0,2).map(r=>r.diameter),[6.35,25.4*3/32])
+ assert.equal(metal.rows[2].angle,60)
+ assert.equal(metal.idOnly,true)
+ const chamfer=check({...solid,bevel_enabled:true,bevel_width:1,bevel_height:1},false)
+ assert.equal(chamfer.idOnly,false)
+ assert.equal(chamfer.rows[2].angle,90)
+ assert.match(chamfer.rows[2].job,/Underside IDs/)
  assert.match(metal.rows[0].detail,/Check reach/)
  const single=check({...solid,tiles:[{q:0,r:0}],numbers:false,material:'Wood'},false)
  assert.equal(single.summary,'1 bit')
@@ -281,6 +295,15 @@ for(const layout of [undefined,'square','triangle','mixed','strip','weave',...Ob
    if(v.solidMode==='cnc'||v.sheetMode==='cnc'){
     assert.equal(new Set(tools.rows.map(r=>r.name)).size,tools.rows.length)
     assert.doesNotMatch(JSON.stringify(tools),/undefined|NaN|Infinity/)
+    const engravingRows=tools.rows.filter(r=>r.job.includes('Underside IDs'))
+    assert.equal(engravingRows.length,d.numbers?1:0)
+    for(const tile of data.parts){
+     const mark=engraving(d,tile)
+     if(!d.numbers){assert.equal(mark,null);continue}
+     assert.equal(mark.angle,engravingRows[0].angle)
+     assert.ok(mark.radius<=.300001&&mark.depth<=.6)
+     assert.equal(mark.strokes[0][0][1],5.2)
+    }
     if(plan){
      const v=tools.rows.filter(r=>r.kind==='v')
      if(layout==='square')assert.deepEqual(v.map(r=>r.angle),[90])
@@ -288,7 +311,10 @@ for(const layout of [undefined,'square','triangle','mixed','strip','weave',...Ob
      for(const e of plan.machining.edges)assert.ok(tools.rows.some(r=>r.kind==='ball'||
       (r.kind==='v'&&Math.abs(2*e.angle-r.angle)<1e-5&&r.span+1e-7>=2*e.run&&r.depth>=e.depth)))
     }
-   }else assert.equal(tools,null)
+   }else{
+    assert.equal(tools,null)
+    assert.ok(data.parts.every(t=>!t.engraving))
+   }
   }
   assert.equal(checkPlacement(v.method==='panel'?plan:null,v.method==='print'?plan:null),undefined,layout+' '+v.method+' needs more stock')
   const {frames,sources,steps}=construction(d,{...data,list},plan)

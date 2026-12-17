@@ -387,6 +387,11 @@ try{
    assert.match(await el('reviewMethod').textContent(),/12 × 12 × 3 in/)
    assert.ok(await el('tooling').isVisible())
    assert.match(await el('toolList').textContent(),/flat end mill/)
+   if(copy.numbers){
+    assert.match(await el('toolList').textContent(),/Underside IDs/)
+    assert.match(await el('toolNotes').textContent(),/centerline/)
+    assert.doesNotMatch(await el('toolList').textContent(),/1\/64 in flat end mill/)
+   }
    assert.ok(await el('kit').isEnabled())
    await click('dismiss')
    await el('cncProfile').selectOption('')

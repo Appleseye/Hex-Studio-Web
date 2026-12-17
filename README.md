@@ -48,8 +48,10 @@ Choose a method in **Build**, then select **Export to real life → Download bui
 | Method | What you get |
 | --- | --- |
 | [3D print](docs/workshop.md#3d-printing) | Ready-to-slice plate STLs, maps and PLA estimates. Add individual STLs for reprints if needed. **Download test fit** gives you two short wall sections with the same separate key or built-in tab as your design. |
-| [Solid stock](docs/workshop.md#solid-stock) | Manual kits pair full-size Letter templates with dimensioned drawings. CNC kits include STEP models and quantities. Layered DXFs are optional. |
+| [Solid stock](docs/workshop.md#solid-stock) | Manual kits pair full-size Letter templates with dimensioned drawings. CNC kits include STEP models, suggested cutters and quantities. Layered DXFs are optional. |
 | [Panel construction](docs/workshop.md#panel-construction) | For saw cuts, use the blank layouts, cut lists and full-size patterns. CNC kits group the nested STEP models and matching DXFs by sheet in **01 - CNC**. Add drawings, templates and individual part files in export review if needed. |
+
+Both CNC methods reuse a pointed edge cutter for V-engraved tile numbers when possible. The [CNC handoff](docs/workshop.md#cnc-handoff) explains how to trace the ID centerlines and read the angle and depth in the build guide.
 
 For panel designs, enter the usable board dimensions in **Build**. In export review, choose **Inspect jigs in 3D** to see how the printable guides sit on the wood. **Include printable jigs** adds the available STLs and an offline viewer to the ZIP.
 

@@ -50,7 +50,7 @@ Open the numbered review in Chrome. The first run can start from a supplied exam
 Use Node 24 and the locked pnpm dependencies. Run serially.
 
 - `node test.js` runs the existing geometry, packing, drawing, jig and export checks.
-- `node regression.js` compares 60 cases and seven actual kits with the V6 baseline at commit 23524ec. It checks file paths, STL and DXF data, tables and PDF page counts. It does not compare PDF appearance or STEP bytes. Keep the local snapshot independent of operating system and browser CI until checked on Linux.
+- `node regression.js` compares 60 cases and seven actual kits with the V6 baseline at commit 23524ec. The two CNC kits carry updated expectations for the tooling page and V-engraved geometry. It checks file paths, STL and DXF data, tables and PDF page counts. It does not compare PDF appearance or STEP bytes. Keep the local snapshot independent of operating system and browser CI until checked on Linux.
 - `node foundation.test.js` checks saving, validation, source mapping, assembly order, component IDs and transferable geometry.
 - `node build.js` then `node browser.test.js` exercises the bundled app with mouse and emulated touch. Windows uses installed Chrome. On Linux install Chromium with `pnpm exec playwright install --with-deps chromium`.
 - `node build.js --review --local` writes a numbered standalone HTML file. Optionally set `HEX_REVIEW_DIR`, `HEX_REVIEW_DESIGN` and `HEX_REVIEW_UNITS` (in or mm). Pass the resulting path to `node browser.test.js` to check the actual file.

@@ -231,7 +231,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
     if(open&&!u&&t.sides.length)files['profiles/'+name+'-rim.dxf']=strToU8(camDXF({path:t.points,pockets:items.filter(p=>p.wall).flatMap(p=>p.pockets||[])}).replace('CUT_OUTSIDE','REF_RIM_DO_NOT_CUT'))
     if(!references)continue
    }
-   const layers=views(meshes[i],0,!d.numbers?Infinity:open?t.h-cap+.6:stock?.6:t.h-1.8)
+   const layers=cnc?null:views(meshes[i],0,!d.numbers?Infinity:open?t.h-cap+.6:stock?.6:t.h-1.8)
    if(panel){
     for(const {name:piece,mesh} of pieces[i]){
      if(references)files['components/'+name+'/'+piece+'.stl']=binary(mesh,t.h)
