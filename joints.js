@@ -91,11 +91,12 @@ export function selectKey(d,parts){
 }
 
 const corners=[[-8,-5],[-2.2,-2.5],[2.2,-2.5],[8,-5],[8,5],[2.2,2.5],[-2.2,2.5],[-8,5]]
+export const keyRadius=scale=>1.8*scale
 // Preserve the straight key envelope while matching a round pocket cutter.
 export function stripKey(d,extra=0){
  const x=8+extra,y=4+extra
  if(d.sheetMode!=='cnc')return [[-x,-y],[x,-y],[x,y],[-x,y]]
- const r=1.8+extra,b=Math.tan(Math.PI/8)
+ const r=keyRadius(1)+extra,b=Math.tan(Math.PI/8)
  return [[-x+r,-y],[x-r,-y,b],[x,-y+r],[x,y-r,b],[x-r,y],[-x+r,y,b],[-x,y-r],[-x,-y+r,b]]
 }
 // Each vertex stores a DXF bulge for the arc to the next vertex.
@@ -104,7 +105,7 @@ export function butterfly(scale=1,offset=0){
  return corners.flatMap(([x,y],i)=>{
   const angle=j=>Math.atan2(corners[j][1]-y,corners[j][0]-x)
   const incoming=angle((i+7)%8)+Math.PI,delta=angle((i+1)%8)-incoming
-  const turn=Math.atan2(Math.sin(delta),Math.cos(delta)),radius=1.8*scale
+  const turn=Math.atan2(Math.sin(delta),Math.cos(delta)),radius=keyRadius(scale)
   const trim=radius*Math.tan(Math.abs(turn)/2),r=Math.sign(turn)*radius
   const cx=x*scale-trim*Math.cos(incoming)-r*Math.sin(incoming)
   const cy=y*scale-trim*Math.sin(incoming)+r*Math.cos(incoming)

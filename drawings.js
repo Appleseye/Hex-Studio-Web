@@ -3,7 +3,8 @@ import {cutFrame} from './groups.js'
 import {cutterNote} from './cam.js'
 import {paperInches,sawInches,stockSize as stockLabel} from './units.js'
 import {bondLines,deepPrint,keyDepth,keyScale,samplePath} from './joints.js'
-import {keyProfile,slotProfile} from './fabrication.js'
+import {keyProfile,slotProfile,bevelWidths} from './fabrication.js'
+export {bevelWidths}
 import {fork,uKey,seatLocations,capSize,straight,blockDepth,lid,wallSet,openBack,supports,methods,panelID,panels,base as bottom} from './fabrication.js'
 const fmt=n=>Number(n.toFixed(2))
 const text=(x,y,s,size=12,anchor='start')=>`<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}">${s}</text>`
@@ -111,13 +112,6 @@ export function sheetFrame(t){
 }
 export const markAngle=(frame,angle)=>Math.round((((frame.degrees-angle+540)%360)-180)*100)/100
 
-// The bevel is a scaled copy about the seed. Measure normal to each edge.
-export function bevelWidths(d,t){
- return t.points.map(([x,y],i)=>{
-  const [u,v]=t.points[(i+1)%t.n]
-  return d.bevel_enabled?2*d.bevel_width*Math.abs(x*v-y*u)/(t.flat*Math.hypot(x-u,y-v)):0
- })
-}
 export function drawing(name,mesh,outer,qty,d={},t,copies){
  if(!t)d={...d,fitDimension:true}
  const cap=capSize(d),style=lid(d),faceJoints=[]

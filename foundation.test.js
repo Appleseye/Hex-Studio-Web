@@ -11,6 +11,8 @@ import {partsList} from './parts.js'
 import {construction,frameAt} from './process.js'
 import {families} from './periodic.js'
 import {sheetPlan} from './sheets.js'
+import {tooling} from './tooling.js'
+import {guidePages} from './guide.js'
 import {simplerHeights} from './estimate.js'
 import {miterMark} from './shop-marks.js'
 import {seatWork,stopFace,turnWork} from './cap-station.js'
@@ -211,6 +213,45 @@ let tested=0
  assert.equal(cncIssue({...narrow,method:'print'},data),undefined)
  assert.equal(cncIssue({...narrow,sheetMode:'saw'},data,sheetPlan({...narrow,sheetMode:'saw'},data)),undefined)
 }
+{
+ const job={...trio,...panel,sheetMode:'cnc',cncProfile:'sd110',numbers:true,bit:3.175,slotFit:'stock'}
+ const check=(change={},inch=true)=>{
+  const d=validate({...job,...change}),data=resolve(d),{fit,issues}=inspectDesign(d,data)
+  assert.deepEqual(issues,[])
+  const plan=d.method==='panel'?sheetPlan(fit,data):null
+  const result=tooling(fit,data,plan,inch)
+  const pages=guidePages({...d,inch},data,plan)
+  const page=pages.find(p=>p.title==='Suggested tooling')
+  assert.ok(page&&page.svg.includes(result.summary))
+  for(const row of result.rows)assert.ok(page.svg.includes(row.name)&&page.svg.includes(row.job))
+  assert.doesNotMatch(page.svg,inch?/\bmm\b/:/\d in\b/)
+  if(result.rows.some(r=>r.kind==='ball')&&plan)
+   assert.match(pages.find(p=>p.title==='Finish the edges').svg,/3D finish/)
+  return result
+ }
+ const basic=check()
+ assert.deepEqual(basic.rows.map(r=>r.kind),['flat','v','v','id'])
+ assert.equal(basic.rows[0].diameter,2.38125) // 3/32 in
+ assert.deepEqual(basic.rows.slice(1,3).map(r=>r.angle),[60,90])
+ assert.equal(basic.rows[2].span,12.7)
+ assert.equal(check({numbers:false}).summary,'3 bits')
+ assert.doesNotMatch(check({join:'flat'}).rows[0].job,/U-key/)
+ assert.match(check({join:'straight'}).rows[0].job,/rim pockets after bonding/)
+ assert.match(check({join:'butterfly',plate:true}).rows[0].job,/base pockets/)
+ assert.match(check({thickness:1}).notes.join(' '),/second operation/)
+ assert.equal(check({lid:'overlay',capStock:12}).rows.filter(r=>r.kind==='flat').length,2)
+ const custom=check({lid:'overlay',bevel_width:.6,bevel_height:1.3},false)
+ assert.deepEqual(custom.rows.map(r=>r.kind),['flat','ball','id'])
+ assert.equal(custom.rows[0].diameter,basic.rows[0].diameter)
+ const solid={method:'cnc',solidMode:'cnc',material:'Steel',keySize:'m12',bevel_enabled:false,minimum:24,maximum:36}
+ const metal=check(solid)
+ assert.match(metal.warning,/Steel/)
+ assert.deepEqual(metal.rows.map(r=>r.diameter),[6.35,25.4*3/32,25.4/64])
+ assert.match(metal.rows[0].detail,/Check reach/)
+ const single=check({...solid,tiles:[{q:0,r:0}],numbers:false,material:'Wood'},false)
+ assert.equal(single.summary,'1 bit')
+ assert.equal(single.rows[0].job,'Tile profiles')
+}
 for(const layout of [undefined,'square','triangle','mixed','strip','weave',...Object.keys(families),'voronoi']){
  for(const v of variants){
   const d=validate(applyJointChoice({...gallery(layout)[0],...(layout==='voronoi'?{seed:1,irregularity:45}:{}),width:layout==='voronoi'?320:130,bed_x:580,bed_y:580,minimum:64,maximum:120,...v}))
@@ -235,6 +276,20 @@ for(const layout of [undefined,'square','triangle','mixed','strip','weave',...Ob
   for(const file of kit.required)assert.equal(kit.keep(kit.path(file,'Test-')),true)
   const list=partsList(d,data)
   const plan=d.method==='panel'?sheetPlan(d,data,list):d.method==='print'?platePlan(d,data):null
+  for(const inch of [true,false]){
+   const tools=tooling(check.fit,data,plan,inch)
+   if(v.solidMode==='cnc'||v.sheetMode==='cnc'){
+    assert.equal(new Set(tools.rows.map(r=>r.name)).size,tools.rows.length)
+    assert.doesNotMatch(JSON.stringify(tools),/undefined|NaN|Infinity/)
+    if(plan){
+     const v=tools.rows.filter(r=>r.kind==='v')
+     if(layout==='square')assert.deepEqual(v.map(r=>r.angle),[90])
+     if(layout==='voronoi')assert.ok(tools.rows.some(r=>r.kind==='ball'))
+     for(const e of plan.machining.edges)assert.ok(tools.rows.some(r=>r.kind==='ball'||
+      (r.kind==='v'&&Math.abs(2*e.angle-r.angle)<1e-5&&r.span+1e-7>=2*e.run&&r.depth>=e.depth)))
+    }
+   }else assert.equal(tools,null)
+  }
   assert.equal(checkPlacement(v.method==='panel'?plan:null,v.method==='print'?plan:null),undefined,layout+' '+v.method+' needs more stock')
   const {frames,sources,steps}=construction(d,{...data,list},plan)
   assert.equal(list.tiles.length,d.tiles.length)

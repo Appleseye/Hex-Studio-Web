@@ -137,6 +137,13 @@ export function fork(d){
 export const straight=d=>d?.method==='panel'&&d.join==='straight'
 // A 45° joint meets both inner faces only when cap and wall stock match.
 export const capSize=d=>lid(d)!=='miter'&&typeof d.capStock==='number'?d.capStock:d.thickness??3
+// The bevel is a scaled copy about the seed. Measure normal to each edge.
+export function bevelWidths(d,t){
+ return t.points.map(([x,y],i)=>{
+  const [u,v]=t.points[(i+1)%t.n]
+  return d.bevel_enabled?2*d.bevel_width*Math.abs(x*v-y*u)/(t.flat*Math.hypot(x-u,y-v)):0
+ })
+}
 export const bevelConflict=d=>d.method==='panel'&&lid(d)==='overlay'&&d.bevel_enabled&&d.bevel_width>0&&d.bevel_height>=capSize(d)
 export const blockDepth=w=>w>=11?0:Math.max(4,11-w)
 // Shared by the mesh and the clearance checks, in tile-local XY.

@@ -1,4 +1,4 @@
-import {capSize,lid,openBack,straight,uKey,fork,wallSet,panelID} from './fabrication.js'
+import {capSize,lid,openBack,straight,uKey,fork,wallSet,panelID,bevelWidths} from './fabrication.js'
 import {polyline} from './cam.js'
 
 const deg=180/Math.PI
@@ -13,6 +13,7 @@ const rect=(w,h)=>[[0,0],[w,0],[w,h],[0,h]]
 // have a different run on every edge even though the bevel drop is constant.
 export function edgeSpecs(d,t,walls=wallSet(t,d)){
  const result=[]
+ const bevel=lid(d)==='overlay'&&d.bevel_enabled&&d.bevel_width?bevelWidths(d,t):null
  const add=(id,kind,side,depth,run,a,b)=>{
   if(run>1e-8)result.push({id,kind,side,depth,run,angle:Math.atan2(run,depth)*deg,a,b})
  }
@@ -23,10 +24,7 @@ export function edgeSpecs(d,t,walls=wallSet(t,d)){
   if(lid(d)==='miter')add(id,'top','B',stock,stock,[0,h],[w,h])
   const [p,q]=edge(t.points,i),name='C'+(t.i+1),kind='edge-'+(i+1)
   if(lid(d)==='miter')add(name,kind,'B',capSize(d),stock,p,q)
-  if(lid(d)==='overlay'&&d.bevel_enabled&&d.bevel_width){
-   const run=2*d.bevel_width*Math.abs(p[0]*q[1]-p[1]*q[0])/(s.length*t.flat)
-   add(name,kind,'A',d.bevel_height,run,p,q)
-  }
+  if(bevel)add(name,kind,'A',d.bevel_height,bevel[i],p,q)
  })
  return result
 }
@@ -49,11 +47,9 @@ export function setupFor(bin){
  return {face:back?'B':'A',flip}
 }
 export function cncNotes(d,plan,measure){
- const {angles,variable,gap}=plan.machining
+ const {gap}=plan.machining
  const flip=plan.bins.filter(b=>setupFor(b).flip).length
- const notes=[variable?'Variable angles. Use STEP surfaces for 3D finishing.':
-  'Included V angles · '+angles.map(a=>+a.toFixed(3)+'°').join(' / ')+'. Use STEP surfaces for unmatched angles.',
-  'Part gap '+measure(gap)+' · '+(flip?flip+' stock flip'+(flip===1?'':'s'):'One face per board')+'. Check the tool and holder in CAM.']
+ const notes=['Part gap '+measure(gap)+' · '+(flip?flip+' stock flip'+(flip===1?'':'s'):'One face per board')+'. Check the tool and holder in CAM.']
  if(uKey(d)&&d.plan?.length){
   const f=fork(d)
   notes.push(f.relief?'Slot relief R '+measure(f.relief)+' · detail cutter '+measure(f.detailBit)+' or smaller.':'Square corners remain. Change stock or plan a separate squaring operation.')

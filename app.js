@@ -25,7 +25,8 @@ import {sizes,densities,keyDepth} from './joints.js'
 import {stockSize,levelInches,inches,parseInches,inchGrid,snapGrid} from './units.js'
 import {cncNotes} from './machining.js'
 import {isCNC} from './cam.js'
-import {cncCheck,cncSpace,machines} from './cnc-space.js'
+import {cncCheck,cncSpace,machines,machineName} from './cnc-space.js'
+import {tooling} from './tooling.js'
 import {grid} from './grid.js'
 const $=id=>document.getElementById(id), clone=structuredClone
 // Optional first-run example for a standalone review. Stored edits always win.
@@ -1294,6 +1295,21 @@ function heightOption(available){
   message('Using '+after+' heights. Undo to restore '+before+'.')
  }
 }
+function reviewTools(list){
+ $('tooling').hidden=!list
+ if(!list)return
+ $('toolCount').textContent=list.summary
+ $('toolWarning').hidden=!list.warning
+ $('toolWarning').textContent=list.warning
+ $('toolList').replaceChildren(...list.rows.map(({name,job})=>{
+  const li=document.createElement('li'),b=document.createElement('b')
+  b.textContent=name
+  li.append(b,job)
+  return li
+ }))
+ $('toolNotes').textContent=[...list.rows.map(r=>r.name+' · '+r.detail),...list.notes,
+  list.idOnly?'To skip the ID cutter, turn off Recess tile IDs under Build.':'',list.check].filter(Boolean).join('\n\n')
+}
 function review(){
  const builtIn=data.joint?.integrated
  const method=$('method').value,print=method==='print',panel=method==='panel'
@@ -1343,7 +1359,7 @@ function review(){
   const {error,turn}=cncCheck(fit,data,plan)
   if(error){invalid=true;flag('cncProfile','Review CNC limits',error)}
   if(turn)$('methodHelp').textContent=turn
-  $('reviewMethod').textContent+=' · '+(machines[fit.cncProfile]?.[0]||'Custom')+' · '+cncDims(cncSpace(fit))
+  $('reviewMethod').textContent+=' · '+machineName(fit)+' · '+cncDims(cncSpace(fit))
   return error
  }
  if(!panel)machineCheck()
@@ -1416,6 +1432,7 @@ function review(){
   $('budget').children[1].textContent=area
   $('breakdown').textContent=more.join('\n\n')
  }
+ reviewTools(!invalid&&groups===1&&isCNC(fit)?tooling(fit,data,panel?boards():null,inch):null)
  $('correction').hidden=!issue
  $('reason').textContent=issue?labelMM(issue.reason):''
  $('fix').textContent=issue?.label||''

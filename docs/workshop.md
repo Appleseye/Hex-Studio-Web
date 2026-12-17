@@ -213,6 +213,12 @@ Straight keys are 16 × 8 × 6 mm glued strips with 0.1 mm clearance per side in
 
 ## CNC handoff
 
+**Suggested tooling** appears in Export review and in the build guide for CNC panels and CNC solid stock. Each row lists one cutter and the cuts it covers. Open **Cutting sizes & setup** in the review for reach, angle and clearance checks. Recessed IDs have flat floors and tight corners. To omit that cutter, turn off **Build → Underside numbers → Recess tile IDs** before exporting and transfer the IDs from the map.
+
+The planner combines profiling and key work when the cutter fits and the stock is shallow. Three cutter diameters is a planning threshold. Check the actual flute length, stick-out, holder, workholding and machine travel in CAM. A smaller profile cutter leaves the original layout spacing intact. V angles are included angles. The minimum cutting diameter assumes a sharp point. For irregular slopes or several different angles, the guide suggests a single [3D finishing tool](https://help.autodesk.com/cloudhelp/ENU/Fusion-CAM/files/3D-SCALLOP-STEPS.htm). Simulate each face and check a scrap joint before committing the sheet.
+
+Machine profiles describe travel. Confirm the spindle, collet and material separately. For Shark routers, check [Next Wave's material guidance](https://nextwaveautomation.zendesk.com/hc/en-us/articles/15306781969947-What-materials-can-I-carve-with-a-Shark-CNC).
+
 ### Panel kits
 
 Open **01 - CNC → Setup data**. Use **setups.csv** to find the stock, working face, flip and STEP file count per board. In the corresponding **Sheet 001**, **Sheet 002** or later folder, load all STEP groups for that board together at their saved origin. These are finished solids in cutting position, including the sloped faces. **part-positions.csv** locates every ID on each face and lists its STEP group. File coordinates are millimeters even for inch drawings.

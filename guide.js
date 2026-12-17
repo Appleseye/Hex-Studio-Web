@@ -20,6 +20,7 @@ import {patternsFor} from './templates.js'
 import {paperInches,sawInches,roughMark,inches,tapeMark} from './units.js'
 import {butterfly,keyScale,samplePath,keyDepth,keySize} from './joints.js'
 import {cncCheck} from './cnc-space.js'
+import {tooling} from './tooling.js'
 
 const geoKey=values=>JSON.stringify(values,(_,v)=>typeof v==="number"?+v.toFixed(7):v)
 const round=x=>+x.toFixed(3)
@@ -322,6 +323,37 @@ function cncBoard(d,bin,add){
  add('Sheet maps',title,sub,art)
 }
 
+// Cutter silhouettes are schematic. Use the actual included angle on V tools.
+function toolIcon({kind,angle},x,y){
+ const steel='#d5e3e6',edge='#557079'
+ const shaft=poly([[x-6,y-22],[x+6,y-22],[x+6,y-2],[x-6,y-2]],steel,edge)
+ if(kind==='v'){
+  const w=Math.min(20,23*Math.tan(angle*Math.PI/360)),h=w/Math.tan(angle*Math.PI/360)
+  return shaft+poly([[x-w,y-2],[x+w,y-2],[x,y-2+h]],steel,edge)+line([x,y-2+h],[x+w,y-2],accent,2)
+ }
+ const w=kind==='id'?3:7
+ const bottom=kind==='ball'?Array.from({length:13},(_,i)=>[x+w*Math.cos(i*Math.PI/12),y+13+w*Math.sin(i*Math.PI/12)]):[[x+w,y+20],[x-w,y+20]]
+ return shaft+poly([[x-w,y-2],[x+w,y-2],...bottom],steel,edge)+
+  line([x-w,y+7],[x+w,y-1],edge)+line([x-w,y+14],[x+w,y+6],edge)+
+  bottom.slice(1).map((p,i)=>line(bottom[i],p,accent,2)).join('')
+}
+
+function toolingPage(d,data,plan,add){
+ const {summary,rows,context,notes,warning,check}=tooling(d,data,plan,d.inch)
+ const footer=[warning,...notes,check].filter(Boolean)
+ const last=617-26*(footer.length-1),pitch=Math.min(93,(last-220)/rows.length)
+ let art=mono(45,174,'CUTTER',14,accent)+mono(376,174,'OPERATIONS   /   DIMENSIONS',14,accent)
+ for(const [i,r] of rows.entries()){
+  const top=192+i*pitch,y=top+pitch/2
+  art+=line([45,top],[954,top])+toolIcon(r,70,y)+label(113,y+6,r.name,19,navy,true,245)+
+   label(376,y-3,r.job,17,navy,true,570)+label(376,y+19,r.detail,16,grey,false,570)
+ }
+ art+=line([45,192+rows.length*pitch],[954,192+rows.length*pitch])
+ for(const [i,s] of footer.entries())art+=label(45,last+26*i,s,16,s===warning?accent:navy,s===warning||s===check,900)
+ add('Tooling','Suggested tooling',summary+'    /    '+context+'    /    Confirm against your tool library.',art)
+ return rows.some(r=>r.kind==='ball')
+}
+
 function cncHandoff(d,plan,add){
  const {bins}=plan,n=bins.length,count=bins.reduce((s,b)=>s+b.items.length,0)
  const intro='01 - CNC    /    '+plural(n,'sheet')+'    /    '+plural(count,'piece')+'    /    STEP and DXF use millimeters. Program toolpaths in CAM.'
@@ -372,8 +404,8 @@ function cncAssembly(d,parts,keys,add){
   body+panelSeats(d,example))
 }
 
-function cncPage(d,plan){
- const {edges,variable,gap}=plan.machining
+function cncPage(d,plan,surface){
+ const {edges,gap}=plan.machining
  const flips=plan.bins.filter(bin=>setupFor(bin).flip).map(bin=>pad(bin.number))
  const section=(x,e,title)=>{
   const v=2*e.angle,run=e.run,k=Math.min(73/run,72/e.depth),h=k*e.depth,r=k*run
@@ -382,11 +414,11 @@ function cncPage(d,plan){
   const side=e.side==='B'?'Inside':'Outside'
   return mono(x,176,title+'   /   '+e.id,14,accent)+
    poly(points,tones[0][0])+grain(points,tones[0][3])+
-   poly([[l-r,y-h],[l+r,y-h],[l,y]],'#e3eef2',navy,1)+
+   (surface?'':poly([[l-r,y-h],[l+r,y-h],[l,y]],'#e3eef2',navy,1))+
    line([l-r,y-h],[l,y],accent,3)+line([l,y-h-15],[l,y],grey,1,true)+
    label(x,211,side+' up   /   '+e.side,15,grey,false,150)+
    label(x+264,256,round(e.angle)+'° off square',18,navy,true,169)+
-   label(x+264,282,round(v)+'° included',16,grey,false,169)+
+   label(x+264,282,surface?'3D finish':round(v)+'° included',16,grey,false,169)+
    label(x,340,'Drop '+precise(d,e.depth)+'   /   run '+precise(d,run),16,navy,true,435)
  }
  const end=edges.find(e=>e.kind==='left'),cap=edges.find(e=>e.kind.startsWith('edge-'))
@@ -395,7 +427,7 @@ function cncPage(d,plan){
   ['01   Register',flips.length?'On two-face sheets, bevel A first. Keep stock intact. Flip about X. Use the B files as supplied.':'One working face per board. Check setups.csv. B shows the inside of walls and underside of caps or bases.'],
   ['02   Rough', 'Confirm stock and retain every part through release. Rough with allowance. Leave the long points intact.'],
   ['03   Detail',uKey(d)&&d.plan?.length?'Clear slots through the walls. Check the first key and paired slots before repeating.':d.numbers?'Machine face details while the stock is intact. Preserve the islands in the recessed IDs.':'Complete any face work while the stock is intact. Check all through cuts for early release.'],
-  ['04   Finish',variable?'Angles vary. Follow the STEP surfaces with a 3D finish strategy. Check each edge in CAM.':'Match the sloped faces in STEP. Verify angle, tip offset, cutting reach and holder clearance in CAM.'],
+  ['04   Finish','Match the sloped faces in STEP. Check the tooling page and verify tip clearance in CAM.'],
   ['05   Release','A full-depth slope can free a piece. Check retention on small parts. Dry-fit before bonding.']
  ]
  return section(45,end,'WALL END')+section(517,another,cap?cap.side==='B'?'CAP MITER':'TOP BEVEL':'OPPOSITE END')+
@@ -1541,6 +1573,7 @@ function solidHandoff(d,data,patterns,add){
   for(const group of batch(rows,3))add('Stock','Solid stock   /   Profiles','Underside up. Match each pattern to its tile IDs in the Letter index.',profileRows(d,group))
   return
  }
+ toolingPage(d,data,null,add)
  const items=parts.map(t=>({...partsForCAM({...d,numbers:false},t)[0],name:'tile-'+String(t.i+1).padStart(3,'0')+'.step',qty:1,id:tileID(t.i)}))
  if(n)items.push({path:samplePath(keyPart(d).path),h:keyDepth(d),name:'butterfly-key.step',qty:n,id:'Key'})
  const pages=batch(items,7)
@@ -1623,7 +1656,10 @@ export function guidePages(d,data,plan,patterns){
   const keyPatterns=rows.filter(g=>g.kind.includes('key'))
   if(plan.cnc){
    cncHandoff(d,plan,add)
-   add('CAM setup','Finish the edges','Section examples. Angles shown as off square and full included V angle. Check each part in edge-operations.csv.',cncPage(d,plan))
+   const surface=toolingPage(d,data,plan,add)
+   add('CAM setup','Finish the edges',surface?
+    'Use the STEP faces for 3D finishing. Section angles are off square. Check each part in edge-operations.csv.':
+    'Section examples. Angles shown as off square and full included V angle. Check each part in edge-operations.csv.',cncPage(d,plan,surface))
    if(uKey(d)&&edges.length)add('CAM setup','First joint   /   open rim',keySetup(d),firstJoint(d,keyPatterns.map(g=>({...g,code:g.ids[0]}))))
    for(const bin of plan.bins)cncBoard(d,bin,add)
   }else{

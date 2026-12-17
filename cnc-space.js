@@ -5,6 +5,7 @@ export const machines={
  sd110:['Shark SD110',304.8,330.2,76.2],
  sd120:['Shark SD120 / Plus',304.8,609.6,101.6]
 }
+export const machineName=d=>machines[d.cncProfile]?.[0]||(d.cncProfile==='custom'?'Custom travel':'No machine selected')
 export function cncSpace(d){
  if(d.cncProfile==='custom')return [d.cncX,d.cncY,d.cncZ]
  return machines[d.cncProfile]?.slice(1)

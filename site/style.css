@@ -516,6 +516,15 @@ aside input:checked[type=checkbox]{background:#94432c}
 .reviewColumns h3{font:normal 22px/1.2 Georgia,serif;margin:0 0 14px;color:#452326}
 #review #budget{border:0;margin:0;padding:0}
 #methodHelp{white-space:pre-line}
+#tooling{margin:16px 0 12px;border-block:1px solid #c8b8a1;padding:12px 0 4px;font-size:13px}
+#toolTitle{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 8px;justify-content:space-between;margin:0 0 6px;font-size:15px;color:#452326}
+#toolCount{color:#90421d;font-size:13px;font-weight:550}
+#toolList{padding:0;margin:0;list-style:none}
+#toolList li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:12px;padding:7px 0;line-height:1.35;color:#5d5047}
+#toolList li+li{border-top:1px dotted #c8b8a1}
+#toolList b{font-weight:600;color:#422b22}
+#toolWarning{color:#773114;background:#fff2d9;padding:8px 10px;margin:8px 0}
+#toolNotes{white-space:pre-line;color:#5d5047;padding-bottom:9px}
 #review p{margin:10px 0;line-height:1.5}
 #review small{font-size:12.5px;line-height:1.5;color:var(--muted)}
 #review summary{padding:6px 0;color:var(--peach);font-weight:550}
