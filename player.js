@@ -9,7 +9,7 @@ import {shopPencil,miterMark} from './shop-marks.js'
 
 // Allocate geometry and a second context only while the assembly viewer is open.
 // The worker supplies the same machined meshes as the kit, in tile coordinates.
-export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},inch,finish){
+export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},inch,finish,follow){
  const $=id=>dialog.querySelector('#assembly'+id)
  const stage=$('Stage'),slider=$('Step'),panel=d.method==='panel'
  const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power'})
@@ -98,6 +98,7 @@ export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},in
   return kind+(sheets.length===1?' ':'s ')+sheets.join(', ')
  }
  function show(){
+  $('Follow').hidden=true
   const all=index===last,current=frameAt(frames,Math.min(index,last-1))
   const tile=parts[(current.tile||1)-1]
   slider.value=index+1
@@ -195,6 +196,11 @@ export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},in
    const hit=ray.intersectObjects(root.children.filter(o=>o.visible),false)[0]
    if(!hit)return
    const {id}=hit.object.userData,placement=sources.get(id)
+   $('Follow').hidden=!follow||!/^T\d+-S\d+$/.test(id)
+   if(!$('Follow').hidden){
+    $('Follow').textContent='Follow '+id+' →'
+    $('Follow').onclick=()=>follow(id)
+   }
    const origin=sourceOf([id]),strip=placement?.strip
    $('Source').textContent=[id,origin,strip&&panel&&d.sheetMode!=='cnc'?'Strip '+strip:''].filter(Boolean).join(' · ')
   })

@@ -8,6 +8,12 @@ Draw a pattern of tiles, turn it into a 3D relief and watch the shadows change a
 
 *Vortex in oak with a Honey stain. Each hex has a 2-inch side. The 36 tiles form a relief about 22 × 24¼ inches across.*
 
+## Follow a build in 3D
+
+**[Try Assembly V2 · Three walnut hexagons](https://appleseye.github.io/Hex-Studio-Web/?assembly=walnut)** opens a separate example and leaves your current design in place. Play through the build or drag the timeline. In **Dry fit**, release the corner shoes, then flip between the matching bevel marks and the seated cap. **Join** cuts through a joint so you can see how the key straddles both walls. **Assemble** follows the placement order in the guide.
+
+On your own open-back, saw-cut panels with automatic, flat or U-keys, choose **Export to real life → Assembly V2**. Pick a tile and side, or select a wall in **Preview assembly** and choose **Follow**. A plain wall skips the slot and key stages. The walkthrough includes matching pattern pages and printable jigs where available. [How the example works and what it checks](docs/foundation-6.5.md).
+
 ## Try a design
 
 1. **Pick a starting point.** Open **Browse layouts**, choose **Voronoi**, then select **Atoll** to try the ring below. Each of the 12 layouts has three editable studies and a blank canvas.

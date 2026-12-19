@@ -141,9 +141,8 @@ function transferPage(inch){
  })
  return page+label(14,238,'Print only the pages you need. Use the page ranges in the index.',3.3,rust)+footer(inch)
 }
-export function templates(d,data,inch,stem){
- const groups=patternsFor(d,data,inch)
- const pages=[],rows=['pattern,kind,quantity,first_page,last_page,part_ids']
+// Resolve the page numbers without generating a PDF for every part lookup.
+export function templateIndex(groups){
  // Wrap the placement list inside the printed index, including large repeat runs.
  const indexRows=[]
  for(const [i,g] of groups.entries()){
@@ -156,10 +155,23 @@ export function templates(d,data,inch,stem){
   indexRows.push({i,ids:line})
  }
  const per=23,indexCount=Math.ceil(indexRows.length/per),count=indexCount+1
+ let first=count+1
+ const ranges=groups.map(g=>{
+  const {nx,ny}=layout(g)
+  const start=first
+  first+=nx*ny
+  return [start,first-1]
+ })
+ return {indexRows,per,indexCount,count,ranges}
+}
+export function templates(d,data,inch,stem){
+ const groups=patternsFor(d,data,inch)
+ const pages=[],rows=['pattern,kind,quantity,first_page,last_page,part_ids']
+ const {indexRows,per,indexCount,count,ranges}=templateIndex(groups)
  const name=(stem||'Hex Studio').replace(/[^a-zA-Z0-9 _-]/g,'-').slice(0,48)
  for(const [i,g] of groups.entries()){
   const {l,b,w,h,nx,ny}=layout(g),multi=nx*ny>1
-  const first=count+pages.length+1,last=first+nx*ny-1
+  const [first,last]=ranges[i]
   g.range=first===last?String(first):first+'-'+last
   rows.push([code(i+1),g.kind,g.ids.length,first,last,g.ids.join(' ')].join(','))
   const stock=g.stock?'Stock '+stockSize(g.stock,inch):'Transfer only'

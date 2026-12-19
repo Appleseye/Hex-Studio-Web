@@ -1,4 +1,6 @@
 import {capPlayer} from './cap-player.js'
+import {workPlayer} from './work-player.js'
+import walnut from './site/Walnut-trio.hex.json' with {type:'json'}
 import {assemblyPlayer} from './player.js'
 import {inspectDesign,checkPlacement} from './checks.js'
 import {historyFor,applyJointChoice,presetWithBuild} from './editor.js'
@@ -1201,6 +1203,30 @@ function showFilament(result){
   assumptions(data.joint.integrated)].join('\n\n')
 }
 let capLoading=false,capView,startCorners=false
+let workshop
+function startWorkshop(wallId,demo=false){
+ const design=demo?restoreDesign(walnut):d,units=inch
+ const stem=demo?'Walnut-trio':filename()
+ const dialog=$('workshop')
+ dialog.showModal()
+ workshop=workPlayer(dialog,design,units,{
+  wallId,stem,aids:demo||$('aids').checked,
+  sample:demo?walnut:null,save:download,post:message=>worker.postMessage(message),
+  openCap:review=>{
+   $('capReview').showModal()
+   try{capView=capPlayer($('capReview'),review,design,units,(bytes,label)=>download(bytes,stem+'-'+label+'.stl'),false)}
+   catch(error){$('capReview').close();throw error}
+  }
+ })
+}
+$('showWorkshop').onclick=()=>startWorkshop()
+$('workshop').onclose=()=>{workshop?.dispose();workshop=null}
+$('help').addEventListener('click',()=>{
+ const b=document.createElement('button')
+ b.textContent='Try Assembly V2 · Three walnut hexagons'
+ b.onclick=()=>{$('modal').close();startWorkshop(null,true)}
+ $('content').querySelector('h2').after(b)
+})
 function capReady(){
  capLoading=false
  $('processLabel').textContent='Preview build process'
@@ -1455,6 +1481,8 @@ function review(){
  requestFilament(print&&groups===1&&!invalid&&!large.length)
  $('showAssembly').disabled=assemblyLoading||$('kit').disabled||!scene
  $('showCap').hidden=!panel||d.sheetMode==='cnc'||!data.parts.some(t=>t.n===6&&!t.joints)
+ $('showWorkshop').hidden=!uKey(d)||d.sheetMode==='cnc'
+ $('showWorkshop').disabled=$('kit').disabled||!scene
  $('showCap').disabled=capLoading||$('kit').disabled||!scene
  $('seeJigs').disabled=benchLoading||$('kit').disabled
  $('guide').disabled=guideLoading||$('kit').disabled
@@ -1496,6 +1524,7 @@ $('kit').onclick=()=>{
  worker.postMessage({id:rev,d,mode:'kit',inch,aids:$('aids').checked,references:$('references').checked,stem:pending.file.slice(0,-4)})
 }
 function failed(){
+ workshop?.fail('Build unavailable. Save your design and reload.')
  assemblyReady();benchReady();capReady()
  estimating=false;filamentRevision=-1
  guideReady()
@@ -1503,6 +1532,10 @@ function failed(){
 }
 worker.onerror=failed
 worker.onmessage=({data:result})=>{
+ if(typeof result.id==='string'&&result.id.startsWith('walk:')){
+  workshop?.receive(result)
+  return
+ }
  if(result.mode==='cap'){
   capReady()
   if(result.id!==rev||$('review').hidden||result.inch!=null&&result.inch!==inch)return
@@ -1523,7 +1556,7 @@ worker.onmessage=({data:result})=>{
   if(result.error){exportNotice(result.error,true);return}
   try{
    $('assembly').showModal()
-   assemblyView=assemblyPlayer($('assembly'),result,d,data,inch,finishSurface)
+   assemblyView=assemblyPlayer($('assembly'),result,d,data,inch,finishSurface,$('showWorkshop').hidden?null:id=>startWorkshop(id))
   }catch(error){
    $('assembly').close()
    exportNotice('Assembly preview unavailable. '+error.message,true)
@@ -1573,7 +1606,7 @@ worker.onmessage=({data:result})=>{
  }
 }
 window.addEventListener('keydown',e=>{
- if(exportDialog.open||$('bench').open||$('assembly').open||$('capReview').open)return
+ if(exportDialog.open||$('bench').open||$('assembly').open||$('capReview').open||$('workshop').open)return
  if(immersive()&&e.key==='Escape'){leave();return}
  if(immersive()&&mode==='3D')return
  if(immersive()&&e.key.toLowerCase()==='s')return
@@ -1587,6 +1620,8 @@ window.addEventListener('keydown',e=>{
 })
 createIcons({icons:{Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye}})
 refresh('Angle');changeMode(scene&&d.tiles.length?'3D':'Draw')
+// The example has its own worker requests. It never enters the studio's save history.
+if(new URLSearchParams(location.search).get('assembly')==='walnut')startWorkshop(null,true)
 if(['#cap','#corners','#export'].includes(location.hash)&&document.querySelector('.localReview')){
  const cap=location.hash!=='#export'
  startCorners=location.hash==='#corners'

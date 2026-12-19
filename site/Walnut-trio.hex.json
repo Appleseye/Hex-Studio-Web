@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "name": "Walnut trio",
+  "width": 175.97636204899794,
+  "minimum": 76.2,
+  "maximum": 127,
+  "pattern": "Gradient",
+  "angle": -90,
+  "wavelength": 310,
+  "phase": 40,
+  "crown_q": 0,
+  "crown_r": 0,
+  "step": 0,
+  "bevel_enabled": false,
+  "bevel_width": 0.6,
+  "bevel_height": 1.2,
+  "palette": "Oxblood",
+  "fluted": false,
+  "numbers": true,
+  "bed_x": 220,
+  "bed_y": 220,
+  "bed_z": 250,
+  "tiles": [
+    {
+      "q": 0,
+      "r": 0
+    },
+    {
+      "q": 1,
+      "r": 0
+    },
+    {
+      "q": 0,
+      "r": 1
+    }
+  ],
+  "method": "panel",
+  "plate": false,
+  "lid": "miter",
+  "capStock": "wall",
+  "thickness": 15.875,
+  "join": "auto",
+  "stockForm": "board",
+  "boardLength": 1828.8,
+  "boardWidth": 203.2,
+  "sheetMode": "saw",
+  "kerf": 3.175,
+  "bit": 6.35,
+  "wood": "Walnut",
+  "stain": "Espresso",
+  "strength": 32,
+  "grain": "vertical",
+  "sheen": "Satin",
+  "lightRig": "Studio"
+}

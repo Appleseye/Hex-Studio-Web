@@ -522,7 +522,8 @@ function boardReference(d,bin,ids,add,runs){
   })
   art+=label(45,615,kerf+' included. Kerf beyond the mark, away from zero.',16,navy,true,466)+
    label(538,615,'~ marks use a little of the spare trim.',15,grey,false,417)
-  add('Stock',sheet+'Blank layout'+page(i,sets),axis+' strips. Reference the '+from+' edge at zero. Strike the cut lines and label all blanks before breakdown.',art)
+  add('Stock',sheet+'Blank layout'+page(i,sets),axis+' strips. Reference the '+from+' edge at zero. Strike the cut lines and label all blanks before breakdown.',art,
+   {stock:rows.flatMap(row=>row.cuts.map(p=>p.id))})
  })
 
  // Reuse a mark list only when every blank, pattern and position agrees.
@@ -977,7 +978,8 @@ function markerPages(d,jigs,add){
   art+=label(45,627,'First check on scrap. Remove the jig before cutting. Match J and P numbers in Jig bench for other sizes.',15,navy,true,901)
   add('Profiles','Printed jigs   /   '+(rows.some(v=>v[0].targets.length)?'Marking the blanks':'Checks and alternatives')+(pages.length>1?'   ·   '+(i+1)+' of '+pages.length:''),
    rows.some(v=>v[0].targets.length)?'Register both fences at the teal corner. Prick through the jig, then strike the lines through the marks.':
-    'Check the fit on a sample. Remove the gauge before any cuts. A trimmed cap blank and a rough cap blank use different references.',art)
+    'Check the fit on a sample. Remove the gauge before any cuts. A trimmed cap blank and a rough cap blank use different references.',art,
+    {aids:rows.flat().map(j=>j.id)})
  })
 }
 function runPages(d,runs,add){
@@ -1452,7 +1454,7 @@ function boardPage(d,{rows,lots,bin,refs},add){
    label(689,y,l.marks.join(',   '),17,accent,true,265)
  }
  art+=label(45,612,'Quantities per '+kind.toLowerCase()+'. Mark each blank by ID before cutting. Leave key strips intact. ~ uses spare trim.',15,grey)
- add('Stock',title,precise(d,bin.boardW,bin.boardH)+'   /   '+precise(d,bin.stock)+' stock   /   '+precise(d,d.kerf??3)+' kerf   /   Face up. Grain runs left to right.',art)
+ add('Stock',title,precise(d,bin.boardW,bin.boardH)+'   /   '+precise(d,bin.stock)+' stock   /   '+precise(d,d.kerf??3)+' kerf   /   Face up. Grain runs left to right.',art,{boards:refs})
 }
 
 // Only the upper edge moves. Retain the exact bottom profile, seat, grain,
@@ -1663,7 +1665,7 @@ export function guidePages(d,data,plan,patterns){
  const pages=[],{steps,seams}=construction(d,data,plan)
  const builtIn=!!parts[0].tabs,connections=plural(edges.length,builtIn?'built-in tab':'key')
  const name=String(d.name||'Untitled').replace(/[\x00-\x1f]/g,' ').slice(0,38)
- const add=(stage,title,sub,art)=>pages.push({title,stage,art:heading(title,sub)+art})
+ const add=(stage,title,sub,art,refs)=>pages.push({title,stage,art:heading(title,sub)+art,refs})
  if(panel){
   const groups=patterns||patternsFor(d,data,d.inch)
   const {sheets,patterns:rows,ids}=indexParts(groups,shopLayout(plan))
@@ -1723,7 +1725,8 @@ export function guidePages(d,data,plan,patterns){
       title==='Bases'?'Underside up. Pocket locations follow the numbered templates.':
       title==='Connecting keys'&&uKey(d)?keySetup(d):'Quantities for the full assembly. Pattern IDs match the Letter templates.'
      add('Profiles',title+(sets.length>1?'   /   '+(i+1)+' of '+sets.length:''),sub,
-      wall?(compact?wallBatch:wallProfiles)(d,rows,jigs.find(j=>j.bevelGauge)):cap?capProfiles(d,rows):profileRows(d,rows)+(keys?panelSeats(d,rows):''))
+      wall?(compact?wallBatch:wallProfiles)(d,rows,jigs.find(j=>j.bevelGauge)):cap?capProfiles(d,rows):profileRows(d,rows)+(keys?panelSeats(d,rows):''),
+      {patterns:rows.map(g=>g.code)})
     })
    }
   }
@@ -1742,7 +1745,7 @@ export function guidePages(d,data,plan,patterns){
    add('Tile assembly','Tile assembly   /   '+plural(t.n,'side'),plan.cnc?
     (t.joints?'Use the cap mark for S01. Match the wall IDs in counterclockwise order around each cap, outside face up.':'Match the tile number on each cap and wall. Count sides counterclockwise from S01. Keep S01 marked for layout.'):t.joints?'Typical assembly. Individual wall lengths and corner angles follow the numbered tile drawings.':
     plural(family.length,'tile')+' with this footprint. Mark S01 at the layout tick. Match-mark wall tops and cap underside at dry fit.',
-    tileBuild(d,t,ids))
+    tileBuild(d,t,ids),{tiles:family.map(({tile})=>tile.i+1),typical:!!t.joints})
   }
   if(plan.cnc){
    if(edges.length)cncAssembly(d,parts,keyPatterns,add)
@@ -1776,5 +1779,5 @@ export function guidePages(d,data,plan,patterns){
    mono(46,590,'TOP VIEW   /   TILE IDs',14)+mono(525,590,'ASSEMBLED',14)+
    (edges.length?label(46,622,'Support each tile independently. '+(builtIn?'Tabs':'Keys')+' are for alignment only.',15,grey):''))
  pages.unshift(cover(d,parts,pages,name,connections,bench(d,r-l,u-b,Math.max(...parts.map(t=>t.h)))))
- return pages.map(({art,title,stage},i)=>({title,svg:frame(i?name:'Build guide',art,i,pages.length,method+'   /   '+stage.toUpperCase(),sawInches(d))}))
+ return pages.map(({art,title,stage,refs},i)=>({title,refs,svg:frame(i?name:'Build guide',art,i,pages.length,method+'   /   '+stage.toUpperCase(),sawInches(d))}))
 }

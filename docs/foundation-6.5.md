@@ -1,4 +1,18 @@
-# Hex Studio 6.5 · Local review 05
+# Hex Studio 6.5 · Assembly V2
+
+## Review 06 · From a board to three hexagons
+
+[Open the walnut example](https://appleseye.github.io/Hex-Studio-Web/?assembly=walnut) or find it under Help. The example reads your display units. Close it to return to your own design. To edit the example, download **Example design** under **Guide, patterns & jigs** and open the file in the studio.
+
+1. **Stock and Size** show the board, the strip and one selected wall. The stock marks refer to the original datum. The blank turns where required to put the outside face up and the rim at the bottom. Compare either side of a cut without changing the viewing angle.
+2. **Slot and Miters** show which walls take a slot, the slot depth from the open rim and the end angles off square. A blue jig has its own downloadable STL. The selected wall's guide and Letter pattern page numbers follow the current layout. **Make cap** opens the corresponding regular hex cap in its own player. Closing it returns to the wall.
+3. **Dry fit** shows the wall ring, compatible printed corner shoes and the matching cap. In the example, changing the tile changes the band position on the same shoes. Compare the face-down cap marks to the matching wall tops, then seat the cap.
+4. **Join** isolates two mating walls and their assigned key. Check the section at the slot center, then see both complete tiles. **Follow** switches to the other wall of this joint.
+5. **Assemble** uses the same placement order as the guide. Gold marks the tile or keys added at each step. In the finished view, choose **Back** to find the original key.
+
+This first example covers open-back saw panels with rim slots. The timeline follows one wall at a time. Changing the wall starts again on the original board. Plain walls finish at the cap check. On slotted walls, designs with 3–12 tiles include the full placement sequence. Larger designs stop at the pair to limit memory use. **Preview assembly** still covers the full design. The walnut finish helps distinguish the layout marks from the stock.
+
+Each wall is checked against its production solid after cutting. The views show part geometry at each operation. They do not simulate tool motion, clamp clearance, glue or holding strength. Web thickness is illustrative and buckles are omitted. Check setup and fit on scrap.
 
 ## Review 05 · Repeatable hex corners
 

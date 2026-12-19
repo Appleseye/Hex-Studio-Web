@@ -548,3 +548,9 @@ for(const {inch=false,...v} of examples){
  }
 }
 console.log('Cap solids, four corner setups, contact, turning clearance, kerf, marker and paper fallback passed')
+
+// Run the assembly checks sequentially, just as in the workshop.
+await import('./wall-process.test.js')
+await import('./seam.test.js')
+await import('./ring-fit.test.js')
+await import('./workshop.test.js')

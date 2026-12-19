@@ -1,4 +1,5 @@
 import {makeCapReview} from './cap-process.js'
+import {workshopIndex,workshopReview} from './workshop.js'
 import {assemblyMeshes} from './assembly-meshes.js'
 import {partsList} from './parts.js'
 import {inspectDesign,checkPlacement} from './checks.js'
@@ -54,7 +55,8 @@ function map(d,parts,under){
  const sign=under?1:-1
  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[Math.min(...xs)-r-4,Math.min(...ys.map(y=>y*sign))-r-4,Math.max(...xs)-Math.min(...xs)+2*r+8,Math.max(...ys)-Math.min(...ys)+2*r+8].join(' ')+'">'+parts.map(t=>'<g transform="translate('+t.x+' '+sign*t.y+')"><polygon stroke="#342533" fill="#fff5eb" points="'+t.points.map(([x,y])=>[x,sign*y].join(',')).join(' ')+'"/><text text-anchor="middle" y="'+Math.min(5,t.flat*.13)+'" font-size="'+Math.min(14,t.flat*.38)+'">'+(t.i+1)+'</text></g>').join('')+'</svg>'
 }
-onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=false}})=>{
+let lastWorkshop
+onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=false,wallId,capTile}})=>{
  try{
   d=validate(d)
   const data=resolve(d),{parts,edges,joint}=data
@@ -69,7 +71,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   const u=uKey(d),f=u?fork(d):null
   const open=openBack(d),style=lid(d),cap=capSize(d),blocksNeeded=open&&!u&&blockDepth(d.thickness)>0
   if(style!=='overlay')d={...d,bevel_enabled:false}
-  const planning=mode==='kit'||mode==='guide'||mode==='filament'||mode==='aids'||mode==='assembly'||mode==='cap'
+  const planning=['kit','guide','filament','aids','assembly','cap','workshop','paper'].includes(mode)
   if(planning&&check.layoutError)throw Error(check.layoutError)
   const list=planning?partsList(d,data):undefined
   const job={...data,list}
@@ -86,9 +88,23 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    return postMessage({mode,id,file,name:(stem||'Studio')+'-Build guide.pdf'},[file.buffer])
   }
   if(mode==='guide'&&stock)return sendGuide()
+  if(mode==='paper'){
+   if(!panel||cnc)throw Error('Choose a saw-cut panel design.')
+   const file=templates(d,job,inch,stem).pdf
+   return postMessage({mode,id,file},[file.buffer])
+  }
   const build=await ready
+  if(mode==='workshop'){
+   if(!u||!plan||plan.cnc)throw Error('Choose open-back, saw-cut panels with rim slots.')
+   // Reuse the last page index when navigating between walls. Never
+   // retain the transient CAD meshes, stock layout or generated SVGs.
+   const key=JSON.stringify([design,inch,aids])
+   if(lastWorkshop?.key!==key)lastWorkshop={key,links:workshopIndex(d,job,plan,inch,aids)}
+   const {payload,transfer}=workshopReview(build,d,job,plan,inch,aids,wallId,lastWorkshop.links)
+   return postMessage({mode,id,...payload},transfer)
+  }
   if(mode==='cap'){
-   const review=makeCapReview(build,d,job,plan,inch)
+   const review=makeCapReview(build,d,job,plan,inch,capTile)
    const buffers=new Set()
    for(const obj of [review.final,review.marker?.seated,review.gauge?.seated,...review.states.flatMap(s=>[s.part,s.kerf,s.offcut])]){
     if(obj){buffers.add(obj.triVerts.buffer);buffers.add(obj.vertProperties.buffer)}

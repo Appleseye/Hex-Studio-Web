@@ -6,13 +6,10 @@ import {binary} from './cad.js'
 import {sawMarks} from './sheets.js'
 import {shopLayout} from './keyRuns.js'
 
-// Machine-independent workpiece coordinates. The original lower-left corner
-// of the rough blank stays (0,0), with the good face at Z = stock thickness.
-export function capOperations(d,bin,p,kerf,inch){
+// Share the actual board breakdown across workpieces. The lower-left
+// corner of the rough blank is (0,0), with the show face at Z = thickness.
+export function stockOperations(bin,p,kerf){
  const {stock:t,x,y,w,h}=p
- const inset=markerInset(inch)
- const marks=p.shape.map(([a,b])=>[a+inset,b+inset])
- const outline=marks.map((a,i)=>[a,marks[(i+1)%marks.length]])
  const cuts=[],steps=[]
  const step=(phase,title,detail={})=>steps.push({phase,title,state:cuts.length,...detail})
  const cut=(phase,title,normal,distance,detail)=>{
@@ -48,6 +45,15 @@ export function capOperations(d,bin,p,kerf,inch){
  isolate(a,strip.width)
  isolate(b,b?h:w)
  if(strip.width-(a?h:w)>1e-5)isolate(a,a?h:w)
+ return {steps,cuts,step,cut}
+}
+
+export function capOperations(d,bin,p,kerf,inch){
+ const {stock:t,w,h}=p
+ const {steps,cuts,step,cut}=stockOperations(bin,p,kerf)
+ const inset=markerInset(inch)
+ const marks=p.shape.map(([a,b])=>[a+inset,b+inset])
+ const outline=marks.map((a,i)=>[a,marks[(i+1)%marks.length]])
  step('Layout',p.id+' · Face and reference edge',{kind:'blank'})
  step('Layout','Register the marking jig',{kind:'register'})
  step('Layout','Prick the corners',{kind:'transfer'})
@@ -129,16 +135,24 @@ export function toStation(s,[x,y,z],t=0){
  return [s.flipX?s.right-x:x-s.left,s.flipY?s.top-y:y-s.bottom,s.faceDown?t-z:z]
 }
 
-function meshInFrame(mesh,transform){
- const {triVerts,vertProperties:v,numProp}=mesh,positions=new Float32Array(v.length/numProp*3)
+export function meshInFrame(mesh,transform){
+ const {triVerts,vertProperties:v,numProp=3}=mesh,positions=new Float32Array(v.length/numProp*3)
  for(let i=0;i<v.length;i+=numProp)positions.set(transform(v[i],v[i+1],v[i+2]),i/numProp*3)
  return {triVerts,vertProperties:positions}
 }
 
-export function makeCapReview(build,d,job,plan,inch){
+// Key strips stay together until their own operation. Each blank is marked
+// at the repeat pitch without cutting a crosscut line through the strip.
+export function markedBoards(plan){
+ return shopLayout(plan).bins.map(b=>({w:b.boardW,h:b.boardH,number:b.number,lumber:b.lumber,t:b.stock,
+  map:b.items.map(({x,y,w,h,id,kind,turn,run,netW,netH})=>({x,y,w,h,id,kind,turn,
+   keys:run?.blanks.map(k=>({id:k.id,x:k.dx,y:k.dy,w:netW,h:netH}))}))}))
+}
+
+export function makeCapReview(build,d,job,plan,inch,tile){
  if(!plan||plan.cnc)throw Error('Choose saw-cut panels for the cap preview.')
- const group=job.list.tiles.find(({t})=>t.n===6&&!t.joints)
- if(!group)throw Error('Add a regular hexagon for the cap preview.')
+ const group=job.list.tiles.find(({t})=>t.n===6&&!t.joints&&(tile==null||t.i+1===tile))
+ if(!group)throw Error(tile==null?'Add a regular hexagon for the cap preview.':'Choose a tile with a regular hexagonal cap.')
  const id=group.panels[0].id
  const bin=plan.bins.find(b=>b.items.some(p=>p.id===id))
  const p=bin.items.find(p=>p.id===id)
@@ -181,11 +195,7 @@ export function makeCapReview(build,d,job,plan,inch){
   const register=ops.steps.find(s=>s.kind==='register')
   register.title='Use the paper pattern'
  }
- // Key strips share the guide's rough envelope. Their individual IDs sit
- // at the repeat pitch, without a crosscut line through the intact strip.
- const boards=shopLayout(plan).bins.map(b=>({w:b.boardW,h:b.boardH,number:b.number,lumber:b.lumber,t:b.stock,
-  map:b.items.map(({x,y,w,h,id,kind,turn,run,netW,netH})=>({x,y,w,h,id,kind,turn,
-   keys:run?.blanks.map(k=>({id:k.id,x:k.dx,y:k.dy,w:netW,h:netH}))}))}))
+ const boards=markedBoards(plan)
  const board=boards.find(b=>b.number===bin.number)
  const walls=ops.miter?group.walls.map(wall=>{
   const source=plan.bins.find(b=>b.items.some(p=>p.id===wall.id))

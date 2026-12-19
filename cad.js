@@ -164,7 +164,21 @@ export async function kernel(){
   try{
    let stock=keep(keep(M.cube(size)).translate(origin))
    const states=[{part:snapshot(stock)}]
-   for(const {normal,distance,kerf} of cuts){
+   for(const {normal,distance,kerf,slot,turnBefore} of cuts){
+    // Vertical grain packs the wall top toward the left of the board.
+    // Turn the separated blank to rim-down before sizing it.
+    if(turnBefore)stock=keep(keep(stock.rotate([0,0,-90])).translate([0,turnBefore,0]))
+    if(slot){
+     // A stopped, square-ended opening through the full thickness. Keep
+     // the wood on both sides. Only the material inside the slot is waste.
+     const tool=keep(keep(M.cube([slot.width,slot.depth+.1,size[2]+.2])).translate([slot.left,-.1,-.1]))
+     const [waste,piece]=stock.split(tool).map(keep)
+     if(piece.isEmpty()||Math.abs(waste.volume()-slot.width*slot.depth*size[2])>1e-4)
+      throw Error('The rim slot exceeds the trimmed wall.')
+     states.push({part:snapshot(piece),kerf:snapshot(waste),offcut:null})
+     stock=piece
+     continue
+    }
     const [piece,removed]=stock.splitByPlane(normal,distance).map(keep)
     const [dust,rest]=removed.splitByPlane(normal,distance-kerf).map(keep)
     if(piece.isEmpty()||removed.isEmpty())throw Error('Check cut position against the remaining stock.')
@@ -174,10 +188,12 @@ export async function kernel(){
    // Compare actual occupied space, since two different shapes can have
    // the same volume. The reference has no engraving at this step.
    const target=keep(new M(new m.Mesh(reference)))
-   const aligned=keep(keep(target.rotate([0,0,placement.angle])).translate(placement.delta))
+   const aligned=placement.matrix?keep(target.transform(placement.matrix)):
+    keep(keep(target.rotate([0,0,placement.angle])).translate(placement.delta))
    const mismatch=keep(stock.subtract(aligned)).volume()+keep(aligned.subtract(stock)).volume()
    if(!Number.isFinite(mismatch)||mismatch>Math.max(.01,stock.volume()*1e-5))
-    throw Error('Cut sequence and finished cap disagree. Check the cap profile.')
+    throw Error(placement.matrix?'The cut wall does not match the finished part. Check the slot and miters.':
+     'Cut sequence and finished cap disagree. Check the cap profile.')
    return {states,mismatch}
   }finally{for(const obj of owned.reverse())obj.delete()}
  }

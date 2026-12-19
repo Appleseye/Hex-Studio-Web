@@ -245,6 +245,9 @@
       </div>
       <div>
        <h3>Preview &amp; files</h3>
+       <button id="showWorkshop" type="button" hidden aria-haspopup="dialog" aria-controls="workshop">
+        <span>Assembly V2</span><small>Follow a wall from the board</small>
+       </button>
        <button id="showCap" type="button" hidden aria-haspopup="dialog" aria-controls="capReview">
         <span id="processLabel">Preview build process</span><small>Hex cap study</small>
        </button>
@@ -278,6 +281,64 @@
   </dialog>
  </aside>
 </main>
+<dialog id="workshop" aria-labelledby="workTitle">
+ <div class="workHead">
+  <div><small id="workName"></small><h2 id="workTitle">Assembly V2</h2></div>
+  <div class="workPick">
+   <select id="workTile" aria-label="Choose tile"></select>
+   <select id="workSide" aria-label="Choose wall"></select>
+  </div>
+  <button type="button" id="workClose">Close</button>
+ </div>
+ <div id="workWait" role="status" hidden></div>
+ <div id="workReady" hidden>
+  <nav id="workPhases" aria-label="Assembly chapters"></nav>
+  <div class="workBody">
+   <div id="workStage">
+    <div class="workCameras" aria-label="Camera angles" role="group">
+     <button type="button" data-work-view="Angle">Angle</button>
+     <button type="button" data-work-view="Face">Face</button>
+     <button type="button" data-work-view="Back">Back</button>
+    </div>
+    <div id="workLegend"></div>
+   </div>
+   <section class="workNotes" aria-label="Operation details">
+    <div class="workNoteTop">
+     <svg id="workMap" viewBox="-58 -58 116 116" role="img" aria-label="Selected wall in plan view"></svg>
+     <div><small id="workCode"></small><div id="workOrigin"></div></div>
+    </div>
+    <div aria-live="polite"><h3 id="workOp"></h3><p id="workDetail"></p></div>
+    <div class="workTools">
+     <button type="button" id="workCompare"></button>
+     <button type="button" aria-pressed="true" id="workInk">Shop marks</button>
+     <button type="button" id="workJig" hidden></button>
+    </div>
+    <dl id="workDims"></dl>
+    <div id="workLinks">
+     <button type="button" id="workMate" hidden></button>
+     <button type="button" id="workCap" hidden></button>
+    </div>
+    <details id="workRefs">
+     <summary>Guide, patterns &amp; jigs</summary>
+     <div id="workRefsText"></div>
+     <div class="workTools">
+      <button type="button" id="workGuide">Guide PDF ↓</button>
+      <button type="button" id="workPaper">Templates ↓</button>
+      <button type="button" id="workDesign">Example design ↓</button>
+     </div>
+    </details>
+    <small id="workCaution"></small>
+   </section>
+   <div class="workTransport">
+    <button type="button" id="workPlay">Play</button>
+    <button type="button" id="workPrev" aria-label="Previous step">←</button>
+    <input type="range" min="1" step="1" id="workStep" aria-label="Assembly V2 step">
+    <span id="workCount"></span>
+    <button type="button" id="workNext" aria-label="Next step">→</button>
+   </div>
+  </div>
+ </div>
+</dialog>
 <dialog id="capReview" aria-labelledby="capTitle">
  <header><div><small id="capName"></small><h2 id="capTitle">Build process · Hexagonal cap</h2></div>
   <button type="button" id="capClose">Close</button>
@@ -333,6 +394,7 @@
    <button type="button" id="assemblyAll">Show complete</button>
    <button type="button" id="assemblyExplode" aria-pressed="false">Explode tile</button>
    <button type="button" id="assemblyMarks" aria-pressed="true" hidden>Match marks</button>
+   <button type="button" id="assemblyFollow" hidden></button>
    <span id="assemblySource" aria-live="polite"></span>
   </div>
   <small>Drag to orbit · Tap a part for its ID</small>
