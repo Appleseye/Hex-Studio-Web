@@ -15,29 +15,36 @@
   <div id="stage">
    <div id="three">
     <div id="fallback" hidden>3D needs WebGL 2. Use Draw to edit your design.</div>
-    <div class="glass" id="keyPreview" hidden>
-     <span id="keyContext"></span>
-     <button type="button" id="keyView" aria-controls="showKeys"></button>
-    </div>
    </div>
    <div id="drawing" hidden><canvas id="grid" aria-label="Editable tile grid"></canvas>
-    <div class="tools glass" id="tools"></div>
+    <div class="tools glass" id="tools" role="group" aria-label="Drawing tools"></div>
+   </div>
+   <div id="densityDock" hidden>
+    <button id="densityTool" data-tool="Density" aria-expanded="false" aria-controls="brushBar" title="Paint local tile density">
+     <svg viewBox="0 0 24 22" aria-hidden="true" fill="currentColor"><circle cx="2" cy="6" r="1.25"/><circle cx="2" cy="16" r="1.25"/><circle cx="9" cy="3" r="1.6"/><circle cx="9" cy="11" r="1.6"/><circle cx="9" cy="19" r="1.6"/><circle cx="15" cy="6" r="2"/><circle cx="15" cy="16" r="2"/><circle cx="21" cy="3" r="2.25"/><circle cx="21" cy="11" r="2.25"/><circle cx="21" cy="19" r="2.25"/></svg>
+     Density
+    </button>
     <div id="brushBar" class="glass" role="group" aria-label="Density brushes" hidden>
-     <output id="densityNote" role="status" hidden></output>
-     <div class="brushSummary" hidden>
-      <select id="brushSize" aria-label="Brush size" title="Brush radius · [ and ] to resize"><option value="0.55">Fine</option><option value="0.95">Small</option><option value="2" selected>Medium</option><option value="3.25">Large</option><option value="5">Broad</option></select>
-      <select id="brushStrength" aria-label="Density steps per stroke" title="Steps per stroke · Hold Alt to reverse"><option value="1">1 step</option><option value="3">3 steps</option></select>
-      <output id="brushStatus" aria-live="polite"></output>
-      <button id="undoDensity" title="Undo the last density stroke or clear" disabled><i data-lucide="undo-2"></i>Undo</button>
-      <button id="clearAllDensity" title="Restore automatic spacing across the whole drawing" disabled>Clear all</button>
-      <button id="finishBrush" title="Return to Draw">Done</button>
-     </div>
      <div class="brushActions">
-      <strong>Density</strong>
       <button data-brush="more" title="Paint more, smaller tiles"><svg aria-hidden="true" viewBox="0 0 18 18" fill="currentColor"><circle cx="3" cy="4" r="1.7"/><circle cx="9" cy="4" r="1.7"/><circle cx="15" cy="4" r="1.7"/><circle cx="6" cy="9" r="1.7"/><circle cx="12" cy="9" r="1.7"/><circle cx="3" cy="14" r="1.7"/><circle cx="9" cy="14" r="1.7"/><circle cx="15" cy="14" r="1.7"/></svg>Denser</button>
       <button data-brush="less" title="Paint fewer, larger tiles"><svg aria-hidden="true" viewBox="0 0 18 18" fill="currentColor"><circle cx="3" cy="4" r="2.1"/><circle cx="15" cy="4" r="2.1"/><circle cx="9" cy="14" r="2.1"/></svg>Less dense</button>
       <button data-brush="reset" title="Brush away density edits here and restore automatic spacing"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="currentColor" d="M3 4v5h5M3.2 9a7 7 0 1 1 1.2 5"/></svg>Clear area</button>
      </div>
+     <div class="brushSummary">
+      <select id="brushSize" aria-label="Brush size" title="Brush radius · [ and ] to resize"><option value="0.55">Fine</option><option value="0.95">Small</option><option value="2" selected>Medium</option><option value="3.25">Large</option><option value="5">Broad</option></select>
+      <select id="brushStrength" aria-label="Density steps per stroke" title="Steps per stroke · Hold Alt to reverse"><option value="1">1 step</option><option value="3">3 steps</option></select>
+      <button id="undoDensity" title="Undo the last density stroke or clear" disabled><i data-lucide="undo-2"></i>Undo</button>
+      <button id="clearAllDensity" title="Restore automatic spacing across the whole drawing" disabled>Clear all</button>
+      <button id="finishBrush" title="Return to the previous tool">Done</button>
+     </div>
+    </div>
+   </div>
+   <output id="densityNote" role="status" hidden></output>
+   <div id="jointStatus">
+    <button id="printAlert" hidden aria-live="polite"></button>
+    <div class="glass" id="keyPreview" hidden>
+     <span id="keyContext"></span>
+     <button type="button" id="keyView" aria-controls="showKeys"></button>
     </div>
    </div>
    <small id="fullHint">Tap to show exit</small>

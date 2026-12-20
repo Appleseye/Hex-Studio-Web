@@ -26,7 +26,7 @@ import {bodyGroups,panelFamilies} from './groups.js'
 import {uKey,fork,lid,capSize,blockDepth,stockVolume,openBack} from './fabrication.js'
 import {families,periodic} from './periodic.js'
 import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye,Brush} from 'lucide'
-import {restoreDesign,edgeFactor,testPair,heightLevels,neighborOffsets,minWidth,profile,xy,gradientPalette,resolve,key,patterns,palettes,clamp,ranges,limits} from './model.js'
+import {restoreDesign,edgeFactor,testPair,heightLevels,minWidth,profile,xy,gradientPalette,resolve,key,patterns,palettes,clamp,ranges,limits} from './model.js'
 import {gridScale} from './ruler.js'
 import {createScene} from './scene.js'
 import {sizes,densities,keyDepth} from './joints.js'
@@ -131,11 +131,6 @@ function back(reverse=false){
 }
 $('undo').onclick=()=>back()
 $('redo').onclick=()=>back(true)
-function eraseBrush(tool,t){
- const brush=new Set([key(t)])
- if(tool==='Wide erase')for(const [q,r] of neighborOffsets(d,t))brush.add(key({q:t.q+q,r:t.r+r}))
- return brush
-}
 let first=false,extend=false
 const drawing=grid($('grid'),add=>{begin();first=true;extend=add},(tool,cells)=>{
  if(tool==='Select'){
@@ -152,13 +147,13 @@ const drawing=grid($('grid'),add=>{begin();first=true;extend=add},(tool,cells)=>
   return
  }
  if(tool==='Wide erase'||tool==='Erase'){
-  const brush=new Set(cells.flatMap(t=>[...eraseBrush(tool,t)]))
+  const brush=new Set(cells.map(key))
   const remaining=d.tiles.filter(v=>!brush.has(key(v)))
   if(remaining.length===d.tiles.length)return
   if(first){remember();first=false}
   for(const id of brush)selected.delete(id)
   d.tiles=remaining
- }else if(tool==='Draw'){
+ }else if(tool==='Draw'||tool==='Wide draw'){
   const ids=new Set(d.tiles.map(key)),fresh=cells.filter(t=>!ids.has(key(t)))
   if(!fresh.length)return
   const room=tileLimit-d.tiles.length
@@ -169,7 +164,7 @@ const drawing=grid($('grid'),add=>{begin();first=true;extend=add},(tool,cells)=>
  }else return
  commitFootprint()
  refresh()
-},hover,eraseBrush,commitDensity)
+},hover,commitDensity)
 // An explicit tile/height edit becomes the new source for later density
 // changes. Undo can still recover the previous drawing exactly.
 function commitFootprint(){
@@ -374,7 +369,7 @@ function changeMode(next){
  highlight('modes','mode',mode)
  $('three').hidden=mode==='Draw';$('drawing').hidden=mode==='3D'
  $('stage').classList.toggle('split',mode==='Split')
- $('hint').textContent=mode==='3D'?'Drag to orbit  ·  Pinch or wheel to zoom  ·  Click a tile to edit':mode==='Draw'?'Drag to paint  ·  Right-click to erase':''
+ $('hint').textContent=mode==='3D'?'Drag to orbit  ·  Pinch or wheel to zoom  ·  Click a tile to edit':mode==='Draw'?toolHint():''
  updateBrush()
  hover()
  const returning=lastDrawing?.rev===rev&&lastDrawing.mode===mode&&
@@ -400,18 +395,22 @@ $('views').onclick=e=>{
 }
 $('inspect').onclick=()=>view('Base')
 $('fit').onclick=()=>{drawing.fit();scene?.fit()}
-let activeTool='Draw'
+let activeTool='Draw',lastTool='Draw'
 const brush={radius:2,mode:'more',strength:1}
+function toolHint(){
+ return ({Draw:'Drag to paint  ·  Right-click to erase','Wide draw':'Paint a tile and its edge neighbors  ·  Right-click to erase',
+  Erase:'Drag to erase tiles','Wide erase':'Erase a tile and its edge neighbors',
+  Select:'Drag across tiles to select  ·  Ctrl or Cmd to toggle',Pan:'Drag to pan'})[activeTool]||''
+}
 function updateBrush(){
  densityMessage()
  const available=!!d.relief?.field
- const tool=$('tools').querySelector('[data-tool=Density]')
- tool.hidden=!available
- if(!available&&activeTool==='Density')$('tools').querySelector('[data-tool=Draw]').click()
+ if(!available&&activeTool==='Density')return setTool(lastTool)
  const painting=available&&mode!=='3D'&&activeTool==='Density'
- $('brushBar').hidden=!available||mode==='3D'
- $('brushBar').querySelector('.brushSummary').hidden=!painting
- $('hint').hidden=available&&mode!=='3D'
+ $('densityDock').hidden=!available||mode==='3D'
+ $('densityTool').setAttribute('aria-expanded',String(painting))
+ $('brushBar').hidden=!painting
+ $('hint').hidden=painting
  $('densityOption').hidden=!d.relief
  $('printGuardRow').hidden=!available||['cnc','panel'].includes(d.method)
  $('paintDensity').hidden=!available
@@ -424,38 +423,39 @@ function updateBrush(){
  $('paintDensity').setAttribute('aria-pressed',String(painting))
  highlight('brushBar','brush',painting?brush.mode:null)
  if(painting){
-  $('brushStatus').textContent=d.tiles.length+' tiles'
   $('brushStrength').disabled=brush.mode==='reset'
   drawing.setBrush(brush)
  }
 }
-for(const [tool,icon] of Object.entries({Draw:'pencil',Erase:'eraser','Wide erase':'eraser',Select:'mouse-pointer-2',Density:'brush',Pan:'hand'})){
+function setTool(tool){
+ collapse()
+ if(tool!=='Density')lastTool=tool
+ $('toolMenu').querySelector('span').textContent=tool==='Density'?'Tools':tool
+ activeTool=tool
+ drawing.setTool(tool)
+ highlight('tools','tool',tool)
+ updateBrush()
+ if(mode==='Draw')$('hint').textContent=toolHint()
+}
+for(const [tool,icon] of Object.entries({Draw:'pencil','Wide draw':'brush',Erase:'eraser','Wide erase':'eraser',Select:'mouse-pointer-2',Pan:'hand'})){
  const b=document.createElement('button')
  b.title=tool;b.setAttribute('aria-label',tool);b.dataset.tool=tool;b.innerHTML='<i data-lucide="'+icon+'"></i>'
- b.onclick=()=>{
-  collapse()
-  $('toolMenu').querySelector('span').textContent=tool
-  activeTool=tool
-  drawing.setTool(tool)
-  highlight('tools','tool',tool)
-  updateBrush()
-  $('hint').textContent=tool==='Wide erase'?'Erase a tile and its edge neighbors':tool==='Select'?'Drag across tiles to select  ·  Ctrl or Cmd to toggle':b.title+'  ·  Drag on the grid'
- }
+ b.onclick=()=>setTool(tool)
  $('tools').append(b)
 }
 highlight('tools','tool','Draw')
+$('densityTool').onclick=()=>setTool(activeTool==='Density'?lastTool:'Density')
 $('brushBar').onclick=e=>{
  const next=e.target.closest('[data-brush]')?.dataset.brush
  if(!next)return
  brush.mode=next
- if(activeTool!=='Density')$('tools').querySelector('[data-tool=Density]').click()
- else updateBrush()
+ updateBrush()
 }
 $('brushSize').onchange=e=>{brush.radius=Number(e.target.value);updateBrush()}
 $('brushStrength').onchange=e=>{brush.strength=Number(e.target.value);updateBrush()}
-$('finishBrush').onclick=()=>$('tools').querySelector('[data-tool=Draw]').click()
+$('finishBrush').onclick=()=>{setTool(lastTool);$('densityTool').focus({preventScroll:true})}
 $('paintDensity').onclick=()=>{
- $('tools').querySelector('[data-tool=Density]').click()
+ setTool('Density')
  if(mode==='3D')changeMode(compact.matches?'Draw':'Split')
 }
 $('clearDensity').onclick=$('clearAllDensity').onclick=()=>commitDensity()
@@ -903,15 +903,27 @@ function solidControls(){
  const print=!['cnc','panel'].includes(d.method)
  const info=$('printKeyInfo')
  $('tabOption').hidden=!print
+ const alert=$('printAlert')
+ const warning=print&&checks().printWarning
+ alert.hidden=!warning
+ if(warning){
+  const label=warning.summary+' · '+warning.fix
+  if(alert.textContent!==label)alert.textContent=label
+  alert.title=warning.message
+  alert.onclick=()=>{
+   if(immersive())leave()
+   focusEditor(warning.field)
+  }
+ }
  if(print){
   const choice=d.integrated==='builtin'?'builtin':d.integrated===false?'separate':'auto'
   $('printConnection').value=choice
   const {id,integrated}=data.joint
-  const warning=d.relief?.field?'':data.joint.error||(checks().groups>1?'Separate groups. Increase spacing or add neighbors.':checks().conflicts.length?'Enlarge tiles or turn off underside numbers.':'')
+  const issue=warning?.message||(checks().groups>1?'Separate groups. Connect the gaps in Draw.':'')
   const label=integrated?'Built-in tabs':legacySize(d)?'Saved keys':'Separate keys'
   const detail=integrated?'4 mm reach, 6 mm sockets. Best for small tiles.':(id+.1)+' mm long, '+keyDepth({resolvedKey:id})+' mm deep.'
-  info.textContent=d.relief?.field&&data.joint.error?'Review joint fit in Export.':warning||(!data.edges.length?'No shared joints yet.':(choice==='auto'?label+' · ':'')+labelMM(detail))
-  info.classList.toggle('fitWarning',!!warning)
+  info.textContent=issue||(!data.edges.length?'No shared joints yet.':(choice==='auto'?label+' · ':'')+labelMM(detail))
+  info.classList.toggle('fitWarning',!!issue)
  }
  $('solid').hidden=d.method!=='cnc'
  if(d.method!=='cnc')return
@@ -1095,7 +1107,7 @@ function controls(){
   $('showKeys').checked=keySettings[method]
   scene?.showKeys(keySettings[method])
  }
- $('showKeyOption').hidden=!scene||!data.edges.length||!!data.joint?.error
+ $('showKeyOption').hidden=!scene||!data.edges.length||!!data.joint?.error||(!data.joint?.integrated&&(checks().lightPreview||checks().issues.length>0))
  $('showKeyLabel').textContent=data.joint?.integrated?'Highlight built-in tabs':'Show installed keys'
  for(const opt of $('join').options)if(rimJoin(opt.value))opt.disabled=!openBack(d)
  $('join').value=d.join||'butterfly'
@@ -1131,7 +1143,8 @@ function controls(){
  $('undo').disabled=!history.canUndo;$('redo').disabled=!history.canRedo
  $('name').value=d.name;$('export').disabled=!d.tiles.length||!!pending
  $('exportBottom').disabled=$('export').disabled
- const jointLabel=data.joint?.error?' seam':data.joint?.integrated?' built-in tab':' key'
+ const useTabs=data.joint?.integrated||data.joint?.id===8&&d.integrated!==false
+ const jointLabel=data.joint?.error?' seam':useTabs?' built-in tab':' key'
  $('counts').textContent=d.tiles.length+(d.tiles.length===1?' tile':' tiles')+'   ·   '+data.edges.length+jointLabel+(data.edges.length===1?'':'s')
  $('dimensions').textContent=d.tiles.length?dimensions(data.parts):'—'
  if(!$('review').hidden)review()
@@ -1318,7 +1331,7 @@ $('save').onclick=()=>designs('save')
 $('open').onclick=()=>designs('open')
 function dialog(html){$('content').innerHTML=html;$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
-$('help').onclick=()=>{dialog('<h2>Make a tiled sculpture</h2><p><a href="https://appleseye.github.io/Hex-Studio-Web/triptych/" target="_blank" rel="noopener">Watch Triptych · Walnut panel build film (3:24)</a></p><p>Choose Browse layouts to switch tile geometry. This browser keeps the latest draft for each layout. Use Save to keep numbered versions in this browser. Choose Open to revisit a version or select Browse files to open a design from your device. Opening an earlier version keeps unsaved edits as a recovery draft. Download design saves a portable .hex.json file. Erase removes one tile at a time. Wide erase also clears tiles sharing an edge. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p><label>Navigation <select id="navigation"><option value="auto">Auto</option><option value="pad">Touchpad</option><option value="mouse">Mouse</option></select></label></p><p>Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan.</p><p> Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Set bevels in Shape. Choose colors and materials in Finish. Switch units beside the sculpture dimensions. Open Build for manufacturing method, joinery and underside numbers. Export checks connections and bed size. The ZIP includes files for your manufacturing method, an illustrated guide and an editable design. The editable file keeps the shape, materials and build settings. Versions also remember the preview surface. Units, navigation and background stay in this browser. Choose Preview assembly in Export to step through the build guide’s assembly order.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>');navigationPreference($('navigation'))}
+$('help').onclick=()=>{dialog('<h2>Make a tiled sculpture</h2><p><a href="https://appleseye.github.io/Hex-Studio-Web/triptych/" target="_blank" rel="noopener">Watch Triptych · Walnut panel build film (3:24)</a></p><p>Choose Browse layouts to switch tile geometry. This browser keeps the latest draft for each layout. Use Save to keep numbered versions in this browser. Choose Open to revisit a version or select Browse files to open a design from your device. Opening an earlier version keeps unsaved edits as a recovery draft. Download design saves a portable .hex.json file. Draw and Erase affect one tile at a time. Wide draw and Wide erase include all tiles sharing an edge. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p><label>Navigation <select id="navigation"><option value="auto">Auto</option><option value="pad">Touchpad</option><option value="mouse">Mouse</option></select></label></p><p>Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan.</p><p> Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Set bevels in Shape. Choose colors and materials in Finish. Switch units beside the sculpture dimensions. Open Build for manufacturing method, joinery and underside numbers. Export checks connections and bed size. The ZIP includes files for your manufacturing method, an illustrated guide and an editable design. The editable file keeps the shape, materials and build settings. Versions also remember the preview surface. Units, navigation and background stay in this browser. Choose Preview assembly in Export to step through the build guide’s assembly order.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>');navigationPreference($('navigation'))}
 $('showKeys').onchange=()=>{
  keySettings[previewMethod]=$('showKeys').checked
  scene?.showKeys($('showKeys').checked)
@@ -1463,6 +1476,7 @@ function closeReview(){
 }
 function focusEditor(id){
  if(id==='drawing'){changeMode('Draw');return}
+ if(id==='r-height'&&checks().printWarning?.tile)select(key(data.parts[checks().printWarning.tile-1]))
  const shape=id==='shape'||id.startsWith('r-')||id==='increment'
  tab(shape?'shape':'build')
  if(id==='numbers')$('markOptions').open=true
@@ -1565,7 +1579,10 @@ function review(){
  }
  let issue
  const flag=(id,label,reason)=>{issue??={id,label,reason}}
- if(groups>1&&d.relief?.field&&d.relief.paint.some(m=>m[2]>1)){
+ const warning=print&&checks().printWarning
+ if(warning&&warning.field!=='numbers'){
+  flag(warning.field,warning.fix,warning.message)
+ }else if(!print&&groups>1&&d.relief?.field&&d.relief.paint.some(m=>m[2]>1)){
   flag('r-width','Adjust seed spacing',groups+' groups after fitting joints. Increase seed spacing or brush Less dense over fine details. Check for gaps in Draw.')
  }else if(groups!==1)flag('drawing','Edit footprint',groups?'The design has '+groups+' separate groups. Connect them along shared edges or remove isolated tiles.':'Draw at least one tile.')
  const listIds=ids=>ids.length<=12?ids.join(', '):ids.slice(0,10).join(', ')+' and '+(ids.length-10)+' more'
@@ -1819,6 +1836,7 @@ window.addEventListener('keydown',e=>{
   size.dispatchEvent(new Event('change'))
   densityMessage(size.selectedOptions[0].text+' brush')
  }else if(e.key==='F1'){e.preventDefault();$('help').click()}
+ else if(e.key==='Escape'&&activeTool==='Density'&&mode!=='3D')$('finishBrush').click()
  else if(e.key==='Escape')select(null)
  else if(e.key.toLowerCase()==='f')$('fit').click()
 })
@@ -1836,7 +1854,7 @@ $('help').addEventListener('click',()=>{
  $('content').querySelector('h2').after(b)
  if(d.relief?.field){
   const p=document.createElement('p')
-  p.textContent='In Draw, use Denser for smaller tiles or Less dense for larger ones. Lift and paint again to layer strokes. Pick 1 step for control or 3 steps to build up detail quickly. Fine snaps to a single point. Use [ and ] to resize or hold Alt to reverse the brush. Clear area or right-drag restores automatic spacing. Undo reverses one stroke. For 3D prints, Shape → Limit density for printing checks walls, joints and IDs as you add detail to existing tiles. Turn it off for artwork. Export checks your final design either way.'
+  p.textContent='In Adaptive Voronoi, open Density beside the drawing tools. Use Denser for smaller tiles or Less dense for larger ones. Lift and paint again to layer strokes. Pick 1 step for control or 3 steps to build up detail quickly. Fine snaps to a single point. Use [ and ] to resize or hold Alt to reverse the brush. Clear area or right-drag restores automatic spacing. Undo reverses one stroke. For 3D prints, Shape → Limit density for printing checks walls, joints and IDs as you add detail to existing tiles. Turn it off for artwork. Export checks your final design either way.'
   b.before(p)
  }
 })

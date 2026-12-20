@@ -3,11 +3,11 @@ import {resolve,restoreDesign,key,validate,heightLevels,neighborOffsets,meshKey}
 import {gallery} from './gallery.js'
 import {inspectDesign} from './checks.js'
 import {platePlan} from './plates.js'
-import {screenCell} from './grid.js'
+import {screenCell,tileBrush} from './grid.js'
 import {kernel,binary} from './cad.js'
 import {drawing} from './drawings.js'
 import {seatLocations} from './fabrication.js'
-import {periodic} from './periodic.js'
+import {periodic,families} from './periodic.js'
 import {snapshot} from './versions.js'
 import {section,studyField,studyModel} from './relief-study.js'
 import {adaptiveField,spacingOf,randomCells,densityStroke} from './relief-design.js'
@@ -16,6 +16,39 @@ import {freeField,freeRelief,painted,resample,brushSteps,maxDetail,tileLimit} fr
 import {scatter,scatterExtent} from './scatter.js'
 
 const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-6,x+' vs '+y)
+// A wide brush follows actual shared edges. Its preview and eraser must
+// agree even when adjacent centers have overlapping footprints.
+for(const layout of [undefined,'square','mixed','triangle','weave','strip',...Object.keys(families),'adaptive','voronoi']){
+ const d=gallery(layout)[0],centers=d.tiles.slice(0,5)
+ const ring=tileBrush(d,'Wide draw',centers)
+ validate({...d,tiles:ring})
+ assert.equal(new Set(ring.map(key)).size,ring.length)
+ assert.deepEqual(tileBrush(d,'Wide erase',centers),ring)
+ for(const t of centers){
+  const stamp=tileBrush(d,'Wide draw',[t])
+  assert.equal(stamp.length,1+neighborOffsets(d,t).length)
+  for(const other of stamp)assert(tileBrush(d,'Wide erase',[other]).some(v=>key(v)===key(t)))
+ }
+}
+{
+ const d={...gallery('adaptive')[0],integrated:'builtin'}
+ const check=change=>{const doc=validate({...d,...change});return inspectDesign(doc,resolve(doc))}
+ assert.equal(check({}).printWarning,undefined)
+ assert.match(check({width:22}).printWarning.summary,/tabs/)
+ assert.match(check({width:22,integrated:false}).printWarning.summary,/keys/)
+ assert.equal(check({width:8}).printWarning.field,'r-width')
+ const [a]=d.tiles,b=d.tiles.find(t=>!tileBrush(d,'Wide draw',[a]).some(v=>key(v)===key(t)))
+ const separate=check({tiles:[a,b]})
+ assert.equal(separate.groups,2)
+ assert.equal(separate.printWarning,undefined)
+ assert.equal(check({width:22,method:'cnc'}).printWarning,undefined)
+ const hex={...gallery()[0],integrated:'builtin',width:19}
+ assert.match(inspectDesign(hex,resolve(hex)).printWarning.summary,/small for tabs/)
+ const low={...hex,width:44,tiles:hex.tiles.map((t,i)=>i?t:{...t,height:6})}
+ assert.equal(inspectDesign(low,resolve(low)).printWarning.field,'r-height')
+ const edge=tileBrush(hex,'Wide draw',[{q:200,r:200}])
+ assert(edge.every(t=>t.q<=200&&t.r<=200))
+}
 const build=await kernel()
 function checkPart(fit,t){
  const mesh=build(fit,t),idx=mesh.triVerts
@@ -372,6 +405,8 @@ for(const d of gallery('adaptive')){
  const limited=dab(first)
  assert.match(limited.limit,/Print limit/)
  assert(limited.doc.tiles.some(t=>t.r>200))
+ const center=limited.doc.tiles.find(t=>t.r>200)
+ validate({...limited.doc,tiles:tileBrush(limited.doc,'Wide draw',[center])})
  const stopped=dab(limited.doc)
  assert.equal(stopped.doc,limited.doc)
  const job=resolve(limited.doc),report=inspectDesign(limited.doc,job)

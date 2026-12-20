@@ -70,7 +70,7 @@ export function gridRuler(host){
  canvas.className='gridRuler'
  canvas.setAttribute('aria-hidden','true')
  host.append(canvas)
- const controls=Array.from(host.closest('#stage').querySelectorAll('#modes,#views,#viewMenu,#backdropButton,#hint,#keyPreview,#fullHint'))
+ const controls=Array.from(host.closest('#stage').querySelectorAll('#modes,#views,#viewMenu,#backdropButton,#hint,#jointStatus,#densityDock,#fullHint'))
  let enabled=true,light=false,scale=gridScale(false),settle
  function draw(camera,w,h,origin,extent,guides){
   const {xy,xz,yz}=guides

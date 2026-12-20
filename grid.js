@@ -2,7 +2,25 @@ import {navigation} from './navigation.js'
 import {scatterExtent} from './scatter.js'
 import {inRange,tileLimit} from './free-field.js'
 import {periodic} from './periodic.js'
-import {stripHeight,stripDown,stripXY,weaveKind,weaveOffsets,key,xy,clamp,profile} from './model.js'
+import {stripHeight,stripDown,stripXY,weaveKind,weaveOffsets,key,xy,clamp,profile,neighborOffsets} from './model.js'
+const draws=tool=>tool==='Draw'||tool==='Wide draw'
+const erases=tool=>tool==='Erase'||tool==='Wide erase'
+// Expand by one shared edge, even for mixed polygons and painted cells.
+// The hover preview and the committed stroke must agree at the field boundary.
+export function tileBrush(settings,tool,cells){
+ if(tool!=='Wide draw'&&tool!=='Wide erase')return cells
+ const result=new Map(),field=settings.relief?.field
+ const grid=field&&periodic(settings.layout,settings)
+ for(const t of cells){
+  result.set(key(t),t)
+  for(const offset of neighborOffsets(settings,t,profile(settings.layout,t,1,settings))){
+   if(!offset)continue
+   const b={q:t.q+offset[0],r:t.r+offset[1]}
+   if(inRange(b,field)&&(!grid||grid.enabled(b)))result.set(key(b),b)
+  }
+ }
+ return [...result.values()]
+}
 // Canvas Y increases downwards. Painting already flips the model's Y.
 export function screenCell(dx,dy,unit,layout,settings){
  if(periodic(layout,settings))return periodic(layout,settings).hit(dx/unit,-dy/unit)
@@ -104,9 +122,9 @@ function densityOverlay(canvas){
  }}
 }
 
-export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
+export function grid(canvas,stroke,apply,hover,commitDensity){
  const ctx=canvas.getContext('2d')
- let unit=50,x=0,y=0,drag,tool='Draw',parts=[],selected,layout,settings
+ let unit=50,x=0,y=0,drag,tool='Draw',parts=[],selected,layout,settings,framed
  const ink=densityOverlay(canvas)
  let density={radius:1.5,mode:'more',strength:1}
  function cancelDensity(){
@@ -123,17 +141,18 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
  function fit(){
   cancelDensity()
   if(!w()||!h())return
-  if(!parts.length){unit=48;x=y=0;return paint()}
+  if(!parts.length){framed=null;unit=48;x=y=0;return paint()}
   const pts=parts.flatMap(t=>{
    const [x,y]=xy(t,1,layout,settings)
    return periodic(layout,settings)||layout==='weave'?profile(layout,t,1,settings).points.map(([a,b])=>[x+a,y+b]):[[x,y]]
   }),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
   const compact=getComputedStyle(canvas.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
-  const margin=settings?.relief?.field?(compact?190:210):(compact?98:155)
+  const margin=settings?.relief?.field?(compact?192:224):(compact?98:155)
   unit=Math.min(85,Math.max(minGridUnit,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2)),Math.max(minGridUnit,(h()-margin)/(Math.max(...ys)-Math.min(...ys)+1.2)))
   x=-(Math.max(...xs)+Math.min(...xs))*unit/2;y=(Math.max(...ys)+Math.min(...ys))*unit/2
-  if(compact&&settings?.relief?.field)y-=22
+  if(settings?.relief?.field)y+=compact?58:64
   paint()
+  framed={x,y,unit,w:w(),h:h()}
  }
  let cursor,previewKey,cachedUnit,paths
  let backdrop
@@ -154,8 +173,8 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
   const target=cursor&&cell(cursor.u,cursor.v)
   previewKey=target?key(target):undefined
   const valid=target&&inRange(target,settings?.relief?.field)
-  const ghost=valid&&tool==='Draw'&&parts.length<tileLimit&&!parts.some(t=>key(t)===previewKey)
-  const brush=valid&&(tool==='Erase'||tool==='Wide erase')?eraseBrush(tool,target):null
+  const footprint=valid?tileBrush(settings,tool,[target]):[]
+  const brush=valid&&erases(tool)?new Set(footprint.map(key)):null
   const ratio=Math.min(2,devicePixelRatio)
   const width=Math.floor(w()*ratio),height=Math.floor(h()*ratio)
   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
@@ -245,14 +264,20 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
     }
    }
   }
-  if(ghost){
-   const [u,v]=xy(target,unit,layout,settings)
-   const shape=motif?motifPath(target):path(target.q,target.r)
-   ctx.save();ctx.translate(u,-v)
-   ctx.fillStyle='rgba(255,173,130,.32)';ctx.fill(shape)
-   ctx.lineWidth=clamp(unit*.035,1,2);ctx.lineJoin='round'
-   ctx.strokeStyle='#ffbd98';ctx.stroke(shape)
-   ctx.restore()
+  if(footprint.length&&draws(tool)&&parts.length<tileLimit){
+   const used=new Set(parts.map(key))
+   for(const t of footprint){
+    if(used.has(key(t)))continue
+    if(used.size>=tileLimit)break
+    used.add(key(t))
+    const [u,v]=xy(t,unit,layout,settings)
+    const shape=motif?motifPath(t):path(t.q,t.r)
+    ctx.save();ctx.translate(u,-v)
+    ctx.fillStyle='rgba(255,173,130,.32)';ctx.fill(shape)
+    ctx.lineWidth=clamp(unit*.035,1,2);ctx.lineJoin='round'
+    ctx.strokeStyle='#ffbd98';ctx.stroke(shape)
+    ctx.restore()
+   }
   }
   ctx.font='bold '+clamp(unit*.24,10,19)+'px Space';ctx.textAlign='center';ctx.textBaseline='middle'
   const outlines=new Path2D(),erasing=new Path2D()
@@ -356,7 +381,7 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
      drag.seen.add(key(t));cells.push(t)
     }
    }
-   if(cells.length)apply(drag.tool,cells)
+   if(cells.length)apply(drag.tool,tileBrush(settings,drag.tool,cells))
   }
   drag.x=u;drag.y=v
  }
@@ -376,7 +401,7 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
   if(drag)return
   hover();canvas.setPointerCapture(e.pointerId)
   const pan=e.button===1||e.shiftKey
-  const action=pan?'Pan':tool==='Density'?tool:e.button===2?'Erase':tool
+  const action=pan?'Pan':tool==='Density'?tool:e.button===2?(tool==='Wide draw'||tool==='Wide erase'?'Wide erase':'Erase'):tool
   drag={id:e.pointerId,x:p.u,y:p.v,seen:new Set(),tool:action}
   if(action==='Density'){
    drag.brush=e.button===2?{...density,mode:'reset'}:
@@ -388,7 +413,7 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
   ink.hide()
   if(action==='Pan'){preview();return}
   stroke(e.ctrlKey||e.metaKey)
-  if(e.pointerType==='touch'&&(tool==='Draw'||tool==='Erase'||tool==='Wide erase'))preview(p)
+  if(e.pointerType==='touch'&&(draws(tool)||erases(tool)))preview(p)
   else{
    preview()
    if(e.pointerType!=='touch')move(p)
@@ -404,7 +429,7 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
      else cursorInk(p,e.altKey?{...density,mode:reverse(density.mode)}:density)
      return
     }
-    preview(!e.shiftKey&&(tool==='Draw'||tool==='Erase'||tool==='Wide erase')?p:null)
+    preview(!e.shiftKey&&(draws(tool)||erases(tool))?p:null)
     const t=cell(p.u,p.v)
     hover(t?key(t):undefined,e)
    }
@@ -462,7 +487,13 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
   zoom(f,u,v)
  })
  canvas.onwheel=e=>{e.preventDefault();const {u,v}=point(e);if(e.deltaY>0&&unit<=minZoom())return;zoom(Math.exp(-e.deltaY*.0015),u,v)}
- new ResizeObserver(()=>{cancelDensity();paint()}).observe(canvas)
+ // Refit on a viewport resize only while the drawing is still framed by Fit.
+ // A manual pan or zoom should keep its position when the tool palette opens.
+ new ResizeObserver(()=>{
+  if(w()&&h()&&framed&&framed.x===x&&framed.y===y&&framed.unit===unit&&
+     (framed.w!==w()||framed.h!==h())&&settings?.relief?.field)return fit()
+  cancelDensity();paint()
+ }).observe(canvas)
  return {
   fit,zoom,
   setBrush:({radius,mode,strength})=>{

@@ -229,7 +229,7 @@ export function createScene(host,select,hover,onOrbit){
  light.shadow.mapSize.set(resolution,resolution)
  light.shadow.normalBias=.22;light.shadow.bias=-.00012;light.shadow.radius=resolution/170;light.shadow.intensity=.53
  const connectors=new T.Group()
- const keyPreview=host.querySelector('#keyPreview'),keyView=host.querySelector('#keyView'),keyContext=host.querySelector('#keyContext')
+ const keyPreview=host.closest('#stage').querySelector('#keyPreview'),keyView=keyPreview.querySelector('#keyView'),keyContext=keyPreview.querySelector('#keyContext')
  connectors.visible=false
  keyContext.setAttribute('role','status')
  const keyPaths=new Map(),preparing='Preparing joints…'
@@ -509,7 +509,17 @@ export function createScene(host,select,hover,onOrbit){
   const loose=deepPrint(d)&&!tabs
   if(loose&&keyPath)keyPaths.set(d.resolvedKey,keyPath)
   const problem=check.issues[0]
-  if(check.lightPreview){
+  if(tabs&&n&&(check.lightPreview||problem?.code==='numbers')){
+   // A missing ID can block a detailed mesh without invalidating the tabs.
+   // These instances use the same seam positions and direction as export.
+   connectors.add(...connectorMeshes(d,data))
+   status=n+' built-in tab'+(n===1?'':'s')+' · Simplified underside'
+   keyView.title='Gold shows fitted tab positions. Sockets and tile IDs are hidden in this preview.'
+   keyView.style.setProperty('--key-color','#e1ad68')
+  }else if(check.printWarning&&(!n||problem)){
+   // The actionable fit warning already explains why the preview is missing.
+   status=''
+  }else if(check.lightPreview){
    status='Large design · Simplified underside. Check joints in Export.'
   }else if(problem){
    // A U-key warning with pins already identifies the affected panels.

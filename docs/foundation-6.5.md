@@ -8,13 +8,17 @@ Both layouts use **Seed spacing**, **Mean edge length** and **Randomize cells**.
 
 Under **Shape**, move **Regularity** left for a looser scatter or right for more even spacing. At 100% the cells still vary. Your tile count and custom heights stay fixed. As the outlines move, the terrain heights and available connections can change. Check **Underside** after adjusting the slider.
 
-At the bottom of **Draw** or **Split**, choose **Denser** for smaller cells or **Less dense** for larger ones. Start with **Fine** to target one point, or **Broad** for a wide wash. The highlighted points show where the stroke will land. Use **[** and **]** to resize, or hold **Alt** to reverse direction. One stroke applies its strength once, even if you double back. Lift and paint again to apply another 1 or 3 steps.
+On every grid, **Wide draw** fills the target cell and its edge neighbors. It preserves existing tiles and their custom heights. **Wide erase** covers the same area.
+
+In Adaptive Voronoi, open **Density** beside the drawing tools in **Draw** or **Split**. Choose **Denser** for smaller cells or **Less dense** for larger ones. Start with **Fine** to target one point, or **Broad** for a wide wash. The highlighted points show where the stroke will land. Use **[** and **]** to resize, or hold **Alt** to reverse direction. One stroke applies its strength once, even if you double back. Lift and paint again to apply another 1 or 3 steps.
 
 The first three steps above and below automatic spacing retain the original scatter. Above +3, each new level generates more points locally, up to +12. A small patch may need another pass before a tile splits or merges. The detail map holds up to 8,192 extra points including painted background. A stroke that exceeds a limit tries fewer steps before stopping.
 
 For 3D printing, **Shape → Limit density for printing** is on by default. Denser checks the resulting tiles against the model's two 2.4 mm walls, connection geometry and enabled tile IDs. A three-step pass can stop after one or two steps. This is a geometry check for existing tiles. Empty areas, later edits, bed fit and actual printer calibration still need review. Switch it off for free exploration. The export checks always apply.
 
-**Clear area** or a right drag restores automatic spacing locally in one pass. **Clear all** removes every density mark. **Undo** beside the brush size reverses the last stroke or clear. Use the main Undo and Redo controls for the full edit history. **Done** returns to drawing tiles.
+**Clear area** or a right drag restores automatic spacing locally in one pass. **Clear all** removes every density mark. **Undo** beside the brush size reverses the last stroke or clear. Use the main Undo and Redo controls for the full edit history. **Done** returns to the previous tool.
+
+For 3D prints, select a fit warning in the viewer to jump to the affected setting. A short shared edge can stay empty when the tiles already connect through other neighbors. When a missing joint separates touching tiles into groups, the warning points to the tile size. Above 256 tiles the simplified underside still highlights fitted built-in tabs in gold. It omits detailed sockets and IDs.
 
 Changing density can shift the outline and tile numbering. Each stroke projects the drawing from the same starting footprint until you draw, erase, randomize or edit heights. A divided cell passes its custom height to its new tiles. The editor rejects a merge of conflicting custom heights and edits over the tile limit. Inspect the underside and export checks before making parts.
 

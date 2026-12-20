@@ -17,7 +17,7 @@ On your own open-back, saw-cut panels with automatic, flat or U-keys, choose **E
 ## Try a design
 
 1. **Pick a starting point.** Open **Browse layouts**, choose **Voronoi**, then select **Atoll** to try the ring below. Each of the 13 layouts has three editable studies and a blank canvas.
-2. **Draw the footprint.** On desktop, use **Split** to edit the grid and see the sculpture side by side. On a phone, switch between **Draw** and **3D view**. Draw adds tiles and Erase removes them.
+2. **Draw the footprint.** On desktop, use **Split** to edit the grid and see the sculpture side by side. On a phone, switch between **Draw** and **3D view**. **Wide draw** and **Wide erase** include every tile sharing an edge with the one under the pointer.
 3. **Shape the surface.** Try Ripple or Dunes, adjust the height bounds, then drag **Select** across a few tiles to give them a shared height. **Use pattern** returns those tiles to the generated surface.
 4. **Try a finish.** Compare stained oak under warm light with brushed metal or a textured print surface. Colors, textures and lighting affect the preview only.
 5. **Save your work.** Choose **Save → Save version** to keep a numbered version in this browser. Choose **Open** to revisit an earlier version. The studio keeps unsaved changes as a recovery draft. For a portable copy use **Save → Download design**, then **Open → Browse files** to open the `.hex.json` file on another device.
@@ -34,7 +34,7 @@ The numbers under a tiling describe the polygons meeting at one corner. For exam
 
 Both **Voronoi** layouts let you draw freely, adjust seed spacing, and randomize cells. **Adaptive Voronoi** concentrates smaller cells on steeper terrain. Each layout remembers its own draft. In **Underside**, gold highlights show the projecting tabs or installed keys. The button there changes the preview. **Build → Butterfly joints** changes the printed parts.
 
-In **Adaptive Voronoi → Draw**, brush **Denser** along a ridge and **Less dense** over quieter areas. Lift and paint again to generate more points. **Fine** targets one spot. Use **1 step** for subtle changes or **3 steps** to block in detail. **Clear area** restores automatic spacing locally. **Undo** reverses a stroke or clear.
+In **Adaptive Voronoi → Draw**, open the mint **Density** button beside the drawing tools. Brush **Denser** along a ridge and **Less dense** over quieter areas. Lift and paint again to generate more points. **Fine** targets one spot. Use **1 step** for subtle changes or **3 steps** to block in detail. **Clear area** restores automatic spacing locally. **Undo** reverses a stroke or clear.
 
 For 3D prints, **Shape → Limit density for printing** checks the walls, joints and enabled IDs when you add detail to existing tiles. Increase **Seed spacing** for more room or switch the limit off to explore the artwork. You can design with up to 2,048 tiles. Export checks the final geometry and bed fit. Print a sample to verify actual clearances.
 
