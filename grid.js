@@ -1,4 +1,5 @@
 import {navigation} from './navigation.js'
+import {scatterExtent} from './scatter.js'
 import {periodic} from './periodic.js'
 import {stripHeight,stripDown,stripXY,weaveKind,weaveOffsets,key,xy,clamp,profile} from './model.js'
 // Canvas Y increases downwards. Painting already flips the model's Y.
@@ -38,11 +39,82 @@ export function screenCell(dx,dy,unit,layout,settings){
  return {q,r}
 }
 const minGridUnit=12
-export function grid(canvas,stroke,apply,hover,eraseBrush){
+// Keep a moving brush on its own layer. Hovering or dragging shouldn't
+// regenerate a single cell, including when zoomed far out on the grid.
+function densityOverlay(canvas){
+ let layer,frame,request
+ function hide(){
+  if(frame)cancelAnimationFrame(frame)
+  frame=request=null
+  if(layer&&!layer.hidden){
+   layer.hidden=true
+   canvas.style.removeProperty('cursor')
+  }
+ }
+ function render(){
+  frame=null
+  const {u,v,radius,mode,trace}=request
+  if(!layer){
+   layer=document.createElement('canvas')
+   layer.setAttribute('aria-hidden','true')
+   layer.style.cssText='position:absolute;inset:0;pointer-events:none'
+   canvas.after(layer)
+  }
+  const w=canvas.clientWidth,h=canvas.clientHeight
+  if(!w||!h)return hide()
+  const ratio=Math.min(2,devicePixelRatio)
+  const width=Math.floor(w*ratio),height=Math.floor(h*ratio)
+  if(layer.width!==width||layer.height!==height){
+   layer.width=width;layer.height=height
+   layer.style.width=w+'px';layer.style.height=h+'px'
+  }
+  layer.hidden=false
+  canvas.style.cursor='none'
+  const pen=layer.getContext('2d')
+  pen.setTransform(width/w,0,0,height/h,0,0)
+  pen.clearRect(0,0,w,h)
+  const color=mode==='more'?'#ff966c':mode==='less'?'#65dac7':'#fff1d3'
+  pen.lineCap=pen.lineJoin='round'
+  if(trace){
+   pen.strokeStyle=color+'24';pen.lineWidth=2*radius;pen.stroke(trace)
+   pen.strokeStyle=color+'17';pen.lineWidth=radius;pen.stroke(trace)
+  }
+  pen.beginPath();pen.arc(u,v,radius,0,2*Math.PI)
+  pen.fillStyle=color+'16';pen.fill()
+  if(mode==='reset'){
+   pen.moveTo(u-4,v);pen.arc(u,v,4,Math.PI,-.4*Math.PI,true)
+   pen.moveTo(u-6,v-2);pen.lineTo(u-4,v);pen.lineTo(u-2,v-2)
+  }else{
+   pen.moveTo(u-4,v);pen.lineTo(u+4,v)
+   if(mode==='more'){pen.moveTo(u,v-4);pen.lineTo(u,v+4)}
+  }
+  pen.strokeStyle='#160e17bc';pen.lineWidth=3.5;pen.stroke()
+  pen.strokeStyle=color;pen.lineWidth=1.7;pen.stroke()
+ }
+ return {hide,show:(p,radius,mode,trace)=>{
+  request={...p,radius,mode,trace}
+  if(!frame)frame=requestAnimationFrame(render)
+ }}
+}
+
+export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
  const ctx=canvas.getContext('2d')
  let unit=50,x=0,y=0,drag,tool='Draw',parts=[],selected,layout,settings
+ const ink=densityOverlay(canvas)
+ let density={radius:1.5,mode:'more'}
+ function cancelDensity(){
+  if(drag?.tool==='Density')drag=null
+  ink.hide()
+ }
  const w=()=>canvas.clientWidth,h=()=>canvas.clientHeight
+ // At extreme zoom on large displays keep the visible area inside the
+ // scatter and the working set small enough to reuse the same faces.
+ function minZoom(){
+  if(settings?.relief?.field!==3)return minGridUnit
+  return Math.max(minGridUnit,Math.max(w(),h())/(2*scatterExtent-8),Math.sqrt(w()*h()/17000))
+ }
  function fit(){
+  cancelDensity()
   if(!w()||!h())return
   if(!parts.length){unit=48;x=y=0;return paint()}
   const pts=parts.flatMap(t=>{
@@ -50,23 +122,33 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
    return periodic(layout,settings)||layout==='weave'?profile(layout,t,1,settings).points.map(([a,b])=>[x+a,y+b]):[[x,y]]
   }),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
   const compact=getComputedStyle(canvas.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
-  unit=Math.min(85,Math.max(minGridUnit,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2)),Math.max(minGridUnit,(h()-(compact?98:155))/(Math.max(...ys)-Math.min(...ys)+1.2)))
+  const margin=settings?.relief?.field?(compact?158:210):(compact?98:155)
+  unit=Math.min(85,Math.max(minGridUnit,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2)),Math.max(minGridUnit,(h()-margin)/(Math.max(...ys)-Math.min(...ys)+1.2)))
   x=-(Math.max(...xs)+Math.min(...xs))*unit/2;y=(Math.max(...ys)+Math.min(...ys))*unit/2
+  if(compact&&settings?.relief?.field)y-=16
   paint()
  }
- let cursor,previewKey
+ let cursor,previewKey,cachedUnit,paths
+ let backdrop
  function preview(p){
-  const id=p?key(cell(p.u,p.v)):undefined
+  const t=p&&cell(p.u,p.v),id=t?key(t):undefined
   cursor=p
   if(id!==previewKey)paint()
  }
  function paint(){
   if(!w()||!h())return
+  if(settings?.relief?.field===3){
+   const scale=Math.max(unit,minZoom())
+   const bound=length=>(scatterExtent+2)*scale-length/2
+   x=clamp(x*scale/unit,-bound(w()),bound(w()))
+   y=clamp(y*scale/unit,-bound(h()),bound(h()))
+   unit=scale
+  }
   const target=cursor&&cell(cursor.u,cursor.v)
   previewKey=target?key(target):undefined
   const valid=target&&Math.max(Math.abs(target.q),Math.abs(target.r))<=200
   const ghost=valid&&tool==='Draw'&&parts.length<127&&!parts.some(t=>key(t)===previewKey)
-  const brush=valid&&tool!=='Draw'?eraseBrush(tool,target):null
+  const brush=valid&&(tool==='Erase'||tool==='Wide erase')?eraseBrush(tool,target):null
   const ratio=Math.min(2,devicePixelRatio)
   const width=Math.floor(w()*ratio),height=Math.floor(h()*ratio)
   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
@@ -74,26 +156,53 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
   ctx.lineWidth=1;ctx.lineJoin='miter'
   ctx.scale(width/w(),height/h())
   ctx.translate(w()/2+x,h()/2+y)
-  function path(q,r=0){
+  function outline(points,scale=1){
    const p=new Path2D()
-   for(const [a,b] of profile(layout,{q,r},unit,settings).points)p.lineTo(a,-b)
+   for(const [a,b] of points)p.lineTo(a*scale,-b*scale)
    p.closePath();return p
   }
-  const tri=layout==='triangle',primary=path(0),small=path(layout==='mixed'?.5:1)
+  const motif=periodic(layout,settings)
+  function motifPath(t){
+   const face=motif.faces[motif.index(t)]
+   if(!paths.has(face))paths.set(face,outline(face.points,unit))
+   return paths.get(face)
+  }
+  function drawField(pen){
+   pen.strokeStyle='#39313a'
+   motif.nearby(-x/unit,y/unit,w()/2/unit+2,h()/2/unit+2,t=>{
+    if(Math.abs(t.q)>200||Math.abs(t.r)>200)return
+    const [u,v]=motif.position(t)
+    pen.save();pen.translate(u*unit,-v*unit);pen.stroke(motifPath(t));pen.restore()
+   })
+  }
+  const path=(q,r=0)=>outline(profile(layout,{q,r},unit,settings).points)
+  const tri=layout==='triangle',primary=!motif&&path(0),small=!motif&&path(layout==='mixed'?.5:1)
   const weave=layout==='weave'?[path(1,-1),primary,path(1,1)]:null
   const strip=layout==='strip'?[primary,path(0,1),path(1,1)]:null
   const stripPath=t=>strip[t.r%2===0?0:stripDown(t)?1:2]
-  const motif=periodic(layout,settings)
-  const paths=motif?.faces.map((_,i)=>layout==='voronoi'?path(i%9,Math.floor(i/9)):path(i))
+  // At wide zoom, redrawing thousands of stationary polygons for every
+  // hover is costly. Cache just the empty outlines at native resolution.
+  const cacheGrid=settings?.relief?.field===3&&unit<32&&width*height<=9000000
+  if(!cacheGrid)backdrop=null
   if(motif){
-   if(unit>=minGridUnit){
-    ctx.strokeStyle='#39313a'
-    motif.nearby(-x/unit,y/unit,w()/2/unit+2,h()/2/unit+2,t=>{
-     if(Math.abs(t.q)>200||Math.abs(t.r)>200)return
-     const [u,v]=motif.position(t)
-     ctx.save();ctx.translate(u*unit,-v*unit);ctx.stroke(paths[motif.index(t)]);ctx.restore()
-    })
-   }
+   // A continuous grid computes faces on demand. Reuse paths while their
+   // faces are cached without pinning old geometry after a local edit.
+   if(unit!==cachedUnit){cachedUnit=unit;paths=new WeakMap()}
+   if(cacheGrid){
+    const layer=backdrop?.layer??document.createElement('canvas')
+    const transform=ctx.getTransform()
+    if(backdrop?.motif!==motif||backdrop.unit!==unit||backdrop.x!==x||backdrop.y!==y||
+       layer.width!==width||layer.height!==height||backdrop.w!==w()||backdrop.h!==h()){
+     if(layer.width!==width)layer.width=width
+     if(layer.height!==height)layer.height=height
+     const pen=layer.getContext('2d')
+     pen.resetTransform();pen.clearRect(0,0,width,height)
+     pen.setTransform(transform)
+     drawField(pen)
+     backdrop={motif,layer,unit,x,y,w:w(),h:h()}
+    }
+    ctx.resetTransform();ctx.drawImage(layer,0,0);ctx.setTransform(transform)
+   }else if(unit>=minGridUnit)drawField(ctx)
   }else if(strip&&unit>=minGridUnit){
    ctx.strokeStyle='#39313a'
    for(let r=-200;r<=200;r++){
@@ -131,7 +240,7 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
   }
   if(ghost){
    const [u,v]=xy(target,unit,layout,settings)
-   const shape=path(target.q,target.r)
+   const shape=motif?motifPath(target):path(target.q,target.r)
    ctx.save();ctx.translate(u,-v)
    ctx.fillStyle='rgba(255,173,130,.32)';ctx.fill(shape)
    ctx.lineWidth=clamp(unit*.035,1,2);ctx.lineJoin='round'
@@ -141,7 +250,7 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
   ctx.font='bold '+clamp(unit*.24,10,19)+'px Space';ctx.textAlign='center';ctx.textBaseline='middle'
   const outlines=new Path2D(),erasing=new Path2D()
   for(const t of parts){
-   const [u,v]=xy(t,unit,layout,settings),hex=motif?paths[motif.index(t)]:strip?stripPath(t):weave?weave[1+weaveKind(t.r)]:(tri?(t.q+t.r)%2:!Number.isInteger(t.q))?small:primary
+   const [u,v]=xy(t,unit,layout,settings),hex=motif?motifPath(t):strip?stripPath(t):weave?weave[1+weaveKind(t.r)]:(tri?(t.q+t.r)%2:!Number.isInteger(t.q))?small:primary
    ctx.save();ctx.translate(u,-v);ctx.fillStyle=t.color;ctx.fill(hex)
    ctx.strokeStyle='#181319';ctx.stroke(hex)
    if(brush?.has(key(t))){
@@ -160,6 +269,24 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
   // Stroke once above all fills so neighboring tiles cannot cover half an edge.
   ctx.lineWidth=3;ctx.lineJoin='round';ctx.strokeStyle='#fff';ctx.stroke(outlines)
   ctx.strokeStyle='#ffad98';ctx.stroke(erasing)
+  // Only the density tool shows manual edits. A removed generator has
+  // no tile of its own, so mark its original location in the larger cell.
+  if(tool==='Density'&&motif?.dynamic&&settings.relief.paint.length){
+   ctx.lineWidth=1.4
+   const occupied=new Set(parts.map(key))
+   for(const [q,r,value] of settings.relief.paint){
+    const [a,b]=motif.position({q,r})
+    const u=a*unit,v=-b*unit
+    if(Math.abs(u+x)>w()/2+6||Math.abs(v+y)>h()/2+6)continue
+    const filled=occupied.has(key({q,r}))
+    const top=filled&&unit>=21?v-Math.min(15,unit*.24):v
+    // The mark grows on each pass, even if this particular point hasn't
+    // crossed the threshold for a split or merge yet.
+    ctx.beginPath();ctx.arc(u,top,Math.min(1+3*Math.abs(value),unit*.11),0,Math.PI*2)
+    ctx.fillStyle=value>0?'#ffac84':'#83dbc7'
+    ctx.fill();ctx.strokeStyle='#23181a';ctx.stroke()
+   }
+  }
  }
  function cell(u,v){
   return screenCell(u-w()/2-x,v-h()/2-y,unit,layout,settings)
@@ -170,11 +297,35 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
   const rect=canvas.getBoundingClientRect()
   return {u:(e.clientX-rect.left)*w()/rect.width,v:(e.clientY-rect.top)*h()/rect.height}
  }
- function move({u,v}){
+ // Capture world coordinates while the pointer transform is fixed. Do not
+ // paint the line between an exit from the canvas and a later re-entry.
+ function dab(u,v,final=false){
+  const {points,trace,brush}=drag
+  const a=(u-w()/2-x)/unit,b=(h()/2+y-v)/unit
+  const prev=points.at(-1)
+  if(!prev||drag.outside){
+   trace.moveTo(u,v)
+   points.push([a,b])
+   drag.outside=false
+  }else{
+   const dx=a-prev[0],dy=b-prev[1]
+   const distance=Math.hypot(dx,dy),pitch=Math.min(.12,brush.radius/3)
+   // A high-polling pen can deliver hundreds of nearly coincident points.
+   // Sample by distance and always include the final tip on release.
+   if(final||distance>=pitch*.5){
+    const steps=Math.ceil(distance/pitch)
+    for(let i=1;i<=steps;i++)points.push([prev[0]+dx*i/steps,prev[1]+dy*i/steps])
+   }
+  }
+  trace.lineTo(u,v)
+  ink.show({u,v},unit*brush.radius,brush.mode,trace)
+ }
+ function move({u,v},final=false){
   if(drag.tool!=='Pan'&&(u<0||v<0||u>=w()||v>=h())){
    drag.outside=true
    return
   }
+  if(drag.tool==='Density'){dab(u,v,final);drag.x=u;drag.y=v;return}
   if(drag.outside){drag.x=u;drag.y=v;drag.outside=false}
   const dx=u-drag.x,dy=v-drag.y
   if(drag.tool==='Pan'){x+=dx;y+=dy;paint()}
@@ -183,7 +334,7 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
    const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)*3/unit))
    for(let i=drag.seen.size?1:0;i<=steps;i++){
     const t=cell(drag.x+i*dx/steps,drag.y+i*dy/steps)
-    if(!drag.seen.has(key(t))&&Math.max(Math.abs(t.q),Math.abs(t.r))<=200){
+    if(t&&!drag.seen.has(key(t))&&Math.max(Math.abs(t.q),Math.abs(t.r))<=200){
      drag.seen.add(key(t));cells.push(t)
     }
    }
@@ -202,11 +353,21 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
   if(e.pointerType==='touch'){
    touches.set(e.pointerId,p)
    canvas.setPointerCapture(e.pointerId)
-   if(touches.size>1){drag=null;preview();return}
+   if(touches.size>1){drag=null;ink.hide();preview();return}
   }
   if(drag)return
   hover();canvas.setPointerCapture(e.pointerId)
-  drag={id:e.pointerId,x:p.u,y:p.v,seen:new Set(),tool:e.button===2?'Erase':e.button===1||e.shiftKey?'Pan':tool}
+  const pan=e.button===1||e.shiftKey
+  const action=pan?'Pan':tool==='Density'?tool:e.button===2?'Erase':tool
+  drag={id:e.pointerId,x:p.u,y:p.v,seen:new Set(),tool:action}
+  if(action==='Density'){
+   drag.brush=e.button===2?{...density,mode:'reset'}:density
+   drag.points=[];drag.trace=new Path2D()
+   dab(p.u,p.v)
+   return
+  }
+  ink.hide()
+  if(action==='Pan'){preview();return}
   stroke(e.ctrlKey||e.metaKey)
   if(e.pointerType==='touch'&&(tool==='Draw'||tool==='Erase'||tool==='Wide erase'))preview(p)
   else{
@@ -219,8 +380,14 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
   if(!touches.has(e.pointerId)){
    if(drag?.id===e.pointerId)move(p)
    else if(!drag&&!touches.size&&e.pointerType!=='touch'){
+    if(tool==='Density'){
+     if(e.shiftKey)ink.hide()
+     else ink.show(p,unit*density.radius,density.mode)
+     return
+    }
     preview(!e.shiftKey&&(tool==='Draw'||tool==='Erase'||tool==='Wide erase')?p:null)
-    hover(key(cell(p.u,p.v)),e)
+    const t=cell(p.u,p.v)
+    hover(t?key(t):undefined,e)
    }
    return
   }
@@ -237,6 +404,15 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
  }
  canvas.onpointerup=e=>{
   if(drag?.id===e.pointerId){
+   if(drag.tool==='Density'){
+    // A second finger or canceled pointer must leave no partial edits.
+    move(touches.get(e.pointerId)??point(e),true)
+    const {points,brush}=drag
+    touches.delete(e.pointerId)
+    cancelDensity()
+    commitDensity(points,brush)
+    return
+   }
    if(touches.has(e.pointerId)){
     // A tap belongs to the initial contact. Never interpolate a stroke
     // to a stale or missing coordinate reported on finger lift.
@@ -252,20 +428,40 @@ export function grid(canvas,stroke,apply,hover,eraseBrush){
  canvas.onpointercancel=canvas.onlostpointercapture=e=>{
   preview()
   touches.delete(e.pointerId)
-  if(drag?.id===e.pointerId)drag=null
+  if(drag?.id===e.pointerId){ink.hide();drag=null}
  }
- canvas.onpointerleave=()=>{preview();hover()}
+ canvas.onpointerleave=()=>{preview();hover();if(!drag)ink.hide()}
  canvas.oncontextmenu=e=>e.preventDefault()
  function zoom(f,u=w()/2,v=h()/2){
-  const next=clamp(unit*f,minGridUnit,190)
+  cancelDensity()
+  const next=clamp(unit*f,minZoom(),190)
   x+=(u-w()/2-x)*(1-next/unit);y+=(v-h()/2-y)*(1-next/unit)
   unit=next;paint()
  }
- navigation(canvas,(dx,dy)=>{x+=dx;y+=dy;paint()},null,(f,e)=>{
+ navigation(canvas,(dx,dy)=>{cancelDensity();x+=dx;y+=dy;paint()},null,(f,e)=>{
   const {u,v}=point(e)
   zoom(f,u,v)
  })
- canvas.onwheel=e=>{e.preventDefault();const {u,v}=point(e);if(e.deltaY>0&&unit<=minGridUnit)return;zoom(Math.exp(-e.deltaY*.0015),u,v)}
- new ResizeObserver(paint).observe(canvas)
- return {fit,zoom,setTool:v=>{tool=v;preview()},update:(data,k)=>{settings=data;layout=data.layout;parts=data.parts;selected=k;paint()}}
+ canvas.onwheel=e=>{e.preventDefault();const {u,v}=point(e);if(e.deltaY>0&&unit<=minZoom())return;zoom(Math.exp(-e.deltaY*.0015),u,v)}
+ new ResizeObserver(()=>{cancelDensity();paint()}).observe(canvas)
+ return {
+  fit,zoom,
+  setBrush:({radius,mode})=>{
+   if(!Number.isFinite(radius)||radius<=0)return
+   if(radius===density.radius&&mode===density.mode)return
+   cancelDensity()
+   density={radius,mode}
+  },
+  setTool:v=>{
+   const redraw=tool==='Density'||v==='Density'
+   cancelDensity();drag=null;tool=v;preview();hover()
+   if(redraw)paint()
+  },
+  update:(data,k)=>{
+   if(layout!==data.layout||settings?.relief!==data.relief){
+    cancelDensity();drag=null;cursor=null
+   }
+   settings=data;layout=data.layout;parts=data.parts;selected=k;paint()
+  }
+ }
 }

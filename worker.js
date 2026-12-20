@@ -15,7 +15,7 @@ import {stockSize} from './units.js'
 import {cutFrame} from './groups.js'
 import {platePlan,plateSTL} from './plates.js'
 import {kitPlan} from './folders.js'
-import {savedDesign} from './settings.js'
+import {designJSON} from './settings.js'
 import {templates} from './templates.js'
 import {partsForCAM,camDXF,keyPart} from './cam.js'
 import {keyDepth} from './joints.js'
@@ -156,7 +156,12 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    if(mode==='preview'&&known?.[t.i]===key)return null
    return meshFor(key,d,t,build)
   })
-  if(mode==='preview')return postMessage({mode,id,meshes})
+  if(mode==='preview'){
+   // Loose printed keys have a snug offset made by the CAD kernel. Send
+   // the one shared outline so every preview instance matches the STL.
+   const keyPath=!stock&&!builtIn&&edges.length?build.keyPath(d):undefined
+   return postMessage({mode,id,meshes,keyPath})
+  }
   const keyMesh=!stock&&!builtIn&&edges.length?build(d):null
   if(!stock)try{
    filament=filamentPlan(layoutPlan.bins,meshes.map(mesh=>build.filament(mesh)),keyMesh&&build.filament(keyMesh,false))
@@ -167,7 +172,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   }
   if(mode==='filament')return postMessage({mode,id,filament})
   if(mode==='guide')return sendGuide()
-  const files={'design.hex.json':strToU8(JSON.stringify(savedDesign(design),null,2))}
+  const files={'design.hex.json':strToU8(designJSON(design))}
   if(!lean)Object.assign(files,{
   'front.svg':strToU8(map(d,parts,false)),'underside.svg':strToU8(map(d,parts,true)),
   'tiles.csv':strToU8('tile,q,r,height_mm,neighbors\n'+parts.map(t=>[t.i+1,t.q,t.r,t.h,edges.filter(([a,b])=>a===t.i||b===t.i).map(([a,b])=>1+(a===t.i?b:a)).join(' ')].join(',')).join('\n'))})

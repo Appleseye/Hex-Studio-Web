@@ -1,0 +1,376 @@
+import assert from 'node:assert/strict'
+import {resolve,restoreDesign,key,validate,heightLevels,neighborOffsets,meshKey} from './model.js'
+import {gallery} from './gallery.js'
+import {inspectDesign} from './checks.js'
+import {platePlan} from './plates.js'
+import {screenCell} from './grid.js'
+import {kernel,binary} from './cad.js'
+import {drawing} from './drawings.js'
+import {seatLocations} from './fabrication.js'
+import {periodic} from './periodic.js'
+import {snapshot} from './versions.js'
+import {section,studyField,studyModel} from './relief-study.js'
+import {adaptiveField,spacingOf,randomCells} from './relief-design.js'
+import {layoutId} from './settings.js'
+import {freeField,freeRelief,painted,resample,brushSteps} from './free-field.js'
+import {scatter,scatterExtent} from './scatter.js'
+
+const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-6,x+' vs '+y)
+const build=await kernel()
+function checkPart(fit,t){
+ const mesh=build(fit,t),idx=mesh.triVerts
+ assert.ok(idx.length&&mesh.vertProperties.every(Number.isFinite))
+ const open=new Set()
+ for(let i=0;i<idx.length;i+=3)for(let j=0;j<3;j++){
+  const a=idx[i+j],b=idx[i+(j+1)%3]
+  assert.notEqual(a,b)
+  if(!open.delete(b+':'+a)){
+   assert(!open.has(a+':'+b))
+   open.add(a+':'+b)
+  }
+ }
+ assert.equal(open.size,0)
+ assert.equal(binary(mesh,t.h).length,84+50*idx.length/3)
+ const {svg,dxf}=drawing('test',mesh,t.points,1,fit,t)
+ assert(!/NaN|undefined|Infinity/.test(svg+dxf))
+}
+
+for(let stop=0;stop<=10;stop++){
+ const strength=stop/10,field=studyField(strength)
+ const {sites,cells,heights}=field
+ const example=studyModel(field,355.6,strength>0)
+ const {doc,data,check,seams}=example,{parts,edges}=data
+ assert.deepEqual(spacingOf({sites,heights}),{source:'Ridge',bias:stop*10})
+ assert.deepEqual(adaptiveField('Ridge',stop*10),doc.relief)
+ assert.equal(check.groups,1)
+ assert.deepEqual(check.issues,[])
+ assert.equal(parts.length,100)
+ assert.equal(example.detached.size,0)
+ assert.equal(seams.filter(s=>s.linked).length,edges.length)
+ assert.ok(!seams.some(s=>s.linked&&s.short))
+ assert.equal(seams.length,cells.reduce((n,c)=>n+c.neighbors.filter(i=>i>=0).length/2,0))
+ near(example.error,field.rms*(doc.maximum-doc.minimum))
+ for(const y of [-.499,0,.13,.44]){
+  const spans=section(example,y)
+  near(spans[0].left,-.5)
+  near(spans.at(-1).right,.5)
+  for(const [k,span] of spans.entries()){
+   near(span.z,parts[span.i].h)
+   if(k)near(span.left,spans[k-1].right)
+  }
+ }
+ if(stop!==0&&stop!==10)continue
+ const small=studyModel(field,203.2,strength>0)
+ assert.ok(small.check.groups>1&&small.detached.size>0)
+ assert.equal(small.error,example.error)
+ assert.equal(small.seams.length,seams.length)
+ assert.ok(small.seams.filter(s=>s.short).length>seams.filter(s=>s.short).length)
+ const footprint=10*doc.width
+ const grid=periodic(doc.layout,data),ids=new Set()
+ grid.nearby(0,0,5,5,t=>ids.add(key(t)))
+ assert.deepEqual(ids,new Set(doc.tiles.map(key)))
+ for(const t of parts){
+  const cell=cells[t.i]
+  near(t.x,cell.site[0]*footprint)
+  near(t.y,cell.site[1]*footprint)
+  assert.equal(t.h,+(doc.minimum+(doc.maximum-doc.minimum)*heights[t.i]).toFixed(4))
+  assert.equal(t.n,cell.points.length)
+  t.points.forEach(([x,y],i)=>{
+   near(x+t.x,cell.points[i][0]*footprint)
+   near(y+t.y,cell.points[i][1]*footprint)
+  })
+  const hit=screenCell(t.x,-t.y,doc.width,doc.layout,data)
+  assert.equal(key(hit),key(t))
+  const neighbors=neighborOffsets(doc,t).map(([q,r])=>key({q:t.q+q,r:t.r+r}))
+  assert.equal(neighbors.length,t.n)
+  assert.deepEqual(neighbors.filter(id=>ids.has(id)),cell.neighbors.filter(i=>i>=0).map(i=>key(parts[i])))
+ }
+ for(const [x,y] of [[5.01,0],[-5.01,0],[0,5.01],[0,-5.01]]){
+  const outside=screenCell(x,y,1,'voronoi',data)
+  assert.ok(outside&&!ids.has(key(outside)))
+  const inside=screenCell(.99*x,.99*y,1,'voronoi',data)
+  assert.ok(neighborOffsets(doc,inside).some(([q,r])=>inside.q+q===outside.q&&inside.r+r===outside.r))
+ }
+ // Connected seams must be reciprocal, physically coincident and fitted
+ // with exactly one tab per socket, even along the cropped boundary.
+ const seats=parts.map(t=>seatLocations(t,1))
+ for(const [i,j,s] of edges){
+  assert.equal(cells[i].neighbors[s],j)
+  const r=cells[j].neighbors.indexOf(i)
+  assert.ok(r>=0)
+  const a=seats[i].find(p=>p.side===s),b=seats[j].find(p=>p.side===r)
+  near(parts[i].x+a.x,parts[j].x+b.x)
+  near(parts[i].y+a.y,parts[j].y+b.y)
+  assert.notEqual(parts[i].tabs.includes(s),parts[j].tabs.includes(r))
+ }
+ const plan=platePlan(doc,data)
+ assert.deepEqual(plan.large,[])
+ assert.deepEqual(plan.bins.flatMap(b=>b.items.map(t=>t.id)).sort((a,b)=>a-b),parts.map(t=>t.i+1))
+ checkPart(check.fit,parts[0])
+ checkPart(check.fit,parts.reduce((a,b)=>a.flat<b.flat?a:b))
+
+ // Reordering, erasing and repainting must preserve the sampled value at
+ // each site. An override survives re-opening and can still be cleared.
+ const edited=structuredClone(doc)
+ const erased=edited.tiles.splice(32,1)[0]
+ const partial=resolve(edited)
+ assert.equal(partial.parts[32].h,parts[33].h)
+ assert.deepEqual(partial.parts[32].points,parts[33].points)
+ const {x,y}=parts[32]
+ assert.deepEqual(screenCell(x,-y,doc.width,doc.layout,partial),erased)
+ edited.tiles.push(erased)
+ erased.height=42
+ const reopened=restoreDesign(snapshot({doc:edited,project:'test'}).design)
+ assert.equal(resolve(reopened).parts.at(-1).h,42)
+ reopened.tiles.at(-1).height=null
+ assert.equal(resolve(reopened).parts.at(-1).h,parts[32].h)
+ const stepped=validate({...reopened,levels:4})
+ assert.ok(resolve(stepped).parts.every(t=>heightLevels(stepped).includes(t.h)))
+ assert.ok(resolve(validate({...doc,pattern:'Level'})).parts.every(t=>t.h===doc.minimum))
+ assert.notEqual(meshKey(doc,parts[0]),meshKey(doc,{...parts[0],points:parts[0].points.slice().reverse()}))
+
+ if(strength===1){
+  for(const options of [{method:'cnc',width:140,keySize:'autoMM'},
+   {method:'panel',width:180,plate:false,lid:'overlay',join:'auto',thickness:3}]){
+   const alt=validate({...doc,...options,minimum:42})
+   const job=resolve(alt),review=inspectDesign(alt,job)
+   assert.equal(review.groups,1)
+   assert.deepEqual(review.issues,[])
+   checkPart(review.fit,job.parts[0])
+  }
+ }
+ for(const invalid of [null,{sites,heights:heights.slice(1)},{sites,heights:heights.with(0,1.1)},
+  {sites:sites.with(1,sites[0]),heights},{sites:sites.with(0,[.501,0]),heights},
+  {sites:sites.with(0,[0,NaN]),heights},{sites,heights,extra:true},
+  {sites,heights,source:'unknown',bias:50},{sites,heights,bias:25,source:'Ridge'},
+  {sites,heights,source:'Ridge',bias:50,seed:0},{sites,heights,seed:15}]){
+  assert.throws(()=>validate({...doc,relief:invalid}))
+ }
+ assert.throws(()=>validate({...doc,tiles:[{q:201,r:0}]}))
+ assert.throws(()=>validate({...doc,tiles:[{q:9,r:-201}]}))
+ assert.throws(()=>validate({...doc,seed:10}))
+}
+
+// A coarse site within 1.16 of every probe guarantees coverage between
+// probes too (1.16 + sqrt(2)/8 < 1.34). Include the neighbor halo.
+{
+ const cloud=scatter(),edge=scatterExtent+5
+ for(let j=-4*edge;j<4*edge;j++)for(let i=-4*edge;i<4*edge;i++){
+  const x=(i+.5)/4,y=(j+.5)/4
+  let covered=false
+  cloud.walk(x,y,1.16,1.16,(q,r)=>{
+   if(covered||cloud.optional(q,r))return
+   const [u,v]=cloud.point(q,r)
+   covered=(x-u)**2+(y-v)**2<=1.16**2
+  })
+  if(!covered)assert.fail('Scatter gap at '+[x,y])
+ }
+}
+// At wide zoom, neither repeated outlines nor strong preferred edge
+// directions should return. Regularity should reduce spacing variation.
+function variation(regularity){
+ const grid=freeField({...freeRelief(),regularity})
+ const angles=Array(12).fill(0),shapes=new Set(),distances=[]
+ for(const [x,y] of [[-40,25],[60,-50],[0,0]]){
+  grid.nearby(x,y,13,10,t=>{
+   const face=grid.faces[grid.index(t)]
+   const signature=face.edges.map(e=>e.len.toFixed(5)).sort().join('/')
+   assert(!shapes.has(signature))
+   shapes.add(signature)
+   distances.push(face.flat)
+   for(const {nx,ny} of face.edges)angles[Math.floor((Math.atan2(ny,nx)/Math.PI+1)*12)%12]++
+  })
+ }
+ const average=angles.reduce((a,b)=>a+b)/angles.length
+ assert(angles.every(v=>Math.abs(v-average)<.15*average))
+ const mean=distances.reduce((a,b)=>a+b)/distances.length
+ return Math.sqrt(distances.reduce((s,v)=>s+(v-mean)**2,0)/distances.length)/mean
+}
+const [loose,mid,even]=[0,50,100].map(variation)
+assert(loose>mid&&mid>even&&even<loose*.85)
+// Both earlier free-field recipes must still resolve exactly as saved.
+for(const [field,x,y] of [[1,-.0162214856785,.27200163015],[2,-.058250874686,.46820681735]]){
+ const relief={field,source:'Ridge',bias:100,seed:713,paint:[]}
+ const t={q:0,r:0},grid=freeField(relief)
+ const [u,v]=grid.position(t)
+ near(u,x);near(v,y)
+ const old={...gallery('adaptive')[0],relief,tiles:[t]}
+ assert.deepEqual(resolve(restoreDesign(JSON.parse(JSON.stringify(old)))),resolve(old))
+}
+for(const d of gallery('adaptive')){
+ assert.equal(layoutId(d),'adaptive')
+ const {source}=d.relief
+ assert.equal(source,d.name)
+ assert.ok(d.tiles.length>0&&d.tiles.length<100)
+ // Older files must still agree across mirrored block boundaries. Test a
+ // randomized field too, including negative coordinates and corner cells.
+ const varied=adaptiveField(source,80,71234)
+ assert.deepEqual(varied,adaptiveField(source,80,varied.seed))
+ assert.notDeepEqual(varied.sites,adaptiveField(source,80).sites)
+ const grid=periodic('voronoi',{relief:varied})
+ let crossing
+ grid.nearby(0,0,15,15,t=>{
+  const a=grid.faces[grid.index(t)],p=grid.position(t)
+  assert.deepEqual(grid.hit(...p),t)
+  assert.ok(a.edges.every(e=>e.d>0))
+  for(const [i,[q,r]] of a.offsets.entries()){
+   const other={q:t.q+q,r:t.r+r},b=grid.faces[grid.index(other)],s=grid.position(other)
+   const j=b.offsets.findIndex(([u,v])=>u===-q&&v===-r)
+   assert.ok(j>=0)
+   for(let k=0;k<2;k++){
+    near(p[k]+a.points[i][k],s[k]+b.points[(j+1)%b.n][k])
+    near(p[k]+a.points[(i+1)%a.n][k],s[k]+b.points[j][k])
+   }
+   if((Math.abs(q)===10||Math.abs(r)===10)&&a.edges[i].len>.75)crossing=[t,other]
+  }
+ })
+ const pair=validate({...d,relief:varied,tiles:crossing,width:50,minimum:24})
+ const job=resolve(pair),fit=inspectDesign(pair,job)
+ assert.equal(job.edges.length,1)
+ assert.deepEqual(fit.issues,[])
+ assert.equal(job.parts[0].h,job.parts[1].h)
+ assert.deepEqual(resolve(restoreDesign(JSON.parse(JSON.stringify(pair)))),job)
+ for(const t of job.parts)checkPart(fit.fit,t)
+ const current=inspectDesign(d,resolve(d))
+ let shuffled
+ for(const seed of [2,43,765,713]){
+  shuffled=randomCells(d,current,seed)
+  if(shuffled)break
+ }
+ assert.ok(shuffled)
+ assert.deepEqual(shuffled.tiles,d.tiles)
+ assert.equal(inspectDesign(shuffled,resolve(shuffled)).groups,1)
+ assert.deepEqual(restoreDesign(JSON.parse(JSON.stringify(shuffled))).relief,shuffled.relief)
+ for(let bias=0;bias<=100;bias+=10){
+  const sample=validate(resample(d,{...d.relief,bias}).doc)
+  const data=resolve(sample),check=inspectDesign(sample,data)
+  assert.deepEqual(check.issues,[])
+  assert.equal(check.groups,1)
+  assert.equal(data.parts.length,sample.tiles.length)
+  assert.equal(data.joint.integrated,true)
+  const reopened=restoreDesign(JSON.parse(JSON.stringify(sample)))
+  assert.deepEqual(reopened.relief,sample.relief)
+  assert.deepEqual(resample(sample,{...sample.relief,bias:100}).doc,d)
+ }
+ assert.equal(d.relief.field,3)
+ let detail=d
+ for(let pass=0;pass<brushSteps;pass++)detail=resample(detail,painted(detail.relief,[[0,0]],{mode:'more',radius:2})).doc
+ for(const method of ['cnc','panel']){
+  const material=method==='cnc'?{width:132,keySize:'autoMM'}:
+   {width:200,thickness:3,plate:false,join:'auto',lid:'overlay'}
+  const doc=validate({...detail,method,minimum:42,...material})
+  const job=resolve(doc),check=inspectDesign(doc,job)
+  assert.equal(check.groups,1);assert.deepEqual(check.issues,[])
+  checkPart(check.fit,job.parts[0])
+ }
+ const stroke=Array.from({length:61},(_,i)=>[i/10-3,.35*Math.sin(i/10)])
+ const paint=(doc,mode)=>resample(doc,painted(doc.relief,stroke,{radius:2,mode})).doc
+ const steps=[d]
+ for(const mode of ['more','less']){
+  const sign=mode==='more'?1:-1,reverse=sign===1?'less':'more'
+  let current=d
+  for(let pass=1;pass<=brushSteps;pass++){
+   const doc=validate(paint(current,mode))
+   assert((doc.tiles.length-current.tiles.length)*sign>0)
+   assert(doc.relief.paint.every(m=>m[2]===sign*pass/brushSteps))
+   const feedback={}
+   assert.deepEqual(painted(current.relief,stroke.concat([...stroke].reverse()),{mode,radius:2},feedback),painted(current.relief,stroke,{mode,radius:2}))
+   assert.equal(feedback.level,sign*pass)
+   assert.deepEqual(paint(doc,reverse),current)
+   assert.deepEqual(paint(doc,'reset'),d)
+   assert.deepEqual(restoreDesign(snapshot({doc}).design),doc)
+   current=doc
+   steps.push(doc)
+  }
+  assert.equal(paint(current,mode),current)
+  // Old files used the saturated +/-1 values. Their cells stay intact.
+  const legacy={...d.relief,paint:current.relief.paint.map(([q,r])=>[q,r,sign])}
+  assert.deepEqual(resolve({...current,relief:legacy}).parts,resolve(current).parts)
+ }
+ const fine=steps[brushSteps],broad=steps.at(-1)
+ // Restore locally without removing marks on the opposite side.
+ const area=resample(fine,painted(fine.relief,[[-3,0]],{radius:1.5,mode:'reset'})).doc
+ assert(area.relief.paint.length>0&&area.relief.paint.length<fine.relief.paint.length)
+ const untouched=fine.relief.paint.filter(([q,r])=>freeField(d.relief).position({q,r})[0]>0)
+ assert(untouched.length>0)
+ for(const mark of untouched)assert(area.relief.paint.includes(mark))
+ assert.deepEqual(resample(area,{...area.relief,paint:[]}).doc,d)
+ const before=resolve(d)
+ const away=resample(d,painted(d.relief,[[24,-16]],{radius:2,mode:'more'})).doc
+ assert.deepEqual(resolve(away).parts,before.parts)
+ assert.deepEqual(resolve(away).edges,before.edges)
+ const extended={...d,tiles:[...d.tiles,freeField(d.relief).hit(20,21)]}
+ assert.deepEqual(resolve(extended).parts.slice(0,-1),before.parts)
+ assert.deepEqual(paint({...d,tiles:[]},'more').tiles,[])
+ const gridFine=freeField(fine.relief)
+ // Interleave random mouse picks and new faces on both sides of the old
+ // clipping lines. Every edge needs the same endpoints and opposite normal.
+ for(const [x,y] of [[0,0],[5,-5],[-20,15],[65,61],[-64,-75],[129,-129],[-129,129]]){
+  gridFine.nearby(x,y,3,3,t=>{
+   const p=gridFine.position(t),face=gridFine.faces[gridFine.index(t)]
+   assert.deepEqual(gridFine.hit(...p),t)
+   assert.deepEqual(screenCell(p[0],-p[1],1,'voronoi',fine),t)
+   assert(face.n>=3&&face.flat>.3&&Number.isFinite(gridFine.elevation(t)))
+   for(const [i,e] of face.edges.entries()){
+    const [u,v]=e.offset,other={q:t.q+u||0,r:t.r+v||0}
+    const q=gridFine.position(other),neighbor=gridFine.faces[gridFine.index(other)]
+    const j=neighbor.offsets.findIndex(([a,b])=>a===-u&&b===-v)
+    assert(j>=0)
+    const edge=neighbor.edges[j]
+    near(e.nx,-edge.nx);near(e.ny,-edge.ny)
+    for(let k=0;k<2;k++){
+     near(p[k]+face.points[i][k],q[k]+neighbor.points[(j+1)%neighbor.n][k])
+     near(p[k]+face.points[(i+1)%face.n][k],q[k]+neighbor.points[j][k])
+    }
+    assert(e.len>0)
+    const at=f=>gridFine.hit(p[0]+e.mid[0]+f*e.nx,p[1]+e.mid[1]+f*e.ny)
+    assert.deepEqual(at(-1e-8),t);assert.deepEqual(at(1e-8),other)
+   }
+  })
+ }
+ assert.notDeepEqual(gridFine.faces[gridFine.index(gridFine.hit(0,0))].points,
+  gridFine.faces[gridFine.index(gridFine.hit(20,20))].points)
+ for(const doc of steps.slice(1)){
+  const data=resolve(doc),check=inspectDesign(doc,data)
+  assert.equal(check.groups,1);assert.deepEqual(check.issues,[])
+  assert.deepEqual(resolve(restoreDesign(snapshot({doc}).design)),data)
+  const seats=data.parts.map(t=>seatLocations(t,1))
+  for(const [i,j,s] of data.edges){
+   const a=data.parts[i],b=data.parts[j]
+   const r=neighborOffsets(doc,b).findIndex(([q,v])=>a.q===b.q+q&&a.r===b.r+v)
+   const left=seats[i].find(p=>p.side===s),right=seats[j].find(p=>p.side===r)
+   near(a.x+left.x,b.x+right.x);near(a.y+left.y,b.y+right.y)
+   assert.notEqual(a.tabs.includes(s),b.tabs.includes(r))
+  }
+  checkPart(check.fit,data.parts.reduce((a,b)=>a.flat<b.flat?a:b))
+ }
+ const full={...d,tiles:[]}
+ for(const regularity of [0,100]){
+  const doc=validate({...fine,relief:{...fine.relief,regularity}})
+  assert.deepEqual(resolve(restoreDesign(snapshot({doc}).design)),resolve(doc))
+  assert.deepEqual(resample(doc,{...doc.relief,paint:[]}).doc.tiles,d.tiles)
+ }
+ freeField(d.relief).nearby(0,0,11,11,t=>full.tiles.push(t))
+ full.tiles=full.tiles.slice(0,127)
+ assert.match(resample(full,painted(d.relief,[[-5,-6]],{mode:'more',radius:6})).error,/127/)
+ const marked={...d,tiles:d.tiles.map((t,i)=>({...t,height:20+i}))}
+ assert.match(resample(marked,broad.relief).error,/custom heights/)
+ assert.throws(()=>validate({...d,tiles:[{q:200,r:200}]}))
+ const [q,r]=fine.relief.paint[0]
+ for(const relief of [{...d.relief,seed:0},{...d.relief,field:4},{...d.relief,base:true},
+   ...[-1,101,1.1,undefined].map(regularity=>({...d.relief,regularity})),
+   {...d.relief,paint:[[-200,-200,-1]]},{...d.relief,paint:[[q,r,1],[q,r,-1]]},
+   {...d.relief,paint:[[-201,0,1]]},...[0,.5,-.25,2,NaN,'1'].map(v=>({...d.relief,paint:[[q,r,v]]}))]){
+  assert.throws(()=>validate({...d,relief}))
+ }
+}
+console.log('Continuous fields, brush strokes, restore, seams, height conflicts and print meshes passed.')
+// Ordinary Voronoi remains an unbounded, repeating field.
+const regular=validate({...gallery('voronoi')[0],seed:91,irregularity:65})
+assert.equal(layoutId(regular),'voronoi')
+const field=periodic('voronoi',regular)
+assert.equal(field.faces.length,81)
+assert.ok(screenCell(15,-20,1,'voronoi',regular))
+assert.throws(()=>validate({...regular,pattern:'Terrain'}))
+assert.deepEqual(resolve(restoreDesign(JSON.parse(JSON.stringify(regular)))),resolve(regular))
+console.log('Relief designs passed geometry, editing, save/reopen, placement, sample CAD and drawing checks.')

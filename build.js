@@ -40,7 +40,7 @@ for(const file of ['style.css','app.js']){
  html=html.replace(file,publish(file))
 }
 if(process.argv.includes('--local')){
- const label='V6.5 · 05'
+ const label='V6.5 · 08g'
  html=html.replace('<title>Hex Studio · V6.5</title>','<title>Local review '+label+' · Hex Studio</title>')
   .replace('<span class="version">V6.5</span>','<span class="localReview">Local review<b>'+label+'</b></span>')
 }
@@ -68,7 +68,7 @@ if(review||process.argv.includes('--offline')){
   mkdirSync(dir,{recursive:true})
   const revision=process.argv.find(arg=>arg.startsWith('--revision='))
   if(revision){
-   if(!process.argv.includes('--local')||!/^--revision=\d{2,3}[a-z]$/.test(revision))throw Error('Expected a local patch revision such as 04a.')
+   if(!process.argv.includes('--local')||!/^--revision=\d{2,3}[a-z]?$/.test(revision))throw Error('Expected a local review number such as 07 or 04a.')
    version='V6.5 - '+revision.split('=')[1]
    path=dir+'/Hex Studio - Local review '+version+'.html'
   }else{

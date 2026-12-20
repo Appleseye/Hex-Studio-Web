@@ -1,9 +1,96 @@
 import {printPad} from './joints.js'
+import {cellsFor,terrains} from './relief-field.js'
+import {freeField,validField} from './free-field.js'
+
+// Each 10 × 10 block indexes the same saved samples. Its signed block
+// coordinates tell us which axes to reflect. Keep the original 0..9 IDs.
+const side=10
+const block=v=>Math.floor(v/side)
+const local=v=>v-side*block(v)
+const sign=n=>n%2?-1:1
+export const reliefTile=i=>({q:i%side,r:Math.floor(i/side)})
+export const reliefIndex=({q,r})=>local(q)+side*local(r)
+export function validRelief(relief){
+ if(relief?.field)return validField(relief)
+ if(!relief||Object.keys(relief).some(k=>!['sites','heights','source','bias','seed'].includes(k)))return false
+ const {sites,heights,source,bias,seed}=relief
+ if(seed!==undefined&&(!source||!Number.isInteger(seed)||seed<1||seed>=2147483647))return false
+ if(source!==undefined||bias!==undefined){
+  if(typeof source!=='string'||!Object.hasOwn(terrains,source)||!Number.isInteger(bias)||bias<0||bias>100||bias%10)return false
+ }
+ if(![sites,heights].every(a=>Array.isArray(a)&&a.length===side*side))return false
+ for(let i=0;i<sites.length;i++){
+  const p=sites[i],h=heights[i]
+  if(!Number.isFinite(h)||h<0||h>1||!Array.isArray(p)||p.length!==2)return false
+  if(![p[0],p[1]].every(v=>Number.isFinite(v)&&Math.abs(v)<.5-1e-7))return false
+  for(let j=0;j<i;j++)if(Math.hypot(sites[j][0]-p[0],sites[j][1]-p[1])<1e-7)return false
+ }
+ return true
+}
+// Across each old crop edge the nearest seed is the reflection of its
+// partner. Their bisector is exactly the old edge. No existing polygon
+// moves when a drawing grows, and every edge now has a reciprocal mate.
+function adaptiveGrid(sites){
+ const centers=sites.map(([x,y])=>[x*side,y*side])
+ const cells=cellsFor(sites)
+ function position(t){
+  const [x,y]=centers[reliefIndex(t)],u=block(t.q),v=block(t.r)
+  return [side*u+sign(u)*x,side*v+sign(v)*y]
+ }
+ const index=t=>reliefIndex(t)+side*side*((block(t.q)&1)+2*(block(t.r)&1))
+ function oriented(cell,i,sx,sy){
+  const [x,y]=centers[i],{q,r}=reliefTile(i)
+  const points=cell.points.map(([a,b])=>[sx*(side*a-x),sy*(side*b-y)])
+  // Keep every face counterclockwise and map its edges back to the source.
+  const reverse=sx!==sy
+  if(reverse)points.reverse()
+  const edges=points.map(([u,v],s)=>{
+   const [a,b]=points[(s+1)%points.length],len=Math.hypot(a-u,b-v)
+   const nx=(b-v)/len,ny=(u-a)/len,mid=[(a+u)/2,(b+v)/2]
+   const j=cell.neighbors[reverse?(2*points.length-2-s)%points.length:s]
+   const other=reliefTile(j)
+   const offset=j<0?[Math.round(nx)*side,Math.round(ny)*side]:[other.q-q,other.r-r]
+   return {nx,ny,d:2*(mid[0]*nx+mid[1]*ny),offset,mid,len}
+  })
+  return {n:points.length,start:0,points,edges,flat:Math.min(...edges.map(e=>e.d)),offsets:edges.map(e=>e.offset)}
+ }
+ const faces=[0,1,2,3].flatMap(k=>cells.map((cell,i)=>oriented(cell,i,sign(k&1),sign(k>>1))))
+ const at=(i,u,v)=>({q:i%side+side*u,r:Math.floor(i/side)+side*v})
+ const region=x=>block(x+side/2)
+ function nearby(x,y,w,h,visit){
+  for(let u=region(x-w);u<=region(x+w);u++)for(let v=region(y-h);v<=region(y+h);v++){
+   const px=sign(u)*(x-u*side),py=sign(v)*(y-v*side)
+   centers.forEach(([a,b],i)=>{
+    if(Math.abs(px-a)<=w&&Math.abs(py-b)<=h)visit(at(i,u,v))
+   })
+  }
+ }
+ function hit(x,y){
+  const u=region(x),v=region(y)
+  x=sign(u)*(x-u*side);y=sign(v)*(y-v*side)
+  let best=Infinity,index
+  centers.forEach(([a,b],i)=>{
+   const d=(a-x)**2+(b-y)**2
+   if(d<best){best=d;index=i}
+  })
+  return at(index,u,v)
+ }
+ return {faces,index,position,nearby,hit}
+}
+// Clipping depends only on the sites. Editing heights or erasing cells
+// must neither recompute the field on each pointer event nor move a seam.
+const adaptive=new WeakMap()
+
 // A seamless 9x9 seed field. Coordinates stay stable across edits and reloads.
 const size=9,mod=i=>((i%size)+size)%size
 const index=({q,r})=>mod(q)+size*mod(r)
 const cache=new Map()
-export function makeField({seed=713,irregularity=75}={}){
+export function makeField({seed=713,irregularity=75,relief}={}){
+ if(relief?.field)return freeField(relief)
+ if(relief){
+  if(!adaptive.has(relief.sites))adaptive.set(relief.sites,adaptiveGrid(relief.sites))
+  return adaptive.get(relief.sites)
+ }
  const id=seed+':'+irregularity
  if(cache.has(id))return cache.get(id)
  const field=createField(seed,irregularity)
@@ -58,7 +145,9 @@ function hit(x,y){
 }
 return {faces,index,position,nearby,hit}
 }
-export function connect(parts,width,{faces},rim=null,compact=false){
+export const minimumSeam=(compact,rim)=>rim?rim.slot:compact?2*printPad(.5).half+.8:19
+export function connect(parts,width,{faces,index},rim=null,compact=false){
+ const minimum=minimumSeam(compact,rim)
  const {reach,half}=printPad(.5)
  const ids=new Map(parts.map(t=>[[t.q,t.r].join(),t.i])),edges=[],choices=[]
  for(const t of parts){
@@ -74,8 +163,9 @@ export function connect(parts,width,{faces},rim=null,compact=false){
    t.markCenter=[x/(3*sum),y/(3*sum)]
   }
   face.edges.forEach((e,s)=>{
+   if(!e.offset)return
    const j=ids.get([t.q+e.offset[0],t.r+e.offset[1]].join())
-   if(j>t.i&&e.len*width>=(rim?rim.slot:compact?2*half+.8:19))choices.push({t,j,e,s})
+   if(j>t.i&&e.len*width>=minimum)choices.push({t,j,e,s})
   })
  }
  // Reserve compact pads for links between islands first. A redundant seam
@@ -119,7 +209,7 @@ export function connect(parts,width,{faces},rim=null,compact=false){
    const angle=Math.atan2(ny,nx)*180/Math.PI+i*180,sign=i?-1:1
    const center=rim?.w??(compact?reach/2:5.5)
    p.joints.push({x:x-p.x,y:y-p.y,angle,cx:x-p.x-sign*center*nx,cy:y-p.y-sign*center*ny})
-   p.sides.push(i?faces[index(p)].offsets.findIndex(([a,b])=>p.q+a===t.q&&p.r+b===t.r):s)
+   p.sides.push(i?faces[index(p)].offsets.findIndex(o=>o&&p.q+o[0]===t.q&&p.r+o[1]===t.r):s)
   })
   edges.push([t.i,j,s])
   if(compact)parent[root(t.i)]=root(j)

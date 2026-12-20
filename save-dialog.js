@@ -1,0 +1,229 @@
+import {restoreDesign,resolve} from './model.js'
+import {historyThumbnail} from './history-thumbnail.js'
+import {matchingVersion,snapshot,versionArchive} from './versions.js'
+
+const stamp=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})
+function node(tag,cls,text){
+ const e=document.createElement(tag)
+ e.className=cls
+ if(text)e.textContent=text
+ return e
+}
+function summary(doc,surface){
+ const {tiles,wood,palette,pattern,method}=doc
+ const kind=method==='panel'?'Panels':method==='cnc'?'Solid stock':'3D print'
+ const grid=doc.relief?'Adaptive Voronoi':doc.layout==='voronoi'?'Voronoi':''
+ return [tiles.length+(tiles.length===1?' tile':' tiles'),grid,pattern,wood||palette,wood?doc.stain:surface,kind].filter(Boolean).join(' · ')
+}
+const label=entry=>entry.version?'Version '+entry.version:'Recovery draft'
+
+export function saveDialog({draft,dimensions,persist,readDesign,download,restore}){
+ const $=id=>document.getElementById(id)
+ const modal=$('saveDialog'),status=$('saveStatus'),list=$('saveList')
+ const projects=$('saveProject'),save=$('saveVersion'),archive=versionArchive()
+ const browse=$('browseFiles'),file=$('file')
+ let current,active,opening,token=0
+ function say(text,error=false){
+  status.classList.toggle('saveError',error)
+  status.textContent=text
+ }
+ function busy(value){
+  modal.setAttribute('aria-busy',String(value))
+  save.disabled=value||!!active?.version
+  browse.disabled=value
+  projects.disabled=value||projects.options.length<=1
+  list.inert=value
+ }
+ function problem(message){
+  busy(false)
+  say(message,true)
+ }
+ function renderProjectOptions(rows,selected){
+  const recent=rows.filter(p=>p.project!==current.project)
+  const names=new Set([current.design.name]),duplicates=new Set()
+  for(const {name} of recent){
+   if(names.has(name))duplicates.add(name)
+   names.add(name)
+  }
+  projects.replaceChildren()
+  if(!opening||rows.some(p=>p.project===current.project))
+   projects.add(new Option('Current · '+current.design.name,current.project))
+  for(const p of recent){
+   const suffix=duplicates.has(p.name)?' · '+stamp.format(p.time)+' · '+p.project.slice(-4):''
+   projects.add(new Option(p.name+suffix,p.project))
+  }
+  projects.value=selected
+ }
+ async function openDesign(doc,entry){
+  const mine=++token
+  let recovered=true
+  busy(true)
+  try{
+   // Replacing the draft with a file deserves the same recovery as a saved version.
+   await archive.save(current,true)
+  }catch{
+   if(entry){
+    if(token===mine)problem('Couldn’t keep the current draft. Your design is still open. Download a copy for safekeeping.')
+    return
+   }
+   // File imports still work without browser storage. Undo keeps the draft in memory.
+   recovered=false
+  }
+  if(token!==mine||!modal.open)return
+  restore(doc,entry,recovered)
+  modal.close()
+ }
+ function card(entry,selected){
+  const item=node('div','versionCard')
+  const thumb=node('div','saveThumb'),info=node('div','versionInfo')
+  const title=node('div','versionTitle',label(entry))
+  const date=node('div','versionDate',stamp.format(entry.time))
+  let doc
+  try{
+   doc=restoreDesign(entry.design)
+   const data=resolve(doc)
+   thumb.append(historyThumbnail(doc,data))
+   if(entry.design.name!==current.design.name)title.append(node('span','versionName',entry.design.name))
+   info.append(title,date,node('div','versionDetail',summary(doc,entry.surface)))
+   if(data.parts.length)info.append(node('div','versionSize',dimensions(data.parts)))
+  }catch{
+   info.append(title,date,node('div','versionDetail','This version cannot be opened.'))
+   doc=null
+  }
+  item.append(thumb,info)
+  if(selected){
+   item.classList.add('versionActive')
+   item.append(node('span','versionBadge','Current'))
+  }else if(doc){
+   const open=node('button','openVersion','Open')
+   open.type='button'
+   open.setAttribute('aria-label','Open '+label(entry)+' · '+doc.name)
+   open.onclick=()=>openDesign(doc,entry)
+   item.append(open)
+  }
+  return item
+ }
+ function renderEntries(rows,selected){
+  list.replaceChildren()
+  list.scrollTop=0
+  if(!rows.length){
+   list.append(node('div','versionEmpty',opening?'No versions saved here yet. Use Save to keep a version, or browse files to open a design.':'Save your first version to keep a point you can return to.'))
+   return
+  }
+  // Keep long histories cheap to open on a phone.
+  let offset=0
+  function more(){
+   for(const entry of rows.slice(offset,offset+6))list.append(card(entry,selected&&active?.id===entry.id))
+   offset+=6
+   if(offset<rows.length){
+    const next=node('button','moreVersions','Show earlier versions')
+    next.onclick=()=>{next.remove();more()}
+    list.append(next)
+   }
+  }
+  more()
+ }
+ async function load(selected,notice){
+  const initial=!selected
+  selected??=current.project
+  const mine=++token
+  busy(true)
+  try{
+   const {projects:rows,entries}=await archive.read(selected)
+   if(token!==mine||!modal.open)return
+   const here=selected===current.project
+   if(opening&&initial&&!entries.some(e=>e.version)&&rows.length){
+    const recent=rows.find(p=>p.count)||rows[0]
+    if(recent.project!==selected&&(recent.count||!entries.length))return load(recent.project)
+   }
+   if(here)active=matchingVersion(entries,current)
+   const n=rows.find(p=>p.project===current.project)?.count||0
+   save.textContent=active?.version?'Version '+active.version+' saved':'Save version '+(n+1)
+   renderProjectOptions(rows,selected)
+   renderEntries(entries,here)
+   say(notice||(!active&&entries.length?'Opening a version keeps unsaved edits as a recovery draft.':''))
+   busy(false)
+  }catch{
+   if(token!==mine)return
+   problem(opening?'History is unavailable in this browser. You can still browse files.':'History is unavailable in this browser. You can still download your design.')
+   save.disabled=true
+  }
+ }
+ save.onclick=async()=>{
+  const mine=++token
+  busy(true)
+  try{
+   const {entry}=await archive.save(current)
+   if(mine!==token||!modal.open)return
+   persist(true)
+   await load(current.project,label(entry)+' saved in this browser.')
+  }catch{
+   if(mine===token)problem('Version not saved. Browser storage may be full or blocked. Download a copy to keep your changes.')
+  }
+ }
+ projects.onchange=()=>load(projects.value)
+ browse.onclick=()=>file.click()
+ file.onchange=async()=>{
+  const f=file.files[0]
+  if(!f)return
+  file.value=''
+  const inDialog=modal.open,mine=token
+  if(inDialog)busy(true)
+  let doc
+  try{doc=await readDesign(f)}
+  catch{
+   if(mine===token&&modal.open)problem('Choose a Hex Studio design file (.hex.json) no larger than 1 MB.')
+   return
+  }
+  if(mine!==token)return
+  if(inDialog)await openDesign(doc)
+  else restore(doc,undefined,true)
+ }
+ $('saveDownload').onclick=()=>{download();modal.close()}
+ $('saveClose').onclick=()=>modal.close()
+ modal.onclick=e=>{
+  if(e.target!==modal)return
+  const {left,right,top,bottom}=modal.getBoundingClientRect()
+  if(e.clientX<left||e.clientX>right||e.clientY<top||e.clientY>bottom)modal.close()
+ }
+ modal.onclose=()=>{
+  if(modal.open)return
+  token++;list.replaceChildren();current=active=null
+ }
+ return mode=>{
+  if(modal.open)return
+  const state=draft(),{doc,surface}=state
+  opening=mode==='open'
+  modal.classList.toggle('openDesign',opening)
+  $('saveTitle').textContent=opening?'Open design':'Save design'
+  $('saveClose').setAttribute('aria-label',opening?'Close design browser':'Close save dialog')
+  browse.hidden=$('openFoot').hidden=!opening
+  $('saveCurrent').hidden=$('saveFoot').hidden=opening
+  active=current=null
+  list.replaceChildren()
+  projects.replaceChildren()
+  if(!opening)projects.add(new Option('Current · '+doc.name,state.project))
+  $('draftTitle').textContent=doc.name
+  $('draftDetails').textContent=summary(doc,surface)
+  $('draftThumb').replaceChildren()
+  $('draftSize').textContent=''
+  save.textContent='Save version'
+  say('Loading versions…')
+  busy(true)
+  modal.showModal()
+  modal.scrollTop=0
+  try{
+   current=snapshot(state)
+   if(!opening){
+    const data=resolve(doc)
+    $('draftThumb').append(historyThumbnail(doc,data))
+    if(data.parts.length)$('draftSize').textContent=dimensions(data.parts)
+   }
+  }catch{
+   problem('This design can’t be added to history. Download a copy before editing.')
+   save.disabled=true
+   return
+  }
+  load()
+ }
+}

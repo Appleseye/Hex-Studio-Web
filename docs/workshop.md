@@ -71,13 +71,13 @@ On shared sheets the ID target marks where to engrave one number per blank. Hold
 
 ### Miniatures
 
-Choose **Shape → Make miniature** to scale the footprint, heights, wavelength and bevels together. Undo restores the previous design. Studio checks whole-millimeter sizes for connected tiles with enough room for walls, joints and enabled numbers. You can also drag or type a value. If the parts no longer fit, use **Find a miniature size** or adjust the indicated dimension. For Voronoi, seed spacing sets the distance between unperturbed seeds. Individual cells vary in size.
+Use the normal **Shape** controls for small prints. Set the tile size and height range, then check **Build** for joint fit before exporting. Both Voronoi layouts use **Seed spacing** for the overall cell scale. **Mean edge length** averages the sides of the tiles in your drawing. Individual edges vary.
 
 Compact prints use smaller flanges and recessed IDs. The 2.4 mm face and wall thickness stay unchanged. Crowded Voronoi seams may have no joint. Increase spacing or reduce irregularity if a group disconnects. These dimensions have been checked digitally only.
 
 ### Built-in butterfly tabs
 
-**Build → Butterfly joints** is available at any print size. **Auto** chooses built-in tabs for compact joints and separate keys for standard joints. Choose **Separate keys only** to keep loose keys at every size, including the 8.1 × 6 mm miniature key. Each kit uses one connection style. Older miniature files keep their original choice.
+Under **Build → Butterfly joints**, **Auto** chooses built-in tabs for compact joints and separate keys for standard joints. **Built-in tabs only** uses the compact profile at any size, with 4 mm of reach and a 6 mm socket. **Separate keys only** keeps loose keys at every size, including the 8.1 × 6 mm miniature key. Each kit uses one connection style. Older miniature files keep their original choice.
 
 A sloped tab grows from one wall while the opposite wall prints with a matching socket. The plate planner includes projecting tabs. The tab and its socket use a different fit from the loose keys.
 
@@ -87,7 +87,7 @@ Follow the **Build guide** in order. Each tile drops over all its installed neig
 
 ### Test one connection
 
-Studio automatically sizes one butterfly key for the entire print. **Build** shows the dimensions. Older designs keep their saved key size for reprints until you change the geometry. Standard key lengths are 16.1, 20.1, 24.1, 28.1 or 32.1 mm at 11.6 mm deep. Loose keys have 0.05 mm nominal side clearance.
+For separate keys, Studio automatically sizes one butterfly key for the entire print. **Build** shows the dimensions. Older designs keep their saved key size for reprints until you change the geometry. Standard key lengths are 16.1, 20.1, 24.1, 28.1 or 32.1 mm at 11.6 mm deep. Loose keys have 0.05 mm nominal side clearance.
 
 In **3D print → Export review**, choose **Download test fit** for two cropped walls with either a matching loose key or an integrated tab and socket. The test pieces are separate from the full build.
 

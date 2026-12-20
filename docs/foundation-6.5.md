@@ -1,4 +1,40 @@
-# Hex Studio 6.5 · Assembly V2
+# Hex Studio 6.5 · Studio and manufacturing
+
+## Adaptive Voronoi
+
+**Browse layouts** offers **Voronoi** and **Adaptive Voronoi** side by side. Each keeps its own draft. Choose Ridge, Basin or Dunes, then add or erase tiles anywhere on the grid. In Adaptive Voronoi, the points start scattered across the drawing area with a minimum distance between neighbors. Panning and zooming keep existing cell outlines fixed. The studio limit is 127 placed tiles. **Fit** frames your drawing.
+
+Both layouts use **Seed spacing**, **Mean edge length** and **Randomize cells**. Adaptive strength controls how closely the cells cluster on steep terrain. Changing the height pattern keeps the spacing map. Randomize moves the cells and keeps their manual density settings.
+
+Under **Shape**, move **Regularity** left for a looser scatter or right for more even spacing. At 100% the cells still vary. Your tile count and custom heights stay fixed. As the outlines move, the terrain heights and available connections can change. Check **Underside** after adjusting the slider.
+
+At the bottom of **Draw** or **Split**, choose **Denser** for smaller cells or **Less dense** for larger ones. You can also start from **Shape → Paint density**. Drag across the sculpture or the empty grid. Lift and paint again for up to three steps on either side of automatic spacing. Going back over a spot during the same stroke counts once. The opposite brush reverses one step. Peach and teal dots grow with each step. A small patch may need another pass before a tile splits or merges.
+
+**Clear area** or a right drag restores automatic spacing locally in one pass. **Clear all** removes every density mark. **Undo** beside the brush size reverses the last stroke or clear. Use the main Undo and Redo controls for the full edit history. **Done** returns to drawing tiles.
+
+Changing density can shift the outline and tile numbering. Each stroke projects the drawing from the same starting footprint until you draw, erase, randomize or edit heights. A divided cell passes its custom height to its new tiles. The editor rejects a merge of conflicting custom heights and edits over the tile limit. Inspect the underside and export checks before making parts.
+
+### Earlier designs and the comparison
+
+Saved 08–08b designs keep their original mirrored boundaries. Reviews 08c and 08d retain their staggered points. For the new scatter and Regularity slider, choose a fresh adaptive study or **Blank**.
+
+**Underside** shows built-in print tabs in gold. Hide the highlights to see the original material. For loose keys, hide the installed keys to see their pockets. These controls only affect the preview. **Build → Butterfly joints** offers **Auto**, **Built-in tabs only** and **Separate keys only**.
+
+Choose **Compare Voronoi spacing** in the quick guide from any layout. In the local review, the version label also opens the comparison. Orbit either model, look straight down with **Top**, or choose **Joints** to inspect the print connections. Both sides use the same bounded terrain with 100 tiles. Uniform shows the adaptive field at zero strength.
+
+The dashed section follows a slice through one peak. The white curve shows the source terrain. Each flat step shows the height assigned to the corresponding tile. The error figure uses the entire area of the square. It measures the root mean square difference between the terrain and the flat tops before beveling. Try a smaller footprint to see where dense cells leave too little room for joints or underside numbers. Connectivity is a geometric check. A physical test is still needed to assess fit.
+
+**Edit in Studio** opens a new design. The saved file keeps the positions and sampled heights of all 100 cells, including erased cells. Drawing on a vacant cell restores its original profile. Switch back to the Terrain pattern to use sampled heights again. The regular Voronoi studies retain their repeating grid.
+
+## Review 07 · Design history
+
+Click the **Open** folder on the home screen or press **Ctrl/Cmd + O** to see local versions first. **Browse files** opens the system file picker. Canceling the picker returns to the same list.
+
+Click **Save** or press **Ctrl/Cmd + S**. Save a numbered version, then change the pattern, finish or a tile height. Each new version stays with that sculpture through renames. Opening an old version keeps any unmatched edits as a recovery draft. **Undo** goes back immediately. After a reload you can still find that draft under **Save**. Saving a recovered draft gives it the next version number.
+
+To switch projects, use the sculpture menu in **Version history**. Selecting a new study, importing a file or starting a blank creates an independent project, even when the name matches another one. The latest draft for each layout is still available by switching layouts.
+
+Versions, recovery drafts and preview surfaces live in this browser. Clearing site data removes them. **Download design** saves the current editable design as a portable file. Local version numbers and preview surfaces stay out of that file and out of manufacturing revision numbers.
 
 ## Review 06 · From a board to three hexagons
 

@@ -4,6 +4,7 @@ import Drift from './site/Drift.hex.json' with {type:'json'}
 export const studies={Vortex,Caldera,Drift}
 import {stripDown,weaveOffsets} from './model.js'
 import {periodic} from './periodic.js'
+import {adaptiveStudies} from './relief-design.js'
 
 // Shared gallery settings are independent of any individual saved design.
 const defaults={schema_version:2,angle:25,wavelength:310,phase:40,crown_q:0,crown_r:0,step:1,
@@ -52,6 +53,7 @@ function collection(layout){
  }))
 }
 export function sample(layout){
+ if(layout==='adaptive')return adaptiveStudies()[0]
  if(periodic(layout))return collection(layout)[0]
  if(layout==='strip')return stripStudy('Fold',[[0,6],[0,7],[1,7],[0,7],[0,6]],{})
  if(layout==='weave')return weave('Bloom',[[0,0],[2,0],[-2,0],[1,3],[-1,3],[1,-3],[-1,-3]],{})
@@ -68,6 +70,7 @@ export function sample(layout){
  return {...defaults,layout,name:layout==='mixed'?'Arcade':'Plaza',tiles,width:layout==='mixed'?112:60,pattern:'Ripple',wavelength:210,minimum:28,maximum:80,fluted:false}
 }
 export function gallery(layout){
+ if(layout==='adaptive')return adaptiveStudies()
  if(periodic(layout))return collection(layout)
  if(!layout)return Object.values(studies)
  const base=sample(layout)

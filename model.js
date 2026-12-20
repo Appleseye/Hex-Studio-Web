@@ -3,7 +3,7 @@ import {engravingProfile} from './engraving.js'
 import {machines} from './cnc-space.js'
 import {capSize,fork,marksInside,markRects,openBack,seatLocations,uKey,rimJoin} from './fabrication.js'
 import {sizes,densities,selectKey,printLength,deepPrint,printPad,printProblem,panelPocketIssue} from './joints.js'
-import {connect} from './voronoi.js'
+import {connect,reliefIndex,validRelief} from './voronoi.js'
 import {assignTabs} from './assembly.js'
 import {periodic} from './periodic.js'
 import {woodValid} from './wood.js'
@@ -111,15 +111,22 @@ export function markingConflicts(d,parts){
  }).map(t=>t.i+1)
 }
 
-export function connectionGroups({parts,edges}){
+export function connectedSets({parts,edges}){
  const neighbors=parts.map(()=>[])
  for(const [i,j] of edges){neighbors[i].push(j);neighbors[j].push(i)}
- const seen=new Set()
- function visit(i){if(!seen.has(i)){seen.add(i);neighbors[i].forEach(visit)}}
- let count=0
- for(const t of parts)if(!seen.has(t.i)){count++;visit(t.i)}
- return count
+ const seen=new Set(),groups=[]
+ function visit(i,group){
+  if(seen.has(i))return
+  seen.add(i);group.push(i)
+  for(const j of neighbors[i])visit(j,group)
+ }
+ for(const t of parts)if(!seen.has(t.i)){
+  const group=[]
+  visit(t.i,group);groups.push(group)
+ }
+ return groups
 }
+export const connectionGroups=data=>connectedSets(data).length
 
 export function testPair(d,{parts,edges}){
  if(['cnc','panel'].includes(d.method))return null
@@ -152,7 +159,7 @@ export function miniPrint(d){
   // Lift the whole height field if needed so valleys don't collapse together.
   const lift=Math.max(0,printPad(.5).roof+2.4-factor*Math.min(d.minimum,...d.tiles.map(t=>t.height??Infinity)))
   const height=v=>Math.min(limits.bed_z[1],+(factor*v+lift).toFixed(4))
-  const doc={...d,width,integrated:d.integrated!==false,printSize:'auto',minimum:height(d.minimum),maximum:height(d.maximum),
+  const doc={...d,width,integrated:d.integrated??true,printSize:'auto',minimum:height(d.minimum),maximum:height(d.maximum),
    wavelength:scale(d.wavelength,1),step:scale(d.step,0),
    bevel_width:scale(d.bevel_width,0),bevel_height:scale(d.bevel_height,.2),
    tiles:d.tiles.map(t=>t.height==null?t:{...t,height:height(t.height)})}
@@ -182,7 +189,7 @@ export function restoreDesign(input){
 }
 export function validate(d){
  const check=b=>{if(!b)throw Error('Invalid Hex Studio design. Check the .hex.json file.')}
- check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>designFields.has(k)||d.layout==='voronoi'&&['seed','irregularity'].includes(k)))
+ check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>designFields.has(k)||d.layout==='voronoi'&&['seed','irregularity','relief'].includes(k)))
  check(d.bevelPaused===undefined||d.bevelPaused===true&&d.method==='panel'&&['miter','inset'].includes(d.lid)&&!d.bevel_enabled)
  check(d.method===undefined||['print','cnc','panel'].includes(d.method))
  check(d.keySize===undefined||typeof d.keySize==='string'&&(Object.hasOwn(sizes,d.keySize)||['autoIn','autoMM'].includes(d.keySize)))
@@ -191,7 +198,9 @@ export function validate(d){
  check(woodValid(d))
  check(d.solidMode===undefined||['manual','cnc'].includes(d.solidMode))
  check(d.printSize===undefined||['auto','original','compact'].includes(d.printSize))
- check(d.integrated===undefined||typeof d.integrated==='boolean')
+ // Keep the original saved meanings: true chooses automatically, false
+ // always makes loose keys. Only an explicit choice forces printed tabs.
+ check(d.integrated===undefined||typeof d.integrated==='boolean'||d.integrated==='builtin')
  check(d.printJoint===undefined||['standard','deep'].includes(d.printJoint))
  check(d.increment===undefined||Number.isFinite(d.increment)&&d.increment>=.1&&d.increment<=600&&d.levels===undefined&&d.step===0)
  check(d.levels===undefined||Number.isInteger(d.levels)&&d.levels>=2&&d.levels<=24&&d.step===0)
@@ -211,19 +220,22 @@ export function validate(d){
  check(d.plate===undefined||typeof d.plate==="boolean")
  check(d.thickness===undefined||Number.isFinite(d.thickness)&&d.thickness>=1&&d.thickness<=24)
  if(d.layout==='voronoi'){
+  if(d.relief!==undefined)check(d.seed===undefined&&d.irregularity===undefined&&validRelief(d.relief))
   if(d.seed!==undefined)check(Number.isInteger(d.seed)&&d.seed>=1&&d.seed<2147483647)
   if(d.irregularity!==undefined)check(Number.isFinite(d.irregularity)&&d.irregularity>=0&&d.irregularity<=100)
  }
- check(typeof d.name==='string'&&d.name.trim()&&d.name.length<=80&&patterns.includes(d.pattern)&&typeof d.palette==='string'&&Object.hasOwn(palettes,d.palette))
+ check(typeof d.name==='string'&&d.name.trim()&&d.name.length<=80&&(patterns.includes(d.pattern)||d.relief&&d.pattern==='Terrain')&&typeof d.palette==='string'&&Object.hasOwn(palettes,d.palette))
  for(const [k,[a,b]] of Object.entries(ranges(d)))check(Number.isFinite(d[k])&&d[k]>=a&&d[k]<=b)
  for(const k of ['numbers','bevel_enabled','fluted'])check(typeof d[k]==='boolean')
  check(d.width>=minWidth(d.layout,d))
  check(d.minimum<=d.maximum&&Array.isArray(d.tiles)&&d.tiles.length<=127)
  const used=new Set()
+ const field=d.relief?.field?periodic(d.layout,d):null
  for(const t of d.tiles){
   check(t&&Object.keys(t).every(k=>['q','r','height'].includes(k))&&[t.q,t.r].every(v=>Number.isFinite(v)&&Number.isInteger(v*(d.layout==='mixed'?2:1))&&Math.abs(v)<=200))
   check(t.height==null||Number.isFinite(t.height)&&t.height>=ranges(d).minimum[0]&&t.height<=ranges(d).maximum[1])
   check(Number.isInteger(t.q-t.r))
+  if(field)check(field.enabled(t))
   if(d.layout==='strip')check(t.r%2!==0||stripDown(t))
   if(d.layout==='weave')check((t.q-t.r)%2===0)
   check(!used.has(key(t)));used.add(key(t))
@@ -265,6 +277,7 @@ export function heightLevels({minimum,maximum,levels,increment}){
 }
 export function resolve(d){
  const bands=heightLevels(d)
+ const terrain=d.relief?.field?periodic(d.layout,d).elevation:t=>d.relief.heights[reliefIndex(t)]
  const {tiles,width,minimum,maximum,phase,angle,wavelength,pattern,step}=d
  const ids=new Map(tiles.map((t,i)=>[key(t),i])),edges=[]
  const coords=tiles.map(t=>xy(t,width,d.layout,d)),n=tiles.length
@@ -276,7 +289,7 @@ export function resolve(d){
  const parts=tiles.map((t,i)=>{
   const [X,Y]=coords[i],x=X-cx,y=Y-cy,p=rad(phase),u=along[i]-cx*Math.cos(rad(angle))-cy*Math.sin(rad(angle)),v=y*Math.cos(rad(angle))-x*Math.sin(rad(angle))
   const radius=Math.hypot(x,y)
-  const f={Spiral:radius>1e-6?.5+.5*Math.sin(k*radius-2*Math.atan2(y,x)+p):.5,
+  const f=pattern==='Terrain'?terrain(t):{Spiral:radius>1e-6?.5+.5*Math.sin(k*radius-2*Math.atan2(y,x)+p):.5,
    Dunes:.5+.5*Math.cos(k*u+p+1.45*Math.sin(k*v*.67)),Ripple:.5+.5*Math.cos(k*radius+p),
    Tide:.5+.5*Math.sin(p+k*along[i]),Gradient:span>1e-9?(along[i]-lo)/span:.5,
    Crown:1-rr[i]/maxRadius,Level:0,Staircase:1-i/Math.max(1,n-1),Sculpted:[1,2/3,5/12,19/24,1/8,7/24,0][i%7]}[pattern]
@@ -287,8 +300,11 @@ export function resolve(d){
   h=t.height??+clamp(h,minimum,maximum).toFixed(4)
   const sides=[]
   const shape=profile(d.layout,t,width,d)
-  const offsets=neighborOffsets(d,t,shape)
-  offsets.forEach(([q,r],s)=>{const j=ids.get([t.q+q,t.r+r].join(','));if(j!=null){sides.push(s);if(j>i)edges.push([i,j,s])}})
+  // Voronoi connection selection below uses the actual edge indices.
+  if(d.layout!=='voronoi')neighborOffsets(d,t,shape).forEach(([q,r],s)=>{
+   const j=ids.get([t.q+q,t.r+r].join(','))
+   if(j!=null){sides.push(s);if(j>i)edges.push([i,j,s])}
+  })
   // Use the continuous pattern before height quantization. Moving either
   // bound must never reclassify the whole field when one tile rounds up.
   const fraction=t.height==null?(pattern==='Level'?.5:f):
@@ -298,7 +314,9 @@ export function resolve(d){
   return {...t,...shape,x:X,y:Y,h,sides,i,color}
  })
  const small=deepPrint(d)&&(width<standardWidth(d.layout)||parts.some(t=>t.h<18))
- const compact=deepPrint(d)&&(small||d.printSize==='compact')
+ // A tab's fixed 4 mm reach and ramp require the 8 mm butterfly profile.
+ // Use it for seam selection as well as the finished joint at any scale.
+ const compact=deepPrint(d)&&(small||d.printSize==='compact'||d.integrated==='builtin')
  const links=d.layout==='voronoi'?connect(parts,width,periodic(d.layout,d),uKey(d)?fork(d):null,compact):edges
  const joint=d.method==='cnc'?selectKey(d,parts):deepPrint(d)?{id:compact?8:printLength(d,parts)}:undefined
  const engraving=engravingProfile(d,parts)
@@ -316,11 +334,11 @@ export function resolve(d){
   joint.integrated=true
  }
  const buildField=stockIssue?(stockIssue.h<=d.bevel_height?'r-bevel_height':'r-bevel_width'):d.method==='panel'?'r-width':'r-minimum'
- return {parts,edges:links,joint,buildIssue,buildField,layout:d.layout,seed:d.seed,irregularity:d.irregularity}
+ return {parts,edges:links,joint,buildIssue,buildField,layout:d.layout,seed:d.seed,irregularity:d.irregularity,...(d.relief&&{relief:d.relief})}
 }
 
 export function meshKey(d,t){
  const tabs=t.tabs?'built-in:'+t.tabs.join(','):'loose'
  const mark=d.numbers&&t.engraving?t.engraving.angle+'@'+t.engraving.depth:''
- return [tabs,mark,d.method==='panel'?capSize(d):'',d.forkLimit,d.keyStock,d.slotFit,d.sheetMode,d.bit,t.resolvedKey,d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')
+ return [tabs,mark,d.method==='panel'?capSize(d):'',d.forkLimit,d.keyStock,d.slotFit,d.sheetMode,d.bit,t.resolvedKey,d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')+(d.relief?'/'+JSON.stringify(t.points):'')
 }

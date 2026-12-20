@@ -6,9 +6,8 @@
  <div class="history"><button id="undo" title="Undo (Ctrl Z)"><i data-lucide="undo-2"></i></button><button id="redo" title="Redo (Ctrl Shift Z)"><i data-lucide="redo-2"></i></button></div>
  <div class="spacer"></div>
  <button id="help" title="Quick guide (F1)"><i data-lucide="circle-help"></i></button>
- <button id="open" title="Open a Hex Studio design"><i data-lucide="folder-open"></i><span>Open</span></button>
- <input hidden type="file" id="file" accept=".json">
- <button id="save" title="Save design file"><i data-lucide="save"></i><span>Save</span></button>
+ <button id="open" title="Open a saved version or a design file (Ctrl O)" aria-label="Open" aria-haspopup="dialog" aria-controls="saveDialog"><i data-lucide="folder-open"></i><span>Open</span></button>
+ <button id="save" title="Save a version or download a design (Ctrl S)" aria-label="Save" aria-haspopup="dialog" aria-controls="saveDialog"><i data-lucide="save"></i><span>Save</span></button>
  <button id="export" class="primary" aria-label="Export to real life" aria-haspopup="dialog" aria-controls="exportDialog"><i data-lucide="download"></i><b>Export<span> to real life</span></b></button>
 </header>
 <main>
@@ -23,6 +22,22 @@
    </div>
    <div id="drawing" hidden><canvas id="grid" aria-label="Editable tile grid"></canvas>
     <div class="tools glass" id="tools"></div>
+    <div id="brushBar" class="glass" role="group" aria-label="Density brushes" hidden>
+     <output id="densityNote" role="status" hidden></output>
+     <div class="brushSummary" hidden>
+      <select id="brushSize" aria-label="Brush size" title="Brush size"><option value="0.95">Small</option><option value="2" selected>Medium</option><option value="3.25">Large</option></select>
+      <output id="brushStatus" aria-live="polite"></output>
+      <button id="undoDensity" title="Undo the last density stroke or clear" disabled><i data-lucide="undo-2"></i>Undo</button>
+      <button id="clearAllDensity" title="Restore automatic spacing across the whole drawing" disabled>Clear all</button>
+      <button id="finishBrush" title="Return to Draw">Done</button>
+     </div>
+     <div class="brushActions">
+      <strong>Density</strong>
+      <button data-brush="more" title="Paint more, smaller tiles"><svg aria-hidden="true" viewBox="0 0 18 18" fill="currentColor"><circle cx="3" cy="4" r="1.7"/><circle cx="9" cy="4" r="1.7"/><circle cx="15" cy="4" r="1.7"/><circle cx="6" cy="9" r="1.7"/><circle cx="12" cy="9" r="1.7"/><circle cx="3" cy="14" r="1.7"/><circle cx="9" cy="14" r="1.7"/><circle cx="15" cy="14" r="1.7"/></svg>Denser</button>
+      <button data-brush="less" title="Paint fewer, larger tiles"><svg aria-hidden="true" viewBox="0 0 18 18" fill="currentColor"><circle cx="3" cy="4" r="2.1"/><circle cx="15" cy="4" r="2.1"/><circle cx="9" cy="14" r="2.1"/></svg>Less dense</button>
+      <button data-brush="reset" title="Brush away density edits here and restore automatic spacing"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="currentColor" d="M3 4v5h5M3.2 9a7 7 0 1 1 1.2 5"/></svg>Clear area</button>
+     </div>
+    </div>
    </div>
    <small id="fullHint">Tap to show exit</small>
    <button class="compact glass" id="toolMenu" aria-controls="tools" aria-expanded="false"><span>Draw</span></button>
@@ -79,7 +94,7 @@
     <select id="method"><option value="print">3D print</option><option value="cnc">Solid stock</option><option value="panel">Panel construction</option></select>
     <div id="tabOption" hidden>
      <label class="row" for="printConnection">Butterfly joints</label>
-     <select id="printConnection" aria-describedby="printKeyInfo"><option value="auto">Auto</option><option value="separate">Separate keys only</option></select>
+     <select id="printConnection" aria-describedby="printKeyInfo"><option value="auto">Auto</option><option value="builtin">Built-in tabs only</option><option value="separate">Separate keys only</option></select>
      <small id="printKeyInfo"></small>
     </div>
     <div id="solid" hidden>
@@ -131,7 +146,7 @@
      </div>
      <small id="cncHint"></small>
     </div>
-    <label class="toggle" id="showKeyOption" hidden>Show installed keys<input id="showKeys" type="checkbox" autocomplete="off"></label>
+    <label class="toggle" id="showKeyOption" hidden><span id="showKeyLabel">Show installed keys</span><input id="showKeys" type="checkbox" autocomplete="off"></label>
     <small id="stockInfo"></small>
     <details id="markOptions"><summary>Underside numbers <span id="markState"></span></summary>
      <label class="toggle"><span id="markLabel">Recess tile IDs</span><input id="numbers" type="checkbox" checked></label>
@@ -144,11 +159,12 @@
     <label id="metricSnapRow" class="row">Slider snap<select id="metricSnap"><option value="0">Off</option><option value="0.1">0.1 mm</option><option value="0.5">0.5 mm</option><option value="1">1 mm</option><option value="2">2 mm</option><option value="5">5 mm</option><option value="10">10 mm</option></select></label>
     <label id="snapRow" class="row" hidden>Slider snap<select id="inchSnap"><option value="16">1/16 in</option><option value="8">1/8 in</option><option value="0">Off</option></select></label>
     <div id="sizing"></div>
-    <div id="miniBox" hidden>
-     <button id="miniPrint" title="Scale the layout, height pattern and bevels for a miniature print. Undo to return.">Make miniature</button>
-     <small id="miniNote" hidden></small>
-    </div>
     <div id="variation" hidden><button id="shuffle" title="Change the cell shapes and keep your tile edits">Randomize cells</button></div>
+    <div id="densityOption" hidden>
+     <button id="paintDensity" aria-controls="brushBar"><i data-lucide="brush"></i>Paint density</button>
+     <button id="clearDensity" title="Restore automatic spacing across the whole drawing">Clear all density</button>
+     <small id="legacyField" hidden>This design keeps its original square grid. Choose a study or Blank to paint density on a continuous grid.</small>
+    </div>
     <label class="row" for="pattern">Height pattern</label><select id="pattern"></select>
     <div id="bounds"></div>
     <section id="distribution">
@@ -205,7 +221,7 @@
    </div>
    <button id="exportBottom" class="primary" aria-haspopup="dialog" aria-controls="exportDialog"><i data-lucide="download"></i>Export to real life</button>
   </div>
-  <div id="status"><i data-lucide="check"></i><span id="saved">Saved in this browser</span></div>
+  <div id="status"><i data-lucide="check"></i><span id="saved">Draft in this browser</span></div>
   <dialog id="exportDialog" aria-labelledby="reviewTitle" aria-describedby="reviewName">
    <section id="review" hidden>
     <div class="reviewHead">
@@ -400,9 +416,60 @@
   <small>Drag to orbit · Tap a part for its ID</small>
  </div>
 </dialog>
+<dialog id="reliefReview" aria-labelledby="reliefTitle">
+ <div class="rrHead">
+  <div>
+   <div class="rrKicker">Voronoi study <span id="rrVersion"></span></div>
+   <h2 id="reliefTitle">Ridge &amp; valley</h2>
+  </div>
+  <div class="rrViews" role="group" aria-label="Linked views">
+   <button id="rrAngle">Angle</button><button id="rrTop">Top</button><button id="rrJoints">Joints</button>
+  </div>
+  <button id="rrClose" autofocus title="Back to Studio (Esc)" aria-label="Close comparison"><i data-lucide="x"></i></button>
+ </div>
+ <div class="rrIntent">Two spacing settings for Adaptive Voronoi. Each uses 100 cells on the same terrain. Uniform is the 0% baseline.</div>
+ <div class="rrPair" id="rrPair"></div>
+ <div class="rrLegend" id="rrLegend"></div>
+ <div class="rrControls">
+  <div class="rrResult" aria-live="polite"><strong id="rrVerdict"></strong><span id="rrMeaning"></span></div>
+  <div class="rrSlider"><label for="rrBias">Adaptive strength <output id="rrValue" for="rrBias"></output></label>
+   <input type="range" id="rrBias" min="0" max="100" step="10" value="100">
+  </div>
+  <label class="rrScale">Footprint<select id="rrSize"></select></label>
+ </div>
+ <div id="rrWarning" role="status"></div>
+</dialog>
+<dialog id="saveDialog" aria-labelledby="saveTitle">
+ <div class="saveHead">
+  <h2 id="saveTitle">Save design</h2>
+  <button type="button" id="browseFiles" class="primary" hidden><i data-lucide="folder-open"></i>Browse files</button>
+  <input hidden type="file" id="file" accept=".json">
+  <button type="button" aria-label="Close save dialog" id="saveClose"><i data-lucide="x"></i></button>
+ </div>
+ <div class="saveCurrent" id="saveCurrent">
+  <div id="draftThumb" class="saveThumb"></div>
+  <div class="saveSummary">
+   <h3 id="draftTitle"></h3>
+   <div id="draftDetails"></div>
+   <div id="draftSize"></div>
+  </div>
+  <div class="saveActions">
+   <button type="button" id="saveVersion" class="primary">Save version</button>
+   <button type="button" id="saveDownload"><i data-lucide="download"></i>Download design</button>
+  </div>
+ </div>
+ <div role="status" id="saveStatus"></div>
+ <div class="versionHead">
+  <h3>Version history</h3>
+  <select id="saveProject" aria-label="Browse saved sculptures"></select>
+ </div>
+ <div id="saveList" aria-label="Saved versions"></div>
+ <div class="saveFoot" id="saveFoot">Versions stay in this browser. Download a <b>.hex.json</b> file for a backup or another device.</div>
+ <div class="saveFoot" id="openFoot" hidden>Versions stay in this browser. Choose <b>Browse files</b> to open a <b>.hex.json</b> design from your device.</div>
+</dialog>
 <dialog id="library" aria-labelledby="libTitle">
- <div class="libHead"><h2 id="libTitle">Choose a tiling</h2><button id="libClose" aria-label="Close layouts"><i data-lucide="x"></i></button></div>
- <div id="layouts"></div><small class="legend">Numbers show the sides of each polygon as you go around one corner.</small>
+ <div class="libHead"><h2 id="libTitle">Choose a layout</h2><button id="libClose" aria-label="Close layouts"><i data-lucide="x"></i></button></div>
+ <div id="layouts"><small class="legend">The numbers count sides as you go around a corner. <b>4 · 8 · 8</b> means a square and two octagons.</small></div>
 </dialog>
 <dialog id="bench"><button id="exitBench">Back to Studio</button><iframe title="Jig bench" sandbox="allow-scripts allow-downloads"></iframe></dialog>
 <dialog id="modal"><button id="close" title="Close"><i data-lucide="x"></i></button><div id="content"></div></dialog>

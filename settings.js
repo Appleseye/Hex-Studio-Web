@@ -1,3 +1,6 @@
+// Independent studio layouts share the Voronoi geometry and file format.
+export const layoutId=d=>d.relief?'adaptive':d.layout||'hex'
+
 // Saved on the design and carried over when switching to a new study.
 export const buildFields=Object.freeze([
  'cncProfile','cncX','cncY','cncZ',
@@ -14,5 +17,9 @@ export function savedDesign(d){
  const {bevelPaused,...doc}=d
  return {...doc,bevel_enabled:true}
 }
+
+// Painted maps can hold thousands of tiny coordinate triples. Keep portable
+// designs under the same 1 MiB import limit, including the undoable base.
+export const designJSON=d=>JSON.stringify(savedDesign(d),null,d.relief?.field?0:2)
 
 export const storagePrefix=globalThis.document?.querySelector('.localReview')?'hexstudio:review65:':'hexstudio:'

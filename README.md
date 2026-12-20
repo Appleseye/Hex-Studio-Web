@@ -16,11 +16,11 @@ On your own open-back, saw-cut panels with automatic, flat or U-keys, choose **E
 
 ## Try a design
 
-1. **Pick a starting point.** Open **Browse layouts**, choose **Voronoi**, then select **Atoll** to try the ring below. Each of the 12 layouts has three editable studies and a blank canvas.
+1. **Pick a starting point.** Open **Browse layouts**, choose **Voronoi**, then select **Atoll** to try the ring below. Each of the 13 layouts has three editable studies and a blank canvas.
 2. **Draw the footprint.** On desktop, use **Split** to edit the grid and see the sculpture side by side. On a phone, switch between **Draw** and **3D view**. Draw adds tiles and Erase removes them.
 3. **Shape the surface.** Try Ripple or Dunes, adjust the height bounds, then drag **Select** across a few tiles to give them a shared height. **Use pattern** returns those tiles to the generated surface.
 4. **Try a finish.** Compare stained oak under warm light with brushed metal or a textured print surface. Colors, textures and lighting affect the preview only.
-5. **Save your work.** Click **Save** to download an editable `.hex.json` file. You can reopen it on another device. This browser keeps the latest draft per layout when local storage is available. Save a file for each version you want to keep.
+5. **Save your work.** Choose **Save → Save version** to keep a numbered version in this browser. Choose **Open** to revisit an earlier version. The studio keeps unsaved changes as a recovery draft. For a portable copy use **Save → Download design**, then **Open → Browse files** to open the `.hex.json` file on another device.
 
 ![Atoll in Split view with an editable numbered Voronoi grid on the left and its turquoise relief on the right](docs/atoll.jpg)
 
@@ -31,6 +31,10 @@ On your own open-back, saw-cut panels with automatic, flat or U-keys, choose **E
 ![Gallery of 11 classical uniform tilings and Voronoi, with a diagram of each](docs/layouts.jpg)
 
 The numbers under a tiling describe the polygons meeting at one corner. For example, **4 · 8 · 8** means a square and two octagons. Voronoi uses the space nearest each seed point, so its cells can have different numbers of sides.
+
+Both **Voronoi** layouts let you draw freely, adjust seed spacing, and randomize cells. **Adaptive Voronoi** concentrates smaller cells on steeper terrain. Each layout remembers its own draft. In **Underside**, gold highlights show the projecting tabs or installed keys. The button there changes the preview. **Build → Butterfly joints** changes the printed parts.
+
+In **Adaptive Voronoi**, use the brushes at the bottom of **Draw**. Choose **Denser** for smaller cells or **Less dense** for larger cells. Lift and paint again for up to three steps in either direction. The opposite brush backs off one step. **Clear area** restores automatic spacing wherever you brush, and **Clear all** removes every density mark. **Undo** reverses one stroke or clear. You can paint empty areas before adding tiles.
 
 <details>
 <summary><strong>Navigation, measurements and shortcuts</strong></summary>

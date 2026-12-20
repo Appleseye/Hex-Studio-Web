@@ -1,30 +1,40 @@
 import {restoreDesign,validate} from './model.js'
 import {isCNC} from './cam.js'
 
-import {savedDesign,storagePrefix} from './settings.js'
+import {layoutId,savedDesign,storagePrefix} from './settings.js'
 const storage=storagePrefix+'design:v6'
 const draftKey=id=>storage+':layout:'+id
+// Local editor state belongs alongside the draft, outside portable design JSON.
+// Previous releases stored just the design. Accept those drafts unchanged.
+function unpack(value){
+ const item=JSON.parse(value)
+ if(!item?.design)return {doc:restoreDesign(item)}
+ const {design,project,surface}=item
+ return {doc:restoreDesign(design),project:typeof project==='string'&&project||undefined,surface}
+}
+const pack=(d,context)=>JSON.stringify(context?{...context,design:savedDesign(d)}:savedDesign(d))
 export async function readDesign(file){
  if(file.size>1048576)throw Error('File too large')
  return restoreDesign(JSON.parse(await file.text()))
 }
 export function designStorage(getStorage=()=>globalThis.localStorage){
  const drafts=new Map(),revisions=new Map()
- let restored=false,lastSaved
+ let restored=false,lastSaved,context
  function load(initial){
   try{
    const store=getStorage(),saved=store.getItem(storage)??store.getItem(storagePrefix+'design:v1')
    if(saved){
-    const doc=restoreDesign(JSON.parse(saved))
+    const {doc,project,surface}=unpack(saved)
+    context={project,surface}
     restored=true
     return doc
    }
   }catch{} // Never overwrite a broken draft during startup.
   return initial
  }
- function save(d,rev,force=false){
+ function save(d,rev,force=false,meta){
   if(!force&&rev===1&&restored&&lastSaved===undefined)return
-  const value=JSON.stringify(savedDesign(d))
+  const value=pack(d,meta)
   if(value===lastSaved)return
   try{
    const store=getStorage()
@@ -33,18 +43,29 @@ export function designStorage(getStorage=()=>globalThis.localStorage){
    lastSaved=value
   }catch{return 'Storage unavailable · Save a copy'}
  }
- function keepLayout(d){
-  const id=d.layout||'hex'
-  drafts.set(id,structuredClone(d))
-  try{getStorage().setItem(draftKey(id),JSON.stringify(savedDesign(d)))}
+ function keepLayout(d,meta){
+  const id=layoutId(d)
+  drafts.set(id,{doc:structuredClone(d),...meta})
+  try{
+   const store=getStorage()
+   // Review 08 used one draft slot for both kinds of Voronoi.
+   if(id==='voronoi'&&!store.getItem(draftKey('adaptive'))){
+    const old=store.getItem(draftKey(id))
+    let legacy
+    try{if(old)legacy=unpack(old)}catch{}
+    if(legacy?.doc.relief)store.setItem(draftKey('adaptive'),old)
+   }
+   store.setItem(draftKey(id),pack(d,meta))
+  }
   catch{return 'Other layouts will only last until reload. Save a copy.'}
  }
  function previousLayout(id){
   if(drafts.has(id))return drafts.get(id)
-  const value=getStorage().getItem(draftKey(id))
+  const store=getStorage()
+  const value=store.getItem(draftKey(id))??(id==='adaptive'&&store.getItem(draftKey('voronoi')))
   if(value){
-   const doc=restoreDesign(JSON.parse(value))
-   if((doc.layout||'hex')===id)return doc
+   const state=unpack(value)
+   if(layoutId(state.doc)===id)return state
   }
  }
  function revision(d,filename,{inch,references,aids}){
@@ -60,5 +81,5 @@ export function designStorage(getStorage=()=>globalThis.localStorage){
   revisions.set(key,record)
   try{getStorage().setItem(key,JSON.stringify(record))}catch{}
  }
- return {load,save,keepLayout,previousLayout,revision,complete}
+ return {load,save,keepLayout,previousLayout,revision,complete,get context(){return context}}
 }
