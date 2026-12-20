@@ -330,6 +330,8 @@ button.primary:hover:enabled{background:#ffcca0}
 #densityOption{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:-6px 0 20px}
 #densityOption button{color:#803923;border-radius:4px;padding:10px}
 #densityOption #paintDensity{border:1px solid #ae8871;flex:1}
+#densityOption #printGuardRow{flex-basis:100%;margin:6px 0 0;font-size:13px}
+#drawing #densityNote{width:max-content;max-width:100%;text-align:center;white-space:normal;text-wrap:balance}
 #densityOption button:is(:hover,[aria-pressed=true]){background:#ebd8c4;color:#66261b}
 #drawing #brushBar{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);width:min(422px,calc(100% - 16px));padding:5px;border-radius:7px;background:#211b1df7;box-shadow:0 4px 12px #06040845;container-type:inline-size}
 .brushSummary,.brushActions{display:flex;align-items:center;gap:3px}
@@ -343,7 +345,18 @@ button.primary:hover:enabled{background:#ffcca0}
 #brushBar .brushActions button{flex:1 1 auto;background:#ffffff08;color:#f6ece2}
 #brushBar .brushActions button:hover{background:#ffffff1a}
 #brushBar .brushActions strong{color:#d7bdae;font-size:12px;padding:0 9px;font-weight:500}
-#brushBar #brushSize{margin:0;width:93px;padding:6px;font-size:13px;min-height:36px;border-radius:4px;background:#342d31;color:#fff0df;border:1px solid #59494a}
+#brushBar :is(#brushSize,#brushStrength){margin:0;width:86px;padding:5px;font-size:13px;min-height:36px;border-radius:4px;background:#342d31;color:#fff0df;border:1px solid #59494a}
+#brushBar #brushStrength{width:78px}
+#brushBar #brushStrength:disabled{opacity:.5}
+@container (max-width:410px){#brushStatus{display:none}}
+@container (max-width:352px){
+ #brushBar :is(#brushSize,#brushStrength){width:72px;font-size:12px;padding:2px}
+ #brushBar #brushStrength{width:66px}
+ #brushBar #undoDensity svg{display:none}
+}
+@container (max-width:286px){
+ #brushBar .brushSummary{flex-wrap:wrap;justify-content:center}
+}
 #brushBar [data-brush=more] svg{color:#ffa77f}
 #brushBar [data-brush=less] svg{color:#83dbc7}
 #brushBar [aria-pressed=true] svg{color:inherit;stroke:inherit}
@@ -367,8 +380,13 @@ button.primary:hover:enabled{background:#ffcca0}
 }
 @media(max-width:850px),(pointer:coarse) and (max-width:1100px){
  #drawing #brushBar{bottom:5px;padding:4px}
- #brushBar button,#brushBar #brushSize{min-height:38px}
+ #brushBar button,#brushBar :is(#brushSize,#brushStrength){min-height:38px}
  #brushBar .brushSummary{padding-bottom:3px;margin-bottom:3px}
+}
+@media(max-width:850px) and (orientation:portrait){
+ body:not(.presenting) main:has(#brushBar:not([hidden])){
+  grid-template-rows:clamp(290px,50svh,560px) minmax(0,1fr)
+ }
 }
 #shuffle{border:1px solid #71483e;background:#362729;color:var(--peach)}
 #shuffle:hover{background:#52312d}

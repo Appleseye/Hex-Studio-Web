@@ -328,7 +328,7 @@ export function createScene(host,select,hover,onOrbit){
  let issues=[]
  function fitIssues(d,check){
   issues=[];pins.replaceChildren();notice.textContent=''
-  if(!uKey(d))return
+  if(!uKey(d)||d.relief?.field||check.lightPreview)return
   const ids=new Set(Object.values(check.panel).flat())
   for(const t of parts)if(ids.has(t.i+1))issues.push({t})
   if(!issues.length)return
@@ -509,7 +509,9 @@ export function createScene(host,select,hover,onOrbit){
   const loose=deepPrint(d)&&!tabs
   if(loose&&keyPath)keyPaths.set(d.resolvedKey,keyPath)
   const problem=check.issues[0]
-  if(problem){
+  if(check.lightPreview){
+   status='Large design · Simplified underside. Check joints in Export.'
+  }else if(problem){
    // A U-key warning with pins already identifies the affected panels.
    if(!issues.length)status=problem.code==='numbers'?'No room for tile IDs · Check Build':'Joints unavailable · Check Build'
   }else if(!n){

@@ -1,7 +1,8 @@
 import {validate,resolve} from './model.js'
 import {inspectDesign} from './checks.js'
 import {reliefTile} from './voronoi.js'
-import {freeField,freeRelief,inRange} from './free-field.js'
+import {freeField,freeRelief,inRange,painted,resample} from './free-field.js'
+import {deepPrint} from './joints.js'
 import {makeSites,cellsFor,sampleRelief,terrains} from './relief-field.js'
 
 // Store the measured field as data so a saved project survives changes to the
@@ -86,9 +87,42 @@ export function randomCells(d,previous,seed){
   map?{relief:adaptiveField(map.source,map.bias,seed)}:{seed,irregularity:d.irregularity===0?75:d.irregularity}
  if(shape.relief?.field)delete shape.relief.base
  const next={...d,...shape}
- if(previous.groups===1){
+ if(previous?.groups===1){
   const check=inspectDesign(next,resolve(next))
   if(check.groups!==1||!previous.issues.length&&check.issues.length)return
  }
  return next
+}
+
+// Use the production checks, never a nozzle-size guess. A fast stroke is
+// one undoable edit, even if only part of the requested increase fits.
+// A work in progress can already have multiple independent islands.
+export function densityStroke(d,points,brush,guard=true,prior){
+ let limit
+ const protect=guard&&deepPrint(d)&&brush.mode==='more'&&d.tiles.length
+ for(let strength=brush.strength??1;strength>0;strength--){
+  const feedback={}
+  const next=painted(d.relief,points,{...brush,strength},feedback)
+  const {doc,error}=resample(d,next)
+  if(error){
+   limit=error
+   if(brush.mode!=='more')break
+   continue
+  }
+  if(protect&&doc!==d){
+   const data=resolve(doc),report=inspectDesign(doc,data)
+   prior??=inspectDesign(d,resolve(d))
+   const problem=data.joint.problem
+   let reason
+   if(problem)reason=problem.field==='r-minimum'?'Raise the low tiles':'Increase seed spacing for the walls'
+   else if(report.groups>prior.groups)reason='Increase seed spacing for joints'
+   else if(report.conflicts.length>prior.conflicts.length)reason='Enlarge tiles or turn off tile IDs'
+   if(reason){
+    limit='Print limit · '+reason
+    continue
+   }
+  }
+  return {doc,feedback,limit}
+ }
+ return {doc:d,limit}
 }

@@ -5,12 +5,22 @@ import {scatter,scatterExtent} from './scatter.js'
 // Addresses are stable across panning, painting, reshaping and reopening.
 export const freeRelief=(source='Ridge',bias=100,seed=713,regularity=50)=>({field:3,source,bias,seed,regularity,paint:[]})
 const id=(q,r)=>Math.abs(q)<1024?q+2048*r:q+','+r
-export const inRange=({q,r})=>Math.abs(q)<=200&&Math.abs(r)<=200
+// Detail points inherit an address from the parent, one row band per child.
+// The scatter's hidden boundary points occupy the rows just above 200.
+export const tileLimit=2048
+const firstBand=1000,band=401
+const detailCounts=[0,1,2,3,5,8,12,18,26,39]
+const child=r=>r>=firstBand-200
+export const inRange=({q,r},field)=>Math.abs(q)<=200&&(Math.abs(r)<=200||
+ field===3&&r>=firstBand-200&&r<firstBand-200+detailCounts.at(-1)*band)
 const optional=(field,q,r)=>field===3?scatter().optional(q,r):!!(q&1)
 // Store signed amounts relative to automatic spacing. The endpoints
 // +/-1 preserve the exact result of every earlier on/off brush stroke.
 export const brushSteps=3
-const validAmount=value=>Number.isFinite(value)&&value!==0&&Math.abs(value)<=1&&Math.round(value*brushSteps)/brushSteps===value
+export const maxDetail=brushSteps+detailCounts.length-1
+const countFor=value=>value>1?detailCounts[Math.round(value*brushSteps)-brushSteps]:0
+const detailLimit=8192
+const validAmount=(value,field)=>Number.isFinite(value)&&value!==0&&value>=-1&&value<=(field===3?maxDetail/brushSteps:1)&&Math.round(value*brushSteps)/brushSteps===value
 export function validField({field,source,bias,seed,paint,base,regularity,...other}){
  if(![1,2,3].includes(field)||Object.keys(other).length||typeof source!=='string'||!Object.hasOwn(terrains,source)||
     (field===3?(!Number.isInteger(regularity)||regularity<0||regularity>100):regularity!==undefined)||
@@ -19,23 +29,26 @@ export function validField({field,source,bias,seed,paint,base,regularity,...othe
     !Array.isArray(paint)||paint.length>12000)return false
  if(base!==undefined){
   if(!base||Object.keys(base).some(k=>!['bias','paint','tiles'].includes(k))||
-     !Array.isArray(base.tiles)||base.tiles.length>127)return false
+     !Array.isArray(base.tiles)||base.tiles.length>tileLimit)return false
   const start={field,source,bias:base.bias,seed,paint:base.paint,regularity}
   if(!validField(start))return false
   const basis=freeField(start),ids=new Set()
   for(const t of base.tiles){
    if(!t||Object.keys(t).some(k=>!['q','r','height'].includes(k))||
-      !Number.isInteger(t.q)||!Number.isInteger(t.r)||!inRange(t)||!basis.enabled(t)||
+      !Number.isInteger(t.q)||!Number.isInteger(t.r)||!inRange(t,field)||!basis.enabled(t)||
       t.height!=null&&(!Number.isFinite(t.height)||t.height<1||t.height>1000)||ids.has(id(t.q,t.r)))return false
    ids.add(id(t.q,t.r))
   }
  }
  const used=new Set()
+ let details=0
  for(const mark of paint){
   if(!Array.isArray(mark)||mark.length!==3)return false
   const [q,r,value]=mark
   if(!Number.isInteger(q)||!Number.isInteger(r)||!inRange({q,r})||!optional(field,q,r)||
-     !validAmount(value)||used.has(id(q,r)))return false
+     !validAmount(value,field)||used.has(id(q,r)))return false
+  details+=countFor(value)
+  if(details>detailLimit)return false
   used.add(id(q,r))
  }
  return true
@@ -107,7 +120,7 @@ function generate({source,bias,seed,paint,field,regularity}){
  // same direction. Local ranks spread each pass across the stroke, even
  // when the terrain favors one direction. Never rank against prior paint.
  function paintedSite(q,r,x,y,value){
-  if(Math.abs(value)===1)return value>0
+  if(Math.abs(value)>=1)return value>0
   const original=automatic(q,r,x,y)
   if(!value||original===(value>0))return original
   let lower=0,total=0
@@ -128,9 +141,54 @@ function generate({source,bias,seed,paint,field,regularity}){
   }
   return (lower+.5)/total<Math.abs(value)?!original:original
  }
+ // Scatter more points only in painted patches. A parent's entire stream
+ // is independent of its neighbors' paint, the view and the stroke order.
+ // Store only the level. The same seed reconstructs the same prefix.
+ const details=new Map(),buckets=new Map()
+ function refine(q,r,count){
+  const origin=raw(q,r),points=[origin],planes=[]
+  cloud.walk(origin.x,origin.y,1.3,1.3,(a,b)=>{
+   if(a===q&&b===r)return
+   const p=raw(a,b),dx=p.x-origin.x,dy=p.y-origin.y,len=Math.hypot(dx,dy)
+   if(len<1.18)planes.push([dx/len,dy/len,len/2])
+  })
+  let state=Math.floor(noise(q,r,seed^132935)*4294967296)||1
+  function random(){
+   state^=state<<13;state^=state>>>17;state^=state<<5
+   return (state>>>0)/4294967296
+  }
+  for(let j=0;j<count;j++){
+   // Pick the best of several darts, reserving half the spacing on
+   // either side of a boundary. No child crosses into a neighboring cell.
+   let best=-1,p
+   for(let i=0;i<22;i++){
+    const a=random()*2*Math.PI,d=Math.sqrt(random())*.55
+    const u=Math.cos(a)*d,v=Math.sin(a)*d
+    let gap=.59-d
+    for(const [nx,ny,limit] of planes)gap=Math.min(gap,limit-nx*u-ny*v)
+    if(gap<=0)continue
+    const x=origin.x+u,y=origin.y+v
+    let score=4*gap*gap
+    for(const s of points)score=Math.min(score,(x-s.x)**2+(y-s.y)**2)
+    if(score>best){best=score;p={q,r:r+firstBand+j*band,x,y,active:true}}
+   }
+   if(!p){
+    // An inner disk is clear even at maximum seed jitter. Avoid retry
+    // loops on exceptionally narrow polygons.
+    const a=random()*2*Math.PI,d=.12+.05*random()
+    p={q,r:r+firstBand+j*band,x:origin.x+Math.cos(a)*d,y:origin.y+Math.sin(a)*d,active:true}
+   }
+   points.push(p)
+   details.set(id(q,p.r),p)
+   const k=id(Math.floor(p.x),Math.floor(p.y))
+   if(!buckets.has(k))buckets.set(k,[])
+   buckets.get(k).push(p)
+  }
+ }
  // Jitter changes geometry only. A shuffle keeps the same tile addresses.
  function raw(q,r){
   const k=id(q,r)
+  if(r>=firstBand-200)return details.get(k)
   let point=centers.get(k)
   if(point)return point
   const [x,y]=cloud?cloud.point(q,r):candidate(q,r)
@@ -152,6 +210,7 @@ function generate({source,bias,seed,paint,field,regularity}){
   centers.set(k,point)
   return point
  }
+ if(cloud)for(const [q,r,v] of paint)if(v>1)refine(q,r,countFor(v))
  // Both ends of a tiny seam move toward the shared bisector. Each of two
  // passes reads only the previous pass, never the state of the viewport.
  // Cap total motion to retain clearance and local coverage.
@@ -162,6 +221,7 @@ function generate({source,bias,seed,paint,field,regularity}){
    const prev=center(q,r,pass-1)
    let dx=prev.x-p.x,dy=prev.y-p.y
    const {points,edges}=build(p,pass-1)
+   const local=details.size&&(child(r)||edges.some(e=>child(r+e.offset[1])))?Math.min(1,...edges.map(e=>e.d/.57)):1
    // Damped Lloyd relaxation. Use the area centroid, so a cluster of
    // short edges on one side does not bias the center toward that side.
    if(regularity&&pass===1){
@@ -174,10 +234,10 @@ function generate({source,bias,seed,paint,field,regularity}){
     dx+=sx*step;dy+=sy*step
    }
    for(const e of edges){
-    const amount=cloud?Math.max(0,.145-e.len)*.4:Math.max(0,.115-e.len)*.36
+    const amount=cloud?Math.max(0,.145*local-e.len)*.4:Math.max(0,.115-e.len)*.36
     dx+=e.nx*amount;dy+=e.ny*amount
    }
-   const limit=cloud&&pass===1 ? .15 : motion
+   const limit=(cloud&&pass===1 ? .15 : motion)*local
    const f=limit/Math.max(limit,Math.hypot(dx,dy))
    p[pass]={q:p.q,r:p.r,x:p.x+dx*f,y:p.y+dy*f,active:true}
   }
@@ -187,8 +247,8 @@ function generate({source,bias,seed,paint,field,regularity}){
  function scan(x,y,w,h,visit,all=false,pass=2,editable=false){
   if(cloud){
    const pad=.075+(pass?motion:0)
-   cloud.walk(x,y,w+pad,h+pad,(q,r)=>{
-    if(editable&&r>200)return
+   function consider(q,r){
+    if(editable&&r>200&&r<firstBand-200)return
     let p=raw(q,r)
     if(!all&&!p.active)return
     if(pass&&p.active){
@@ -196,7 +256,15 @@ function generate({source,bias,seed,paint,field,regularity}){
      p=center(q,r,pass)
     }
     if(Math.abs(p.x-x)<=w&&Math.abs(p.y-y)<=h)visit(p)
-   })
+   }
+   cloud.walk(x,y,w+pad,h+pad,consider)
+   if(details.size&&!all){
+    const extra=pass?motion:0
+    for(let i=Math.floor(x-w-extra);i<=x+w+extra;i++)for(let j=Math.floor(y-h-extra);j<=y+h+extra;j++){
+     const list=buckets.get(id(i,j))
+     if(list)for(const p of list)consider(p.q,p.r)
+    }
+   }
    return
   }
   const u=(x*c+y*s)/pitch,v=(y*c-x*s)/rise
@@ -221,7 +289,7 @@ function generate({source,bias,seed,paint,field,regularity}){
   const {x,y}=center(q,r)
   return [x,y]
  }
- const enabled=({q,r})=>(cloud?cloud.has(q,r):Boolean((q&1)||!(r&1)))&&raw(q,r).active
+ const enabled=({q,r})=>cloud&&r>=firstBand-200?details.has(id(q,r)):(cloud?cloud.has(q,r):Boolean((q&1)||!(r&1)))&&raw(q,r).active
  function hit(x,y){
   if(cloud&&Math.max(Math.abs(x),Math.abs(y))>scatterExtent+2)return
   let best=Infinity,p
@@ -236,7 +304,7 @@ function generate({source,bias,seed,paint,field,regularity}){
   // Clip around the origin in cell coordinates. Each vertex carries the
   // actual owner of its incoming edge, including across a brush boundary.
   let poly=[[-2,-2],[2,-2],[2,2],[-2,2]]
-  scan(x,y,2*reach,2*reach,p=>{
+  function clip(p){
    const dx=p.x-x,dy=p.y-y,dist=(dx*dx+dy*dy)/2
    if(dist===0||dist>2*reach*reach)return
    let a=poly.at(-1),da=dx*a[0]+dy*a[1]-dist,out
@@ -253,7 +321,22 @@ function generate({source,bias,seed,paint,field,regularity}){
     a=b;da=db
    }
    if(out)poly=out
-  },false,pass)
+  }
+  // Most fine cells close within one small neighborhood. A site further
+  // than twice the farthest vertex cannot cut this polygon. Border cells
+  // fall back to the full coverage bound, including across brush strokes.
+  if(details.size&&bucketsNear(x,y,2*reach+motion)){
+   const span=child(r) ? .52:1.25
+   scan(x,y,span,span,clip,false,pass)
+   let far=0
+   for(const [a,b] of poly)far=Math.max(far,a*a+b*b)
+   if(4*far>=span*span){
+    const radius=Math.min(2*reach,2*Math.sqrt(far)+1e-8)
+    scan(x,y,radius,radius,p=>{
+     if(Math.abs(x-p.x)>span||Math.abs(y-p.y)>span)clip(p)
+    },false,pass)
+   }
+  }else scan(x,y,2*reach,2*reach,clip,false,pass)
   const verts=poly.filter(([a,b],i)=>Math.hypot(a-poly.at(i-1)[0],b-poly.at(i-1)[1])>1e-10)
   const points=verts.map(([a,b])=>[a,b])
   const edges=verts.map(([a,b],i)=>{
@@ -275,6 +358,12 @@ function generate({source,bias,seed,paint,field,regularity}){
   }
   return k
  }
+ function bucketsNear(x,y,d){
+  for(let i=Math.floor(x-d);i<=x+d;i++)for(let j=Math.floor(y-d);j<=y+d;j++){
+   if(buckets.has(id(i,j)))return true
+  }
+  return false
+ }
  function elevation(t){
   const face=faces[index(t)]
   if(face.height!==undefined)return face.height
@@ -289,18 +378,27 @@ function generate({source,bias,seed,paint,field,regularity}){
   return face.height=sum/area
  }
  function brushSites(x,y,radius,visit){
-  scan(x,y,radius,radius,p=>{
-   if((x-p.x)**2+(y-p.y)**2<=radius*radius)visit(p)
+  const fine=cloud&&radius<.75,range=fine?1.6:radius
+  let closest,dist=Infinity
+  scan(x,y,range,range,p=>{
+   if(!inRange(p)||!optional(field,p.q,p.r))return
+   const d=(x-p.x)**2+(y-p.y)**2
+   if(d>range*range)return
+   if(!fine)visit(p)
+   else if(d<dist){closest=p;dist=d}
   },true,0)
+  if(closest)visit(closest)
  }
- return {dynamic:true,faces,index,position,enabled,nearby,hit,elevation,brushSites,motion}
+ const fixed=({q,r})=>{const p=raw(q,r);return [p.x,p.y]}
+ const unrelaxed=(x,y,w,visit)=>scan(x,y,w,w,({q,r})=>visit({q,r}),false,0,true)
+ return {dynamic:true,faces,index,position,enabled,nearby,hit,elevation,brushSites,unrelaxed,fixed,detailCount:details.size}
 }
 
-// Apply exactly one step per touched site, even when a pointer doubles
-// back. Count in integers so opposite strokes cancel exactly.
-export function painted(relief,points,{mode,radius},feedback){
+// Apply strength once per site even when a pointer doubles back.
+export function painted(relief,points,{mode,radius,strength=1},feedback){
  const grid=freeField(relief)
- const delta={more:1,less:-1,reset:0}[mode]
+ const delta={more:1,less:-1,reset:0}[mode]*strength
+ const ceiling=relief.field===3?maxDetail:brushSteps
  const marks=new Map(relief.paint.map(m=>[id(m[0],m[1]),m]))
  const visited=new Set()
  let changed=false
@@ -308,12 +406,11 @@ export function painted(relief,points,{mode,radius},feedback){
   // Brush hit tests use the unadjusted positions. A second stroke in
   // the same spot must always select the same sites.
   grid.brushSites(x,y,radius,t=>{
-   if(!inRange(t)||!optional(relief.field,t.q,t.r))return
    const k=id(t.q,t.r)
    if(visited.has(k))return
    visited.add(k)
    const prior=marks.get(k)?.[2]??0
-   const value=delta?Math.max(-brushSteps,Math.min(brushSteps,prior*brushSteps+delta))/brushSteps:0
+   const value=delta?Math.max(-brushSteps,Math.min(ceiling,Math.round(prior*brushSteps)+delta))/brushSteps:0
    if(prior===value)return
    changed=true
    if(value)marks.set(k,[t.q,t.r,value])
@@ -321,13 +418,14 @@ export function painted(relief,points,{mode,radius},feedback){
   })
  }
  if(feedback){
-  let low=brushSteps,high=-brushSteps
+  let low=ceiling,high=-brushSteps
   for(const k of visited){
    const amount=(marks.get(k)?.[2]??0)*brushSteps
    low=Math.min(low,amount);high=Math.max(high,amount)
   }
   feedback.hits=visited.size
   feedback.level=low===high?low:null
+  feedback.low=low;feedback.high=high
  }
  if(!changed)return relief
  return {...relief,paint:[...marks.values()].sort(([q,r],[a,b])=>r-b||q-a)}
@@ -340,6 +438,7 @@ export function painted(relief,points,{mode,radius},feedback){
 export function resample(d,relief){
  if(d.relief===relief)return {doc:d}
  if(relief.paint.length>12000)return {error:'Density map full. Restore an area before painting more.'}
+ if(relief.paint.reduce((sum,m)=>sum+countFor(m[2]),0)>detailLimit)return {error:'Detail map full. Clear some painted background or use a smaller brush.'}
  // Reproject the same footprint on every stroke. Cascading a sequence
  // of nearest-cell edits would gradually fill holes and drift the outline.
  const base=d.relief.base??{tiles:d.tiles,bias:d.relief.bias,paint:d.relief.paint}
@@ -348,20 +447,21 @@ export function resample(d,relief){
   return {doc:{...d,relief:original,tiles:base.tiles}}
  }
  relief={...relief,base}
- const before=freeField({...relief,...base}),after=freeField(relief)
+ const before=d.relief.base?freeField({...relief,...base}):freeField(d.relief),after=freeField(relief)
  const reach=relief.field===3?fieldReach(3):warpedReach
  const key=t=>id(t.q,t.r)
- const result=new Map(),removed=[]
+ const result=new Map(),removed=[],owners=new Map()
  for(const t of base.tiles){
   if(after.enabled(t))result.set(key(t),t)
   else removed.push(t)
  }
  for(const t of base.tiles){
   const [x,y]=before.position(t)
-  after.nearby(x,y,reach+after.motion,reach+after.motion,p=>{
-   if(!inRange(p)||result.has(key(p))||before.enabled(p))return
-   const parent=before.hit(...before.position(p))
-   if(key(parent)===key(t))result.set(key(p),{...p,height:t.height??null})
+  after.unrelaxed(x,y,reach,p=>{
+   const k=key(p)
+   if(!inRange(p,relief.field)||result.has(k)||before.enabled(p))return
+   if(!owners.has(k))owners.set(k,key(before.hit(...after.fixed(p))))
+   if(owners.get(k)===key(t))result.set(k,{...p,height:t.height??null})
   })
  }
  for(const t of removed){
@@ -375,13 +475,13 @@ export function resample(d,relief){
    target=neighbors.find(n=>n.height===t.height)??neighbors[0]
   }
   if(!target){
-   if(!inRange(p))return {error:'This stroke would move a tile beyond the drawing area.'}
+   if(!inRange(p,relief.field))return {error:'This stroke would move a tile beyond the drawing area.'}
    result.set(k,{...p,height:t.height??null})
   }else if(t.height!=null&&target.height!==t.height){
    if(target.height!=null)return {error:'Two custom heights would merge. Use a smaller brush or clear one height.'}
    result.set(key(target),{...target,height:t.height})
   }
  }
- if(result.size>127)return {error:'This edit would make '+result.size+' tiles. Use a smaller brush or remove tiles to stay within 127.'}
+ if(result.size>tileLimit)return {error:'This pass would make '+result.size+' tiles. Use a smaller brush to stay within '+tileLimit+'.'}
  return {doc:{...d,relief,tiles:[...result.values()]}}
 }

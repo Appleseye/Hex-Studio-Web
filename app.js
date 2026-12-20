@@ -10,8 +10,8 @@ import {designStorage,readDesign} from './storage.js'
 import {newProject} from './versions.js'
 import {saveDialog} from './save-dialog.js'
 import {reliefReview} from './relief-review.js'
-import {adaptiveField,randomCells,spacingOf} from './relief-design.js'
-import {freeRelief,painted,resample,brushSteps} from './free-field.js'
+import {adaptiveField,randomCells,spacingOf,densityStroke} from './relief-design.js'
+import {freeRelief,resample,brushSteps,maxDetail,tileLimit} from './free-field.js'
 import {cellsFor} from './relief-field.js'
 import {gallery,sample} from './gallery.js'
 import {bevelConflict,rimJoin,keySummary,inchKeys} from './fabrication.js'
@@ -161,8 +161,8 @@ const drawing=grid($('grid'),add=>{begin();first=true;extend=add},(tool,cells)=>
  }else if(tool==='Draw'){
   const ids=new Set(d.tiles.map(key)),fresh=cells.filter(t=>!ids.has(key(t)))
   if(!fresh.length)return
-  const room=127-d.tiles.length
-  if(fresh.length>room)message('This design has reached 127 tiles.')
+  const room=tileLimit-d.tiles.length
+  if(fresh.length>room)message('This design has reached '+tileLimit+' tiles.')
   if(!room)return
   if(first){remember();first=false}
   for(const t of fresh.slice(0,room))d.tiles.push({...t,height:null})
@@ -186,14 +186,14 @@ function densityMessage(text){
  clearTimeout(densityNotice)
  note.hidden=!text
  note.textContent=text||''
- if(text)densityNotice=setTimeout(()=>{note.hidden=true},1800)
+ if(text)densityNotice=setTimeout(()=>{note.hidden=true},text.length>40?3500:1800)
 }
 function commitDensity(points,brush){
  if(!d.relief?.field||(!points&&!d.relief.paint.length))return
- const feedback={}
- const next=points?painted(d.relief,points,brush,feedback):{...d.relief,paint:[]}
- const {doc,error}=resample(d,next)
+ const {doc,error,feedback={},limit}=points?densityStroke(d,points,brush,$('printGuard').checked,assessment):
+  resample(d,{...d.relief,paint:[]})
  if(error)return message(error)
+ if(limit&&doc===d)return densityMessage(limit)
  if(doc===d){
   if(!feedback.hits)return densityMessage('Try a larger brush')
   return densityMessage(brush.mode==='reset'?'Already automatic':brush.mode==='more'?'Maximum density here':'Minimum density here')
@@ -201,16 +201,13 @@ function commitDensity(points,brush){
  const change=doc.tiles.length-d.tiles.length
  begin();remember(false,'density')
  applyField(doc);refresh()
- const report=checks()
- $('brushStatus').textContent=d.tiles.length+' tiles'+(change?' ('+(change>0?'+':'')+change+')':'')
  const level=feedback.level
  if(points){
-  const label=level===null?'Mixed density':level===0?'Automatic spacing':
-   (level>0?'Denser':'Less dense')+' · '+Math.abs(level)+' of '+brushSteps
-  densityMessage(label)
+  const signed=n=>n>0?'+'+n:String(n)
+  const label=level===null?'Density '+signed(feedback.low)+' to '+signed(feedback.high):level===0?'Automatic spacing':
+   (level>0?'Denser':'Less dense')+' · '+Math.abs(level)+' of '+(level>0&&d.relief.field===3?maxDetail:brushSteps)
+  densityMessage((limit||label)+(change?'  ·  '+signed(change)+(Math.abs(change)===1?' tile':' tiles'):''))
  }
- if(report.groups>1)message('Separate groups after painting. Check the joints in Build or undo this stroke.')
- else if(report.issues.length)message(report.issues[0].message)
 }
 try{scene=createScene($('three'),select,hover,()=>highlight('views','view',''))}
 catch(e){console.warn(e);$('fallback').hidden=false}
@@ -359,8 +356,12 @@ document.addEventListener('pointerdown',e=>{
  if(!e.target.closest('.compact,#modes,#views,#tools'))collapse()
 })
 document.addEventListener('keydown',e=>{if(e.key==='Escape')collapse()})
+let lastDrawing
 function changeMode(next){
  if(!scene)next='Draw'
+ if(mode!=='3D'&&next==='3D'&&d.relief?.field){
+  lastDrawing={rev,mode,w:$('grid').clientWidth,h:$('grid').clientHeight}
+ }
  collapse()
  $('toolMenu').hidden=next==='3D'
  $('stage').classList.toggle('drawOnly',next==='Draw')
@@ -375,7 +376,11 @@ function changeMode(next){
  $('stage').classList.toggle('split',mode==='Split')
  $('hint').textContent=mode==='3D'?'Drag to orbit  ·  Pinch or wheel to zoom  ·  Click a tile to edit':mode==='Draw'?'Drag to paint  ·  Right-click to erase':''
  updateBrush()
- hover();drawing.fit()
+ hover()
+ const returning=lastDrawing?.rev===rev&&lastDrawing.mode===mode&&
+  lastDrawing.w===$('grid').clientWidth&&lastDrawing.h===$('grid').clientHeight
+ if(!returning)drawing.fit()
+ if(mode!=='3D')lastDrawing=null
  if(scene&&next!=='Draw'&&!frame){showStudio(true);scene.setSelected(immersive()&&next==='3D'?null:selected);requestDetails()}
 }
 $('modes').onclick=e=>{const b=e.target.closest('button');if(b?.dataset.mode&&b.dataset.mode!==mode)changeMode(b.dataset.mode);else collapse()}
@@ -396,7 +401,7 @@ $('views').onclick=e=>{
 $('inspect').onclick=()=>view('Base')
 $('fit').onclick=()=>{drawing.fit();scene?.fit()}
 let activeTool='Draw'
-const brush={radius:2,mode:'more'}
+const brush={radius:2,mode:'more',strength:1}
 function updateBrush(){
  densityMessage()
  const available=!!d.relief?.field
@@ -408,6 +413,7 @@ function updateBrush(){
  $('brushBar').querySelector('.brushSummary').hidden=!painting
  $('hint').hidden=available&&mode!=='3D'
  $('densityOption').hidden=!d.relief
+ $('printGuardRow').hidden=!available||['cnc','panel'].includes(d.method)
  $('paintDensity').hidden=!available
  $('legacyField').hidden=d.relief?.field===3
  if(d.relief)$('legacyField').textContent=available?'This saved grid uses the earlier spacing. Choose a new study or Blank for the updated grid.':'This design keeps its original square grid. Choose a study or Blank to paint density on a continuous grid.'
@@ -418,7 +424,8 @@ function updateBrush(){
  $('paintDensity').setAttribute('aria-pressed',String(painting))
  highlight('brushBar','brush',painting?brush.mode:null)
  if(painting){
-  $('brushStatus').textContent=d.tiles.length+' / 127 tiles'
+  $('brushStatus').textContent=d.tiles.length+' tiles'
+  $('brushStrength').disabled=brush.mode==='reset'
   drawing.setBrush(brush)
  }
 }
@@ -445,6 +452,7 @@ $('brushBar').onclick=e=>{
  else updateBrush()
 }
 $('brushSize').onchange=e=>{brush.radius=Number(e.target.value);updateBrush()}
+$('brushStrength').onchange=e=>{brush.strength=Number(e.target.value);updateBrush()}
 $('finishBrush').onclick=()=>$('tools').querySelector('[data-tool=Draw]').click()
 $('paintDensity').onclick=()=>{
  $('tools').querySelector('[data-tool=Density]').click()
@@ -738,7 +746,7 @@ field('variation','regularity','Regularity',1,'%')
 fields.regularity.div.title='Low values leave the points scattered. Higher values even out the spacing between neighbors. The tile count stays the same.'
 field('variation','bias','Adaptive strength',10,'%')
 $('shuffle').onclick=async()=>{
- const revision=rev,previous=checks()
+ const revision=rev,previous=d.relief?.field?null:checks()
  $('shuffle').disabled=true
  try{
   for(let attempt=0;attempt<6;attempt++){
@@ -899,11 +907,10 @@ function solidControls(){
   const choice=d.integrated==='builtin'?'builtin':d.integrated===false?'separate':'auto'
   $('printConnection').value=choice
   const {id,integrated}=data.joint
-  const review=checks()
-  const warning=data.joint.error||(review.groups>1?'Separate groups. Increase spacing or add neighbors.':review.conflicts.length?'Enlarge tiles or turn off underside numbers.':'')
+  const warning=d.relief?.field?'':data.joint.error||(checks().groups>1?'Separate groups. Increase spacing or add neighbors.':checks().conflicts.length?'Enlarge tiles or turn off underside numbers.':'')
   const label=integrated?'Built-in tabs':legacySize(d)?'Saved keys':'Separate keys'
   const detail=integrated?'4 mm reach, 6 mm sockets. Best for small tiles.':(id+.1)+' mm long, '+keyDepth({resolvedKey:id})+' mm deep.'
-  info.textContent=warning||(!data.edges.length?'No shared joints yet.':(choice==='auto'?label+' · ':'')+labelMM(detail))
+  info.textContent=d.relief?.field&&data.joint.error?'Review joint fit in Export.':warning||(!data.edges.length?'No shared joints yet.':(choice==='auto'?label+' · ':'')+labelMM(detail))
   info.classList.toggle('fitWarning',!!warning)
  }
  $('solid').hidden=d.method!=='cnc'
@@ -1221,14 +1228,16 @@ function boards(){
 function showStudio(reset,meshes,keyPath){
  const check=checks()
  let board
- if(d.wood&&d.method==='panel'&&!check.issues.length&&data.parts.length){
+ if(d.wood&&d.method==='panel'&&!check.issues.length&&data.parts.length&&!check.lightPreview){
   try{board=boards()}catch(error){$('stockInfo').textContent=error.message}
  }
  scene?.update(d,data,reset,meshes,check,board,keyPath)
 }
-const checks=()=>assessment??=inspectDesign(d,data)
+// The studio never needs to build thousands of pocket meshes to paint.
+// Keep the actual manufacturing checks and kit geometry in the export path.
+const checks=()=>assessment??={...inspectDesign(d,data),lightPreview:d.tiles.length>256}
 function requestDetails(){
- if(!scene||!d.tiles.length||mode==='Draw'||pending)return
+ if(!scene||!d.tiles.length||mode==='Draw'||pending||checks().lightPreview)return
  if(frame){requestAnimationFrame(requestDetails);return}
  if(previewBusy){queuedRevision=rev;return}
  const known=scene.known()
@@ -1542,7 +1551,10 @@ function review(){
  const {parts,edges}=data
  const {groups,panel:panelIssues,fit,badBevel,conflicts}=checks()
  let large=[]
- if(print){
+ const blockedLayout=d.relief?.field&&(groups!==1||checks().issues.length>0)
+ if(print&&blockedLayout){
+  $('plateNote').textContent='Plate layout follows the fit and connection checks.'
+ }else if(print){
   const signature=JSON.stringify([d.bed_x,d.bed_y,d.bed_z,data.joint.id,edges.length,parts.map(t=>[t.h,t.points,t.tabs])])
   if(signature!==planSignature){
    lastPlan=platePlan(d,data);planSignature=signature
@@ -1553,10 +1565,13 @@ function review(){
  }
  let issue
  const flag=(id,label,reason)=>{issue??={id,label,reason}}
- if(groups!==1)flag('drawing','Edit footprint',groups?'The design has '+groups+' separate groups. Connect them along shared edges or remove isolated tiles.':'Draw at least one tile.')
+ if(groups>1&&d.relief?.field&&d.relief.paint.some(m=>m[2]>1)){
+  flag('r-width','Adjust seed spacing',groups+' groups after fitting joints. Increase seed spacing or brush Less dense over fine details. Check for gaps in Draw.')
+ }else if(groups!==1)flag('drawing','Edit footprint',groups?'The design has '+groups+' separate groups. Connect them along shared edges or remove isolated tiles.':'Draw at least one tile.')
+ const listIds=ids=>ids.length<=12?ids.join(', '):ids.slice(0,10).join(', ')+' and '+(ids.length-10)+' more'
  const lines=[]
  let support=''
- const bodies=panel?panelFamilies(parts).length:bodyGroups(parts).length
+ const bodies=blockedLayout?parts.length:panel?panelFamilies(parts).length:bodyGroups(parts).length
  if(bodies<parts.length)lines.push(panel?bodies+' panel outline'+(bodies===1?'':'s')+'. Each tile has its own cut heights and seat locations.':bodies+' distinct bodies before numbering. Matching tiles share a drawing.')
  if(d.layout==='voronoi')lines.push(uKey(d)?'Only seams with room for a slot in both walls receive keys. Try thinner stock if groups separate.':'Only seams with room on both sides receive connections. Increase seed spacing if groups separate.')
 
@@ -1578,12 +1593,12 @@ function review(){
   const {short,blocked,low,marks}=panelIssues,f=uKey(d)?fork(fit):null
   if(badBevel)flag('r-bevel_height','Edit bevel height',lines.at(-1))
   const showIssue=(id,label,reason)=>{flag(id,label,reason);lines.push(reason)}
-  if(short.length)showIssue('thickness','Review wall stock','Wall miters need more room on tiles '+short.join(', ')+'. Check stock thickness or increase the edge length.')
-  if(low.length)showIssue('r-minimum','Edit heights','Raise tiles '+low.join(', ')+' or use a thinner cap. Check individual height overrides.')
+  if(short.length)showIssue('thickness','Review wall stock','Wall miters need more room on tiles '+listIds(short)+'. Check stock thickness or increase the edge length.')
+  if(low.length)showIssue('r-minimum','Edit heights','Raise tiles '+listIds(low)+' or use a thinner cap. Check individual height overrides.')
   if(blocked.length)showIssue('join','Review connections',f?
-   'Key clearance fails on tiles '+blocked.join(', ')+(d.join==='u'?'. Try Auto or thinner key stock.':'. Try thinner key stock or larger edges.'):
-   'Blocks would collide on tiles '+blocked.join(', ')+'. Enable the bottom plate or resize.')
-  if(marks.length)showIssue('numbers','Review underside numbers','No room for IDs on tiles '+marks.join(', ')+'. Disable numbers or increase width.')
+   'Key clearance fails on tiles '+listIds(blocked)+(d.join==='u'?'. Try Auto or thinner key stock.':'. Try thinner key stock or larger edges.'):
+   'Blocks would collide on tiles '+listIds(blocked)+'. Enable the bottom plate or resize.')
+  if(marks.length)showIssue('numbers','Review underside numbers','No room for IDs on tiles '+listIds(marks)+'. Disable numbers or increase width.')
   invalid=badBevel||marks.length>0||short.length>0||blocked.length>0||low.length>0
   if(f&&edges.length&&!invalid)lines.push('One slot setup · '+stockSize(f.slot,inch)+' wide × '+stockSize(f.depth,inch)+' from rim.'+(fit.uCount&&f.web<1.5*f.w-1e-6?' Reduced bridge. Test a scrap joint before cutting the batch.':''))
   if(f&&edges.length&&!invalid){
@@ -1597,7 +1612,7 @@ function review(){
  }
  if(conflicts.length){
   invalid=true
-  lines.push('Number too close to an edge or pocket on tiles '+conflicts.join(', ')+'. Disable underside numbers or enlarge the tiles.')
+  lines.push('Number too close to an edge or pocket on tiles '+listIds(conflicts)+'. Disable underside numbers or enlarge the tiles.')
  }
  if(conflicts.length)flag('numbers','Review underside numbers',lines.at(-1))
  if(method==='cnc'){
@@ -1619,7 +1634,7 @@ function review(){
  if(d.layout)lines.push('Physical fit untested. Verify a sample first.')
  if(data.buildIssue){invalid=true;flag(data.buildField,'Edit dimensions',data.buildIssue)}
  $('aidBox').hidden=!panel
- $('budget').hidden=!panel||invalid||!parts.length
+ $('budget').hidden=!panel||invalid||!parts.length||!!blockedLayout
  if(!$('budget').hidden){
   const plan=boards()
   const limitError=machineCheck(plan)
@@ -1798,6 +1813,11 @@ window.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey){
   const b={z:e.shiftKey?'redo':'undo',y:'redo',s:'save',o:'open'}[e.key.toLowerCase()]
   if(b){e.preventDefault();$(b).click()}
+ }else if(activeTool==='Density'&&mode!=='3D'&&['[',']'].includes(e.key)){
+  const size=$('brushSize')
+  size.selectedIndex=clamp(size.selectedIndex+(e.key==='['?-1:1),0,size.options.length-1)
+  size.dispatchEvent(new Event('change'))
+  densityMessage(size.selectedOptions[0].text+' brush')
  }else if(e.key==='F1'){e.preventDefault();$('help').click()}
  else if(e.key==='Escape')select(null)
  else if(e.key.toLowerCase()==='f')$('fit').click()
@@ -1816,7 +1836,7 @@ $('help').addEventListener('click',()=>{
  $('content').querySelector('h2').after(b)
  if(d.relief?.field){
   const p=document.createElement('p')
-  p.textContent='In Draw, choose Denser for smaller tiles or Less dense for larger ones. Lift and paint again to build up to three steps in either direction. The opposite brush steps back toward automatic spacing. Dots grow with each step. A small area may take another pass to split or merge a tile. Clear area or right-drag resets a spot in one pass. Clear all removes every density mark. Undo reverses one stroke or clear. You can also paint empty areas before drawing.'
+  p.textContent='In Draw, use Denser for smaller tiles or Less dense for larger ones. Lift and paint again to layer strokes. Pick 1 step for control or 3 steps to build up detail quickly. Fine snaps to a single point. Use [ and ] to resize or hold Alt to reverse the brush. Clear area or right-drag restores automatic spacing. Undo reverses one stroke. For 3D prints, Shape → Limit density for printing checks walls, joints and IDs as you add detail to existing tiles. Turn it off for artwork. Export checks your final design either way.'
   b.before(p)
  }
 })

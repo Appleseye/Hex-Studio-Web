@@ -91,7 +91,9 @@ for(const integrated of ['builtin',false]){
 // from the portable file in the archive and count the manufactured parts.
 const study=gallery('adaptive')[0]
 const start={...study,tiles:[{...freeField(study.relief).hit(0,0),height:35}]}
-const refined=resample(start,painted(start.relief,[[0,0]],{mode:'more',radius:2})).doc
+let refined=start
+for(let i=0;i<4;i++)refined=resample(refined,painted(refined.relief,[[0,0]],{mode:'more',radius:2})).doc
+assert(refined.tiles.some(t=>t.r>200))
 assert.ok(refined.tiles.length>1&&refined.tiles.every(t=>t.height===35))
 for(const integrated of ['builtin',false]){
  const doc=validate({...refined,integrated})

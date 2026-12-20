@@ -1,4 +1,5 @@
 import {buildFields} from './settings.js'
+import {inRange,tileLimit} from './free-field.js'
 import {engravingProfile} from './engraving.js'
 import {machines} from './cnc-space.js'
 import {capSize,fork,marksInside,markRects,openBack,seatLocations,uKey,rimJoin} from './fabrication.js'
@@ -228,11 +229,11 @@ export function validate(d){
  for(const [k,[a,b]] of Object.entries(ranges(d)))check(Number.isFinite(d[k])&&d[k]>=a&&d[k]<=b)
  for(const k of ['numbers','bevel_enabled','fluted'])check(typeof d[k]==='boolean')
  check(d.width>=minWidth(d.layout,d))
- check(d.minimum<=d.maximum&&Array.isArray(d.tiles)&&d.tiles.length<=127)
+ check(d.minimum<=d.maximum&&Array.isArray(d.tiles)&&d.tiles.length<=tileLimit)
  const used=new Set()
  const field=d.relief?.field?periodic(d.layout,d):null
  for(const t of d.tiles){
-  check(t&&Object.keys(t).every(k=>['q','r','height'].includes(k))&&[t.q,t.r].every(v=>Number.isFinite(v)&&Number.isInteger(v*(d.layout==='mixed'?2:1))&&Math.abs(v)<=200))
+  check(t&&Object.keys(t).every(k=>['q','r','height'].includes(k))&&[t.q,t.r].every(v=>Number.isFinite(v)&&Number.isInteger(v*(d.layout==='mixed'?2:1)))&&inRange(t,d.relief?.field))
   check(t.height==null||Number.isFinite(t.height)&&t.height>=ranges(d).minimum[0]&&t.height<=ranges(d).maximum[1])
   check(Number.isInteger(t.q-t.r))
   if(field)check(field.enabled(t))
@@ -316,7 +317,10 @@ export function resolve(d){
  const small=deepPrint(d)&&(width<standardWidth(d.layout)||parts.some(t=>t.h<18))
  // A tab's fixed 4 mm reach and ramp require the 8 mm butterfly profile.
  // Use it for seam selection as well as the finished joint at any scale.
- const compact=deepPrint(d)&&(small||d.printSize==='compact'||d.integrated==='builtin')
+ // A refined patch may be tiny even on a large sculpture. Keep the same
+ // compact sockets as the spacing grows through the standard-size cutoff.
+ const refined=d.relief?.field===3&&parts.some(t=>t.r>200)
+ const compact=deepPrint(d)&&(small||refined||d.printSize==='compact'||d.integrated==='builtin')
  const links=d.layout==='voronoi'?connect(parts,width,periodic(d.layout,d),uKey(d)?fork(d):null,compact):edges
  const joint=d.method==='cnc'?selectKey(d,parts):deepPrint(d)?{id:compact?8:printLength(d,parts)}:undefined
  const engraving=engravingProfile(d,parts)

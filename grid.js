@@ -1,5 +1,6 @@
 import {navigation} from './navigation.js'
 import {scatterExtent} from './scatter.js'
+import {inRange,tileLimit} from './free-field.js'
 import {periodic} from './periodic.js'
 import {stripHeight,stripDown,stripXY,weaveKind,weaveOffsets,key,xy,clamp,profile} from './model.js'
 // Canvas Y increases downwards. Painting already flips the model's Y.
@@ -53,7 +54,7 @@ function densityOverlay(canvas){
  }
  function render(){
   frame=null
-  const {u,v,radius,mode,trace}=request
+  const {u,v,radius,mode,trace,targets}=request
   if(!layer){
    layer=document.createElement('canvas')
    layer.setAttribute('aria-hidden','true')
@@ -90,9 +91,15 @@ function densityOverlay(canvas){
   }
   pen.strokeStyle='#160e17bc';pen.lineWidth=3.5;pen.stroke()
   pen.strokeStyle=color;pen.lineWidth=1.7;pen.stroke()
+  if(targets?.length){
+   pen.beginPath()
+   for(const [a,b] of targets){pen.moveTo(a+3,b);pen.arc(a,b,3,0,2*Math.PI)}
+   pen.strokeStyle='#26171f';pen.lineWidth=3;pen.stroke()
+   pen.fillStyle=color;pen.fill()
+  }
  }
- return {hide,show:(p,radius,mode,trace)=>{
-  request={...p,radius,mode,trace}
+ return {hide,show:(p,radius,mode,trace,targets)=>{
+  request={...p,radius,mode,trace,targets}
   if(!frame)frame=requestAnimationFrame(render)
  }}
 }
@@ -101,7 +108,7 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
  const ctx=canvas.getContext('2d')
  let unit=50,x=0,y=0,drag,tool='Draw',parts=[],selected,layout,settings
  const ink=densityOverlay(canvas)
- let density={radius:1.5,mode:'more'}
+ let density={radius:1.5,mode:'more',strength:1}
  function cancelDensity(){
   if(drag?.tool==='Density')drag=null
   ink.hide()
@@ -122,10 +129,10 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
    return periodic(layout,settings)||layout==='weave'?profile(layout,t,1,settings).points.map(([a,b])=>[x+a,y+b]):[[x,y]]
   }),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
   const compact=getComputedStyle(canvas.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
-  const margin=settings?.relief?.field?(compact?158:210):(compact?98:155)
+  const margin=settings?.relief?.field?(compact?190:210):(compact?98:155)
   unit=Math.min(85,Math.max(minGridUnit,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2)),Math.max(minGridUnit,(h()-margin)/(Math.max(...ys)-Math.min(...ys)+1.2)))
   x=-(Math.max(...xs)+Math.min(...xs))*unit/2;y=(Math.max(...ys)+Math.min(...ys))*unit/2
-  if(compact&&settings?.relief?.field)y-=16
+  if(compact&&settings?.relief?.field)y-=22
   paint()
  }
  let cursor,previewKey,cachedUnit,paths
@@ -146,8 +153,8 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
   }
   const target=cursor&&cell(cursor.u,cursor.v)
   previewKey=target?key(target):undefined
-  const valid=target&&Math.max(Math.abs(target.q),Math.abs(target.r))<=200
-  const ghost=valid&&tool==='Draw'&&parts.length<127&&!parts.some(t=>key(t)===previewKey)
+  const valid=target&&inRange(target,settings?.relief?.field)
+  const ghost=valid&&tool==='Draw'&&parts.length<tileLimit&&!parts.some(t=>key(t)===previewKey)
   const brush=valid&&(tool==='Erase'||tool==='Wide erase')?eraseBrush(tool,target):null
   const ratio=Math.min(2,devicePixelRatio)
   const width=Math.floor(w()*ratio),height=Math.floor(h()*ratio)
@@ -170,7 +177,7 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
   function drawField(pen){
    pen.strokeStyle='#39313a'
    motif.nearby(-x/unit,y/unit,w()/2/unit+2,h()/2/unit+2,t=>{
-    if(Math.abs(t.q)>200||Math.abs(t.r)>200)return
+    if(!inRange(t,settings?.relief?.field))return
     const [u,v]=motif.position(t)
     pen.save();pen.translate(u*unit,-v*unit);pen.stroke(motifPath(t));pen.restore()
    })
@@ -252,6 +259,8 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
   for(const t of parts){
    const [u,v]=xy(t,unit,layout,settings),hex=motif?motifPath(t):strip?stripPath(t):weave?weave[1+weaveKind(t.r)]:(tri?(t.q+t.r)%2:!Number.isInteger(t.q))?small:primary
    ctx.save();ctx.translate(u,-v);ctx.fillStyle=t.color;ctx.fill(hex)
+   const span=motif?.dynamic?motif.faces[motif.index(t)].flat*unit:unit
+   ctx.lineWidth=clamp(span/14,.38,1)
    ctx.strokeStyle='#181319';ctx.stroke(hex)
    if(brush?.has(key(t))){
     ctx.fillStyle='#b51f3aeb';ctx.fill(hex)
@@ -262,8 +271,11 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
     return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
    },0)
    ctx.fillStyle=!brush?.has(key(t))&&light>.179?'#090607':'white'
-   if(unit>=21)ctx.fillText(t.i+1,0,0,unit*(hex===small?.35:.8))
-   if(t.height!=null&&unit>=16)ctx.fillRect(-2,unit*(t.n===3?.15:hex===small?.2:.3),4,4)
+   if(unit>=21&&span>=18+4*Math.floor(Math.log10(t.i+1))&&tool!=='Density'){
+    if(motif?.dynamic)ctx.font='bold '+clamp(span*.29,10,19)+'px Space'
+    ctx.fillText(t.i+1,0,0,span*(hex===small?.35:.8))
+   }
+   if(t.height!=null&&span>=14)ctx.fillRect(-2,span*(t.n===3?.15:hex===small?.2:.3),4,4)
    ctx.restore()
   }
   // Stroke once above all fills so neighboring tiles cannot cover half an edge.
@@ -273,16 +285,13 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
   // no tile of its own, so mark its original location in the larger cell.
   if(tool==='Density'&&motif?.dynamic&&settings.relief.paint.length){
    ctx.lineWidth=1.4
-   const occupied=new Set(parts.map(key))
    for(const [q,r,value] of settings.relief.paint){
-    const [a,b]=motif.position({q,r})
+    const [a,b]=motif.fixed({q,r})
     const u=a*unit,v=-b*unit
     if(Math.abs(u+x)>w()/2+6||Math.abs(v+y)>h()/2+6)continue
-    const filled=occupied.has(key({q,r}))
-    const top=filled&&unit>=21?v-Math.min(15,unit*.24):v
     // The mark grows on each pass, even if this particular point hasn't
     // crossed the threshold for a split or merge yet.
-    ctx.beginPath();ctx.arc(u,top,Math.min(1+3*Math.abs(value),unit*.11),0,Math.PI*2)
+    ctx.beginPath();ctx.arc(u,v,Math.min(1.4+1.8*Math.sqrt(Math.abs(value)),unit*.14),0,Math.PI*2)
     ctx.fillStyle=value>0?'#ffac84':'#83dbc7'
     ctx.fill();ctx.strokeStyle='#23181a';ctx.stroke()
    }
@@ -297,6 +306,15 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
   const rect=canvas.getBoundingClientRect()
   return {u:(e.clientX-rect.left)*w()/rect.width,v:(e.clientY-rect.top)*h()/rect.height}
  }
+ // The highlight uses the very same hit test as the stroke. Fine snaps
+ // to one site even when the pointer is between potential split points.
+ function cursorInk(p,brush,trace){
+  const dots=[],u=w()/2+x,v=h()/2+y
+  const field=periodic(layout,settings)
+  field?.brushSites?.((p.u-u)/unit,(v-p.v)/unit,brush.radius,t=>dots.push([u+t.x*unit,v-t.y*unit]))
+  ink.show(p,unit*brush.radius,brush.mode,trace,dots)
+ }
+ const reverse=mode=>mode==='more'?'less':mode==='less'?'more':mode
  // Capture world coordinates while the pointer transform is fixed. Do not
  // paint the line between an exit from the canvas and a later re-entry.
  function dab(u,v,final=false){
@@ -318,7 +336,7 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
    }
   }
   trace.lineTo(u,v)
-  ink.show({u,v},unit*brush.radius,brush.mode,trace)
+  cursorInk({u,v},brush,trace)
  }
  function move({u,v},final=false){
   if(drag.tool!=='Pan'&&(u<0||v<0||u>=w()||v>=h())){
@@ -331,10 +349,10 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
   if(drag.tool==='Pan'){x+=dx;y+=dy;paint()}
   else{
    const cells=[]
-   const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)*3/unit))
+   const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)*(settings?.relief?.field===3&&periodic(layout,settings).detailCount?24:3)/unit))
    for(let i=drag.seen.size?1:0;i<=steps;i++){
     const t=cell(drag.x+i*dx/steps,drag.y+i*dy/steps)
-    if(t&&!drag.seen.has(key(t))&&Math.max(Math.abs(t.q),Math.abs(t.r))<=200){
+    if(t&&!drag.seen.has(key(t))&&inRange(t,settings?.relief?.field)){
      drag.seen.add(key(t));cells.push(t)
     }
    }
@@ -361,7 +379,8 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
   const action=pan?'Pan':tool==='Density'?tool:e.button===2?'Erase':tool
   drag={id:e.pointerId,x:p.u,y:p.v,seen:new Set(),tool:action}
   if(action==='Density'){
-   drag.brush=e.button===2?{...density,mode:'reset'}:density
+   drag.brush=e.button===2?{...density,mode:'reset'}:
+    e.altKey?{...density,mode:reverse(density.mode)}:density
    drag.points=[];drag.trace=new Path2D()
    dab(p.u,p.v)
    return
@@ -382,7 +401,7 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
    else if(!drag&&!touches.size&&e.pointerType!=='touch'){
     if(tool==='Density'){
      if(e.shiftKey)ink.hide()
-     else ink.show(p,unit*density.radius,density.mode)
+     else cursorInk(p,e.altKey?{...density,mode:reverse(density.mode)}:density)
      return
     }
     preview(!e.shiftKey&&(tool==='Draw'||tool==='Erase'||tool==='Wide erase')?p:null)
@@ -434,7 +453,7 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
  canvas.oncontextmenu=e=>e.preventDefault()
  function zoom(f,u=w()/2,v=h()/2){
   cancelDensity()
-  const next=clamp(unit*f,minZoom(),190)
+  const next=clamp(unit*f,minZoom(),settings?.relief?.field===3?680:190)
   x+=(u-w()/2-x)*(1-next/unit);y+=(v-h()/2-y)*(1-next/unit)
   unit=next;paint()
  }
@@ -446,11 +465,11 @@ export function grid(canvas,stroke,apply,hover,eraseBrush,commitDensity){
  new ResizeObserver(()=>{cancelDensity();paint()}).observe(canvas)
  return {
   fit,zoom,
-  setBrush:({radius,mode})=>{
+  setBrush:({radius,mode,strength})=>{
    if(!Number.isFinite(radius)||radius<=0)return
-   if(radius===density.radius&&mode===density.mode)return
+   if(radius===density.radius&&mode===density.mode&&strength===density.strength)return
    cancelDensity()
-   density={radius,mode}
+   density={radius,mode,strength}
   },
   setTool:v=>{
    const redraw=tool==='Density'||v==='Density'

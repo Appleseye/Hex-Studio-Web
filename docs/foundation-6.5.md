@@ -2,13 +2,17 @@
 
 ## Adaptive Voronoi
 
-**Browse layouts** offers **Voronoi** and **Adaptive Voronoi** side by side. Each keeps its own draft. Choose Ridge, Basin or Dunes, then add or erase tiles anywhere on the grid. In Adaptive Voronoi, the points start scattered across the drawing area with a minimum distance between neighbors. Panning and zooming keep existing cell outlines fixed. The studio limit is 127 placed tiles. **Fit** frames your drawing.
+**Browse layouts** offers **Voronoi** and **Adaptive Voronoi** side by side. Each keeps its own draft. Choose Ridge, Basin or Dunes, then add or erase tiles anywhere on the grid. In Adaptive Voronoi, the points start scattered across the drawing area with a minimum distance between neighbors. Panning and zooming keep existing cell outlines fixed. The studio limit is 2,048 placed tiles. Above 256 tiles, the studio uses a simplified underside to keep editing responsive. **Fit** frames your drawing.
 
 Both layouts use **Seed spacing**, **Mean edge length** and **Randomize cells**. Adaptive strength controls how closely the cells cluster on steep terrain. Changing the height pattern keeps the spacing map. Randomize moves the cells and keeps their manual density settings.
 
 Under **Shape**, move **Regularity** left for a looser scatter or right for more even spacing. At 100% the cells still vary. Your tile count and custom heights stay fixed. As the outlines move, the terrain heights and available connections can change. Check **Underside** after adjusting the slider.
 
-At the bottom of **Draw** or **Split**, choose **Denser** for smaller cells or **Less dense** for larger ones. You can also start from **Shape → Paint density**. Drag across the sculpture or the empty grid. Lift and paint again for up to three steps on either side of automatic spacing. Going back over a spot during the same stroke counts once. The opposite brush reverses one step. Peach and teal dots grow with each step. A small patch may need another pass before a tile splits or merges.
+At the bottom of **Draw** or **Split**, choose **Denser** for smaller cells or **Less dense** for larger ones. Start with **Fine** to target one point, or **Broad** for a wide wash. The highlighted points show where the stroke will land. Use **[** and **]** to resize, or hold **Alt** to reverse direction. One stroke applies its strength once, even if you double back. Lift and paint again to apply another 1 or 3 steps.
+
+The first three steps above and below automatic spacing retain the original scatter. Above +3, each new level generates more points locally, up to +12. A small patch may need another pass before a tile splits or merges. The detail map holds up to 8,192 extra points including painted background. A stroke that exceeds a limit tries fewer steps before stopping.
+
+For 3D printing, **Shape → Limit density for printing** is on by default. Denser checks the resulting tiles against the model's two 2.4 mm walls, connection geometry and enabled tile IDs. A three-step pass can stop after one or two steps. This is a geometry check for existing tiles. Empty areas, later edits, bed fit and actual printer calibration still need review. Switch it off for free exploration. The export checks always apply.
 
 **Clear area** or a right drag restores automatic spacing locally in one pass. **Clear all** removes every density mark. **Undo** beside the brush size reverses the last stroke or clear. Use the main Undo and Redo controls for the full edit history. **Done** returns to drawing tiles.
 

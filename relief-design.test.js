@@ -10,9 +10,9 @@ import {seatLocations} from './fabrication.js'
 import {periodic} from './periodic.js'
 import {snapshot} from './versions.js'
 import {section,studyField,studyModel} from './relief-study.js'
-import {adaptiveField,spacingOf,randomCells} from './relief-design.js'
+import {adaptiveField,spacingOf,randomCells,densityStroke} from './relief-design.js'
 import {layoutId} from './settings.js'
-import {freeField,freeRelief,painted,resample,brushSteps} from './free-field.js'
+import {freeField,freeRelief,painted,resample,brushSteps,maxDetail,tileLimit} from './free-field.js'
 import {scatter,scatterExtent} from './scatter.js'
 
 const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-6,x+' vs '+y)
@@ -282,7 +282,7 @@ for(const d of gallery('adaptive')){
    current=doc
    steps.push(doc)
   }
-  assert.equal(paint(current,mode),current)
+  if(sign<0)assert.equal(paint(current,mode),current)
   // Old files used the saturated +/-1 values. Their cells stay intact.
   const legacy={...d.relief,paint:current.relief.paint.map(([q,r])=>[q,r,sign])}
   assert.deepEqual(resolve({...current,relief:legacy}).parts,resolve(current).parts)
@@ -351,8 +351,8 @@ for(const d of gallery('adaptive')){
   assert.deepEqual(resample(doc,{...doc.relief,paint:[]}).doc.tiles,d.tiles)
  }
  freeField(d.relief).nearby(0,0,11,11,t=>full.tiles.push(t))
- full.tiles=full.tiles.slice(0,127)
- assert.match(resample(full,painted(d.relief,[[-5,-6]],{mode:'more',radius:6})).error,/127/)
+ assert(full.tiles.length>127)
+ assert.equal(validate(full).tiles.length,full.tiles.length)
  const marked={...d,tiles:d.tiles.map((t,i)=>({...t,height:20+i}))}
  assert.match(resample(marked,broad.relief).error,/custom heights/)
  assert.throws(()=>validate({...d,tiles:[{q:200,r:200}]}))
@@ -360,11 +360,77 @@ for(const d of gallery('adaptive')){
  for(const relief of [{...d.relief,seed:0},{...d.relief,field:4},{...d.relief,base:true},
    ...[-1,101,1.1,undefined].map(regularity=>({...d.relief,regularity})),
    {...d.relief,paint:[[-200,-200,-1]]},{...d.relief,paint:[[q,r,1],[q,r,-1]]},
-   {...d.relief,paint:[[-201,0,1]]},...[0,.5,-.25,2,NaN,'1'].map(v=>({...d.relief,paint:[[q,r,v]]}))]){
+   {...d.relief,paint:[[-201,0,1]]},...[0,.5,-.25,5,-2,NaN,'1'].map(v=>({...d.relief,paint:[[q,r,v]]}))]){
   assert.throws(()=>validate({...d,relief}))
  }
 }
-console.log('Continuous fields, brush strokes, restore, seams, height conflicts and print meshes passed.')
+// New detail points have persistent addresses. Test every seam across a
+// high-contrast density boundary including the neighbors outside the art.
+for(const d of gallery('adaptive')){
+ const dab=(doc,mode='more',guard=true,strength=3)=>densityStroke(doc,[[0,0]],{mode,radius:2,strength},guard)
+ const first=dab(d).doc
+ const limited=dab(first)
+ assert.match(limited.limit,/Print limit/)
+ assert(limited.doc.tiles.some(t=>t.r>200))
+ const stopped=dab(limited.doc)
+ assert.equal(stopped.doc,limited.doc)
+ const job=resolve(limited.doc),report=inspectDesign(limited.doc,job)
+ assert.equal(report.groups,1);assert.deepEqual(report.issues,[])
+ checkPart(report.fit,job.parts.find(t=>t.r>200))
+ assert(dab({...limited.doc,width:120}).doc.tiles.length>limited.doc.tiles.length)
+ assert(dab({...limited.doc,method:'panel'}).doc.tiles.length>limited.doc.tiles.length)
+ const fine=painted(d.relief,[[0,0]],{mode:'more',radius:.55})
+ assert.equal(fine.paint.length,1)
+ let doc=first
+ const layers=[d,doc]
+ for(let i=6;i<=maxDetail;i+=3){
+  doc=validate(dab(doc,'more',false).doc)
+  assert(doc.tiles.length>layers.at(-1).tiles.length)
+  assert.deepEqual(dab(doc,'less').doc,layers.at(-1))
+  layers.push(doc)
+ }
+ assert.equal(dab(doc,'more',false).doc,doc)
+ assert(doc.tiles.length>127)
+ assert.deepEqual(dab(doc,'reset').doc,d)
+ const reopened=restoreDesign(snapshot({doc}).design)
+ assert.deepEqual(resolve(reopened),resolve(doc))
+ const generated=doc.tiles.find(t=>t.r>200)
+ assert.throws(()=>validate({...d,tiles:[generated]}))
+ for(const regularity of [0,100]){
+  const detail=validate({...doc,relief:{...doc.relief,regularity}})
+  const f=freeField(detail.relief)
+  for(const t of detail.tiles){
+   const [x,y]=f.position(t),face=f.faces[f.index(t)]
+   assert.deepEqual(screenCell(x,-y,1,'voronoi',detail),{q:t.q,r:t.r})
+   assert(face.flat>0&&Number.isFinite(f.elevation(t)))
+   for(const [i,[u,v]] of face.offsets.entries()){
+    const other={q:t.q+u,r:t.r+v},b=f.faces[f.index(other)]
+    const j=b.offsets.findIndex(([a,c])=>a===-u&&c===-v)
+    assert(j>=0)
+    const [a,c]=f.position(other)
+    near(x+face.points[i][0],a+b.points[(j+1)%b.n][0])
+    near(y+face.points[i][1],c+b.points[(j+1)%b.n][1])
+   }
+  }
+ }
+ const changed=structuredClone(doc)
+ delete changed.relief.base
+ changed.tiles.find(t=>t.r>200).height=27
+ const clear=dab(changed,'reset').doc
+ assert(validate(clear).tiles.some(t=>t.height===27))
+}
+{
+ const d=gallery('adaptive')[0],tiles=[]
+ freeField(d.relief).nearby(0,0,30,30,t=>tiles.push(t))
+ tiles.sort((a,b)=>Math.hypot(...freeField(d.relief).position(a))-Math.hypot(...freeField(d.relief).position(b)))
+ assert(tiles.length>tileLimit)
+ const full=validate({...d,tiles:tiles.slice(0,tileLimit)})
+ assert.equal(resolve(restoreDesign(snapshot({doc:full}).design)).parts.length,tileLimit)
+ assert.throws(()=>validate({...d,tiles:tiles.slice(0,tileLimit+1)}))
+ const edit=densityStroke(full,[[0,0]],{mode:'more',radius:2},false)
+ assert(edit.limit.includes(String(tileLimit)));assert.equal(edit.doc,full)
+}
+console.log('Continuous fields, procedural density, print limits, restore, seams, height conflicts and print meshes passed.')
 // Ordinary Voronoi remains an unbounded, repeating field.
 const regular=validate({...gallery('voronoi')[0],seed:91,irregularity:65})
 assert.equal(layoutId(regular),'voronoi')

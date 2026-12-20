@@ -34,7 +34,9 @@ The numbers under a tiling describe the polygons meeting at one corner. For exam
 
 Both **Voronoi** layouts let you draw freely, adjust seed spacing, and randomize cells. **Adaptive Voronoi** concentrates smaller cells on steeper terrain. Each layout remembers its own draft. In **Underside**, gold highlights show the projecting tabs or installed keys. The button there changes the preview. **Build → Butterfly joints** changes the printed parts.
 
-In **Adaptive Voronoi**, use the brushes at the bottom of **Draw**. Choose **Denser** for smaller cells or **Less dense** for larger cells. Lift and paint again for up to three steps in either direction. The opposite brush backs off one step. **Clear area** restores automatic spacing wherever you brush, and **Clear all** removes every density mark. **Undo** reverses one stroke or clear. You can paint empty areas before adding tiles.
+In **Adaptive Voronoi → Draw**, brush **Denser** along a ridge and **Less dense** over quieter areas. Lift and paint again to generate more points. **Fine** targets one spot. Use **1 step** for subtle changes or **3 steps** to block in detail. **Clear area** restores automatic spacing locally. **Undo** reverses a stroke or clear.
+
+For 3D prints, **Shape → Limit density for printing** checks the walls, joints and enabled IDs when you add detail to existing tiles. Increase **Seed spacing** for more room or switch the limit off to explore the artwork. You can design with up to 2,048 tiles. Export checks the final geometry and bed fit. Print a sample to verify actual clearances.
 
 <details>
 <summary><strong>Navigation, measurements and shortcuts</strong></summary>

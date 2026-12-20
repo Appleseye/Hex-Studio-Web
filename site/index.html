@@ -25,7 +25,8 @@
     <div id="brushBar" class="glass" role="group" aria-label="Density brushes" hidden>
      <output id="densityNote" role="status" hidden></output>
      <div class="brushSummary" hidden>
-      <select id="brushSize" aria-label="Brush size" title="Brush size"><option value="0.95">Small</option><option value="2" selected>Medium</option><option value="3.25">Large</option></select>
+      <select id="brushSize" aria-label="Brush size" title="Brush radius · [ and ] to resize"><option value="0.55">Fine</option><option value="0.95">Small</option><option value="2" selected>Medium</option><option value="3.25">Large</option><option value="5">Broad</option></select>
+      <select id="brushStrength" aria-label="Density steps per stroke" title="Steps per stroke · Hold Alt to reverse"><option value="1">1 step</option><option value="3">3 steps</option></select>
       <output id="brushStatus" aria-live="polite"></output>
       <button id="undoDensity" title="Undo the last density stroke or clear" disabled><i data-lucide="undo-2"></i>Undo</button>
       <button id="clearAllDensity" title="Restore automatic spacing across the whole drawing" disabled>Clear all</button>
@@ -163,6 +164,7 @@
     <div id="densityOption" hidden>
      <button id="paintDensity" aria-controls="brushBar"><i data-lucide="brush"></i>Paint density</button>
      <button id="clearDensity" title="Restore automatic spacing across the whole drawing">Clear all density</button>
+     <label id="printGuardRow" class="toggle" title="Stop Denser before walls, tile IDs or joints lose clearance. Turn off for artwork. Export always checks the finished design.">Limit density for printing<input id="printGuard" type="checkbox" checked></label>
      <small id="legacyField" hidden>This design keeps its original square grid. Choose a study or Blank to paint density on a continuous grid.</small>
     </div>
     <label class="row" for="pattern">Height pattern</label><select id="pattern"></select>
