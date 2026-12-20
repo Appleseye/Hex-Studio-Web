@@ -3,7 +3,7 @@ import {Matrix4,Ray,Vector3} from 'three'
 import {gallery,studies} from './gallery.js'
 import {studyModel,studyField} from './relief-study.js'
 import {validate,resolve,meshKey} from './model.js'
-import {inspectDesign} from './checks.js'
+import {inspectDesign,previewPart} from './checks.js'
 import {connectorMeshes} from './scene.js'
 import {fork,seatLocations} from './fabrication.js'
 import {deepPrint,keyDepth,keyScale} from './joints.js'
@@ -76,6 +76,29 @@ async function preview(doc,tabs){
 }
 
 const adaptive=studyModel(studyField(1),355.6,true).doc,regular=gallery('voronoi')[0]
+for(const d of gallery('adaptive'))await preview({...d,width:28,numbers:false},true)
+// The marked design is still blocked for export, but the detailed preview
+// keeps its sockets and every label which fits without cutting a wall.
+{
+ const d={...gallery('adaptive')[0],width:26}
+ const data=resolve(d),check=inspectDesign(d,data)
+ const bad=check.conflicts[0]-1,good=data.parts.findIndex(t=>!check.conflicts.includes(t.i+1))
+ assert(bad>=0&&good>=0)
+ const known=data.parts.map(t=>meshKey(previewPart(check,t),t))
+ assert.equal(known[bad],meshKey({...check.fit,numbers:false},data.parts[bad]))
+ assert.equal(known[good],meshKey(check.fit,data.parts[good]))
+ known[bad]=known[good]=null
+ let answer
+ const saved=globalThis.postMessage
+ try{
+  globalThis.postMessage=r=>answer=r
+  await globalThis.onmessage({data:{mode:'preview',d,known}})
+  assert.equal(answer.meshes.filter(Boolean).length,2)
+  assert(answer.meshes[bad].triVerts.length&&answer.meshes[good].triVerts.length)
+  await globalThis.onmessage({data:{mode:'kit',d}})
+  assert.match(answer.error,/underside numbers/)
+ }finally{globalThis.postMessage=saved}
+}
 await preview(adaptive,true)
 await preview({...adaptive,integrated:false},false)
 await preview(regular,false)

@@ -2,7 +2,7 @@ import {makeCapReview} from './cap-process.js'
 import {workshopIndex,workshopReview} from './workshop.js'
 import {assemblyMeshes} from './assembly-meshes.js'
 import {partsList} from './parts.js'
-import {inspectDesign,checkPlacement} from './checks.js'
+import {inspectDesign,checkPlacement,previewIssue,previewPart} from './checks.js'
 import {cncIssue} from './cnc-space.js'
 import {inspector} from './inspector.js'
 import {aidFiles} from './aids.js'
@@ -61,7 +61,8 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   d=validate(d)
   const data=resolve(d),{parts,edges,joint}=data
   const check=inspectDesign(d,data,{coupon:mode==='fit'})
-  if(check.issues.length)throw Error(check.issues[0].message)
+  const problem=mode==='preview'?previewIssue(check):check.issues[0]
+  if(problem)throw Error(problem.message)
   const builtIn=joint?.integrated
   const design=d
   d=check.fit
@@ -152,9 +153,10 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
     pieces[t.i]=[]
     return build(d,t,pieces[t.i],false,list.tiles[t.i])
    }
-   const key=meshKey(d,t)
+   const part=mode==='preview'?previewPart(check,t):d
+   const key=meshKey(part,t)
    if(mode==='preview'&&known?.[t.i]===key)return null
-   return meshFor(key,d,t,build)
+   return meshFor(key,part,t,build)
   })
   if(mode==='preview'){
    // Loose printed keys have a snug offset made by the CAD kernel. Send

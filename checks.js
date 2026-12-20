@@ -1,6 +1,36 @@
-import {markingConflicts,connectedSets,key,neighborOffsets} from './model.js'
+import {markingConflicts,connectedSets,connectionGroups,key,neighborOffsets,resolve} from './model.js'
 import {deepPrint} from './joints.js'
 import {bevelConflict,fitFork,wallSet,openBack,checkSupports} from './fabrication.js'
+
+// Width and mean edge length scale the same layout. Only search when a
+// reduction actually broke a working print, and only return a tested fit.
+// Work in slider ticks so rounding a legal value never invalidates it.
+export function fitPrintWidth(d,requested,tick,current){
+ if(!deepPrint(d)||!d.tiles.length||requested>=d.width)return {width:requested}
+ const fits=data=>!data.joint.problem&&connectionGroups(data)===1
+ const target=resolve({...d,width:requested})
+ if(fits(target)||!fits(current))return {width:requested,data:target}
+ let low=Math.floor(requested/tick+1e-8),high=Math.ceil(d.width/tick-1e-8)
+ let width=d.width,data=current
+ while(high-low>1){
+  const mid=Math.floor((low+high)/2),candidate=mid*tick
+  const trial=resolve({...d,width:candidate})
+  if(fits(trial)){width=candidate;data=trial;high=mid}
+  else low=mid
+ }
+ const limit=target.joint.problem?.field==='r-minimum'?'Height':
+  data.joint.integrated?'Tab':data.edges.length?'Key':'Wall'
+ return {width,data,limit}
+}
+
+// Unplaceable labels must not hide a valid joint in the studio. Keep this
+// exception confined to preview, including its per-tile geometry cache key.
+export function previewIssue(check){
+ return check.issues.find(issue=>issue.code!=='numbers'||!deepPrint(check.fit))
+}
+export function previewPart({fit,conflicts},t){
+ return deepPrint(fit)&&conflicts.includes(t.i+1)?{...fit,numbers:false}:fit
+}
 
 // The editor and the worker run this independently on their own design snapshot.
 // Incomplete layouts can still be previewed. A joint coupon needs no engraving.

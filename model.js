@@ -4,7 +4,8 @@ import {engravingProfile} from './engraving.js'
 import {machines} from './cnc-space.js'
 import {capSize,fork,marksInside,markRects,openBack,seatLocations,uKey,rimJoin} from './fabrication.js'
 import {sizes,densities,selectKey,printLength,deepPrint,printPad,printProblem,panelPocketIssue} from './joints.js'
-import {connect,reliefIndex,validRelief} from './voronoi.js'
+import {connect,minimumSeam,reliefIndex,validRelief} from './voronoi.js'
+import {directedTabs} from './tight-tabs.js'
 import {assignTabs} from './assembly.js'
 import {periodic} from './periodic.js'
 import {woodValid} from './wood.js'
@@ -321,7 +322,7 @@ export function resolve(d){
  // compact sockets as the spacing grows through the standard-size cutoff.
  const refined=d.relief?.field===3&&parts.some(t=>t.r>200)
  const compact=deepPrint(d)&&(small||refined||d.printSize==='compact'||d.integrated==='builtin')
- const links=d.layout==='voronoi'?connect(parts,width,periodic(d.layout,d),uKey(d)?fork(d):null,compact):edges
+ let links=d.layout==='voronoi'?connect(parts,width,periodic(d.layout,d),uKey(d)?fork(d):null,compact):edges
  const joint=d.method==='cnc'?selectKey(d,parts):deepPrint(d)?{id:compact?8:printLength(d,parts)}:undefined
  const engraving=engravingProfile(d,parts)
  if(engraving)for(const t of parts)t.engraving=engraving
@@ -330,11 +331,22 @@ export function resolve(d){
   d.method==='panel'?panelPocketIssue(d,parts):d.method==='cnc'&&d.numbers&&parts.some(t=>t.h<=(engraving?.depth??.6)+(d.bevel_enabled?d.bevel_height:0))?'Increase height for the recessed numbers.':undefined
  if(joint)for(const t of parts)t.resolvedKey=joint.id
  if(deepPrint(d)){
-  const issue=printProblem(d,parts,joint.id)
+  let issue=printProblem(d,parts,joint.id)
+  // Keep all previously working kits (including their tab directions).
+  // Only retry a failed fit. A single socket per new tile can be enough.
+  if(compact&&d.integrated!==false&&parts.length>1&&parts.every(t=>t.flat>4.8)&&
+   (issue?.field==='r-width'||d.layout==='voronoi'&&connectionGroups({parts,edges:links})>1)){
+   const plan=directedTabs(parts,t=>neighborOffsets(d,t,t),minimumSeam(true))
+   if(plan){
+    links=plan.edges
+    issue=printProblem(d,parts,joint.id,true)
+    if(!issue)assignTabs(parts,links,plan.order)
+   }
+  }
   if(issue){joint.error=issue.message;joint.problem=issue}
  }
  if(compact&&d.integrated!==false&&!joint.error&&links.length){
-  assignTabs(parts,links)
+  if(!parts[0].tabs)assignTabs(parts,links)
   joint.integrated=true
  }
  const buildField=stockIssue?(stockIssue.h<=d.bevel_height?'r-bevel_height':'r-bevel_width'):d.method==='panel'?'r-width':'r-minimum'

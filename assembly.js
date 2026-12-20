@@ -2,7 +2,7 @@ import {seatLocations} from './fabrication.js'
 
 // Assembly coordinates. The tab is widest at the open rim. With the
 // finished face on the bed, the ramp grows out of the wall gradually.
-export const tabSpec={reach:4,half:2.5,root:5.8,slope:1.1,clearance:.15}
+export const tabSpec={reach:4,half:2.5,root:5.8,slope:1.1,clearance:.15,overlap:.4}
 
 // Tab direction is part of an existing print. Preserve that ordering even
 // on a disconnected drawing while it is still being edited.
@@ -104,9 +104,8 @@ export function sequence({parts,edges}){
 }
 
 // Install upright. Every earlier neighbor owns the tab. The new tile
-// receives sockets on ALL already occupied seams, even in a closed loop.
-export function assignTabs(parts,edges){
- const order=tabOrder(parts,neighbors(parts,edges))
+// receives sockets on all selected seams with those neighbors.
+export function assignTabs(parts,edges,order=tabOrder(parts,neighbors(parts,edges))){
  order.forEach((i,k)=>{parts[i].tabs=[];parts[i].install=k+1})
  const seats=parts.map(t=>seatLocations(t,1))
  for(const [i,j,s] of edges){

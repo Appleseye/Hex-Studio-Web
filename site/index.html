@@ -167,11 +167,14 @@
     <label id="metricSnapRow" class="row">Slider snap<select id="metricSnap"><option value="0">Off</option><option value="0.1">0.1 mm</option><option value="0.5">0.5 mm</option><option value="1">1 mm</option><option value="2">2 mm</option><option value="5">5 mm</option><option value="10">10 mm</option></select></label>
     <label id="snapRow" class="row" hidden>Slider snap<select id="inchSnap"><option value="16">1/16 in</option><option value="8">1/8 in</option><option value="0">Off</option></select></label>
     <div id="sizing"></div>
+    <div id="printGuardRow" hidden>
+     <label class="toggle" title="Stop shrinking or adding detail when walls or connections would no longer fit. Turn off to explore freely.">Keep room for joints<input id="printGuard" type="checkbox" checked aria-describedby="jointLimitNote"></label>
+     <small id="jointLimitNote" role="status" hidden></small>
+    </div>
     <div id="variation" hidden><button id="shuffle" title="Change the cell shapes and keep your tile edits">Randomize cells</button></div>
     <div id="densityOption" hidden>
      <button id="paintDensity" aria-controls="brushBar"><i data-lucide="brush"></i>Paint density</button>
      <button id="clearDensity" title="Restore automatic spacing across the whole drawing">Clear all density</button>
-     <label id="printGuardRow" class="toggle" title="Stop Denser before walls, tile IDs or joints lose clearance. Turn off for artwork. Export always checks the finished design.">Limit density for printing<input id="printGuard" type="checkbox" checked></label>
      <small id="legacyField" hidden>This design keeps its original square grid. Choose a study or Blank to paint density on a continuous grid.</small>
     </div>
     <label class="row" for="pattern">Height pattern</label><select id="pattern"></select>

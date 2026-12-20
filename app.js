@@ -2,7 +2,7 @@ import {capPlayer} from './cap-player.js'
 import {workPlayer} from './work-player.js'
 import walnut from './site/Walnut-trio.hex.json' with {type:'json'}
 import {assemblyPlayer} from './player.js'
-import {inspectDesign,checkPlacement} from './checks.js'
+import {inspectDesign,checkPlacement,fitPrintWidth,previewIssue} from './checks.js'
 import {historyFor,applyJointChoice,presetWithBuild} from './editor.js'
 import {layoutId,designJSON,storagePrefix} from './settings.js'
 import {kitPlan} from './folders.js'
@@ -29,7 +29,7 @@ import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,
 import {restoreDesign,edgeFactor,testPair,heightLevels,minWidth,profile,xy,gradientPalette,resolve,key,patterns,palettes,clamp,ranges,limits} from './model.js'
 import {gridScale} from './ruler.js'
 import {createScene} from './scene.js'
-import {sizes,densities,keyDepth} from './joints.js'
+import {sizes,densities,keyDepth,deepPrint} from './joints.js'
 import {stockSize,levelInches,inches,parseInches,inchGrid,snapGrid} from './units.js'
 import {cncNotes} from './machining.js'
 import {isCNC} from './cam.js'
@@ -183,12 +183,18 @@ function densityMessage(text){
  note.textContent=text||''
  if(text)densityNotice=setTimeout(()=>{note.hidden=true},text.length>40?3500:1800)
 }
+function fitNote(text){
+ const node=$('jointLimitNote')
+ node.hidden=!text
+ node.textContent=text||''
+}
+$('printGuard').onchange=()=>fitNote($('printGuard').checked?'Shrinking stops at the joint limit. Tile IDs are checked separately.':'Free sizing. Export still checks the fit.')
 function commitDensity(points,brush){
  if(!d.relief?.field||(!points&&!d.relief.paint.length))return
  const {doc,error,feedback={},limit}=points?densityStroke(d,points,brush,$('printGuard').checked,assessment):
   resample(d,{...d.relief,paint:[]})
  if(error)return message(error)
- if(limit&&doc===d)return densityMessage(limit)
+ if(limit&&doc===d){fitNote(limit);return densityMessage(limit)}
  if(doc===d){
   if(!feedback.hits)return densityMessage('Try a larger brush')
   return densityMessage(brush.mode==='reset'?'Already automatic':brush.mode==='more'?'Maximum density here':'Minimum density here')
@@ -196,6 +202,7 @@ function commitDensity(points,brush){
  const change=doc.tiles.length-d.tiles.length
  begin();remember(false,'density')
  applyField(doc);refresh()
+ if(limit)fitNote(limit)
  const level=feedback.level
  if(points){
   const signed=n=>n>0?'+'+n:String(n)
@@ -412,7 +419,7 @@ function updateBrush(){
  $('brushBar').hidden=!painting
  $('hint').hidden=painting
  $('densityOption').hidden=!d.relief
- $('printGuardRow').hidden=!available||['cnc','panel'].includes(d.method)
+ $('printGuardRow').hidden=!deepPrint(d)
  $('paintDensity').hidden=!available
  $('legacyField').hidden=d.relief?.field===3
  if(d.relief)$('legacyField').textContent=available?'This saved grid uses the earlier spacing. Choose a new study or Blank for the updated grid.':'This design keeps its original square grid. Choose a study or Blank to paint density on a continuous grid.'
@@ -548,13 +555,35 @@ function field(parent,k,label,step=1,unit='mm'){
   input.onpointerdown=begin
   input.onkeydown=e=>{if(e.key==='Enter')input.blur();else if(!e.repeat)begin()}
  }
- function apply(v){
+ let floor
+ function apply(v,fromTrack=false){
   if(!history.editing)begin()
   if(!Number.isFinite(v))return
   if(k==='minimum'&&d.pattern==='Level')d.maximum=Math.max(d.maximum,clamp(v,lo,hi))
   v=clamp(k==='levels'?Math.round(v):v,lo,hi)
   if(k==='height'){commitFootprint();chosen().forEach(t=>t.height=v)}
-  else if(k==='edge')d.width=clamp(v/edgeFactor(d,data.parts),minWidth(d.layout,d),ranges(d).width[1])
+  else if(k==='edge'||k==='width'){
+   const factor=k==='edge'?edgeFactor(d,data.parts):1
+   const width=clamp(v/factor,minWidth(d.layout,d),ranges(d).width[1])
+   const stride=fromTrack?+slider.step:inch ? .00254 : .001
+   if($('printGuard').checked&&deepPrint(d)&&width<d.width){
+    // Holding the thumb against its stop should cost no further solves.
+    if(fromTrack&&floor?.data===data&&floor.stride===stride&&width<d.width){
+     slider.value=d.width*factor;fitNote(floor.note);return
+    }
+    const fit=fitPrintWidth(legacySize(d)?{...d,printSize:undefined}:d,width,stride/factor,data)
+    d.width=fit.width
+    refresh(false,k,fit.data)
+    if(fit.limit){
+     const size=inch?inches(d.width*factor)+' in':+(d.width*factor).toFixed(3)+' mm'
+     const note=fit.limit+' limit · '+div.querySelector('label').textContent+' '+size+(fromTrack?' at this snap.':'')
+     fitNote(note)
+     floor={data,stride,note}
+    }
+    return
+   }
+   d.width=width
+  }
   else if(k==='regularity')d.relief={...d.relief,regularity:Math.round(v)}
   else if(k==='bias'){
    const map=d.relief&&spacingOf(d.relief)
@@ -569,7 +598,7 @@ function field(parent,k,label,step=1,unit='mm'){
   else d[k]=k==='minimum'?Math.min(v,d.maximum):k==='maximum'?Math.max(v,d.minimum):v
   refresh(false,k)
  }
- slider.oninput=()=>apply(+slider.value)
+ slider.oninput=()=>apply(+slider.value,true)
  const finishSize=()=>{if((k==='width'||k==='edge')&&d.method!=='print'&&d.method)refresh(true)}
  slider.onchange=()=>{if(history.editing)remember();controls();finishSize()}
  // Intercept touch before the native range can jump to the finger position.
@@ -595,7 +624,7 @@ function field(parent,k,label,step=1,unit='mm'){
   }
   const delta=dx*(slider.max-slider.min)/Math.max(1,slider.clientWidth-19)
   slider.value=drag.value+delta
-  apply(+slider.value)
+  apply(+slider.value,true)
  }
  track.onlostpointercapture=e=>{
   if(drag?.id!==e.pointerId)return
@@ -1008,6 +1037,7 @@ $('cutGap').onchange=e=>{
 }
 function units(on){
  inch=on
+ fitNote()
  try{localStorage.setItem(storagePrefix+'units',inch?'in':'mm')}catch{}
  controls()
 }
@@ -1107,7 +1137,7 @@ function controls(){
   $('showKeys').checked=keySettings[method]
   scene?.showKeys(keySettings[method])
  }
- $('showKeyOption').hidden=!scene||!data.edges.length||!!data.joint?.error||(!data.joint?.integrated&&(checks().lightPreview||checks().issues.length>0))
+ $('showKeyOption').hidden=!scene||!data.edges.length||!!data.joint?.error||(!data.joint?.integrated&&(checks().lightPreview||!!previewIssue(checks())))
  $('showKeyLabel').textContent=data.joint?.integrated?'Highlight built-in tabs':'Show installed keys'
  for(const opt of $('join').options)if(rimJoin(opt.value))opt.disabled=!openBack(d)
  $('join').value=d.join||'butterfly'
@@ -1256,7 +1286,7 @@ function requestDetails(){
  const known=scene.known()
  if(known.length===d.tiles.length&&known.every(Boolean))return
  // Keep the simple preview during edits that cannot yet be fabricated.
- const problem=checks().issues[0]
+ const problem=previewIssue(checks())
  if(problem){
   if(d.method==='panel')$('stockInfo').textContent=problem.message+' See export checks.'
   return
@@ -1268,7 +1298,8 @@ function requestDetails(){
 const legacySize=doc=>doc.printSize==='original'||doc.printSize==='compact'
 let savedDoc,savedGeometry
 const finishOnly=new Set(['wood','stain','strength','sheen','lightRig','name'])
-function refresh(reset=false,changed){
+function refresh(reset=false,changed,sized){
+ fitNote()
  applyJointChoice(d)
  if(legacySize(d)){
   const geometry=JSON.stringify([d.layout,d.width,d.minimum,d.maximum,d.pattern,d.angle,d.phase,d.wavelength,d.step,d.increment,d.levels,d.seed,d.irregularity,d.relief,d.tiles])
@@ -1280,7 +1311,7 @@ function refresh(reset=false,changed){
   // These changes leave part geometry, hardware and blank placement intact.
   if(assessment)assessment.fit={...assessment.fit,[changed]:d[changed]}
  }else{
-  data=resolve(d)
+  data=sized??resolve(d)
   assessment=boardPlan=heightComparison=null
  }
  rev++;controls();hover()

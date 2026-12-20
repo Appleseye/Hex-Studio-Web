@@ -12,9 +12,13 @@ On every grid, **Wide draw** fills the target cell and its edge neighbors. It pr
 
 In Adaptive Voronoi, open **Density** beside the drawing tools in **Draw** or **Split**. Choose **Denser** for smaller cells or **Less dense** for larger ones. Start with **Fine** to target one point, or **Broad** for a wide wash. The highlighted points show where the stroke will land. Use **[** and **]** to resize, or hold **Alt** to reverse direction. One stroke applies its strength once, even if you double back. Lift and paint again to apply another 1 or 3 steps.
 
-The first three steps above and below automatic spacing retain the original scatter. Above +3, each new level generates more points locally, up to +12. A small patch may need another pass before a tile splits or merges. The detail map holds up to 8,192 extra points including painted background. A stroke that exceeds a limit tries fewer steps before stopping.
+The first three steps above and below automatic spacing retain the original scatter. Above +3, each new level generates more points locally, up to +15. A small patch may need another pass before a tile splits or merges. The detail map holds up to 8,192 extra points including painted background. A stroke that exceeds a limit tries fewer steps before stopping.
 
-For 3D printing, **Shape → Limit density for printing** is on by default. Denser checks the resulting tiles against the model's two 2.4 mm walls, connection geometry and enabled tile IDs. A three-step pass can stop after one or two steps. This is a geometry check for existing tiles. Empty areas, later edits, bed fit and actual printer calibration still need review. Switch it off for free exploration. The export checks always apply.
+**Ridge**, **Basin** and **Dunes** start with editable brush marks. Compare the fine crest, curved rim and bands with their unpainted outlines using **Clear all density** and **Undo**.
+
+For 3D printing, **Shape → Keep room for joints** is on by default. Reduce width or edge length on a connected design to find its limit at the current slider snap. Denser tries smaller steps and sections of a stroke when a full pass would lose a connection. For tight fits, the planner can change the assembly order and omit redundant joints to keep a full socket on the receiving tile. Tab dimensions and clearances stay fixed.
+
+The limit checks wall space and connections. If the numbers won't fit, increase the size or switch off underside numbers in Build. Empty areas, later edits, bed fit and actual printer calibration still need review. Switch off the limit for free exploration. Export always checks the finished design.
 
 **Clear area** or a right drag restores automatic spacing locally in one pass. **Clear all** removes every density mark. **Undo** beside the brush size reverses the last stroke or clear. Use the main Undo and Redo controls for the full edit history. **Done** returns to the previous tool.
 

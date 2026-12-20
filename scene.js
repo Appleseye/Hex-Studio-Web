@@ -12,6 +12,7 @@ import {gridRuler,gridScale} from './ruler.js'
 import {studioOrbit} from './orbit.js'
 import * as T from 'three'
 import {key,profile,meshKey} from './model.js'
+import {previewIssue,previewPart} from './checks.js'
 
 // Match the CAD profile while the worker computes pockets and engravings.
 export function previewGeometry(d,h,t=profile(d.layout,{q:0},d.width)){
@@ -434,7 +435,7 @@ export function createScene(host,select,hover,onOrbit){
    neighbors[j][(s+3)%6]=parts[i].h/d.width
   }
   for(const t of parts){
-   const signature=meshKey(d,t),old=previous.get(signature)
+   const signature=meshKey(previewPart(check,t),t),old=previous.get(signature)
    const placement=d.wood?[placements.get('C'+(t.i+1)),...t.points.map((_,i)=>placements.get(panelID(t.i+1,i+1)))].map(p=>p?[p.x,p.y,p.sheet].join(','):'').join(';'):''
    const stamp=[placement,d.wood,d.grain,d.sheetMode,d.bit,d.kerf,t.i].join('/')+t.color+'/'+neighbors[t.i].join(',')
    const detail=meshes?.[t.i]??old?.userData.detail
@@ -508,9 +509,8 @@ export function createScene(host,select,hover,onOrbit){
   const n=data.edges.length
   const loose=deepPrint(d)&&!tabs
   if(loose&&keyPath)keyPaths.set(d.resolvedKey,keyPath)
-  const problem=check.issues[0]
-  if(tabs&&n&&(check.lightPreview||problem?.code==='numbers')){
-   // A missing ID can block a detailed mesh without invalidating the tabs.
+  const problem=previewIssue(check)
+  if(tabs&&n&&check.lightPreview){
    // These instances use the same seam positions and direction as export.
    connectors.add(...connectorMeshes(d,data))
    status=n+' built-in tab'+(n===1?'':'s')+' · Simplified underside'

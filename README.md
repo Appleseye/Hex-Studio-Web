@@ -36,7 +36,9 @@ Both **Voronoi** layouts let you draw freely, adjust seed spacing, and randomize
 
 In **Adaptive Voronoi → Draw**, open the mint **Density** button beside the drawing tools. Brush **Denser** along a ridge and **Less dense** over quieter areas. Lift and paint again to generate more points. **Fine** targets one spot. Use **1 step** for subtle changes or **3 steps** to block in detail. **Clear area** restores automatic spacing locally. **Undo** reverses a stroke or clear.
 
-For 3D prints, **Shape → Limit density for printing** checks the walls, joints and enabled IDs when you add detail to existing tiles. Increase **Seed spacing** for more room or switch the limit off to explore the artwork. You can design with up to 2,048 tiles. Export checks the final geometry and bed fit. Print a sample to verify actual clearances.
+Try **Ridge** for a fine crest, **Basin** for a curved rim or **Dunes** for alternating bands. Each study has editable density strokes. Use **Clear all density** and **Undo** to compare the original spacing with the painted result.
+
+For 3D prints, **Shape → Keep room for joints** stops shrinking a connected design when its walls or connections would no longer fit. Denser can still add detail elsewhere in a stroke. A small tile may fit its joint and lose room for its number. Enlarge it or disable underside numbers in Build before exporting. Turn off the limit to explore freely up to 2,048 tiles. Export still checks geometry and bed fit. Print a sample to verify actual clearances.
 
 <details>
 <summary><strong>Navigation, measurements and shortcuts</strong></summary>

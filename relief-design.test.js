@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import {resolve,restoreDesign,key,validate,heightLevels,neighborOffsets,meshKey} from './model.js'
 import {gallery} from './gallery.js'
-import {inspectDesign} from './checks.js'
+import {inspectDesign,fitPrintWidth} from './checks.js'
+import {unpaintedStudies} from './legacy-studies.fixture.js'
 import {platePlan} from './plates.js'
+import {sequence,tabSpec} from './assembly.js'
 import {screenCell,tileBrush} from './grid.js'
 import {kernel,binary} from './cad.js'
 import {drawing} from './drawings.js'
@@ -31,10 +33,11 @@ for(const layout of [undefined,'square','mixed','triangle','weave','strip',...Ob
  }
 }
 {
- const d={...gallery('adaptive')[0],integrated:'builtin'}
+ const d={...unpaintedStudies()[0],integrated:'builtin'}
  const check=change=>{const doc=validate({...d,...change});return inspectDesign(doc,resolve(doc))}
  assert.equal(check({}).printWarning,undefined)
- assert.match(check({width:22}).printWarning.summary,/tabs/)
+ assert.equal(check({width:22}).printWarning,undefined)
+ assert.match(check({width:11}).printWarning.summary,/tabs/)
  assert.match(check({width:22,integrated:false}).printWarning.summary,/keys/)
  assert.equal(check({width:8}).printWarning.field,'r-width')
  const [a]=d.tiles,b=d.tiles.find(t=>!tileBrush(d,'Wide draw',[a]).some(v=>key(v)===key(t)))
@@ -42,7 +45,7 @@ for(const layout of [undefined,'square','mixed','triangle','weave','strip',...Ob
  assert.equal(separate.groups,2)
  assert.equal(separate.printWarning,undefined)
  assert.equal(check({width:22,method:'cnc'}).printWarning,undefined)
- const hex={...gallery()[0],integrated:'builtin',width:19}
+ const hex={...gallery()[0],integrated:'builtin',width:13}
  assert.match(inspectDesign(hex,resolve(hex)).printWarning.summary,/small for tabs/)
  const low={...hex,width:44,tiles:hex.tiles.map((t,i)=>i?t:{...t,height:6})}
  assert.equal(inspectDesign(low,resolve(low)).printWarning.field,'r-height')
@@ -68,6 +71,61 @@ function checkPart(fit,t){
  assert(!/NaN|undefined|Infinity/.test(svg+dxf))
 }
 
+// The gallery is editable paint on a real starting footprint. Check every
+// preset at its normal size, then measure the joint floor on a snap grid.
+for(const layout of [undefined,'mixed','square','triangle','strip','weave',...Object.keys(families),'voronoi','adaptive']){
+ for(const preset of gallery(layout)){
+  if(layout==='adaptive'){
+   assert.ok(preset.relief.paint.some(m=>m[2]>1)&&preset.relief.paint.some(m=>m[2]<0))
+   const restored=restoreDesign(snapshot({doc:preset}).design)
+   assert.deepEqual(resolve(restored),resolve(preset))
+   const clear=validate(resample(restored,{...restored.relief,paint:[]}).doc)
+   assert.deepEqual(clear.tiles,preset.relief.base.tiles)
+   assert(clear.tiles.length<preset.tiles.length)
+   for(const d of [preset,clear]){
+    const data=resolve(d),check=inspectDesign(d,data)
+    assert.deepEqual(check.issues,[]);assert.equal(check.groups,1)
+    assert.deepEqual(platePlan(d,data).large,[])
+   }
+  }
+  const d={...preset,method:'print',numbers:false,integrated:true}
+  const {width,data,limit}=fitPrintWidth(d,1,.5,resolve(d))
+  assert.equal(limit,'Tab')
+  const doc=validate({...d,width}),check=inspectDesign(doc,data)
+  assert.equal(check.groups,1);assert.deepEqual(check.issues,[])
+  assert.deepEqual(resolve(doc),data)
+  const smaller={...doc,width:width-.5}
+  assert.ok(inspectDesign(smaller,resolve(smaller)).printWarning)
+  const {parts,edges}=data,seats=parts.map(t=>seatLocations(t,1))
+  assert.equal(sequence(data).flatMap(step=>step.added).length,parts.length)
+  assert.equal(parts.reduce((n,t)=>n+t.tabs.length,0),edges.length)
+  for(const [i,j,s] of edges){
+   const a=parts[i],b=parts[j],left=seats[i][a.sides.indexOf(s)]
+   const k=seats[j].findIndex(p=>Math.hypot(a.x+left.x-b.x-p.x,a.y+left.y-b.y-p.y)<1e-5)
+   assert(k>=0)
+   assert.equal(a.tabs.includes(s),a.install<b.install)
+   assert.equal(b.tabs.includes(b.sides[k]),b.install<a.install)
+   const [t,p]=a.install<b.install?[b,seats[j][k]]:[a,left]
+   // The tab plus its clearance must be inside the receiving footprint.
+   const angle=p.angle*Math.PI/180,c=Math.cos(angle),sn=Math.sin(angle)
+   for(const sign of [-1,1]){
+    const u=tabSpec.reach+tabSpec.clearance,v=sign*(tabSpec.half+tabSpec.clearance)
+    const x=p.x-c*u-sn*v,y=p.y-sn*u+c*v
+    t.points.forEach(([a,b],idx)=>{
+     const [m,n]=t.points[(idx+1)%t.n]
+     assert((m-a)*(y-b)-(n-b)*(x-a)>0)
+    })
+   }
+  }
+  if(layout==='adaptive'){
+   checkPart(check.fit,parts.reduce((a,b)=>a.flat<b.flat?a:b))
+   const loose={...d,integrated:false}
+   const keys=fitPrintWidth(loose,1,.5,resolve(loose))
+   assert.equal(keys.limit,'Key')
+   assert(keys.width>width&&!keys.data.joint.integrated)
+  }
+ }
+}
 for(let stop=0;stop<=10;stop++){
  const strength=stop/10,field=studyField(strength)
  const {sites,cells,heights}=field
@@ -93,7 +151,10 @@ for(let stop=0;stop<=10;stop++){
   }
  }
  if(stop!==0&&stop!==10)continue
- const small=studyModel(field,203.2,strength>0)
+ const compact=studyModel(field,203.2,strength>0)
+ assert.equal(compact.check.groups,1)
+ assert.equal(compact.data.joint.integrated,true)
+ const small=studyModel(field,76.2,strength>0)
  assert.ok(small.check.groups>1&&small.detached.size>0)
  assert.equal(small.error,example.error)
  assert.equal(small.seams.length,seams.length)
@@ -230,7 +291,7 @@ for(const [field,x,y] of [[1,-.0162214856785,.27200163015],[2,-.058250874686,.46
  const old={...gallery('adaptive')[0],relief,tiles:[t]}
  assert.deepEqual(resolve(restoreDesign(JSON.parse(JSON.stringify(old)))),resolve(old))
 }
-for(const d of gallery('adaptive')){
+for(const d of unpaintedStudies()){
  assert.equal(layoutId(d),'adaptive')
  const {source}=d.relief
  assert.equal(source,d.name)
@@ -393,38 +454,53 @@ for(const d of gallery('adaptive')){
  for(const relief of [{...d.relief,seed:0},{...d.relief,field:4},{...d.relief,base:true},
    ...[-1,101,1.1,undefined].map(regularity=>({...d.relief,regularity})),
    {...d.relief,paint:[[-200,-200,-1]]},{...d.relief,paint:[[q,r,1],[q,r,-1]]},
-   {...d.relief,paint:[[-201,0,1]]},...[0,.5,-.25,5,-2,NaN,'1'].map(v=>({...d.relief,paint:[[q,r,v]]}))]){
+   {...d.relief,paint:[[-201,0,1]]},...[0,.5,-.25,maxDetail/3+1,-2,NaN,'1'].map(v=>({...d.relief,paint:[[q,r,v]]}))]){
   assert.throws(()=>validate({...d,relief}))
  }
 }
 // New detail points have persistent addresses. Test every seam across a
 // high-contrast density boundary including the neighbors outside the art.
-for(const d of gallery('adaptive')){
+for(const d of unpaintedStudies()){
  const dab=(doc,mode='more',guard=true,strength=3)=>densityStroke(doc,[[0,0]],{mode,radius:2,strength},guard)
  const first=dab(d).doc
- const limited=dab(first)
+ const second=dab(first)
+ assert(second.doc.tiles.length>first.tiles.length)
+ const limited=dab(second.doc)
  assert.match(limited.limit,/Print limit/)
+ assert(limited.doc.tiles.length>second.doc.tiles.length)
+ assert.deepEqual(dab({...second.doc,numbers:false}).doc.tiles,limited.doc.tiles)
  assert(limited.doc.tiles.some(t=>t.r>200))
  const center=limited.doc.tiles.find(t=>t.r>200)
  validate({...limited.doc,tiles:tileBrush(limited.doc,'Wide draw',[center])})
  const stopped=dab(limited.doc)
  assert.equal(stopped.doc,limited.doc)
  const job=resolve(limited.doc),report=inspectDesign(limited.doc,job)
- assert.equal(report.groups,1);assert.deepEqual(report.issues,[])
- checkPart(report.fit,job.parts.find(t=>t.r>200))
+ assert.equal(report.groups,1);assert.ok(report.conflicts.length)
+ const plain=inspectDesign({...limited.doc,numbers:false},job)
+ assert.deepEqual(plain.issues,[])
+ checkPart(plain.fit,job.parts.find(t=>t.r>200))
  assert(dab({...limited.doc,width:120}).doc.tiles.length>limited.doc.tiles.length)
  assert(dab({...limited.doc,method:'panel'}).doc.tiles.length>limited.doc.tiles.length)
  const fine=painted(d.relief,[[0,0]],{mode:'more',radius:.55})
  assert.equal(fine.paint.length,1)
  let doc=first
  const layers=[d,doc]
- for(let i=6;i<=maxDetail;i+=3){
+ for(let i=6;i<=12;i+=3){
   doc=validate(dab(doc,'more',false).doc)
   assert(doc.tiles.length>layers.at(-1).tiles.length)
   assert.deepEqual(dab(doc,'less').doc,layers.at(-1))
   layers.push(doc)
  }
- assert.equal(dab(doc,'more',false).doc,doc)
+ const fineBrush={mode:'more',strength:3,radius:.55}
+ let peak=doc
+ const focus=[freeField(doc.relief).fixed(center)]
+ for(let i=15;i<=maxDetail;i+=3){
+  const denser=densityStroke(peak,focus,fineBrush,false).doc
+  assert(denser.tiles.length>peak.tiles.length)
+  peak=denser
+ }
+ assert.equal(densityStroke(peak,focus,fineBrush,false).doc,peak)
+ assert.deepEqual(restoreDesign(snapshot({doc:peak}).design),peak)
  assert(doc.tiles.length>127)
  assert.deepEqual(dab(doc,'reset').doc,d)
  const reopened=restoreDesign(snapshot({doc}).design)
@@ -455,7 +531,7 @@ for(const d of gallery('adaptive')){
  assert(validate(clear).tiles.some(t=>t.height===27))
 }
 {
- const d=gallery('adaptive')[0],tiles=[]
+ const d=unpaintedStudies()[0],tiles=[]
  freeField(d.relief).nearby(0,0,30,30,t=>tiles.push(t))
  tiles.sort((a,b)=>Math.hypot(...freeField(d.relief).position(a))-Math.hypot(...freeField(d.relief).position(b)))
  assert(tiles.length>tileLimit)

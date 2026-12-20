@@ -9,7 +9,8 @@ const id=(q,r)=>Math.abs(q)<1024?q+2048*r:q+','+r
 // The scatter's hidden boundary points occupy the rows just above 200.
 export const tileLimit=2048
 const firstBand=1000,band=401
-const detailCounts=[0,1,2,3,5,8,12,18,26,39]
+// Extend the sequence without changing any point in a saved stroke.
+const detailCounts=[0,1,2,3,5,8,12,18,26,39,58,87,130]
 const child=r=>r>=firstBand-200
 export const inRange=({q,r},field)=>Math.abs(q)<=200&&(Math.abs(r)<=200||
  field===3&&r>=firstBand-200&&r<firstBand-200+detailCounts.at(-1)*band)

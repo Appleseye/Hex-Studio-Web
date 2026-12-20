@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {unzipSync,strFromU8} from 'fflate'
 import {gallery} from './gallery.js'
+import {unpaintedStudies} from './legacy-studies.fixture.js'
 import {families} from './periodic.js'
 import {resolve,restoreDesign,validate} from './model.js'
 import {inspectDesign} from './checks.js'
@@ -14,7 +15,7 @@ import {freeField,painted,resample} from './free-field.js'
 // A print preference changes the connection geometry, never the artwork.
 const layouts=[undefined,'mixed','square','triangle','strip','weave',...Object.keys(families),'voronoi','adaptive']
 for(const layout of layouts){
- const preset=gallery(layout)[0]
+ const preset=layout==='adaptive'?unpaintedStudies()[0]:gallery(layout)[0]
  for(const small of [false,true]){
   const width=layout==='mixed'?(small?75:114):small?40:100
   const base={...preset,width,method:'print',minimum:small?12:24,maximum:small?16:60,
@@ -87,9 +88,20 @@ for(const integrated of ['builtin',false]){
  const coupon=await archive(d,'fit')
  assert.equal(strFromU8(coupon['PRINT.txt']).includes('No loose key'),tabs)
 }
+// The old two-pad check rejected this small square grid. Read the actual
+// downloadable kit and confirm its complete tab assignment survives.
+{
+ const d=validate({...gallery('square')[0],method:'print',integrated:true,width:8.5,numbers:false})
+ const files=await archive(d,'kit')
+ const restored=restoreDesign(JSON.parse(strFromU8(files['90 - Edit in Studio/design.hex.json'])))
+ assert.deepEqual(resolve(restored),resolve(d))
+ assert.equal(resolve(restored).joint.integrated,true)
+ assert(!Object.keys(files).some(name=>name.includes('butterfly-key.stl')))
+ assert.equal(Object.keys(files).filter(name=>/replacement parts\/tile-\d+\.stl$/i.test(name)).length,d.tiles.length)
+}
 // Generate a small kit from an actual brush edit, then rebuild the geometry
 // from the portable file in the archive and count the manufactured parts.
-const study=gallery('adaptive')[0]
+const study=unpaintedStudies()[0]
 const start={...study,tiles:[{...freeField(study.relief).hit(0,0),height:35}]}
 let refined=start
 for(let i=0;i<4;i++)refined=resample(refined,painted(refined.relief,[[0,0]],{mode:'more',radius:2})).doc

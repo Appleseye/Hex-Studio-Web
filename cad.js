@@ -84,10 +84,10 @@ export async function kernel(){
    // by a ramp so every printed layer starts at the tile wall.
    let tab,slot=pocket
    if(t.tabs){
-    const {root,slope,reach,half,clearance}=tabSpec
+    const {root,slope,reach,half,clearance,overlap}=tabSpec
     slot=keep(keep(keep(wing.offset(clearance,'Miter')).extrude(keyDepth(d)+.02)).translate([a,0,-.02]))
     if(t.tabs.length){
-     const xz=[[-.4,0],[reach+.1,0],[reach+.1,root-slope*(reach+.1)],[0,root],[-.4,root]]
+     const xz=[[-overlap,0],[reach+.1,0],[reach+.1,root-slope*(reach+.1)],[0,root],[-overlap,root]]
      const wedge=keep(keep(keep(section(xz).extrude(2*half)).rotate([90,0,0])).translate([0,half,0]))
      tab=keep(keep(keep(wing.extrude(root)).intersect(wedge)).translate([a,0,0]))
     }
