@@ -1,4 +1,6 @@
 import {makeCapReview} from './cap-process.js'
+import {imageDesign} from './image-design.js'
+import {imageSampler,imageOf,cellValue} from './heightmap.js'
 import {workshopIndex,workshopReview} from './workshop.js'
 import {assemblyMeshes} from './assembly-meshes.js'
 import {partsList} from './parts.js'
@@ -27,7 +29,7 @@ import {kernel,binary} from './cad.js'
 import {blankSheets,wallSheets,capSheet,panelSchedule,forkSheet,panelSheet,drawing,assembly,views,profileDXF,bevelWidths,sheetFrame,markAngle} from './drawings.js'
 import {panelFamilies,bodyGroups} from './groups.js'
 import {drawingPDF} from './pdf.js'
-import {testPair,validate,resolve,meshKey} from './model.js'
+import {testPair,validate,resolve,meshKey,xy,profile} from './model.js'
 import {zipSync,strToU8} from 'fflate'
 const ready=kernel()
 const benchSource=typeof JIG_SOURCE==='string'?JIG_SOURCE:''
@@ -56,9 +58,19 @@ function map(d,parts,under){
  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[Math.min(...xs)-r-4,Math.min(...ys.map(y=>y*sign))-r-4,Math.max(...xs)-Math.min(...xs)+2*r+8,Math.max(...ys)-Math.min(...ys)+2*r+8].join(' ')+'">'+parts.map(t=>'<g transform="translate('+t.x+' '+sign*t.y+')"><polygon stroke="#342533" fill="#fff5eb" points="'+t.points.map(([x,y])=>[x,sign*y].join(',')).join(' ')+'"/><text text-anchor="middle" y="'+Math.min(5,t.flat*.13)+'" font-size="'+Math.min(14,t.flat*.38)+'">'+(t.i+1)+'</text></g>').join('')+'</svg>'
 }
 let lastWorkshop
-onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=false,wallId,capTile}})=>{
+onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=false,wallId,capTile,photo}})=>{
  try{
   d=validate(d)
+  if(mode==='image'){
+   const doc=imageDesign(d,photo.raster,photo.options)
+   const read=imageSampler(imageOf(doc))
+   const faces=doc.tiles.map(t=>{
+    const [x,y]=xy(t,1,doc.layout,doc)
+    const {points}=profile(doc.layout,t,1,doc)
+    return {value:cellValue(read,x,y,points),points:points.map(([a,b])=>[a+x,b+y])}
+   })
+   return postMessage({mode,id,doc,faces})
+  }
   const data=resolve(d),{parts,edges,joint}=data
   const check=inspectDesign(d,data,{coupon:mode==='fit'})
   const problem=mode==='preview'?previewIssue(check):check.issues[0]

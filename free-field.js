@@ -1,4 +1,5 @@
 import {terrains} from './relief-field.js'
+import {imageSampler,validImage} from './heightmap.js'
 import {scatter,scatterExtent} from './scatter.js'
 
 // The generator is versioned because the recipe is part of an editable file.
@@ -22,8 +23,9 @@ export const maxDetail=brushSteps+detailCounts.length-1
 const countFor=value=>value>1?detailCounts[Math.round(value*brushSteps)-brushSteps]:0
 const detailLimit=8192
 const validAmount=(value,field)=>Number.isFinite(value)&&value!==0&&value>=-1&&value<=(field===3?maxDetail/brushSteps:1)&&Math.round(value*brushSteps)/brushSteps===value
-export function validField({field,source,bias,seed,paint,base,regularity,...other}){
- if(![1,2,3].includes(field)||Object.keys(other).length||typeof source!=='string'||!Object.hasOwn(terrains,source)||
+export function validField({field,source,bias,seed,paint,base,regularity,image,...other}){
+ if(![1,2,3].includes(field)||Object.keys(other).length||typeof source!=='string'||
+    (source==='Image'?field!==3||!validImage(image):image!==undefined||!Object.hasOwn(terrains,source))||
     (field===3?(!Number.isInteger(regularity)||regularity<0||regularity>100):regularity!==undefined)||
     !Number.isInteger(bias)||bias<0||bias>100||bias%10||
     !Number.isInteger(seed)||seed<1||seed>=2147483647||
@@ -31,7 +33,7 @@ export function validField({field,source,bias,seed,paint,base,regularity,...othe
  if(base!==undefined){
   if(!base||Object.keys(base).some(k=>!['bias','paint','tiles'].includes(k))||
      !Array.isArray(base.tiles)||base.tiles.length>tileLimit)return false
-  const start={field,source,bias:base.bias,seed,paint:base.paint,regularity}
+  const start={field,source,bias:base.bias,seed,paint:base.paint,regularity,image}
   if(!validField(start))return false
   const basis=freeField(start),ids=new Set()
   for(const t of base.tiles){
@@ -96,7 +98,7 @@ export function freeField(relief){
  if(!fields.has(relief))fields.set(relief,generate(relief))
  return fields.get(relief)
 }
-function generate({source,bias,seed,paint,field,regularity}){
+function generate({source,bias,seed,paint,field,regularity,image}){
  const legacy=field===1
  const cloud=field===3?scatter():null
  const motion=cloud ? .2 : nudge
@@ -110,7 +112,7 @@ function generate({source,bias,seed,paint,field,regularity}){
  }
  const marks=new Map(paint.map(([q,r,v])=>[id(q,r),v]))
  const far=cloud&&((x,y)=>.5+.64*warp(x/4,y/4,9571)+.34*warp(x/1.7,y/1.7,4711))
- const height=surface(terrains[source],far),centers=new Map(),faces=Object.create(null)
+ const height=image?imageSampler(image):surface(terrains[source],far),centers=new Map(),faces=Object.create(null)
  const bodies=new Set()
  function automatic(q,r,x,y){
   const gradient=bias?Math.hypot(height(x+.35,y)-height(x-.35,y),height(x,y+.35)-height(x,y-.35)):0

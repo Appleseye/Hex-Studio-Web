@@ -16,6 +16,14 @@ On your own open-back, saw-cut panels with automatic, flat or U-keys, choose **E
 
 ## Try a design
 
+**From a picture** — Open **Shape → Import image**. Choose a JPG, PNG or WebP, set the crop and drag to position it. Select any of the 13 layouts and switch between **Crop** and **Tiles** before choosing **Create new relief**. Light areas rise and dark areas recede. Invert the heights for a negative, or adjust contrast and the height range in Shape. This uses brightness, so shadows in a photo become low areas. A grayscale height map works directly.
+
+**Adaptive Voronoi** concentrates tiles along changes in brightness. In **Draw → Density**, turn on **Show image beneath grid** to trace detail. Paint more or fewer cells, then clear a patch to return to automatic spacing. The crop stays fixed through those edits. Leave some of the 2,048 tiles available if you plan to add detail. To try another layout, choose **Import image → Reuse this design’s crop**. Each import starts a new design. Undo brings the previous one back.
+
+The picture stays in your browser. A portable design or manufacturing kit includes a grayscale copy of the crop up to 384 pixels on its longest side. Keep that in mind when sharing files.
+
+**From a study**
+
 1. **Pick a starting point.** Open **Browse layouts**, choose **Voronoi**, then select **Atoll** to try the ring below. Each of the 13 layouts has three editable studies and a blank canvas.
 2. **Draw the footprint.** On desktop, use **Split** to edit the grid and see the sculpture side by side. On a phone, switch between **Draw** and **3D view**. **Wide draw** and **Wide erase** include every tile sharing an edge with the one under the pointer.
 3. **Shape the surface.** Try Ripple or Dunes, adjust the height bounds, then drag **Select** across a few tiles to give them a shared height. **Use pattern** returns those tiles to the generated surface.

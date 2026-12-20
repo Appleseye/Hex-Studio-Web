@@ -10,6 +10,8 @@ import {designStorage,readDesign} from './storage.js'
 import {newProject} from './versions.js'
 import {saveDialog} from './save-dialog.js'
 import {reliefReview} from './relief-review.js'
+import {imageImport,fromCrop} from './image-import.js'
+import {imageOf} from './heightmap.js'
 import {adaptiveField,randomCells,spacingOf,densityStroke} from './relief-design.js'
 import {freeRelief,resample,brushSteps,maxDetail,tileLimit} from './free-field.js'
 import {cellsFor} from './relief-field.js'
@@ -417,6 +419,8 @@ function updateBrush(){
  $('densityDock').hidden=!available||mode==='3D'
  $('densityTool').setAttribute('aria-expanded',String(painting))
  $('brushBar').hidden=!painting
+ $('traceImage').hidden=!d.relief?.image
+ $('traceImage').setAttribute('aria-pressed',String(drawing.tracing(d.relief?.image)))
  $('hint').hidden=painting
  $('densityOption').hidden=!d.relief
  $('printGuardRow').hidden=!deepPrint(d)
@@ -452,6 +456,12 @@ for(const [tool,icon] of Object.entries({Draw:'pencil','Wide draw':'brush',Erase
 }
 highlight('tools','tool','Draw')
 $('densityTool').onclick=()=>setTool(activeTool==='Density'?lastTool:'Density')
+$('traceImage').onclick=()=>{
+ const image=d.relief?.image
+ if(!image)return
+ drawing.trace(drawing.tracing(image)?null:fromCrop(image))
+ $('traceImage').setAttribute('aria-pressed',String(drawing.tracing(image)))
+}
 $('brushBar').onclick=e=>{
  const next=e.target.closest('[data-brush]')?.dataset.brush
  if(!next)return
@@ -521,8 +531,10 @@ function renderStudies(){
  }
 }
 $('new').onclick=()=>{
- const fresh=d.relief?{relief:freeRelief(d.relief.source,d.relief.bias,d.relief.seed,d.relief.regularity)}:{}
- replace({...d,...fresh,name:'Untitled',tiles:[],step:0,levels:undefined,increment:undefined,printSize:undefined})
+ const {image,contrast,inverted,...blank}=d
+ if(d.relief)blank.relief=freeRelief(d.relief.image?'Ridge':d.relief.source,d.relief.bias,d.relief.seed,d.relief.regularity)
+ if(d.pattern==='Image')blank.pattern=d.relief?'Terrain':'Ripple'
+ replace({...blank,name:'Untitled',tiles:[],step:0,levels:undefined,increment:undefined,printSize:undefined})
  $('tools').querySelector('[data-tool=Draw]').click()
  changeMode('Draw')
 }
@@ -545,7 +557,7 @@ $('deselect').onclick=()=>select(null)
 $('resetTile').onclick=()=>{begin();remember();commitFootprint();chosen().forEach(t=>t.height=null);refresh()}
 $('restore').onclick=()=>{begin();remember();commitFootprint();d.tiles.forEach(t=>t.height=null);refresh()}
 function field(parent,k,label,step=1,unit='mm'){
- let [lo,hi]=k==='levels'?[2,24]:['irregularity','strength','bias','regularity'].includes(k)?[0,100]:limits[k]??[24,180]
+ let [lo,hi]=k==='levels'?[2,24]:k==='contrast'?[25,250]:['irregularity','strength','bias','regularity'].includes(k)?[0,100]:limits[k]??[24,180]
  const div=document.createElement('div')
  div.className='field'
  div.innerHTML='<div class="row"><label for="r-'+k+'">'+label+'</label><div class="num"><input aria-label="'+label+' value" type="number">'+unit+'</div></div><input type="range" id="r-'+k+'">'
@@ -560,7 +572,7 @@ function field(parent,k,label,step=1,unit='mm'){
   if(!history.editing)begin()
   if(!Number.isFinite(v))return
   if(k==='minimum'&&d.pattern==='Level')d.maximum=Math.max(d.maximum,clamp(v,lo,hi))
-  v=clamp(k==='levels'?Math.round(v):v,lo,hi)
+  v=clamp(k==='levels'||k==='contrast'?Math.round(v):v,lo,hi)
   if(k==='height'){commitFootprint();chosen().forEach(t=>t.height=v)}
   else if(k==='edge'||k==='width'){
    const factor=k==='edge'?edgeFactor(d,data.parts):1
@@ -766,6 +778,19 @@ $('layouts').onclick=e=>{
  replace(prior?.doc??presetWithBuild(gallery(next==='hex'?undefined:next)[0],d),prior,true)
  if(!d.tiles.length)changeMode('Draw')
 }
+const photo=imageImport(worker,()=>d,doc=>{
+ replace(doc)
+ $('panel').scrollTop=0
+ if(scene){
+  changeMode('3D')
+  needFit='Top'
+  highlight('views','view','Top')
+ }
+})
+$('importImage').onclick=photo.open
+$('openImage').onclick=()=>{$('saveDialog').close();photo.open()}
+$('invertHeights').onchange=()=>changeDesign('inverted',$('invertHeights').checked)
+field('imageTone','contrast','Contrast',1,'%')
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
 field('sizing','edge','Hex side length',.1)
@@ -1198,9 +1223,15 @@ function controls(){
  fields.irregularity.div.hidden=!!d.relief
  fields.bias.div.hidden=!map
  fields.regularity.div.hidden=map?.field!==3
- if(map)fields.bias.div.title='Higher strength concentrates cells on steeper parts of the '+map.source+' terrain. Changing heights keeps the same grid.'
+ const image=imageOf(d)
+ if(map)fields.bias.div.title=image?'Higher strength puts more tiles along light and dark edges.':'Higher strength concentrates cells on steeper parts of the '+map.source+' terrain. Changing heights keeps the same grid.'
+ const photoPattern=$('pattern').querySelector('option[value="Image"]')
+ if(image&&!photoPattern)$('pattern').add(new Option('Image','Image'),0)
+ if(!image)photoPattern?.remove()
+ $('imageTone').hidden=d.pattern!=='Image'
+ $('invertHeights').checked=!!d.inverted
  const terrain=$('pattern').querySelector('option[value="Terrain"]')
- if(d.relief){
+ if(d.relief&&!image){
   const label=map?map.source+' terrain':'Terrain'
   if(!terrain)$('pattern').add(new Option(label,'Terrain'),0)
   else if(terrain.text!==label)terrain.text=label
@@ -1209,7 +1240,7 @@ function controls(){
  for(const [k,f] of Object.entries(fields))if(k!=='height'){
   if(k==='bias'){if(map)f.set(map.bias)}
   else if(k==='regularity'){if(map?.field===3)f.set(map.regularity)}
-  else f.set(k==='edge'?d.width*edgeFactor(d,data.parts):d[k]??(k==='levels'?7:75))
+  else f.set(k==='edge'?d.width*edgeFactor(d,data.parts):d[k]??(k==='levels'?7:k==='contrast'?100:75))
  }
  $('pattern').value=d.pattern
  for(const id of ['bevel_enabled','numbers'])$(id).checked=d[id]
@@ -1457,6 +1488,9 @@ $('help').addEventListener('click',()=>{
  b.textContent='Try Assembly V2 · Three walnut hexagons'
  b.onclick=()=>{$('modal').close();startWorkshop(null,true)}
  $('content').querySelector('h2').after(b)
+ const photoTip=document.createElement('p')
+ photoTip.textContent='Shape → Import image turns brightness into tile heights. Drag the crop to frame a detail and use Tiles to preview it. For Adaptive Voronoi, switch on Show image beneath grid in Draw → Density to follow the original contours.'
+ b.before(photoTip)
 })
 function capReady(){
  capLoading=false
@@ -1774,6 +1808,7 @@ function failed(){
 }
 worker.onerror=failed
 worker.onmessage=({data:result})=>{
+ if(result.mode==='image')return photo.receive(result)
  if(typeof result.id==='string'&&result.id.startsWith('walk:')){
   workshop?.receive(result)
   return
@@ -1849,7 +1884,7 @@ worker.onmessage=({data:result})=>{
  }
 }
 window.addEventListener('keydown',e=>{
- if($('saveDialog').open||$('reliefReview').open){
+ if($('saveDialog').open||$('reliefReview').open||$('imageDialog').open){
   if((e.ctrlKey||e.metaKey)&&['s','o'].includes(e.key.toLowerCase()))e.preventDefault()
   return
  }
@@ -1885,19 +1920,19 @@ $('help').addEventListener('click',()=>{
  $('content').querySelector('h2').after(b)
  if(d.relief?.field){
   const p=document.createElement('p')
-  p.textContent='In Adaptive Voronoi, open Density beside the drawing tools. Use Denser for smaller tiles or Less dense for larger ones. Lift and paint again to layer strokes. Pick 1 step for control or 3 steps to build up detail quickly. Fine snaps to a single point. Use [ and ] to resize or hold Alt to reverse the brush. Clear area or right-drag restores automatic spacing. Undo reverses one stroke. For 3D prints, Shape → Limit density for printing checks walls, joints and IDs as you add detail to existing tiles. Turn it off for artwork. Export checks your final design either way.'
+  p.textContent='In Adaptive Voronoi, open Density beside the drawing tools. Use Denser for smaller tiles or Less dense for larger ones. Lift and paint again to layer strokes. Pick 1 step for control or 3 steps to build up detail quickly. Fine snaps to a single point. Use [ and ] to resize or hold Alt to reverse the brush. Clear area or right-drag restores automatic spacing. Undo reverses one stroke. For 3D prints, Shape → Keep room for joints checks walls and connections as you add detail to existing tiles. Turn it off for artwork. Export checks your final design either way.'
   b.before(p)
  }
 })
 const badge=document.querySelector('.localReview')
-if(badge?.textContent.endsWith('08g')){
+if(badge?.textContent.endsWith('09')){
  const launch=document.createElement('button')
  launch.className='localReview'
- launch.title='Compare Voronoi spacing'
- launch.setAttribute('aria-label','Local review 08g · Compare Voronoi spacing')
+ launch.setAttribute('aria-label','Local review 09 · Import image')
  launch.append(...badge.childNodes)
  badge.replaceWith(launch)
- launch.onclick=compare
+ launch.title='Import image'
+ launch.onclick=photo.open
  const view=location.hash
  if(!location.search&&!defaults&&(view==='#compare'||view==='#layouts'||brushReview)){
   try{window.history.replaceState(null,'',location.href.split('#')[0])}catch{}

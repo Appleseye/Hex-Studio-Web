@@ -40,7 +40,7 @@ for(const file of ['style.css','app.js']){
  html=html.replace(file,publish(file))
 }
 if(process.argv.includes('--local')){
- const label='V6.5 · 08g'
+ const label='V6.5 · 09'
  html=html.replace('<title>Hex Studio · V6.5</title>','<title>Local review '+label+' · Hex Studio</title>')
   .replace('<span class="version">V6.5</span>','<span class="localReview">Local review<b>'+label+'</b></span>')
 }

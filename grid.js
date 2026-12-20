@@ -126,6 +126,7 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
  const ctx=canvas.getContext('2d')
  let unit=50,x=0,y=0,drag,tool='Draw',parts=[],selected,layout,settings,framed
  const ink=densityOverlay(canvas)
+ let reference
  let density={radius:1.5,mode:'more',strength:1}
  function cancelDensity(){
   if(drag?.tool==='Density')drag=null
@@ -135,8 +136,11 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
  // At extreme zoom on large displays keep the visible area inside the
  // scatter and the working set small enough to reuse the same faces.
  function minZoom(){
-  if(settings?.relief?.field!==3)return minGridUnit
-  return Math.max(minGridUnit,Math.max(w(),h())/(2*scatterExtent-8),Math.sqrt(w()*h()/17000))
+  // Let large imports fit on a phone without drawing an unbounded grid.
+  // Keep the original zoom floor for ordinary sketches.
+  const floor=settings?.image||settings?.relief?.image?Math.max(3,Math.sqrt(w()*h()/18000)):minGridUnit
+  if(settings?.relief?.field!==3)return floor
+  return Math.max(floor,Math.max(w(),h())/(2*scatterExtent-8),Math.sqrt(w()*h()/17000))
  }
  function fit(){
   cancelDensity()
@@ -147,10 +151,11 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
    return periodic(layout,settings)||layout==='weave'?profile(layout,t,1,settings).points.map(([a,b])=>[x+a,y+b]):[[x,y]]
   }),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
   const compact=getComputedStyle(canvas.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
-  const margin=settings?.relief?.field?(compact?192:224):(compact?98:155)
-  unit=Math.min(85,Math.max(minGridUnit,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2)),Math.max(minGridUnit,(h()-margin)/(Math.max(...ys)-Math.min(...ys)+1.2)))
+  const extra=settings?.relief?.image?35:0
+  const margin=settings?.relief?.field?(compact?192:224)+extra:(compact?98:155)
+  unit=Math.max(minZoom(),Math.min(85,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2),(h()-margin)/(Math.max(...ys)-Math.min(...ys)+1.2)))
   x=-(Math.max(...xs)+Math.min(...xs))*unit/2;y=(Math.max(...ys)+Math.min(...ys))*unit/2
-  if(settings?.relief?.field)y+=compact?58:64
+  if(settings?.relief?.field)y+=(compact?58:64)+extra/2
   paint()
   framed={x,y,unit,w:w(),h:h()}
  }
@@ -228,8 +233,8 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
      backdrop={motif,layer,unit,x,y,w:w(),h:h()}
     }
     ctx.resetTransform();ctx.drawImage(layer,0,0);ctx.setTransform(transform)
-   }else if(unit>=minGridUnit)drawField(ctx)
-  }else if(strip&&unit>=minGridUnit){
+   }else drawField(ctx)
+  }else if(strip){
    ctx.strokeStyle='#39313a'
    for(let r=-200;r<=200;r++){
     if(Math.abs(r*unit*stripHeight/2+y)>h()/2+2*unit)continue
@@ -240,7 +245,7 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
      ctx.save();ctx.translate(u,-v);ctx.stroke(stripPath(t));ctx.restore()
     }
    }
-  }else if(weave&&unit>=minGridUnit){
+  }else if(weave){
    ctx.strokeStyle='#39313a'
    const firstRow=Math.max(-200,Math.floor((-h()/2-y-unit)*Math.sqrt(3)/unit))
    for(let r=firstRow;r<=200&&r*unit/Math.sqrt(3)+y<h()/2+unit;r++){
@@ -249,7 +254,7 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
      ctx.save();ctx.translate(q*unit,r*unit/Math.sqrt(3));ctx.stroke(weave[1+weaveKind(r)]);ctx.restore()
     }
    }
-  }else if(unit>=minGridUnit){
+  }else{
    ctx.strokeStyle='#39313a'
    for(const offset of layout==='mixed'?[0,.5]:[0]){
     for(let q=-200+offset;q<=200;q++){
@@ -301,6 +306,20 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
     ctx.fillText(t.i+1,0,0,span*(hex===small?.35:.8))
    }
    if(t.height!=null&&span>=14)ctx.fillRect(-2,span*(t.n===3?.15:hex===small?.2:.3),4,4)
+   ctx.restore()
+  }
+  if(tool==='Density'&&reference&&settings.relief?.image){
+   const [l,t,sx,sy]=settings.relief.image.frame
+   ctx.save()
+   ctx.globalAlpha=.87
+   ctx.drawImage(reference,l*unit,-t*unit,sx*unit,sy*unit)
+   ctx.globalAlpha=1
+   ctx.strokeStyle='#17141ba0'
+   ctx.lineWidth=clamp(unit/24,.45,1)
+   for(const t of parts){
+    const [a,b]=xy(t,unit,layout,settings)
+    ctx.save();ctx.translate(a,-b);ctx.stroke(motifPath(t));ctx.restore()
+   }
    ctx.restore()
   }
   // Stroke once above all fills so neighboring tiles cannot cover half an edge.
@@ -496,6 +515,8 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
  }).observe(canvas)
  return {
   fit,zoom,
+  trace:canvas=>{reference=canvas;paint()},
+  tracing:image=>!!reference&&image?.pixels===settings?.relief?.image?.pixels,
   setBrush:({radius,mode,strength})=>{
    if(!Number.isFinite(radius)||radius<=0)return
    if(radius===density.radius&&mode===density.mode&&strength===density.strength)return
@@ -508,6 +529,7 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
    if(redraw)paint()
   },
   update:(data,k)=>{
+   if(reference&&settings?.relief?.image?.pixels!==data.relief?.image?.pixels)reference=null
    if(layout!==data.layout||settings?.relief!==data.relief){
     cancelDensity();drag=null;cursor=null
    }

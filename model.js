@@ -1,4 +1,5 @@
 import {buildFields} from './settings.js'
+import {imageOf,imageSampler,validImage,cellValue,toneValue} from './heightmap.js'
 import {inRange,tileLimit} from './free-field.js'
 import {engravingProfile} from './engraving.js'
 import {machines} from './cnc-space.js'
@@ -178,7 +179,7 @@ export function miniPrint(d){
 // File schema is shared by custom designs and presets. Never infer it from a study.
 const designFields=new Set([
  ...buildFields,...Object.keys(limits),'schema_version','name','pattern','palette','fluted','numbers',
- 'bevel_enabled','bevelPaused','tiles','increment','printSize','levels','layout'
+ 'bevel_enabled','bevelPaused','tiles','increment','printSize','levels','layout','image','contrast','inverted'
 ])
 // Old saved files assumed a fixed 6 mm cap. Only migrate at the file/storage boundary.
 export function restoreDesign(input){
@@ -226,7 +227,11 @@ export function validate(d){
   if(d.seed!==undefined)check(Number.isInteger(d.seed)&&d.seed>=1&&d.seed<2147483647)
   if(d.irregularity!==undefined)check(Number.isFinite(d.irregularity)&&d.irregularity>=0&&d.irregularity<=100)
  }
- check(typeof d.name==='string'&&d.name.trim()&&d.name.length<=80&&(patterns.includes(d.pattern)||d.relief&&d.pattern==='Terrain')&&typeof d.palette==='string'&&Object.hasOwn(palettes,d.palette))
+ check(d.image===undefined||!d.relief&&validImage(d.image))
+ const image=imageOf(d)
+ check(d.contrast===undefined||image&&Number.isInteger(d.contrast)&&d.contrast>=25&&d.contrast<=250)
+ check(d.inverted===undefined||image&&typeof d.inverted==='boolean')
+ check(typeof d.name==='string'&&d.name.trim()&&d.name.length<=80&&(patterns.includes(d.pattern)||d.relief&&!image&&d.pattern==='Terrain'||image&&d.pattern==='Image')&&typeof d.palette==='string'&&Object.hasOwn(palettes,d.palette))
  for(const [k,[a,b]] of Object.entries(ranges(d)))check(Number.isFinite(d[k])&&d[k]>=a&&d[k]<=b)
  for(const k of ['numbers','bevel_enabled','fluted'])check(typeof d[k]==='boolean')
  check(d.width>=minWidth(d.layout,d))
@@ -256,7 +261,7 @@ export const xy=({q,r},w,layout,settings)=>periodic(layout,settings)?periodic(la
 export const rad=a=>a*Math.PI/180
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 export const gradientPalette=name=>palettes[name].length>1
-function blend(stops,f){
+export function blend(stops,f){
  const u=clamp(f,0,1)*(stops.length-1),i=Math.min(Math.floor(u),stops.length-2)
  const a=parseInt(stops[i].slice(1),16),b=parseInt(stops[i+1].slice(1),16)
  return '#'+[16,8,0].map(shift=>{
@@ -279,6 +284,7 @@ export function heightLevels({minimum,maximum,levels,increment}){
 }
 export function resolve(d){
  const bands=heightLevels(d)
+ const read=d.pattern==='Image'&&imageSampler(imageOf(d))
  const terrain=d.relief?.field?periodic(d.layout,d).elevation:t=>d.relief.heights[reliefIndex(t)]
  const {tiles,width,minimum,maximum,phase,angle,wavelength,pattern,step}=d
  const ids=new Map(tiles.map((t,i)=>[key(t),i])),edges=[]
@@ -291,7 +297,9 @@ export function resolve(d){
  const parts=tiles.map((t,i)=>{
   const [X,Y]=coords[i],x=X-cx,y=Y-cy,p=rad(phase),u=along[i]-cx*Math.cos(rad(angle))-cy*Math.sin(rad(angle)),v=y*Math.cos(rad(angle))-x*Math.sin(rad(angle))
   const radius=Math.hypot(x,y)
-  const f=pattern==='Terrain'?terrain(t):{Spiral:radius>1e-6?.5+.5*Math.sin(k*radius-2*Math.atan2(y,x)+p):.5,
+  const shape=profile(d.layout,t,width,d)
+  const f=read?toneValue(d,cellValue(read,X/width,Y/width,shape.points,width)):
+   pattern==='Terrain'?terrain(t):{Spiral:radius>1e-6?.5+.5*Math.sin(k*radius-2*Math.atan2(y,x)+p):.5,
    Dunes:.5+.5*Math.cos(k*u+p+1.45*Math.sin(k*v*.67)),Ripple:.5+.5*Math.cos(k*radius+p),
    Tide:.5+.5*Math.sin(p+k*along[i]),Gradient:span>1e-9?(along[i]-lo)/span:.5,
    Crown:1-rr[i]/maxRadius,Level:0,Staircase:1-i/Math.max(1,n-1),Sculpted:[1,2/3,5/12,19/24,1/8,7/24,0][i%7]}[pattern]
@@ -301,7 +309,6 @@ export function resolve(d){
   else if(step)h=minimum+Math.round((h-minimum)/step)*step
   h=t.height??+clamp(h,minimum,maximum).toFixed(4)
   const sides=[]
-  const shape=profile(d.layout,t,width,d)
   // Voronoi connection selection below uses the actual edge indices.
   if(d.layout!=='voronoi')neighborOffsets(d,t,shape).forEach(([q,r],s)=>{
    const j=ids.get([t.q+q,t.r+r].join(','))
@@ -350,7 +357,7 @@ export function resolve(d){
   joint.integrated=true
  }
  const buildField=stockIssue?(stockIssue.h<=d.bevel_height?'r-bevel_height':'r-bevel_width'):d.method==='panel'?'r-width':'r-minimum'
- return {parts,edges:links,joint,buildIssue,buildField,layout:d.layout,seed:d.seed,irregularity:d.irregularity,...(d.relief&&{relief:d.relief})}
+ return {parts,edges:links,joint,buildIssue,buildField,layout:d.layout,seed:d.seed,irregularity:d.irregularity,...(d.relief&&{relief:d.relief}),...(d.image&&{image:d.image})}
 }
 
 export function meshKey(d,t){

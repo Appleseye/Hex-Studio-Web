@@ -37,6 +37,7 @@
       <button id="clearAllDensity" title="Restore automatic spacing across the whole drawing" disabled>Clear all</button>
       <button id="finishBrush" title="Return to the previous tool">Done</button>
      </div>
+     <button id="traceImage" aria-pressed="false" hidden>Show image beneath grid</button>
     </div>
    </div>
    <output id="densityNote" role="status" hidden></output>
@@ -164,6 +165,10 @@
    </div>
    <div id="individual" hidden><div class="row"><b id="tileName"></b><button id="resetTile">Use pattern</button><button id="deselect" title="Deselect"><i data-lucide="x"></i></button></div><div id="height"></div></div>
    <div id="shapePanel">
+    <button id="importImage" aria-haspopup="dialog" aria-controls="imageDialog">
+     <svg viewBox="0 0 38 26" aria-hidden="true"><path d="M1 23 13 8 19 16 24 10 37 23Z" fill="currentColor"/><path d="M6 24 13 15 20 24M19 24 24 17 31 24" fill="none" stroke="#efdcc4" stroke-width="1.6"/><circle cx="26" cy="5" r="3" fill="currentColor"/></svg>
+     <span>Import image</span><span aria-hidden="true">→</span>
+    </button>
     <label id="metricSnapRow" class="row">Slider snap<select id="metricSnap"><option value="0">Off</option><option value="0.1">0.1 mm</option><option value="0.5">0.5 mm</option><option value="1">1 mm</option><option value="2">2 mm</option><option value="5">5 mm</option><option value="10">10 mm</option></select></label>
     <label id="snapRow" class="row" hidden>Slider snap<select id="inchSnap"><option value="16">1/16 in</option><option value="8">1/8 in</option><option value="0">Off</option></select></label>
     <div id="sizing"></div>
@@ -178,6 +183,9 @@
      <small id="legacyField" hidden>This design keeps its original square grid. Choose a study or Blank to paint density on a continuous grid.</small>
     </div>
     <label class="row" for="pattern">Height pattern</label><select id="pattern"></select>
+    <div id="imageTone" hidden>
+     <label class="toggle">Invert heights<input type="checkbox" id="invertHeights"></label>
+    </div>
     <div id="bounds"></div>
     <section id="distribution">
      <small>Height distribution</small>
@@ -428,6 +436,48 @@
   <small>Drag to orbit · Tap a part for its ID</small>
  </div>
 </dialog>
+<dialog id="imageDialog" aria-labelledby="imageTitle">
+ <div class="imageHead"><h2 id="imageTitle">Image relief</h2><button id="imageClose" aria-label="Close image import"><i data-lucide="x"></i></button></div>
+ <input id="imageFile" type="file" hidden accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp">
+ <div id="imageStart">
+  <button id="imageChoose" autofocus>
+   <svg aria-hidden="true" viewBox="0 0 150 72"><circle cx="104" cy="17" r="12" fill="#e39862"/><path fill="#bc6a4b" d="M4 64 50 5 96 64Z"/><path fill="#733e3a" d="M47 64 91 24 138 64Z"/><path fill="#394d49" d="M72 64 115 35 148 64Z"/><path stroke="#fbedd6" fill="none" d="M14 64 50 19 71 45M26 64 50 33 64 51M38 64 50 48 56 56"/></svg>
+   <strong>Choose an image</strong><span>or drop a JPG, PNG or WebP here</span>
+  </button>
+  <button id="imageReuse" hidden>Reuse this design’s crop</button>
+  <p>Turn light and dark areas into raised and recessed tiles. Use a photograph, illustration or grayscale height map.</p>
+ </div>
+ <div id="imageEditor" hidden>
+  <div class="imageStage">
+   <div class="imageModes" role="group" aria-label="Preview">
+    <button id="showCrop" aria-pressed="true">Crop</button>
+    <button id="showTiles" aria-pressed="false">Tiles</button>
+   </div>
+   <div class="imageViewport"><canvas id="imageCanvas" tabindex="0" aria-label="Image crop. Drag or use arrow keys to reposition."></canvas></div>
+   <div class="imageFoot"><button id="imageReplace">Change image</button><span id="imageTip"></span></div>
+  </div>
+  <div class="imageParams">
+   <label for="imageLayout">Layout</label><select id="imageLayout"></select>
+   <div class="imageCount"><label for="imageCount">Tiles</label><input type="number" id="imageCount" min="16" max="2048" step="1" value="256"></div>
+   <input id="imageAmount" type="range" min="4" max="45.26" step="0.01" aria-label="Tile count">
+   <small id="imageAdaptive" hidden>Detail attracts more tiles. Leave room below 2,048 to paint more in Draw → Density.</small>
+   <div class="imagePair">
+    <label for="imageRatio">Crop</label><select id="imageRatio"><option value="0">Original</option><option value="1">Square</option><option value="0.75">Portrait 3 ∶ 4</option><option value="1.3333333333">Landscape 4 ∶ 3</option><option value="1.7777777778">Wide 16 ∶ 9</option></select>
+   </div>
+   <label for="imageZoom">Zoom <output for="imageZoom" id="zoomText"></output></label>
+   <input type="range" id="imageZoom" min="100" max="400" value="100">
+   <label for="imageContrast">Contrast <output for="imageContrast" id="contrastText"></output></label>
+   <input type="range" id="imageContrast" min="25" max="250" value="100">
+   <label class="toggle">Invert heights<input type="checkbox" id="imageInvert"></label>
+   <small id="imagePolarity"></small>
+  </div>
+ </div>
+ <div id="imageError" role="alert" hidden></div>
+ <div class="imageActions">
+  <small>Processed on this device. Saved designs and kits include a small grayscale copy of the crop.</small>
+  <button id="imageCancel">Cancel</button><button id="makeImage" class="primary" hidden>Create new relief</button>
+ </div>
+</dialog>
 <dialog id="reliefReview" aria-labelledby="reliefTitle">
  <div class="rrHead">
   <div>
@@ -477,7 +527,7 @@
  </div>
  <div id="saveList" aria-label="Saved versions"></div>
  <div class="saveFoot" id="saveFoot">Versions stay in this browser. Download a <b>.hex.json</b> file for a backup or another device.</div>
- <div class="saveFoot" id="openFoot" hidden>Versions stay in this browser. Choose <b>Browse files</b> to open a <b>.hex.json</b> design from your device.</div>
+  <div class="saveFoot" id="openFoot" hidden>Browse files opens a <b>.hex.json</b> design. <button id="openImage">Import an image instead</button></div>
 </dialog>
 <dialog id="library" aria-labelledby="libTitle">
  <div class="libHead"><h2 id="libTitle">Choose a layout</h2><button id="libClose" aria-label="Close layouts"><i data-lucide="x"></i></button></div>
