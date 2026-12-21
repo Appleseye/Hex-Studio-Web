@@ -10,7 +10,7 @@ function clearance(nx,ny,strokes){
  return extent
 }
 
-function clip(poly,nx,ny,offset){
+export function clip(poly,nx,ny,offset){
  if(!poly.length)return poly
  const out=[]
  let [x,y]=poly.at(-1),a=x*nx+y*ny-offset

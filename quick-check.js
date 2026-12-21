@@ -8,6 +8,7 @@ import {inspectDesign} from './checks.js'
 import {imageDesign} from './image-design.js'
 import {encodePixels} from './heightmap.js'
 import {platePlan} from './plates.js'
+import {previewFilament} from './pla-preview.js'
 
 const start=performance.now()
 process.env.GOMAXPROCS='1'
@@ -20,7 +21,7 @@ try{
 const html=readFileSync('studio.html','utf8')
 const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1])
 assert.equal(ids.length,new Set(ids).size,'Duplicate studio control ID')
-for(const id of ['save','open','export','exportDialog','file','kit','plateNote','printMarks','enablePrintMarks'])
+for(const id of ['save','open','export','exportDialog','file','kit','plateNote','printMarks','enablePrintMarks','refinePLA','plaNote'])
  assert.ok(ids.includes(id),'Missing studio control '+id)
 
 await import('./versions.test.js')
@@ -38,5 +39,11 @@ for(const layout of ['hex','adaptive']){
  const ids=bins.flatMap(b=>b.items.map(p=>p.id))
  assert.deepEqual(ids.filter(Boolean).sort((a,b)=>a-b),data.parts.map(t=>t.i+1))
  assert.equal(ids.length,12+(data.joint.integrated?0:data.edges.length))
+ const [standard,reinforced]=previewFilament(d,data,bins)
+ assert.ok(standard.total>0&&reinforced.total>=standard.total)
+ for(const plan of [standard,reinforced]){
+  assert.equal(plan.keys>0,!data.joint.integrated)
+  assert.ok(Math.abs(plan.plates.reduce((sum,n)=>sum+n,0)-plan.total)<1e-6)
+ }
 }
 console.log('Local checks passed in '+Math.round(performance.now()-start)+' ms. Full suites run on GitHub.')

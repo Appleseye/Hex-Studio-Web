@@ -97,7 +97,9 @@ In **3D print → Export review**, choose **Download test fit** for two cropped 
 
 ### Print the kit
 
-Expand **PLA** under the printer to see estimated grams and meters per plate, including keys. The estimate samples cross sections of the generated models, retaining the solid skins and perimeters and applying sparse infill only to the remaining core. The ZIP includes the same figures in the build guide. The test plate and duplicate spare files are excluded.
+Expand **PLA** under the printer to see estimated grams and meters per plate. The quick estimate uses tile outlines, heights, hollow walls, bevels, joints and the actual plate contents. On very small tiles, the wall and joint volumes can overlap. Choose **Refine from 3D models** to sample the finished geometry. You can stop and resume while the design and printer stay the same.
+
+The PDF and ZIP use the latest completed estimate. Wait for **Detailed estimate** before downloading if you want the refined figures. The test plate and duplicate spare files are excluded.
 
 Both estimates assume 1.75 mm generic PLA at 1.24 g/cm³, 0.20 mm layers and 15% tile infill. **Standard** uses two walls, five top and three bottom layers and 15% key infill. **Reinforced** uses four walls, six top and bottom layers and solid keys. These estimates do not configure the slicer. Check sliced usage for your profile, supports, brims and purge.
 

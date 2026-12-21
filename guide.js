@@ -1523,7 +1523,7 @@ function printHandoff(d,{parts,edges,filament},{bins},add){
   [first,connection,edges.length?'Try the separate test fit from Export first. Use the same settings for the full set.':'Keep the part centered. Check the bed contact in the slicer.'],
   ['Build volume   /   '+stock,'The plan allows '+precise(d,margin)+' at the edges and '+precise(d,gap)+' between parts.',
    'Check purge lines, brims, clips and excluded areas in the slicer before printing.'],
-  filament?['PLA estimate   /   '+report(filament),'Standard uses 2 walls and 5 top / 3 bottom layers. Reinforced uses 4 walls and 6 top / 6 bottom.',
+  filament?[(filament[0].quick?'Quick PLA estimate':'PLA estimate')+'   /   '+report(filament),'Standard uses 2 walls and 5 top / 3 bottom layers. Reinforced uses 4 walls and 6 top / 6 bottom.',
    'Both use '+precise(d,.2)+' layers and 15% infill'+(loose?' with solid keys for Reinforced':'')+'. Excludes brims, supports and purge.']:
    ['Material check','Use the estimate for each plate in your slicer.','Include any extra filament needed for brims, supports and purge.']
  ]

@@ -3,7 +3,8 @@ import {screenCell} from './grid.js'
 import {gridBounds,panelKeys,previewGeometry} from './scene.js'
 import {Matrix4,Vector3} from 'three'
 import {edgeFactor,testPair,xy,key as tileKey,meshKey,miniPrint,minWidth} from './model.js'
-import {material,report} from './filament.js'
+import {material,report,filamentPlan} from './filament.js'
+import {previewFilament,previewSamples} from './pla-preview.js'
 import {printEnvelope,tabSpec} from './assembly.js'
 for(const study of Object.values(studies)){
  for(const tile of study.tiles){
@@ -400,9 +401,18 @@ import {encodePixels} from './heightmap.js'
   const ids=plan.bins.flatMap(b=>b.items.map(t=>t.id))
   assert.equal(ids.filter(id=>!id).length,data.joint.integrated?0:data.edges.length)
   assert.deepEqual(ids.filter(Boolean).sort((a,b)=>a-b),Array.from({length:count},(_,i)=>i+1))
+  const start=performance.now()
+  const estimates=previewFilament(d,data,plan.bins)
+  console.log(count,'photo tiles, PLA preview ms',Math.round(performance.now()-start))
+  for(const estimate of estimates){
+   assert.equal(estimate.keys>0,!data.joint.integrated)
+   assert.equal(estimate.plates.length,plan.bins.length)
+   assert.ok(estimate.plates.every(v=>Number.isFinite(v)&&v>0))
+   assert.ok(Math.abs(estimate.plates.reduce((a,b)=>a+b,0)-estimate.total)<1e-5)
+  }
   for(const bin of plan.bins)checkPlate(d,data,bin)
   if(count===256){
-   const pages=guidePages(d,data,plan)
+   const pages=guidePages(d,{...data,filament:estimates},plan)
    assert(pages.some(p=>p.svg.includes('#ffdfd5')))
    assert(pages.every(p=>!/NaN|undefined|Infinity/.test(p.svg)))
   }
@@ -419,6 +429,11 @@ await import('./worker.js')
  assert(guidePages(d,data,platePlan(d,data)).some(p=>p.svg.includes('#ffdfd5')))
  await globalThis.onmessage({data:{mode:'plates',id:11,d}})
  assert.equal(result.count,1,result.error)
+ assert.equal(result.detailed,false)
+ assert.ok(result.filament.every(p=>p.total>0&&p.keys===0))
+ const quick=result.filament
+ await globalThis.onmessage({data:{mode:'guide',id:11,d}})
+ assert(pdfText(result.file).includes('Quick PLA estimate / '+report(quick).replace(/ +/g,' ')))
  await globalThis.onmessage({data:{mode:'kit',id:11,d,stem:'Small-v001'}})
  assert(result.file,result.error)
  const paths=Object.keys(unzipSync(result.file))
@@ -469,9 +484,20 @@ await import('./worker.js')
  const low=miniPrint({...gallery('voronoi')[0],integrated:false,width:96,minimum:24,maximum:32})
  assert(Math.abs(low.maximum-low.minimum-(32-24)*low.width/96)<.0001)
  const data=resolve(d)
+ await globalThis.onmessage({data:{d,mode:'plates'}})
+ const quick=result.filament
  await globalThis.onmessage({data:{d,mode:'filament'}})
  assert(!result.error,result.error)
  const plans=result.filament
+ for(const [i,p] of plans.entries()){
+  assert(Math.abs(quick[i].total/p.total-1)<.05,'Miniature PLA total '+p.name)
+  assert(Math.abs(quick[i].keys/p.keys-1)<.02,'Loose key PLA '+p.name)
+ }
+ await globalThis.onmessage({data:{d:{...d,name:'Renamed'},mode:'plates'}})
+ assert.equal(result.detailed,true)
+ assert.deepEqual(result.filament,plans)
+ await globalThis.onmessage({data:{d,mode:'guide',quick:true}})
+ assert(pdfText(result.file).includes('Quick PLA estimate / '+report(quick).replace(/ +/g,' ')))
  for(const p of plans){
   assert(p.keys>0&&p.bodies>0)
   assert(Math.abs(p.plates.reduce((a,b)=>a+b,0)-p.total)<1e-6)
@@ -494,6 +520,8 @@ await import('./worker.js')
  const source=gallery('voronoi')[0]
  const oversize=validate({...source,width:1200,maximum:500,bed_x:256,bed_y:256})
  assert(platePlan(oversize,resolve(oversize)).large.length)
+ await globalThis.onmessage({data:{mode:'plates',d:oversize}})
+ assert(!result.filament)
  await globalThis.onmessage({data:{mode:'kit',d:{...source,width:1}}})
  assert.match(result.error,/walls/)
  assert.throws(()=>validate({...source,integrated:'yes'}))
@@ -523,6 +551,9 @@ await import('./worker.js')
   for(const t of [first,last]){
    const mesh=build(d,t),p=mesh.vertProperties
    closed(mesh)
+   const quick=previewSamples(d,{parts:[t],joint:data.joint}).tiles[0],stats=build.filament(mesh)
+   for(const [i,v] of stats.values.entries())assert(Math.abs(quick.values[i]/v-1)<.1,
+    'Built-in tab estimate '+layout+' tile '+t.i+' '+quick.values[i]+' vs '+v)
    for(const [i,{x,y,angle}] of seatLocations(t,1).entries()){
     const a=angle*Math.PI/180
     let reach=0
@@ -1484,9 +1515,12 @@ async function exportCustom(settings,name){
  const doc=validate(d),data=resolve(doc)
  const plan=doc.method==='panel'?sheetPlan(doc,data):doc.method==='print'?platePlan(doc,data):null
  if(doc.method==='print'){
-  await globalThis.onmessage({data:{d,mode:'filament'}})
-  assert(result.filament)
+  await globalThis.onmessage({data:{d,mode:'plates'}})
+  assert(result.filament&&!result.detailed)
   data.filament=result.filament
+  const detailed=filamentPlan(plan.bins,data.parts.map(t=>build.filament(build(doc,t))),
+   build.filament(build({...doc,resolvedKey:data.joint.id}),false))
+  for(const [i,p] of detailed.entries())assert(Math.abs(data.filament[i].total/p.total-1)<.03)
  }
  const out={}
  for(const inch of [true,false]){

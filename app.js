@@ -1459,52 +1459,53 @@ function reviewPlates(){
  },80)
  return plateReview
 }
-let filamentTimer,filamentRevision=-1,estimating=false
+let estimateJob=0,estimating=null
+function stopEstimate(){
+ if(!estimating)return
+ worker.postMessage({mode:'cancelEstimate'})
+ estimating=null
+}
 function requestFilament(valid){
  $('filament').hidden=!valid
- clearTimeout(filamentTimer)
- if(!valid||filamentRevision===rev)return
- // Measuring every slice of a photo can delay a requested kit. Only start
- // that optional work when the estimate is expanded for a large print.
- if(data.parts.length>64&&!$('filament').open){
-  $('plaTotal').textContent='Estimate PLA usage'
-  $('plaDetails').textContent=''
-  return
- }
- $('plaTotal').textContent='Estimating PLA…'
- $('plaDetails').textContent='Reading the printable parts and plate layout.'
- if(estimating||pending)return
- filamentTimer=setTimeout(()=>{
-  if($('review').hidden||$('filament').hidden||pending)return
-  estimating=true;filamentRevision=rev
-  worker.postMessage({id:rev,d,mode:'filament'})
- },250)
-}
-$('filament').ontoggle=()=>{
- if(!$('filament').open&&estimating&&data.parts.length>64&&exportDialog.open)worker.postMessage({mode:'cancelEstimate'})
- if(exportDialog.open&&!$('filament').hidden)requestFilament(true)
-}
-function showFilament(result){
- estimating=false
- if(result.cancelled){
-  filamentRevision=-1
-  if(exportDialog.open&&!$('filament').hidden)requestFilament(true)
-  return
- }
- if(result.id!==rev){
-  if(!$('review').hidden)review()
-  return
- }
- if(result.error){
-  $('plaTotal').textContent='PLA estimate unavailable'
-  $('plaDetails').textContent='Check the sliced plates for material usage.'
-  return
- }
- const [standard,reinforced]=result.filament
- $('plaTotal').textContent='PLA · Standard ~'+usage(standard.total)
- $('plaDetails').textContent=[...result.filament.map(p=>p.name+' ~'+usage(p.total)+(data.joint.integrated?' including tabs':'\nTiles '+usage(p.bodies)+'   /   Keys '+usage(p.keys))),
+ if(!valid||pending||guideLoading||estimating&&estimating.rev!==rev)stopEstimate()
+ if(!valid)return
+ const {filament,detailed,estimateError}=plateReview
+ const [standard,reinforced]=filament||[]
+ $('plaTotal').textContent=standard?'PLA · Standard ~'+usage(standard.total):'Estimate PLA usage'
+ $('refinePLA').hidden=detailed
+ $('refinePLA').disabled=!!pending||guideLoading
+ $('refinePLA').textContent=estimating?'Stop refinement':'Refine from 3D models'
+ $('plaNote').textContent=estimating?estimating.progress:estimateError?'Could not refine. Check usage in your slicer.':
+  detailed?'Detailed estimate from the 3D models.':standard?'Quick estimate from part dimensions. Refining large designs can take a few minutes.':'Check usage in your slicer or calculate from the 3D models.'
+ if(!standard||!$('filament').open){$('plaDetails').textContent='';return}
+ $('plaDetails').textContent=[...filament.map(p=>p.name+' ~'+usage(p.total)+(data.joint.integrated?' including tabs':data.edges.length?'\nTiles '+usage(p.bodies)+'   /   Keys '+usage(p.keys):'')),
   'Per plate · Standard / Reinforced\n'+standard.plates.map((v,i)=>String(i+1).padStart(2,'0')+'   '+usage(v)+'   /   '+usage(reinforced.plates[i])).join('\n'),
   assumptions(data.joint.integrated)].join('\n\n')
+}
+$('filament').ontoggle=()=>{
+ if(!$('filament').open)stopEstimate()
+ if(exportDialog.open&&!$('filament').hidden)requestFilament(true)
+}
+$('refinePLA').onclick=()=>{
+ if(estimating)stopEstimate()
+ else{
+  estimateJob++
+  estimating={id:'pla:'+estimateJob,rev,progress:'Sampling the 3D models…'}
+  worker.postMessage({id:estimating.id,d,mode:'filament'})
+ }
+ requestFilament(true)
+}
+function showFilament(result){
+ if(!estimating||result.id!==estimating.id||estimating.rev!==rev)return
+ if(result.mode==='estimateProgress'){
+  estimating.progress='Refining · '+result.done+' / '+result.total+' tiles'
+  $('plaNote').textContent=estimating.progress
+  return
+ }
+ estimating=null
+ if(result.filament)Object.assign(plateReview,{filament:result.filament,detailed:true})
+ plateReview.estimateError=!!result.error
+ requestFilament(true)
 }
 let capLoading=false,capView,startCorners=false
 let workshop
@@ -1579,8 +1580,7 @@ function benchReady(){
 const exportDialog=$('exportDialog')
 function closeReview(){
  clearTimeout(plateTimer)
- clearTimeout(filamentTimer)
- if(estimating)worker.postMessage({mode:'cancelEstimate'})
+ stopEstimate()
  if(plateReview?.waiting||plateReview?.error)plateReview=null
  $('filament').open=false
  $('review').hidden=true
@@ -1841,27 +1841,30 @@ $('testFit').onclick=()=>{
 }
 $('guide').onclick=()=>{
  exportNotice('')
+ stopEstimate()
  guideLoading=true
+ if(exportDialog.open&&!$('filament').hidden)requestFilament(true)
  $('guide').disabled=true
  $('guide').textContent='Preparing guide…'
- worker.postMessage({id:rev,d,mode:'guide',inch,aids:$('aids').checked,stem:filename()})
+ worker.postMessage({id:rev,d,mode:'guide',inch,quick:plateReview?.detailed===false,aids:$('aids').checked,stem:filename()})
 }
 function guideReady(){
  guideLoading=false
+ if(exportDialog.open&&!$('filament').hidden)requestFilament(true)
  $('guide').textContent='Download build guide PDF'
  $('guide').disabled=$('kit').disabled
 }
 $('kit').onclick=()=>{
  exportNotice('')
  pending=exportSnapshot();controls();$('kit').textContent=isCNC(d)?'Loading CAD engine…':'Building kit…';$('saved').textContent='Building export...'
- worker.postMessage({id:rev,d,mode:'kit',inch,aids:$('aids').checked,references:$('references').checked,stem:pending.file.slice(0,-4)})
+ worker.postMessage({id:rev,d,mode:'kit',inch,quick:plateReview?.detailed===false,aids:$('aids').checked,references:$('references').checked,stem:pending.file.slice(0,-4)})
 }
 function failed(){
  if(plateReview?.waiting)plateReview={id:rev,error:'Could not plan the print plates. Save your design and reload.'}
  scene?.keyFailure()
  workshop?.fail('Build unavailable. Save your design and reload.')
  assemblyReady();benchReady();capReady()
- estimating=false;filamentRevision=-1
+ estimating=null
  guideReady()
  previewBusy=previewStopping=false;queuedRevision=0;pending=null;$('saved').textContent='Geometry unavailable · Save your design';exportNotice('Could not build the mesh. Save your design and reload.',true);controls()
 }
@@ -1915,11 +1918,7 @@ worker.onmessage=({data:result})=>{
   $('bench').querySelector('iframe').srcdoc=result.html
   return
  }
- if(result.mode==='filament'){showFilament(result);return}
- if(result.mode==='estimateProgress'){
-  if(result.id===rev)$('plaTotal').textContent='Estimating PLA · '+result.done+' / '+result.total
-  return
- }
+ if(result.mode==='filament'||result.mode==='estimateProgress'){showFilament(result);return}
  if(result.mode==='guide'){
   guideReady()
   if(result.error){exportNotice(String(result.error).slice(0,220),true);return}
