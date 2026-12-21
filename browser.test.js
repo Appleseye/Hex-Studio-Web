@@ -830,6 +830,7 @@ try{
     assert.match(await el('printMarks').innerText(),/numbers are off/)
     const estimate=await el('plaTotal').textContent()
     assert.match(estimate,/PLA · Standard ~[\d.]+ g · [\d.]+ m/)
+    assert.match(await el('plaDetails').textContent(),/Per plate · Standard \/ Reinforced/)
     await click('plaTotal')
     await el('plaNote').filter({hasText:'Quick estimate'}).waitFor()
     assert.match(await el('plaDetails').innerText(),/Per plate · Standard \/ Reinforced/)

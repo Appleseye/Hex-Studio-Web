@@ -1459,7 +1459,7 @@ function reviewPlates(){
  },80)
  return plateReview
 }
-let estimateJob=0,estimating=null
+let estimateJob=0,estimating=null,displayedFilament
 function stopEstimate(){
  if(!estimating)return
  worker.postMessage({mode:'cancelEstimate'})
@@ -1477,14 +1477,20 @@ function requestFilament(valid){
  $('refinePLA').textContent=estimating?'Stop refinement':'Refine from 3D models'
  $('plaNote').textContent=estimating?estimating.progress:estimateError?'Could not refine. Check usage in your slicer.':
   detailed?'Detailed estimate from the 3D models.':standard?'Quick estimate from part dimensions. Refining large designs can take a few minutes.':'Check usage in your slicer or calculate from the 3D models.'
- if(!standard||!$('filament').open){$('plaDetails').textContent='';return}
+ // The browser dispatches <details> toggle after it reveals the content.
+ // Prepare the breakdown with the total so the first frame is complete.
+ if(displayedFilament===filament)return
+ displayedFilament=filament
+ if(!standard){$('plaDetails').textContent='';return}
  $('plaDetails').textContent=[...filament.map(p=>p.name+' ~'+usage(p.total)+(data.joint.integrated?' including tabs':data.edges.length?'\nTiles '+usage(p.bodies)+'   /   Keys '+usage(p.keys):'')),
   'Per plate · Standard / Reinforced\n'+standard.plates.map((v,i)=>String(i+1).padStart(2,'0')+'   '+usage(v)+'   /   '+usage(reinforced.plates[i])).join('\n'),
   assumptions(data.joint.integrated)].join('\n\n')
 }
 $('filament').ontoggle=()=>{
- if(!$('filament').open)stopEstimate()
- if(exportDialog.open&&!$('filament').hidden)requestFilament(true)
+ if(!$('filament').open&&estimating){
+  stopEstimate()
+  if(exportDialog.open&&!$('filament').hidden)requestFilament(true)
+ }
 }
 $('refinePLA').onclick=()=>{
  if(estimating)stopEstimate()
