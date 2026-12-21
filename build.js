@@ -122,7 +122,9 @@ if(review&&process.argv.includes('--local')&&process.env.HEX_REVIEW_DESIGN){
  const portable=!!path
  // Chrome file URLs cannot fetch adjacent weights. Load the two classic
  // scripts only when requested, or embed them for single-file copies.
- const depth={worker:depthWorker,...depthFiles}
+ // Use the same self-contained classic blob as the offline geometry worker.
+ // file:// origins cannot rely on module loading or a relative import base.
+ const depth={worker:depthWorker.replaceAll('import.meta.url','self.location.href'),...depthFiles}
  mkdirSync('local',{recursive:true})
  if(portable)depth.embedded={wasm:depthRuntime.toString('base64'),model:depthModel.toString('base64')}
  else for(const [key,bytes] of [['model',depthModel],['wasm',depthRuntime]]){

@@ -886,6 +886,8 @@ try{
  if(!offline&&suite!=='desktop'){
   const context=await browser.newContext({offline:true})
   page=await context.newPage()
+  const diagnostics=[]
+  page.on('console',m=>{if(/Depth unavailable/.test(m.text()))diagnostics.push(m.text().slice(0,480))})
   const engineRequests=[]
   page.on('request',request=>{if(/\/cnc-[a-f0-9]{12}\.js$/.test(request.url()))engineRequests.push(request.url())})
   page.on('pageerror',e=>errors.push(e.message))
@@ -900,7 +902,7 @@ try{
   await page.locator('#imageFile').setInputFiles(resolve('site/drift.jpg'))
   await page.locator('#imageSources [data-source="depth"]').click()
   await page.waitForFunction(()=>!document.getElementById('makeImage').disabled,undefined,{timeout:60000})
-  assert.match(await page.locator('#depthStatus').textContent(),/Depth is estimated/)
+  assert.match(await page.locator('#depthStatus').textContent(),/Depth is estimated/,'Offline depth: '+[...errors,...diagnostics].join(' '))
   await page.reload()
   await page.locator('#counts').waitFor()
   // The local launcher should only read the large offline engine on a STEP

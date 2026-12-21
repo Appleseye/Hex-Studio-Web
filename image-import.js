@@ -94,8 +94,9 @@ export function imageImport(worker,current,commit){
    const map=await photoDepth(source,job.signal,step=>{if(task===job){stage=step;sync()}})
    if(job!==task)return
    depth=map;task=null;schedule(0)
-  }catch{
+  }catch(e){
    if(job!==task)return
+   console.warn('Depth unavailable at '+stage,e.message)
    mode='brightness';failed=true;task=null;sync();draw()
   }finally{clearTimeout(timeout)}
  }

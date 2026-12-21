@@ -8,7 +8,7 @@ function sidecar(src,signal){
    script.remove()
    signal.removeEventListener('abort',finish)
    if(data&&!signal.aborted)resolve(data)
-   else reject(Error('Local depth engine unavailable'))
+   else reject(Error('Local depth asset unavailable: '+src))
   }
   script.onload=script.onerror=finish
   signal.addEventListener('abort',finish,{once:true})
@@ -43,14 +43,14 @@ export async function photoDepth(source,signal,progress){
   new URL('./depth-worker.js',import.meta.url)
  let worker
  try{
-  worker=new Worker(url,{type:'module'})
+  worker=new Worker(url,{type:local?'classic':'module'})
   const {bytes}=await new Promise((resolve,reject)=>{
-   const fail=()=>reject(Error('Could not run the depth model'))
+   const fail=event=>reject(Error(event?.message||'Could not run the depth worker'))
    signal.addEventListener('abort',fail,{once:true})
    worker.onerror=worker.onmessageerror=fail
    worker.onmessage=({data})=>{
     if(data.stage)progress(data.stage)
-    else if(data.error)fail()
+    else if(data.error)fail(data)
     else resolve(data)
    }
    worker.postMessage({rgba,local},[rgba.data.buffer])

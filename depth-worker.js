@@ -20,7 +20,6 @@ onmessage=async({data:{rgba,local}})=>{
   const result=await estimateDepth(rgba,model,wasm,()=>postMessage({stage:'estimating'}))
   postMessage(result,[result.bytes.buffer])
  }catch(e){
-  console.warn('Depth model unavailable',e)
-  postMessage({error:true})
+  postMessage({error:true,message:String(e.message||e).slice(0,320)})
  }
 }
