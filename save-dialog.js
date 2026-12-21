@@ -1,6 +1,7 @@
 import {restoreDesign,resolve} from './model.js'
 import {historyThumbnail} from './history-thumbnail.js'
 import {matchingVersion,snapshot,versionArchive} from './versions.js'
+import {designLimitMiB} from './settings.js'
 
 const stamp=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})
 function node(tag,cls,text){
@@ -172,7 +173,7 @@ export function saveDialog({draft,dimensions,persist,readDesign,download,restore
   let doc
   try{doc=await readDesign(f)}
   catch{
-   if(mine===token&&modal.open)problem('Choose a Hex Studio design file (.hex.json) no larger than 1 MB.')
+   if(mine===token&&modal.open)problem('Choose a Hex Studio design file (.hex.json) no larger than '+designLimitMiB+' MiB.')
    return
   }
   if(mine!==token)return

@@ -16,6 +16,22 @@ if(studioOnly){
 const libs=['three','manifold-3d','fflate','lucide','replicad','replicad-opencascadejs','@fontsource-variable/space-grotesk']
 const extraLibs=['flatbush','opentype.js'].map(n=>n+'\n'+readFileSync(join(dirname(fileURLToPath(import.meta.resolve('replicad'))),'../..',n,'LICENSE'),'utf8'))
 writeFileSync('dist/licenses.txt',extraLibs.join('\n\n')+'\n'+libs.map(n=>n+'\n'+readFileSync('node_modules/'+n+'/LICENSE','utf8')).join('\n\n'))
+const depthModel=readFileSync('depth-assets/depth-v2-small-u8.onnx')
+if(createHash('sha256').update(depthModel).digest('hex')!=='fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d')throw Error('Depth model checksum mismatch')
+const depthRuntime=readFileSync('node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm')
+const depthCredits=['README.md','Apache-2.0.txt','ort-LICENSE.txt'].map(file=>readFileSync('depth-assets/'+file,'utf8'))
+writeFileSync('dist/licenses.txt',[readFileSync('dist/licenses.txt','utf8'),...depthCredits].join('\n\n'))
+const depthWorker=(await build({entryPoints:['depth-worker.js'],format:'esm',bundle:true,minify:true,external:['node:*'],write:false})).outputFiles[0].text
+const depthFiles={}
+let webDepth=depthWorker
+for(const [key,file,bytes] of [['model','depth-small.onnx',depthModel],['wasm','depth-runtime.wasm',depthRuntime]]){
+ const hash=createHash('sha256').update(bytes).digest('hex').slice(0,12)
+ const name=file.replace('.', '.'+hash+'.')
+ if(!studioOnly||statSync('dist/'+name,{throwIfNoEntry:false})?.size!==bytes.length)writeFileSync('dist/'+name,bytes)
+ webDepth=webDepth.replace('./'+file,'./'+name)
+ depthFiles[key]='depth-'+hash+'.js'
+}
+writeFileSync('dist/depth-worker.js',webDepth)
 cpSync('node_modules/@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2','dist/display.woff2')
 cpSync('node_modules/manifold-3d/manifold.wasm','dist/manifold.wasm')
 if(!studioOnly)cpSync(stepPath,'dist/replicad_single.wasm')
@@ -44,9 +60,10 @@ versionDependency('step.js','replicad_single.wasm')
 versionDependency('worker.js','manifold.wasm')
 versionDependency('worker.js','./step.js')
 versionDependency('app.js','./worker.js')
+versionDependency('app.js','./depth-worker.js')
 versionDependency('style.css','display.woff2')
 const template=readFileSync('studio.html','utf8')
-const label='V6.5 · 09'
+const label='V6.5 · 09b'
 function localReview(html,version){
  return html.replace('<title>Hex Studio · V6.5</title>','<title>Local review '+version+' · Hex Studio</title>')
   .replace('<span class="version">V6.5</span>','<span class="localReview">Local review<b>'+version+'</b></span>')
@@ -103,14 +120,24 @@ if(review&&process.argv.includes('--local')&&process.env.HEX_REVIEW_DESIGN){
  // Keep the stable Chrome URL for drafts. The local copy reads its CNC engine
  // only for the first STEP export. Portable HTML files still embed everything.
  const portable=!!path
+ // Chrome file URLs cannot fetch adjacent weights. Load the two classic
+ // scripts only when requested, or embed them for single-file copies.
+ const depth={worker:depthWorker,...depthFiles}
+ mkdirSync('local',{recursive:true})
+ if(portable)depth.embedded={wasm:depthRuntime.toString('base64'),model:depthModel.toString('base64')}
+ else for(const [key,bytes] of [['model',depthModel],['wasm',depthRuntime]]){
+  const dest='local/'+depthFiles[key],prefix='document.currentScript.bytes="'
+  if(statSync(dest,{throwIfNoEntry:false})?.size!==prefix.length+4*Math.ceil(bytes.length/3)+2)
+   writeFileSync(dest,prefix+bytes.toString('base64')+'";')
+ }
  const step=portable?'globalThis.stepWasm=()=>decodeWasm("'+readFileSync(stepPath,'base64')+'");':'globalThis.localCAD=decodeWasm;'
  const page=template
   .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+readFileSync('site/style.css','utf8').replace('display.woff2',data('display.woff2','font/woff2'))+'</style>')
   .replaceAll('mark.svg',data('mark.svg','image/svg+xml'))
   .replace('<script type="module" src="app.js"></script>',()=>exampleData+'<script type="module">'+
+   'globalThis.hexDepth='+JSON.stringify(depth).replaceAll('<','\\u003c')+';'+
    (portable?'':'globalThis.localStepFile='+JSON.stringify(stepFile)+';')+
    'globalThis.offlineWorker=URL.createObjectURL(new Blob(['+JSON.stringify(decode+step+worker).replaceAll("<","\\u003c")+'],{type:"text/javascript"}));globalThis.thumbs='+JSON.stringify(Object.fromEntries(['Vortex','Caldera','Drift'].map(n=>[n,data(n.toLowerCase()+'.jpg','image/jpeg')])))+';globalThis.credits="'+data('licenses.txt','text/plain')+'";'+readFileSync('dist/app.js','utf8')+'</script>')
- mkdirSync('local',{recursive:true})
  const prefix='globalThis.localStepData="'
  if(!portable&&statSync('local/'+stepFile,{throwIfNoEntry:false})?.size!==prefix.length+4*Math.ceil(statSync(stepPath).size/3)+2){
   writeFileSync('local/'+stepFile,prefix+readFileSync(stepPath,'base64')+'";')

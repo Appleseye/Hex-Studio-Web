@@ -1,7 +1,7 @@
 import {restoreDesign,validate} from './model.js'
 import {isCNC} from './cam.js'
 
-import {layoutId,savedDesign,storagePrefix} from './settings.js'
+import {designLimitMiB,layoutId,savedDesign,storagePrefix} from './settings.js'
 const storage=storagePrefix+'design:v6'
 const draftKey=id=>storage+':layout:'+id
 // Local editor state belongs alongside the draft, outside portable design JSON.
@@ -14,7 +14,7 @@ function unpack(value){
 }
 const pack=(d,context)=>JSON.stringify(context?{...context,design:savedDesign(d)}:savedDesign(d))
 export async function readDesign(file){
- if(file.size>1048576)throw Error('File too large')
+ if(file.size>designLimitMiB*1024*1024)throw Error('File too large')
  return restoreDesign(JSON.parse(await file.text()))
 }
 export function designStorage(getStorage=()=>globalThis.localStorage){

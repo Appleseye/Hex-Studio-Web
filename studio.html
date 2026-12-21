@@ -184,6 +184,12 @@
     </div>
     <label class="row" for="pattern">Height pattern</label><select id="pattern"></select>
     <div id="imageTone" hidden>
+     <span class="row">Height source</span>
+     <div class="finishChoices" id="heightSources" role="group" aria-label="Height source">
+      <button data-source="brightness">Brightness</button><button data-source="blend">Blend</button><button data-source="depth">Depth</button>
+     </div>
+     <small id="sourceNote" role="status"></small>
+     <div id="mixField" hidden></div>
      <label class="toggle">Invert heights<input type="checkbox" id="invertHeights"></label>
     </div>
     <div id="bounds"></div>
@@ -449,7 +455,7 @@
    <strong>Choose an image</strong><span>or drop a JPG, PNG or WebP here</span>
   </button>
   <button id="imageReuse" hidden>Reuse this design’s crop</button>
-  <p>Turn light and dark areas into raised and recessed tiles. Use a photograph, illustration or grayscale height map.</p>
+  <p>Use brightness for artwork and height maps. For photos, try estimated depth or blend both to bring out detail.</p>
  </div>
  <div id="imageEditor" hidden>
   <div class="imageStage">
@@ -461,6 +467,17 @@
    <div class="imageFoot"><button id="imageReplace">Change image</button><span id="imageTip"></span></div>
   </div>
   <div class="imageParams">
+   <div class="sourceTitle">Height source</div>
+   <div id="imageSources" class="finishChoices" role="group" aria-label="Image height source">
+    <button data-source="brightness" aria-pressed="true"><canvas hidden aria-hidden="true"></canvas>Brightness</button>
+    <button data-source="blend" aria-pressed="false"><canvas hidden aria-hidden="true"></canvas>Blend</button>
+    <button data-source="depth" aria-pressed="false"><canvas hidden aria-hidden="true"></canvas>Depth</button>
+   </div>
+   <div id="imageMixRow" hidden>
+    <label for="imageMix">Depth share <output id="mixText" for="imageMix"></output></label>
+    <input type="range" id="imageMix" min="1" max="99" value="60">
+   </div>
+   <small id="depthStatus" role="status"></small>
    <label for="imageLayout">Layout</label><select id="imageLayout"></select>
    <div class="imageCount"><label for="imageCount">Tiles</label><input type="number" id="imageCount" min="16" max="2048" step="1" value="256"></div>
    <input id="imageAmount" type="range" min="4" max="45.26" step="0.01" aria-label="Tile count">
@@ -478,7 +495,7 @@
  </div>
  <div id="imageError" role="alert" hidden></div>
  <div class="imageActions">
-  <small>Processed on this device. Saved designs and kits include a small grayscale copy of the crop.</small>
+  <small>Processed on this device. Saved designs and kits include the grayscale crop and any estimated depth map.</small>
   <button id="imageCancel">Cancel</button><button id="makeImage" class="primary" hidden>Create new relief</button>
  </div>
 </dialog>

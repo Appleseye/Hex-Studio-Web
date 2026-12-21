@@ -1,4 +1,5 @@
-import {imageEdge,imageOf,encodePixels,toneValue} from './heightmap.js'
+import {imageEdge,imageOf,encodePixels,toneValue,mixValue} from './heightmap.js'
+import {photoDepth} from './photo-depth.js'
 import {layoutId} from './settings.js'
 import {blend,palettes,clamp} from './model.js'
 import {tileLimit} from './free-field.js'
@@ -41,7 +42,7 @@ async function decode(file){
  finally{URL.revokeObjectURL(url)}
 }
 
-function sampleCrop(source,{x,y,w,h}){
+export function sampleCrop(source,{x,y,w,h},depth){
  const k=imageEdge/Math.max(w,h)
  const canvas=surface(Math.max(1,Math.round(k*w)),Math.max(1,Math.round(k*h)))
  const ctx=canvas.getContext('2d')
@@ -50,9 +51,21 @@ function sampleCrop(source,{x,y,w,h}){
  const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data
  const bytes=new Uint8Array(rgba.length/4)
  for(let i=0,j=0;i<bytes.length;i++,j+=4)bytes[i]=Math.round(.2126*rgba[j]+.7152*rgba[j+1]+.0722*rgba[j+2])
- return {w:canvas.width,h:canvas.height,pixels:encodePixels(bytes)}
+ const raster={w:canvas.width,h:canvas.height,pixels:encodePixels(bytes)}
+ if(depth){
+  const u=depth.width/source.width,v=depth.height/source.height
+  ctx.drawImage(depth,x*u,y*v,w*u,h*v,0,0,canvas.width,canvas.height)
+  const map=ctx.getImageData(0,0,canvas.width,canvas.height).data
+  for(let i=0;i<bytes.length;i++)bytes[i]=map[4*i]
+  raster.depth=encodePixels(bytes)
+ }
+ return raster
 }
 
+export const sourceFor=mix=>mix===100?'depth':mix?'blend':'brightness'
+export const depthHint='Depth runs on this device. First use loads about 42 MB.'
+export const stageText=stage=>stage==='estimating'?'Estimating depth…':stage==='preparing'?'Preparing model…':'Loading depth model…'
+export const depthError='Couldn’t estimate depth. Try again or use Brightness.'
 export function imageImport(worker,current,commit){
  const $=id=>document.getElementById(id)
  const dialog=$('imageDialog'),canvas=$('imageCanvas'),ctx=canvas.getContext('2d')
@@ -63,19 +76,53 @@ export function imageImport(worker,current,commit){
  count.max=tileLimit
  amount.max=Math.ceil(Math.sqrt(tileLimit)*100)/100
  let source,crop,drag,result,tiles=true,timer,revision=0,readId=0,working=false,queued=false,loading=false
+ const mix=$('imageMix'),sources=$('imageSources'),status=$('depthStatus')
+ let depth,task,mode='brightness',stage,failed=false
+ const share=()=>mode==='depth'?100:mode==='blend'?+mix.value:0
+ function stopDepth(){
+  task?.abort()
+  task=null
+ }
+ async function chooseSource(next){
+  mode=next;tiles=true;failed=false
+  if(next==='brightness')stopDepth()
+  if(next==='brightness'||depth||task){sync();draw();return}
+  const job=task=new AbortController()
+  stage='loading';sync();draw()
+  const timeout=setTimeout(()=>job.abort(),120000)
+  try{
+   const map=await photoDepth(source,job.signal,step=>{if(task===job){stage=step;sync()}})
+   if(job!==task)return
+   depth=map;task=null;schedule(0)
+  }catch{
+   if(job!==task)return
+   mode='brightness';failed=true;task=null;sync();draw()
+  }finally{clearTimeout(timeout)}
+ }
+ for(const b of sources.children)b.onclick=()=>chooseSource(b.dataset.source)
+ mix.oninput=()=>{tiles=true;sync();draw()}
  function error(text=''){
   $('imageError').textContent=text
   $('imageError').hidden=!text
  }
  function sync(){
-  create.disabled=!result||loading||!count.validity.valid||!count.value
-  create.textContent=loading?'Reading…':!result&&working?'Mapping…':'Create new relief'
+  create.disabled=!result||loading||!!task||!count.validity.valid||!count.value
+  create.textContent=loading?'Reading…':task?'Estimating depth…':!result&&working?'Mapping…':'Create new relief'
+  for(const b of sources.children)b.setAttribute('aria-pressed',String(b.dataset.source===mode))
+  $('imageMixRow').hidden=mode!=='blend'
+  $('mixText').textContent=mix.value+'%'
+  status.setAttribute('aria-busy',String(!!task))
+  status.textContent=task?stageText(stage)+' Select Brightness to cancel.':failed?depthError:
+   !depth?depthHint:mode==='blend'?mix.value+'% depth · '+(100-mix.value)+'% brightness':
+   mode==='depth'?(invert.checked?'Farther':'Nearer')+' surfaces rise. Depth is estimated from the photo.':
+   invert.checked?'Darker areas rise, including shadows.':'Lighter areas rise, including reflections and highlights.'
   $('imageAdaptive').hidden=layout.value!=='adaptive'
-  for(const el of [amount,zoom,contrast])el.style.setProperty('--fill',100*(el.value-el.min)/(el.max-el.min)+'%')
+  for(const el of [amount,zoom,contrast,mix])el.style.setProperty('--fill',100*(el.value-el.min)/(el.max-el.min)+'%')
   amount.setAttribute('aria-valuetext',count.value+' tiles')
   $('zoomText').textContent=zoom.value+'%'
   $('contrastText').textContent=contrast.value+'%'
-  $('imagePolarity').textContent=invert.checked?'Black rises · White recedes':'White rises · Black recedes'
+  const labels=mode==='depth'?['Near rises · Far recedes','Far rises · Near recedes']:mode==='blend'?['Near and light rise','Far and dark rise']:['White rises · Black recedes','Black rises · White recedes']
+  $('imagePolarity').textContent=labels[+invert.checked]
  }
  function frame(){
   const a=+ratio.value||clamp(source.width/source.height,1/8,8)
@@ -93,11 +140,12 @@ export function imageImport(worker,current,commit){
  }
  function draw(){
   if(!dialog.open||!source)return
-  const show=tiles&&result&&!drag
+  const show=tiles&&result&&!drag&&!task
+  for(const thumb of sources.querySelectorAll('canvas'))thumb.hidden=!depth
   $('showCrop').setAttribute('aria-pressed',String(!tiles))
   $('showTiles').setAttribute('aria-pressed',String(tiles))
   canvas.classList.toggle('mosaic',!!show)
-  tip.textContent=show?result.faces.length+' tiles · Top view':drag?'Release to update':tiles?'Mapping tiles…':+zoom.value>100?'Drag to position':'Zoom or crop to reposition'
+  tip.textContent=show?result.faces.length+' tiles · Top view':task?'Estimating depth…':drag?'Release to update':tiles?'Mapping tiles…':+zoom.value>100?'Drag to position':'Zoom or crop to reposition'
   if(!show){
    const {x,y,w,h}=crop
    size(w,h)
@@ -109,16 +157,30 @@ export function imageImport(worker,current,commit){
    l=Math.min(l,x);r=Math.max(r,x);b=Math.min(b,y);t=Math.max(t,y)
   }
   const k=size(r-l,t-b)
-  ctx.setTransform(k,0,0,-k,-l*k,t*k)
   const tone={contrast:+contrast.value,inverted:invert.checked}
-  ctx.lineWidth=.6/k
-  ctx.strokeStyle='#27181a75'
-  for(const {points,value} of result.faces){
-   ctx.beginPath()
-   for(const [x,y] of points)ctx.lineTo(x,y)
-   ctx.closePath()
-   ctx.fillStyle=blend(palettes[result.doc.palette],toneValue(tone,value))
-   ctx.fill();ctx.stroke()
+  function paint(c,scale,weight,lines){
+   c.setTransform(scale,0,0,-scale,-l*scale,t*scale)
+   c.lineWidth=.6/scale
+   c.strokeStyle='#27181a75'
+   for(const {points,value,depth} of result.faces){
+    c.beginPath()
+    for(const [x,y] of points)c.lineTo(x,y)
+    c.closePath()
+    c.fillStyle=blend(palettes[result.doc.palette],toneValue(tone,mixValue(value,depth,weight)))
+    c.fill()
+    if(!lines)c.strokeStyle=c.fillStyle
+    c.stroke()
+   }
+  }
+  paint(ctx,k,share(),true)
+  if(depth)for(const button of sources.children){
+   const thumb=button.firstElementChild,s=Math.min(148/(r-l),104/(t-b))
+   const weight=button.dataset.source==='brightness'?0:button.dataset.source==='depth'?100:+mix.value
+   const key=[revision,tone.contrast,tone.inverted,weight].join('/')
+   if(thumb.dataset.preview===key)continue
+   thumb.dataset.preview=key
+   thumb.width=Math.ceil((r-l)*s);thumb.height=Math.ceil((t-b)*s)
+   paint(thumb.getContext('2d'),s,weight,false)
   }
  }
  // Coalesce edits while a large adaptive field is running. A result from
@@ -127,7 +189,7 @@ export function imageImport(worker,current,commit){
   if(working){queued=true;return}
   if(!dialog.open||!source||!count.validity.valid||!count.value)return
   try{
-   const raster=sampleCrop(source,crop)
+   const raster=sampleCrop(source,crop,depth)
    const options={layout:layout.value,count:+count.value}
    working=true
    worker.postMessage({mode:'image',id:revision,d:current(),photo:{raster,options}})
@@ -152,6 +214,11 @@ export function imageImport(worker,current,commit){
   sync()
  }
  function load(image,reuse=false){
+  stopDepth();failed=false
+  const previous=reuse&&imageOf(current())
+  depth=previous?.depth?fromCrop({...previous,pixels:previous.depth}):null
+  mode=depth?sourceFor(current().depthMix):'brightness'
+  mix.value=mode==='blend'?current().depthMix:60
   source=image;crop=drag=null
   $('imageStart').hidden=true
   editor.hidden=create.hidden=false
@@ -162,6 +229,7 @@ export function imageImport(worker,current,commit){
   invert.checked=reuse&&!!current().inverted
   tiles=true
   frame();schedule(0)
+  editor.querySelector('.imageParams').scrollTop=0
   $('showTiles').focus({preventScroll:true})
  }
  async function choose(file){
@@ -186,6 +254,7 @@ export function imageImport(worker,current,commit){
   dialog.showModal()
  }
  function release(){
+  stopDepth();depth=null
   revision++;readId++;queued=false
   clearTimeout(timer)
   source=crop=drag=result=null
@@ -238,6 +307,7 @@ export function imageImport(worker,current,commit){
  create.onclick=()=>{
   if(!result||create.disabled)return
   const doc={...result.doc,inverted:invert.checked,contrast:+contrast.value}
+  if(depth)doc.depthMix=share()
   dialog.close()
   commit(doc)
  }

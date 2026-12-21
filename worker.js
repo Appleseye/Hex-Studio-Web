@@ -91,11 +91,12 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   d=validate(d)
   if(mode==='image'){
    const doc=imageDesign(d,photo.raster,photo.options)
-   const read=imageSampler(imageOf(doc))
+   const image=imageOf(doc),read=imageSampler(image)
+   const depth=image.depth&&imageSampler(image,100)
    const faces=doc.tiles.map(t=>{
     const [x,y]=xy(t,1,doc.layout,doc)
     const {points}=profile(doc.layout,t,1,doc)
-    return {value:cellValue(read,x,y,points),points:points.map(([a,b])=>[a+x,b+y])}
+    return {value:cellValue(read,x,y,points),depth:depth&&cellValue(depth,x,y,points),points:points.map(([a,b])=>[a+x,b+y])}
    })
    return postMessage({mode,id,doc,faces})
   }

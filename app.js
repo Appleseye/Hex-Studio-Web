@@ -11,7 +11,8 @@ import {designStorage,readDesign} from './storage.js'
 import {newProject} from './versions.js'
 import {saveDialog} from './save-dialog.js'
 import {reliefReview} from './relief-review.js'
-import {imageImport,fromCrop} from './image-import.js'
+import {imageImport,fromCrop,sampleCrop,sourceFor,depthHint,depthError,stageText} from './image-import.js'
+import {photoDepth} from './photo-depth.js'
 import {imageOf} from './heightmap.js'
 import {adaptiveField,randomCells,spacingOf,densityStroke} from './relief-design.js'
 import {freeRelief,resample,brushSteps,maxDetail,tileLimit} from './free-field.js'
@@ -533,7 +534,7 @@ function renderStudies(){
  }
 }
 $('new').onclick=()=>{
- const {image,contrast,inverted,...blank}=d
+ const {image,contrast,inverted,depthMix,...blank}=d
  if(d.relief)blank.relief=freeRelief(d.relief.image?'Ridge':d.relief.source,d.relief.bias,d.relief.seed,d.relief.regularity)
  if(d.pattern==='Image')blank.pattern=d.relief?'Terrain':'Ripple'
  replace({...blank,name:'Untitled',tiles:[],step:0,levels:undefined,increment:undefined,printSize:undefined})
@@ -559,7 +560,7 @@ $('deselect').onclick=()=>select(null)
 $('resetTile').onclick=()=>{begin();remember();commitFootprint();chosen().forEach(t=>t.height=null);refresh()}
 $('restore').onclick=()=>{begin();remember();commitFootprint();d.tiles.forEach(t=>t.height=null);refresh()}
 function field(parent,k,label,step=1,unit='mm'){
- let [lo,hi]=k==='levels'?[2,24]:k==='contrast'?[25,250]:['irregularity','strength','bias','regularity'].includes(k)?[0,100]:limits[k]??[24,180]
+ let [lo,hi]=k==='levels'?[2,24]:k==='contrast'?[25,250]:k==='depthMix'?[1,99]:['irregularity','strength','bias','regularity'].includes(k)?[0,100]:limits[k]??[24,180]
  const div=document.createElement('div')
  div.className='field'
  div.innerHTML='<div class="row"><label for="r-'+k+'">'+label+'</label><div class="num"><input aria-label="'+label+' value" type="number">'+unit+'</div></div><input type="range" id="r-'+k+'">'
@@ -574,7 +575,7 @@ function field(parent,k,label,step=1,unit='mm'){
   if(!history.editing)begin()
   if(!Number.isFinite(v))return
   if(k==='minimum'&&d.pattern==='Level')d.maximum=Math.max(d.maximum,clamp(v,lo,hi))
-  v=clamp(k==='levels'||k==='contrast'?Math.round(v):v,lo,hi)
+  v=clamp(k==='levels'||k==='contrast'||k==='depthMix'?Math.round(v):v,lo,hi)
   if(k==='height'){commitFootprint();chosen().forEach(t=>t.height=v)}
   else if(k==='edge'||k==='width'){
    const factor=k==='edge'?edgeFactor(d,data.parts):1
@@ -793,6 +794,58 @@ const photo=imageImport(worker,()=>d,doc=>{
 $('importImage').onclick=photo.open
 $('openImage').onclick=()=>{$('saveDialog').close();photo.open()}
 $('invertHeights').onchange=()=>changeDesign('inverted',$('invertHeights').checked)
+field('mixField','depthMix','Depth share',1,'%')
+let depthJob,depthFailure,lastMix=60
+function cancelDepth(){
+ depthJob?.controller.abort()
+ depthJob=null
+}
+function syncSource(image){
+ if(depthJob&&(image!==depthJob.image||d.pattern!=='Image'))cancelDepth()
+ if(!image)return
+ const mode=depthJob?.mode??sourceFor(d.depthMix)
+ if(mode==='blend'&&d.depthMix>0&&d.depthMix<100)lastMix=d.depthMix
+ highlight('heightSources','source',mode)
+ $('mixField').hidden=mode!=='blend'||!!depthJob
+ const note=$('sourceNote')
+ note.setAttribute('aria-busy',String(!!depthJob))
+ note.textContent=depthJob?stageText(depthJob.stage)+' Select Brightness to cancel.':
+  image===depthFailure?depthError:!image.depth?depthHint+' Uses the saved grayscale crop.':
+  mode==='blend'?lastMix+'% depth · '+(100-lastMix)+'% brightness':
+  mode==='depth'?(d.inverted?'Farther':'Nearer')+' surfaces rise. Depth is estimated.':
+  d.inverted?'Darker areas rise.':'Lighter areas rise.'
+}
+for(const b of $('heightSources').children)b.onclick=async()=>{
+ const mode=b.dataset.source,image=imageOf(d)
+ if(!image)return
+ depthFailure=null
+ if(mode==='brightness'||image.depth){
+  cancelDepth()
+  const mix=mode==='brightness'?0:mode==='depth'?100:lastMix
+  if((d.depthMix??0)!==mix)changeDesign('depthMix',mix)
+  else syncSource(image)
+  return
+ }
+ if(depthJob){depthJob.mode=mode;syncSource(image);return}
+ // Old designs and brightness-only imports have just the saved crop.
+ // Adding a depth map here preserves every cell, override and painted mark.
+ const job=depthJob={controller:new AbortController(),image,mode}
+ const timeout=setTimeout(()=>job.controller.abort(),120000)
+ syncSource(image)
+ try{
+  const source=fromCrop(image)
+  const map=await photoDepth(source,job.controller.signal,stage=>{if(depthJob===job){job.stage=stage;syncSource(image)}})
+  if(job!==depthJob||image!==imageOf(d))return
+  const {depth}=sampleCrop(source,{x:0,y:0,w:image.w,h:image.h},map)
+  begin();remember()
+  const owner=d.relief??d
+  owner.image={...image,depth}
+  d.depthMix=job.mode==='depth'?100:lastMix
+  depthJob=null;refresh()
+ }catch{
+  if(job===depthJob){depthJob=null;depthFailure=image;syncSource(image)}
+ }finally{clearTimeout(timeout)}
+}
 field('imageTone','contrast','Contrast',1,'%')
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
@@ -1233,6 +1286,7 @@ function controls(){
  if(image&&!photoPattern)$('pattern').add(new Option('Image','Image'),0)
  if(!image)photoPattern?.remove()
  $('imageTone').hidden=d.pattern!=='Image'
+ syncSource(image)
  $('invertHeights').checked=!!d.inverted
  const terrain=$('pattern').querySelector('option[value="Terrain"]')
  if(d.relief&&!image){
@@ -1242,7 +1296,8 @@ function controls(){
  }else terrain?.remove()
  fields.bevel_width.div.querySelector('label').textContent=d.layout==='voronoi'?'Min. bevel width':'Bevel width'
  for(const [k,f] of Object.entries(fields))if(k!=='height'){
-  if(k==='bias'){if(map)f.set(map.bias)}
+  if(k==='depthMix')f.set(lastMix)
+  else if(k==='bias'){if(map)f.set(map.bias)}
   else if(k==='regularity'){if(map?.field===3)f.set(map.regularity)}
   else f.set(k==='edge'?d.width*edgeFactor(d,data.parts):d[k]??(k==='levels'?7:k==='contrast'?100:75))
  }
@@ -1538,7 +1593,7 @@ $('help').addEventListener('click',()=>{
  b.onclick=()=>{$('modal').close();startWorkshop(null,true)}
  $('content').querySelector('h2').after(b)
  const photoTip=document.createElement('p')
- photoTip.textContent='Shape → Import image turns brightness into tile heights. Drag the crop to frame a detail and use Tiles to preview it. For Adaptive Voronoi, switch on Show image beneath grid in Draw → Density to follow the original contours.'
+ photoTip.textContent='Shape → Import image maps brightness, estimated depth or a blend to tile heights. For height maps use Brightness. In Blend, raise Depth share to favor form over lighting. Change the mix later in Shape without moving the tiles. In Adaptive Voronoi, Draw → Density can show the original image beneath the grid.'
  b.before(photoTip)
 })
 function capReady(){
@@ -2002,10 +2057,10 @@ $('help').addEventListener('click',()=>{
  }
 })
 const badge=document.querySelector('.localReview')
-if(badge?.textContent.endsWith('09')){
+if(badge?.textContent.endsWith('09b')){
  const launch=document.createElement('button')
  launch.className='localReview'
- launch.setAttribute('aria-label','Local review 09 · Import image')
+ launch.setAttribute('aria-label','Local review 09b · Import image')
  launch.append(...badge.childNodes)
  badge.replaceWith(launch)
  launch.title='Import image'

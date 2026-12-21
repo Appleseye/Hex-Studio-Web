@@ -26,6 +26,7 @@ for(const id of ['save','open','export','exportDialog','file','kit','plateNote',
 
 await import('./versions.test.js')
 await import('./print-marks.test.js')
+await import('./depth-data.test.js')
 // Exercise the actual photo-to-plate path on a tiny generated gradient.
 const raster={w:8,h:8,pixels:encodePixels(Uint8Array.from({length:64},(_,i)=>4*i))}
 for(const layout of ['hex','adaptive']){

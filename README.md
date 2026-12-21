@@ -16,11 +16,19 @@ On your own open-back, saw-cut panels with automatic, flat or U-keys, choose **E
 
 ## Try a design
 
-**From a picture** — Open **Shape → Import image**. Choose a JPG, PNG or WebP, set the crop and drag to position it. Select any of the 13 layouts and switch between **Crop** and **Tiles** before choosing **Create new relief**. Light areas rise and dark areas recede. Invert the heights for a negative, or adjust contrast and the height range in Shape. This uses brightness, so shadows in a photo become low areas. A grayscale height map works directly.
+**From a picture** — Open **Shape → Import image**. Choose a JPG, PNG or WebP, set the crop and drag to position it. Select any of the 13 layouts and switch between **Crop** and **Tiles** before choosing **Create new relief**.
+
+| Height source | What rises | When to use it |
+| --- | --- | --- |
+| Brightness | Lighter pixels | Height maps, drawings and high-contrast photos |
+| Blend | A mix of depth and light | Start with 60% depth and 40% brightness for a portrait. Raise **Depth share** to soften shadows. |
+| Depth | Surfaces estimated to be closer to the camera | Emphasize the form of a subject against a busy background. Distances are estimates with no physical scale. |
+
+Try all three on the same crop. Change the mix later in **Shape**, invert the heights or adjust contrast. The tile positions, density edits and custom heights stay in place. Older designs can estimate depth from the saved grayscale crop. Import the original photo again for the full color input.
 
 **Adaptive Voronoi** concentrates tiles along changes in brightness. In **Draw → Density**, turn on **Show image beneath grid** to trace detail. Paint more or fewer cells, then clear a patch to return to automatic spacing. The crop stays fixed through those edits. Leave some of the 2,048 tiles available if you plan to add detail. To try another layout, choose **Import image → Reuse this design’s crop**. Each import starts a new design. Undo brings the previous one back.
 
-The picture stays in your browser. A portable design or manufacturing kit includes a grayscale copy of the crop up to 384 pixels on its longest side. Keep that in mind when sharing files.
+The picture stays in your browser. Choosing **Depth** or **Blend** loads about 42 MB on first use to run [Depth Anything V2 Small](depth-assets/README.md) on your device. Brightness works without it. A portable design or manufacturing kit includes a grayscale copy of the crop up to 384 pixels on its longest side and the depth map if generated. Keep that in mind when sharing files.
 
 **From a study**
 

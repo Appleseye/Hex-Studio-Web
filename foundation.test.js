@@ -4,7 +4,7 @@ import {cncCheck,cncIssue,cncSpace} from './cnc-space.js'
 import {resolve,validate,restoreDesign} from './model.js'
 import {applyJointChoice,historyFor} from './editor.js'
 import {kitPlan} from './folders.js'
-import {savedDesign} from './settings.js'
+import {designLimitMiB,savedDesign} from './settings.js'
 import {designStorage,readDesign} from './storage.js'
 import {inspectDesign,checkPlacement} from './checks.js'
 import {partsList} from './parts.js'
@@ -172,7 +172,7 @@ assert.equal(edits.lastEdit,'density')
 edits.remember()
 assert.equal(edits.lastEdit,undefined)
 await assert.rejects(readDesign(new Blob(['{}'])))
-await assert.rejects(readDesign({size:1048577}),/large/)
+await assert.rejects(readDesign({size:designLimitMiB*1024*1024+1}),/large/)
 assert.throws(()=>validate({...trio,width:-1}))
 assert.equal(restoreDesign({...trio,...panel,lid:'overlay'}).capStock,6)
 const db=new Map([['hexstudio:design:v6','{']])

@@ -2,6 +2,7 @@ import {layoutId} from './settings.js'
 import {screenCell} from './grid.js'
 import {freeRelief,inRange,tileLimit} from './free-field.js'
 import {key,neighborOffsets,profile,xy,gradientPalette,validate} from './model.js'
+import {validImage} from './heightmap.js'
 
 // Grow across actual shared edges, even for mixed tilings. Pick the next
 // boundary cell by rectangular distance so the visible mosaic follows the crop.
@@ -54,7 +55,8 @@ function fitFrame(d,ratio){
  return [(left+right-w)/2,(top+bottom+h)/2,w,h]
 }
 
-export function imageDesign(current,raster,{layout=layoutId(current),count=256,bias=100,contrast=100,inverted=false}={}){
+export function imageDesign(current,raster,{layout=layoutId(current),count=256,bias=100,contrast=100,inverted=false,depthMix=0}={}){
+ if(!validImage({...raster,frame:[0,0,1,1]}))throw Error('Check the image crop and depth map.')
  const ratio=raster.w/raster.h
  if(!Number.isInteger(count)||count<1||count>tileLimit||!Number.isFinite(ratio)||ratio<=0)throw Error('Check the tile count and crop.')
  const adaptive=layout==='adaptive',same=layout===layoutId(current)
@@ -62,6 +64,8 @@ export function imageDesign(current,raster,{layout=layoutId(current),count=256,b
  // overrides, legacy sizing or a previous image's points.
  const d={...current,pattern:'Image',name:'Image relief',step:0,contrast,inverted,tiles:[]}
  for(const k of ['layout','relief','image','seed','irregularity','increment','levels','printSize'])delete d[k]
+ if(raster.depth!==undefined||depthMix!==0)d.depthMix=depthMix
+ else delete d.depthMix
  d.schema_version=layout==='hex'?1:2
  if(layout!=='hex')d.layout=adaptive?'voronoi':layout
  if(!same)d.width=d.layout==='mixed'?96:d.layout==='voronoi'?64:48

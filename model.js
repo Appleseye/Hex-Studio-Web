@@ -165,7 +165,7 @@ export function miniPrint(d){
 // File schema is shared by custom designs and presets. Never infer it from a study.
 const designFields=new Set([
  ...buildFields,...Object.keys(limits),'schema_version','name','pattern','palette','fluted','numbers',
- 'bevel_enabled','bevelPaused','tiles','increment','printSize','levels','layout','image','contrast','inverted'
+ 'bevel_enabled','bevelPaused','tiles','increment','printSize','levels','layout','image','contrast','inverted','depthMix'
 ])
 // Old saved files assumed a fixed 6 mm cap. Only migrate at the file/storage boundary.
 export function restoreDesign(input){
@@ -215,6 +215,8 @@ export function validate(d){
  }
  check(d.image===undefined||!d.relief&&validImage(d.image))
  const image=imageOf(d)
+ check(d.depthMix===undefined||image&&Number.isInteger(d.depthMix)&&d.depthMix>=0&&d.depthMix<=100&&
+  (d.depthMix===0||image.depth!==undefined))
  check(d.contrast===undefined||image&&Number.isInteger(d.contrast)&&d.contrast>=25&&d.contrast<=250)
  check(d.inverted===undefined||image&&typeof d.inverted==='boolean')
  check(typeof d.name==='string'&&d.name.trim()&&d.name.length<=80&&(patterns.includes(d.pattern)||d.relief&&!image&&d.pattern==='Terrain'||image&&d.pattern==='Image')&&typeof d.palette==='string'&&Object.hasOwn(palettes,d.palette))
@@ -270,7 +272,7 @@ export function heightLevels({minimum,maximum,levels,increment}){
 }
 export function resolve(d){
  const bands=heightLevels(d)
- const read=d.pattern==='Image'&&imageSampler(imageOf(d))
+ const read=d.pattern==='Image'&&imageSampler(imageOf(d),d.depthMix)
  const terrain=d.relief?.field?periodic(d.layout,d).elevation:t=>d.relief.heights[reliefIndex(t)]
  const {tiles,width,minimum,maximum,phase,angle,wavelength,pattern,step}=d
  const ids=new Map(tiles.map((t,i)=>[key(t),i])),edges=[]

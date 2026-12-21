@@ -11,10 +11,12 @@ import {unpaintedStudies} from './legacy-studies.fixture.js'
 import {maxDetail} from './free-field.js'
 import {validate} from './model.js'
 
-const types={'.html':'text/html','.js':'text/javascript','.wasm':'application/wasm','.css':'text/css','.woff2':'font/woff2','.jpg':'image/jpeg','.svg':'image/svg+xml'}
+const types={'.html':'text/html','.js':'text/javascript','.wasm':'application/wasm','.onnx':'application/octet-stream','.css':'text/css','.woff2':'font/woff2','.jpg':'image/jpeg','.svg':'image/svg+xml'}
+let modelLoads=0
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname
  const file=path==='/'?'index.html':path.slice(1)
+ if(file.endsWith('.onnx'))modelLoads++
  if(!/^[\w.-]+$/.test(file)||!types[extname(file)])return res.writeHead(404).end()
  try{
   const bytes=await readFile(resolve('dist',file))
@@ -33,6 +35,7 @@ try{
  const url=offline?pathToFileURL(offline).href:'http://127.0.0.1:'+server.address().port+'/'
  browser=await chromium.launch({channel:process.platform==='win32'?'chrome':undefined,args:['--enable-unsafe-swiftshader','--renderer-process-limit=2']})
  const check=async mobile=>{
+  const initialLoads=modelLoads
   const context=await browser.newContext(mobile?{isMobile:true,hasTouch:true,viewport:{width:390,height:844}}:{viewport:{width:1280,height:820}})
   page=await context.newPage()
   page.setDefaultTimeout(10000)
@@ -762,11 +765,33 @@ try{
    await el('imageRatio').selectOption('1')
    await el('imageContrast').press('ArrowRight')
    await mapped()
+   const source=(id,name)=>tap(el(id).locator('[data-source="'+name+'"]'))
+   const preview=()=>el('imageCanvas').evaluate(c=>c.toDataURL())
+   assert.equal(modelLoads,initialLoads)
+   const light=await preview()
+   await source('imageSources','blend')
+   await page.waitForFunction(()=>!document.getElementById('makeImage').disabled,undefined,{timeout:60000})
+   assert.match(await el('depthStatus').textContent(),/60% depth/)
+   await el('imageMix').press('ArrowRight')
+   assert.match(await el('depthStatus').textContent(),/61% depth/)
+   const mixed=await preview()
+   await source('imageSources','depth')
+   assert.equal(new Set([light,mixed,await preview()]).size,3)
+   await source('imageSources','blend')
+   assert.equal(await preview()===mixed,true)
+   assert.equal(await el('imageSources').locator('canvas:visible').count(),3)
+   assert.ok(await el('imageSources').evaluate(x=>x.scrollWidth<=x.clientWidth+1))
    await tap(el('makeImage'))
    const count=async()=>parseInt(await el('counts').innerText())
    assert.equal(await count(),144)
    assert.equal(await el('pattern').inputValue(),'Image')
    assert.equal(await el('r-contrast').inputValue(),'101')
+   assert.equal(await el('r-depthMix').inputValue(),'61')
+   await source('heightSources','brightness')
+   assert.ok(await el('mixField').isHidden())
+   await source('heightSources','blend')
+   await el('r-depthMix').press('ArrowLeft')
+   assert.equal(await el('r-depthMix').inputValue(),'60')
    await el('pattern').selectOption('Ripple')
    assert(await el('imageTone').isHidden())
    await el('pattern').selectOption('Image')
@@ -788,7 +813,8 @@ try{
    await click('save')
    const bytes=await download('saveDownload')
    const saved=validate(JSON.parse(bytes.toString()))
-   assert.ok(saved.relief.image&&saved.relief.paint.length>0)
+   assert.ok(saved.relief.image.depth&&saved.relief.paint.length>0)
+   assert.equal(saved.depthMix,60)
    await click('new')
    assert.equal(await count(),0)
    await el('file').setInputFiles({name:'Picture.hex.json',mimeType:'application/json',buffer:bytes})
@@ -797,6 +823,8 @@ try{
    await tap(el('open'));await tap(el('openImage'));await tap(el('imageReuse'))
    await el('imageLayout').selectOption('hex')
    await mapped()
+   assert.match(await el('depthStatus').textContent(),/60% depth/)
+   assert.equal(modelLoads,initialLoads+(offline?0:1))
    await tap(el('makeImage'))
    assert.equal(await el('pattern').inputValue(),'Image')
    assert(await el('densityOption').isHidden())
@@ -869,6 +897,10 @@ try{
   assert.equal(await page.locator('#fallback').isVisible(),false)
   await page.locator('#importImage').click()
   await page.locator('#imageChoose').waitFor()
+  await page.locator('#imageFile').setInputFiles(resolve('site/drift.jpg'))
+  await page.locator('#imageSources [data-source="depth"]').click()
+  await page.waitForFunction(()=>!document.getElementById('makeImage').disabled,undefined,{timeout:60000})
+  assert.match(await page.locator('#depthStatus').textContent(),/Depth is estimated/)
   await page.reload()
   await page.locator('#counts').waitFor()
   // The local launcher should only read the large offline engine on a STEP
@@ -892,6 +924,10 @@ try{
  if(suite!=='desktop')await check(true)
  assert.deepEqual(errors,[])
 } catch(e){
+ if(process.env.GITHUB_ACTIONS){
+  const note=String(e.stack||e).slice(0,1200).replaceAll('%','%25').replaceAll('\r','%0D').replaceAll('\n','%0A')
+  console.log('::error file=browser.test.js::'+note)
+ }
  if(page&&!page.isClosed()){
   console.error(await page.locator('#checks').textContent({timeout:500}).catch(()=>''))
   if(out)await page.screenshot({path:resolve(out,'failure.png')})

@@ -18,8 +18,9 @@ export function savedDesign(d){
  return {...doc,bevel_enabled:true}
 }
 
-// Painted maps can hold thousands of tiny coordinate triples. Keep portable
-// designs under the same 1 MiB import limit, including the undoable base.
+// Allow two 384² maps alongside the painted field, its undoable base
+// and the tile overrides. The original photograph stays outside the file.
+export const designLimitMiB=2
 export const designJSON=d=>JSON.stringify(savedDesign(d),null,d.relief?.field?0:2)
 
 export const storagePrefix=globalThis.document?.querySelector('.localReview')?'hexstudio:review65:':'hexstudio:'
