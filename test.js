@@ -383,10 +383,48 @@ for(const doc of [studies.Vortex,sample('mixed'),sample('triangle'),gallery('vor
  for(const bin of bins)checkPlate(d,data,bin)
  if(doc===studies.Vortex)assert(bins.length<=3)
 }
+import {imageDesign,extent} from './image-design.js'
+import {encodePixels} from './heightmap.js'
+// Reproduce a three-foot photo print without shipping anybody's picture.
+// Check the dense packer independently, including protrusions and loose keys.
+{
+ const raster={w:32,h:32,pixels:encodePixels(Uint8Array.from({length:1024},(_,i)=>Math.round(125+120*Math.sin(i/52))))}
+ for(const [layout,count,numbers,integrated] of [['adaptive',256,false,true],['hex',128,true,false],['square',2048,true,true]]){
+  const doc=imageDesign({...gallery('adaptive')[0],method:'print',integrated,numbers,bed_x:256,bed_y:256,bed_z:256},raster,{layout,count})
+  const {right,left,top,bottom}=extent(doc)
+  const d=validate({...doc,width:914.4/Math.max(right-left,top-bottom)})
+  const data=resolve(d),plan=platePlan(d,data)
+  assert(!data.joint.error,data.joint.error)
+  assert.equal(connectionGroups(data),1)
+  assert.equal(plan.large.length,0)
+  const ids=plan.bins.flatMap(b=>b.items.map(t=>t.id))
+  assert.equal(ids.filter(id=>!id).length,data.joint.integrated?0:data.edges.length)
+  assert.deepEqual(ids.filter(Boolean).sort((a,b)=>a-b),Array.from({length:count},(_,i)=>i+1))
+  for(const bin of plan.bins)checkPlate(d,data,bin)
+  if(count===256){
+   const pages=guidePages(d,data,plan)
+   assert(pages.some(p=>p.svg.includes('#ffdfd5')))
+   assert(pages.every(p=>!/NaN|undefined|Infinity/.test(p.svg)))
+  }
+ }
+}
 globalThis.onmessage=null
 let result
 globalThis.postMessage=data=>result=data
 await import('./worker.js')
+{
+ const d=validate({...sample('square'),method:'print',numbers:true,integrated:true,tiles:[{q:0,r:0}],width:7.9})
+ const data=resolve(d)
+ assert.equal(data.parts[0].printMark,null)
+ assert(guidePages(d,data,platePlan(d,data)).some(p=>p.svg.includes('#ffdfd5')))
+ await globalThis.onmessage({data:{mode:'plates',id:11,d}})
+ assert.equal(result.count,1,result.error)
+ await globalThis.onmessage({data:{mode:'kit',id:11,d,stem:'Small-v001'}})
+ assert(result.file,result.error)
+ const paths=Object.keys(unzipSync(result.file))
+ assert(paths.some(p=>p.endsWith('plate-01.stl')))
+ assert(paths.some(p=>p.endsWith('Build guide.pdf')))
+}
 {
  const feed=material(Math.PI*.875**2*1000)
  assert(Math.abs(feed.meters-1)<1e-9)

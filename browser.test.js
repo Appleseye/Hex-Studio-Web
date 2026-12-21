@@ -6,6 +6,7 @@ import {resolve,extname} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {unzipSync} from 'fflate'
 import {gallery} from './gallery.js'
+import {imageDesign,extent} from './image-design.js'
 import {unpaintedStudies} from './legacy-studies.fixture.js'
 import {maxDetail} from './free-field.js'
 import {validate} from './model.js'
@@ -302,6 +303,7 @@ try{
   await click('export')
   await capCheck(prefix,!mobile)
   const view=async()=>{
+   await page.waitForFunction(()=>document.getElementById('printerBox').hidden||!document.getElementById('plateNote').textContent.startsWith('Arranging'))
    if(await el('showAssembly').isDisabled())throw Error(await el('checks').textContent())
    await click('showAssembly')
    await page.locator('#assemblyStage canvas').waitFor({timeout:20000})
@@ -565,7 +567,7 @@ try{
    await el('rrBias').press('End');await settled()
    await click('rrJoints')
    await el('rrSize').selectOption('203.2');await settled()
-   assert.match(await el('rrWarning').innerText(),/tile IDs/)
+   assert.doesNotMatch(await el('rrWarning').innerText(),/IDs won’t fit|[Dd]isable/)
    await el('rrSize').selectOption('355.6');await settled()
    assert.equal(await el('rrWarning').innerText(),'')
    await click('rrEdit1')
@@ -615,7 +617,7 @@ try{
    await el('r-width').press('Home')
    assert.match(await el('jointLimitNote').innerText(),/Tab limit/)
    assert.equal(+await el('r-width').inputValue(),26)
-   assert.match(await el('printAlert').textContent(),/tile ID/)
+   if(await el('printAlert').isVisible())assert.match(await el('printAlert').textContent(),/tile IDs? on map only/)
    await el('printGuard').uncheck()
    await el('r-width').press('Home')
    assert.equal(+await el('r-width').inputValue(),1)
@@ -679,7 +681,7 @@ try{
    }
    assert.match(await el('densityNote').textContent(),/Print limit/)
    assert.equal(await count(),safe)
-   assert.match(await el('printAlert').textContent(),/tile ID/)
+   if(await el('printAlert').isVisible())assert.match(await el('printAlert').textContent(),/tile IDs? on map only/)
    await el('printGuard').uncheck()
    await tap(canvas)
    assert(await count()>safe)
@@ -687,7 +689,7 @@ try{
    assert.match(await el('printAlert').textContent(),/walls|tabs/)
    await click('undoDensity')
    assert.equal(await count(),safe)
-   assert.match(await el('printAlert').textContent(),/tile ID/)
+   if(await el('printAlert').isVisible())assert.match(await el('printAlert').textContent(),/tile IDs? on map only/)
    await click('clearAllDensity')
    assert(await el('printAlert').isHidden())
    await el('brushStrength').selectOption('1')
@@ -799,6 +801,42 @@ try{
    await click('undo')
    assert.equal(await count(),after)
    assert(await el('paintDensity').isVisible())
+   // Re-open a square image at roughly 36 inches across, in Auto. Check
+   // that opening review doesn't construct all the meshes on the UI thread.
+   if(!mobile){
+    const {w,h,pixels}=saved.relief.image
+    const design=imageDesign({...gallery('adaptive')[0],method:'print',integrated:true,numbers:false,bed_x:256,bed_y:256,bed_z:256},{w,h,pixels},{layout:'adaptive',count:300})
+    const bounds=extent(design)
+    design.width=914.4/Math.max(bounds.right-bounds.left,bounds.top-bounds.bottom)
+    design.name='Photo print'
+    await el('file').setInputFiles({name:'Photo.hex.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(design))})
+    await page.waitForFunction(()=>document.getElementById('name').value==='Photo print')
+    await click('build')
+    assert.equal(await el('printConnection').inputValue(),'auto')
+    const openReview=()=>page.evaluate(()=>{
+     document.getElementById('export').click()
+     return [document.getElementById('exportDialog').open,document.getElementById('plateNote').textContent]
+    })
+    const [shown,progress]=await openReview()
+    assert.ok(shown)
+    assert.match(progress,/Arranging/)
+    await click('dismiss')
+    await click('export')
+    await el('machine').selectOption('300,300,300')
+    await page.waitForFunction(()=>!document.getElementById('kit').disabled)
+    assert.match(await el('plateNote').innerText(),/^\d+ plate/)
+    assert.match(await el('printMarks').innerText(),/numbers are off/)
+    assert.equal(await el('plaTotal').textContent(),'Estimate PLA usage')
+    await click('plaTotal')
+    await page.waitForFunction(()=>document.getElementById('plaTotal').textContent.startsWith('Estimating'))
+    await click('dismiss')
+    await click('export')
+    await click('enablePrintMarks')
+    await page.waitForFunction(()=>!document.getElementById('kit').disabled)
+    assert.match(await el('printMarks').innerText(),/Underside IDs/)
+    assert.ok(await el('numbers').isChecked())
+    await click('dismiss')
+   }
   }
   await context.close()
   console.log(prefix+' browser checks passed')

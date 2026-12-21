@@ -159,7 +159,7 @@
     <small id="stockInfo"></small>
     <details id="markOptions"><summary>Underside numbers <span id="markState"></span></summary>
      <label class="toggle"><span id="markLabel">Recess tile IDs</span><input id="numbers" type="checkbox" checked></label>
-     <small>Numbers match the assembly map. Turn them off for an unmarked finish or when space is tight.</small>
+     <small id="markHint">Numbers match the assembly map.</small>
     </details>
     <button id="inspect">Inspect underside</button>
    </div>
@@ -262,7 +262,9 @@
        <div id="printerBox"  hidden>
         <label for="machine">Printer</label><select id="machine"></select>
        <details id="bedCheck"><summary id="bedTitle">Printer space in mm</summary><div id="printer"></div></details>
-        <small id="plateNote"></small>
+        <small id="plateNote" role="status"></small>
+        <small id="printMarks" hidden></small>
+        <button type="button" id="enablePrintMarks" hidden>Turn on underside numbers</button>
         <details id="filament" hidden>
          <summary id="plaTotal"></summary>
          <div id="plaDetails"></div>

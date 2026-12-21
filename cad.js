@@ -105,7 +105,7 @@ export async function kernel(){
     cuts.push(rot(slot,t.start+360*s/t.n))
    }
    // Seven-segment recesses face the underside. The short bar defines orientation.
-   if(d.numbers){
+   if(d.numbers&&(stock||t.printMark!==null)){
     const z=openBack(d)?h-cap:stock?0:h-2.4
     const id=engraving(d,t)
     if(id){

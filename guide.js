@@ -810,10 +810,10 @@ function mapArt(d,parts,seams,step,area,front=false){
  return out
 }
 
-function placement(d,parts,seams,step){
+function placement(d,parts,seams,step,all=parts){
  if(parts[0].tabs)return mapArt(d,parts,seams,step,[333,399,545,407])+line([625,195],[625,610])+
   label(658,204,'Lower in this order',20,navy,true)+step.added.map((i,j)=>{
-   const t=parts[i],y=251+42*j
+   const t=all[i],y=251+42*j
    return mono(658,y,pad(t.install),15,grey)+label(701,y,tileID(i),19,accent,true)+label(776,y,size(d,+t.h.toFixed(2))+' tall',16,grey,false,170)
   }).join('')+label(658,523,'Finished face up',18,navy,true)+
   label(658,551,'Amber tiles go in now.',15,grey)+label(658,575,'Pale tan tiles stay in place.',15,grey)+
@@ -1510,6 +1510,8 @@ function stepsArt(rows){
 
 function printHandoff(d,{parts,edges,filament},{bins},add){
  const tabs=!!parts[0].tabs,loose=edges.length&&!tabs
+ const unmarked=id=>id&&(!d.numbers||parts[id-1].printMark===null)
+ const handLabel=parts.some(t=>unmarked(t.i+1))
  const stock=precise(d,d.bed_x,d.bed_y,d.bed_z)
  const first=edges.length?'Check the fit':'Check the first layer'
  const connection=tabs?'Built-in tabs are part of the tiles. Lower the sockets over them in the layout order.':
@@ -1526,33 +1528,37 @@ function printHandoff(d,{parts,edges,filament},{bins},add){
    ['Material check','Use the estimate for each plate in your slicer.','Include any extra filament needed for brims, supports and purge.']
  ]
  add('Slicing','Print the set',plural(bins.length,'plate')+'   /   '+plural(parts.length,'tile')+(tabs?'   /   Built-in tabs':loose?'   /   '+plural(edges.length,'key'):''),stepsArt(rows))
- const pages=batch(bins,4)
+ // Leave enough space for long IDs on dense beds. A missing physical ID
+ // still has a unique position and number here, even on tiny parts.
+ const wide=handLabel||bins.some(b=>b.items.filter(p=>p.id).length>24)
+ const perPage=wide?2:4,span=wide?344:190
+ const pages=batch(bins,perPage)
  pages.forEach((group,n)=>{
   let art=''
   for(const [j,bin] of group.entries()){
-   const i=n*4+j,x=45+j%2*467,y=191+Math.floor(j/2)*229
+   const i=n*perPage+j,x=45+j%2*467,y=191+Math.floor(j/2)*229
    const poses=bin.items.map(({id,c,s,x,y})=>{
     const outline=id?printEnvelope(parts[id-1]).map(([a,b])=>[a,-b]):samplePath(butterfly(keyScale(d),.05))
-    return {id,p: outline.map(([a,b])=>[x+c*a-s*b,-(y+s*a+c*b)])}
+    return {id,center:[x,-y],p: outline.map(([a,b])=>[x+c*a-s*b,-(y+s*a+c*b)])}
    })
    const [[l,r],[b,u]]=bounds(poses.flatMap(q=>q.p))
-   const k=Math.min(190/d.bed_x,190/d.bed_y),cx=x+98,cy=y+74
+   const k=Math.min(span/d.bed_x,span/d.bed_y),cx=x+(wide?216:98),cy=y+(wide?148:74)
    const at=([a,v])=>[cx+(a-(l+r)/2)*k,cy+(v-(b+u)/2)*k]
    const keys=poses.filter(q=>!q.id).length
    art+=line([x,y-35],[x+437,y-35])+box(cx-d.bed_x*k/2,cy-d.bed_y*k/2,d.bed_x*k,d.bed_y*k,'#f1f4f5')
-   for(const {id,p} of poses){
+   for(const {id,p,center} of poses){
     const shape=p.map(at)
-    art+=poly(shape,id?'#bfd5da':'#dc9152',ink,.7)
+    art+=poly(shape,!id?'#dc9152':unmarked(id)?'#ffdfd5':'#bfd5da',unmarked(id)?accent:ink,.7)
     if(!id)continue
-    const [[a,z],[v,w]]=bounds(shape),font=Math.min(15,(w-v)*.43,(z-a)*.93/String(id).length)
-    if(font>=7)art+=mono((a+z)/2,(v+w)/2+font*.32,id,font,navy,'middle')
+    const [a,b]=at(center),font=Math.min(15,parts[id-1].flat*k/Math.hypot(1,.65*String(id).length))
+    art+=mono(a,b+font*.31,id,font,unmarked(id)?accent:navy,'middle')
    }
-   const tx=x+217
-   art+=mono(tx,y+18,'plate-'+pad(i+1)+'.stl',19,navy)+
-    label(tx,y+48,plural(poses.length-keys,'tile')+(loose?'   /   '+plural(keys,'key'):''),16,accent,true,217)
-   for(const [a,f] of (filament||[]).entries())art+=label(tx,y+95+a*25,f.name+'   '+usage(f.plates[i]),15,grey,false,217)
+   const tx=wide?x+44:x+217,ty=wide?y+351:y+18
+   art+=mono(tx,ty,'plate-'+pad(i+1)+'.stl',19,navy)+
+    label(tx+(wide?164:0),ty+(wide?0:30),plural(poses.length-keys,'tile')+(loose?'   /   '+plural(keys,'key'):''),16,accent,true,wide?184:217)
+   for(const [a,f] of (filament||[]).entries())art+=label(tx,ty+(wide?26:77)+a*25,f.name+'   '+usage(f.plates[i]),15,grey,false,wide?344:217)
   }
-  add('Plate maps','Print plates'+(pages.length>1?'   /   '+(n+1)+' of '+pages.length:''),'Top view of the bed. Blue outlines show tile footprints.'+(loose?' Amber pieces are keys.':'')+' File names show the ending only.',art)
+  add('Plate maps','Print plates'+(pages.length>1?'   /   '+(n+1)+' of '+pages.length:''),'Bed viewed from above. '+(handLabel?'Label red tiles by hand before lifting them.':'Blue tiles have recessed IDs.')+(loose?' Amber pieces are keys.':'')+' Keep the supplied arrangement.',art)
  })
 }
 
@@ -1769,9 +1775,19 @@ export function guidePages(d,data,plan,patterns){
    if(pair.length===1)add('Assembly','Layout   /   '+(first+1)+' of '+steps.length,'Underside view. Align the bottom edges.',placement(d,parts,seams,pair[0]))
    else add('Assembly','Layout   /   '+(first+1)+' and '+(first+2)+' of '+steps.length,'Underside up. Fit the keys in each row before adding the next tile. '+(d.numbers?'IDs correspond to the underside numbers.':'IDs are for placement only.'),pairedLayout(d,parts,seams,pair,first))
   })
-  else steps.forEach((step,i)=>add('Assembly','Layout   /   '+(i+1)+' of '+steps.length,
-   (builtIn?'Top view. ':'Underside view. ')+(d.numbers?'IDs correspond to the underside numbers.':'IDs are for placement only.')+' All bottom edges share one plane.',
-   placement(d,parts,seams,step)))
+  else{
+   // A full mosaic repeated every six tiles can take hundreds of MB and
+   // makes IDs illegible. Include the entire active run and its neighbors.
+   const nearby=print&&parts.length>128?parts.map(()=>[]):null
+   if(nearby)for(const [a,b] of edges){nearby[a].push(b);nearby[b].push(a)}
+   const ids=print?'Match IDs to the plate maps. ':d.numbers?'IDs correspond to the underside numbers. ':'IDs are for placement only. '
+   steps.forEach((step,i)=>{
+    const local=nearby?[...new Set(step.added.flatMap(k=>[k,...nearby[k]]))].map(k=>parts[k]):parts
+    add('Assembly','Layout   /   '+(i+1)+' of '+steps.length,
+     (builtIn?'Top view. ':'Underside view. ')+ids+(nearby?'Detail of this step and its neighbors.':'All bottom edges share one plane.'),
+     placement(d,local,seams,step,parts))
+   })
+  }
  }
  const [[l,r],[b,u]]=bounds(parts.flatMap(t=>move(t.points,t.x,t.y)))
  add('Assembly','Completed sculpture',plural(parts.length,'tile')+'    /    '+connections+'    /    '+size(d,r-l,u-b,Math.max(...parts.map(t=>t.h)))+' overall',

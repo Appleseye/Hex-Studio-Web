@@ -23,10 +23,9 @@ export function fitPrintWidth(d,requested,tick,current){
  return {width,data,limit}
 }
 
-// Unplaceable labels must not hide a valid joint in the studio. Keep this
-// exception confined to preview, including its per-tile geometry cache key.
+// The preview and exported parts use the same feasibility checks.
 export function previewIssue(check){
- return check.issues.find(issue=>issue.code!=='numbers'||!deepPrint(check.fit))
+ return check.issues[0]
 }
 export function previewPart({fit,conflicts},t){
  return deepPrint(fit)&&conflicts.includes(t.i+1)?{...fit,numbers:false}:fit
@@ -44,7 +43,7 @@ export function inspectDesign(d,data,{coupon=false}={}){
  const report=(code,message,field,tile)=>issues.push({code,message,field,tile})
  if(buildIssue)report('dimensions',buildIssue,buildField)
  if(joint?.error)report('joint',joint.error,joint.problem?.field??'keySize',joint.problem?.tile)
- if(conflicts.length)report('numbers','No space for underside numbers on tiles '+conflicts.join(', ')+'. Disable numbers or enlarge the tiles.','numbers')
+ if(conflicts.length&&!deepPrint(d))report('numbers','No space for underside numbers on tiles '+conflicts.join(', ')+'. Disable numbers or enlarge the tiles.','numbers')
  const fields={marks:'numbers',low:'r-minimum',short:'thickness',blocked:'join',bevel:'r-bevel_height'}
  if(d.method==='panel')for(const t of parts){
   try{
@@ -90,7 +89,7 @@ function printFitWarning(d,{joint,parts},sets,conflicts){
    }
   }
  }
- if(conflicts.length)return {field:'numbers',fix:'Review tile IDs',summary:'No room for tile ID '+conflicts[0],message:'Tile '+conflicts[0]+' has no room for its ID. Enlarge the tiles or turn off underside numbers.'}
+ if(conflicts.length)return {field:'numbers',fix:'Review tile IDs',summary:conflicts.length+' tile ID'+(conflicts.length===1?'':'s')+' on map only',message:'Some IDs would cut into a wall or socket. Use the plate maps to label those tiles before removal.'}
 }
 
 export function checkPlacement(plan,plates){

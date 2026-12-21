@@ -46,7 +46,9 @@ In **Adaptive Voronoi → Draw**, open the mint **Density** button beside the dr
 
 Try **Ridge** for a fine crest, **Basin** for a curved rim or **Dunes** for alternating bands. Each study has editable density strokes. Use **Clear all density** and **Undo** to compare the original spacing with the painted result.
 
-For 3D prints, **Shape → Keep room for joints** stops shrinking a connected design when its walls or connections would no longer fit. Denser can still add detail elsewhere in a stroke. A small tile may fit its joint and lose room for its number. Enlarge it or disable underside numbers in Build before exporting. Turn off the limit to explore freely up to 2,048 tiles. Export still checks geometry and bed fit. Print a sample to verify actual clearances.
+For 3D prints, **Shape → Keep room for joints** stops shrinking a connected design when its walls or connections would no longer fit. Denser can still add detail elsewhere in a stroke. Turn off the limit to explore freely up to 2,048 tiles. Export still checks geometry and bed fit. Print a sample to verify actual clearances.
+
+**Export to real life** arranges print plates in the background. For designs over 64 tiles, expand **Estimate PLA usage** to calculate the estimate on demand. Underside IDs shift or shrink to fit, keeping the same reading direction in the assembled sculpture. If a recess would cut into a wall or socket, the guide highlights that tile in red on its plate map. Label it before lifting it off the bed.
 
 <details>
 <summary><strong>Navigation, measurements and shortcuts</strong></summary>

@@ -49,10 +49,12 @@ if(process.argv.includes('--local'))html=localReview(html,label)
 writeFileSync('dist/index.html',html)
 
 // Build the example independently so its models load only on the CNC page.
-await build({entryPoints:['cnc-viewer.js'],outfile:'dist/cnc/viewer.js',format:'esm',bundle:true,minify:true})
-await import('./cnc-example.js')
-const example='dist/cnc/index.html'
-writeFileSync(example,readFileSync(example,'utf8').replace('src="viewer.js"', 'src="'+publish('cnc/viewer.js').slice(4)+'"'))
+if(!process.argv.includes('--studio-only')){
+ await build({entryPoints:['cnc-viewer.js'],outfile:'dist/cnc/viewer.js',format:'esm',bundle:true,minify:true})
+ await import('./cnc-example.js')
+ const example='dist/cnc/index.html'
+ writeFileSync(example,readFileSync(example,'utf8').replace('src="viewer.js"', 'src="'+publish('cnc/viewer.js').slice(4)+'"'))
+}
 
 const review=process.argv.includes('--review')
 let exampleData=''

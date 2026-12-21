@@ -58,8 +58,19 @@ function map(d,parts,under){
  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[Math.min(...xs)-r-4,Math.min(...ys.map(y=>y*sign))-r-4,Math.max(...xs)-Math.min(...xs)+2*r+8,Math.max(...ys)-Math.min(...ys)+2*r+8].join(' ')+'">'+parts.map(t=>'<g transform="translate('+t.x+' '+sign*t.y+')"><polygon stroke="#342533" fill="#fff5eb" points="'+t.points.map(([x,y])=>[x,sign*y].join(',')).join(' ')+'"/><text text-anchor="middle" y="'+Math.min(5,t.flat*.13)+'" font-size="'+Math.min(14,t.flat*.38)+'">'+(t.i+1)+'</text></g>').join('')+'</svg>'
 }
 let lastWorkshop
+// Review, guide and kit must use the same bed placements. Revisions are
+// UI-local, so validate cache hits against the complete design as well.
+let printCache,estimateRun=0
+function printPlan(design,data){
+ const signature=JSON.stringify(design)
+ if(printCache?.signature!==signature)printCache={signature,layout:platePlan(design,data)}
+ return printCache
+}
 onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=false,wallId,capTile,photo}})=>{
  try{
+  if(mode==='cancelEstimate'){estimateRun++;return}
+  if(['plates','kit','guide','assembly','fit','filament'].includes(mode))estimateRun++
+  const run=estimateRun
   d=validate(d)
   if(mode==='image'){
    const doc=imageDesign(d,photo.raster,photo.options)
@@ -84,17 +95,23 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   const u=uKey(d),f=u?fork(d):null
   const open=openBack(d),style=lid(d),cap=capSize(d),blocksNeeded=open&&!u&&blockDepth(d.thickness)>0
   if(style!=='overlay')d={...d,bevel_enabled:false}
-  const planning=['kit','guide','filament','aids','assembly','cap','workshop','paper'].includes(mode)
+  const planning=['kit','guide','plates','filament','aids','assembly','cap','workshop','paper'].includes(mode)
   if(planning&&check.layoutError)throw Error(check.layoutError)
-  const list=planning?partsList(d,data):undefined
+  const cached=planning&&!stock?printPlan(design,data):null
+  const layoutPlan=cached?.layout
+  if(mode==='plates'){
+   if(!cached)throw Error('Select 3D print to plan plates.')
+   const {bins,large}=layoutPlan
+   return postMessage({mode,id,count:bins.length,large:large.map(({id})=>({id})),bodies:bodyGroups(parts).length})
+  }
+  const list=planning&&mode!=='filament'?partsList(d,data):undefined
   const job={...data,list}
   const plan=planning&&panel?sheetPlan(d,data,list):null
-  const layoutPlan=planning&&!stock?platePlan(d,data):null
   const issue=checkPlacement(plan,layoutPlan)
   const machineError=planning&&cncIssue(d,data,plan)
   if(machineError)throw Error(machineError)
   if(issue)throw Error(issue.message)
-  let filament
+  let filament=cached?.filament
   const guidePDF=groups=>drawingPDF(guidePages({...d,inch,includeAids:aids},{...job,filament},plan||layoutPlan,groups).map(p=>p.svg))
   const sendGuide=()=>{
    const file=guidePDF()
@@ -107,6 +124,30 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    return postMessage({mode,id,file},[file.buffer])
   }
   const build=await ready
+  if(mode==='filament'||mode==='guide'&&!stock){
+   // Don't pin every CAD mesh in memory just to estimate material. Yield
+   // between batches so closing the review or requesting a kit takes priority.
+   if(!filament)try{
+    const samples=[]
+    let next=performance.now()+80
+    for(const t of parts){
+     if(mode==='filament'&&run!==estimateRun)return postMessage({mode,id,cancelled:true})
+     samples.push(build.filament(meshFor(meshKey(d,t),d,t,build)))
+     if(mode==='filament'&&performance.now()>next){
+      postMessage({id,mode:'estimateProgress',done:samples.length,total:parts.length})
+      await new Promise(done=>setTimeout(done,0))
+      next=performance.now()+80
+     }
+    }
+    const key=!builtIn&&edges.length?build.filament(build(d),false):null
+    filament=cached.filament=filamentPlan(layoutPlan.bins,samples,key)
+   }catch(error){
+    if(mode==='filament')throw error
+    console.warn('PLA estimate unavailable',error)
+   }
+   if(mode==='filament')return postMessage({mode,id,filament})
+   return sendGuide()
+  }
   if(mode==='workshop'){
    if(!u||!plan||plan.cnc)throw Error('Choose open-back, saw-cut panels with rim slots.')
    // Reuse the last page index when navigating between walls. Never
@@ -159,6 +200,34 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    const file=zipSync(files,{level:4})
    return postMessage({id,mode,file},[file.buffer])
   }
+  // The default print download needs the combined plates only. Keep just
+  // one plate's individual STLs at a time and release its meshes as we go.
+  if(mode==='kit'&&!stock&&lean){
+   const files={'design.hex.json':strToU8(designJSON(design))}
+   const key=!builtIn&&edges.length?build(d):null
+   const keySTL=key&&binary(key),samples=[],tiles=[]
+   let estimate=!filament
+   const {bins}=layoutPlan
+   for(const [i,bin] of bins.entries()){
+    if(typeof self!=='undefined')postMessage({mode:'progress',id,progress:'Building plate '+(i+1)+' / '+bins.length})
+    for(const {id} of bin.items){
+     if(!id)continue
+     const t=parts[id-1],mesh=meshFor(meshKey(d,t),d,t,build)
+     tiles[t.i]=binary(mesh,t.h)
+     if(estimate)try{samples[t.i]=build.filament(mesh)}catch{estimate=false}
+    }
+    files['plates/plate-'+String(i+1).padStart(2,'0')+'.stl']=plateSTL(bin,tiles,keySTL)
+    tiles.length=0
+   }
+   if(estimate)try{
+    filament=cached.filament=filamentPlan(bins,samples,key&&build.filament(key,false))
+   }catch(error){console.warn('PLA estimate unavailable',error)}
+   if(typeof self!=='undefined')postMessage({mode:'progress',id,progress:'Preparing build guide…'})
+   files['Build guide.pdf']=guidePDF()
+   kit.verify(files)
+   const named=Object.fromEntries(Object.entries(files).map(([path,bytes])=>[kit.path(path,prefix),bytes]))
+   return sendKit(named)
+  }
   const pieces=[]
   const meshes=parts.map(t=>{
    if(panel&&references&&mode!=='preview'){
@@ -177,21 +246,18 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    return postMessage({mode,id,meshes,keyPath})
   }
   const keyMesh=!stock&&!builtIn&&edges.length?build(d):null
-  if(!stock)try{
-   filament=filamentPlan(layoutPlan.bins,meshes.map(mesh=>build.filament(mesh)),keyMesh&&build.filament(keyMesh,false))
+  if(!stock&&!filament)try{
+   filament=cached.filament=filamentPlan(layoutPlan.bins,meshes.map(mesh=>build.filament(mesh)),keyMesh&&build.filament(keyMesh,false))
   }catch(error){
-   if(mode==='filament')throw error
    // A slicer estimate is optional. Keep a valid kit downloadable.
    console.warn('PLA estimate unavailable',error)
   }
-  if(mode==='filament')return postMessage({mode,id,filament})
-  if(mode==='guide')return sendGuide()
   const files={'design.hex.json':strToU8(designJSON(design))}
   if(!lean)Object.assign(files,{
   'front.svg':strToU8(map(d,parts,false)),'underside.svg':strToU8(map(d,parts,true)),
   'tiles.csv':strToU8('tile,q,r,height_mm,neighbors\n'+parts.map(t=>[t.i+1,t.q,t.r,t.h,edges.filter(([a,b])=>a===t.i||b===t.i).map(([a,b])=>1+(a===t.i?b:a)).join(' ')].join(',')).join('\n'))})
   const families=panel&&!lean?panelFamilies(parts):[]
-  const groups=panel?families.map(family=>({part:family[0].tile,family})):bodyGroups(parts)
+  const groups=lean?[]:panel?families.map(family=>({part:family[0].tile,family})):bodyGroups(parts)
   if(!lean&&d.layout==='voronoi'&&d.bevel_enabled&&d.bevel_width){
    const rows=['tile,from_x_mm,from_y_mm,to_x_mm,to_y_mm,normal_width_mm,height_mm']
    for(const t of parts)bevelWidths(d,t).forEach((width,i)=>{
@@ -301,12 +367,22 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
     }
     continue
    }
+   // A generic center target would misrepresent a shifted or omitted ID.
+   // For such groups draw each printed mesh with its actual engraving.
+   if(!stock&&d.numbers&&copies.length>1&&copies.some(({id})=>parts[id-1].printMark!==undefined)){
+    for(const {id} of copies){
+     const member=parts[id-1],name=tileName(id)
+     sheet(name,meshes[id-1],member)
+     index.push([name,1,id,name+'.stl',member.printMark===null?'':markAngle(sheetFrame(member),0)].join(','))
+    }
+    continue
+   }
    const mesh=copies.length>1&&d.numbers?build({...d,numbers:false},t):meshes[t.i]
    for(let j=0;j<copies.length;j+=7){
     const batch=copies.slice(j,j+7)
     const name=copies.length===1?tileName(t.i+1):'body-'+String(t.i+1).padStart(3,'0')+(copies.length>7?'-'+(1+j/7):'')
     sheet(name,mesh,t,copies.length>1?batch:undefined)
-    for(const {id,angle} of batch)index.push([name,batch.length,id,tileName(id)+'.stl',d.numbers?markAngle(sheetFrame(t),angle):''].join(','))
+    for(const {id,angle} of batch)index.push([name,batch.length,id,tileName(id)+'.stl',d.numbers&&parts[id-1].printMark!==null?markAngle(sheetFrame(t),angle):''].join(','))
    }
   }
   if(!builtIn&&edges.length)for(const flat of u?[false,true]:[false]){
@@ -438,8 +514,11 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    if(benchSource)files[prefix+'Jig bench.html']=strToU8(inspector(result,benchSource))
    for(const [name,bytes] of Object.entries(files))named['05 - Printable shop aids/'+name]=bytes
   }
-  // Some ZIP readers use insertion order instead of sorting names.
-  const entries=Object.fromEntries(Object.entries(named).sort(([a],[b])=>a.localeCompare(b)))
-  const file=zipSync(entries,{level:4});postMessage({id,mode,file},[file.buffer])
+  sendKit(named)
+  function sendKit(contents){
+   // Some ZIP readers use insertion order instead of sorting names.
+   const entries=Object.fromEntries(Object.entries(contents).sort(([a],[b])=>a.localeCompare(b)))
+   const file=zipSync(entries,{level:4});postMessage({id,mode,file},[file.buffer])
+  }
  }catch(e){postMessage({id,mode,error:String(e)})}
 }

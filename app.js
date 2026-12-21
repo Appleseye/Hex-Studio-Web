@@ -18,7 +18,7 @@ import {cellsFor} from './relief-field.js'
 import {gallery,sample} from './gallery.js'
 import {bevelConflict,rimJoin,keySummary,inchKeys} from './fabrication.js'
 import {surfaces as finishes,finishSample} from './surfaces.js'
-import {printers,platePlan,margin,gap} from './plates.js'
+import {printers,margin,gap} from './plates.js'
 import {woods,stains,tone} from './wood.js'
 import {sheetPlan,boardLimits} from './sheets.js'
 import {estimate,heightPitches,simplerHeights} from './estimate.js'
@@ -706,6 +706,7 @@ $('machine').onchange=()=>{
  ;[d.bed_x,d.bed_y,d.bed_z]=choice.split(',').map(Number)
  refresh()
 }
+$('enablePrintMarks').onclick=()=>changeDesign('numbers',true)
 $('capGauge').onkeydown=$('keyGauge').onkeydown=$('thickness').onkeydown=e=>{if(e.key==='Enter')e.target.blur()}
 for(const [i,label] of ['Bed width','Bed depth','Build height'].entries())field('printer','bed_'+'xyz'[i],label)
 // Fit complete neighboring cells, leaving room for the outline at every size.
@@ -1130,6 +1131,7 @@ function controls(){
  $('metricSnap').value=String(metricSnap)
  $('markState').textContent=d.numbers?'On':'Off'
  $('markLabel').textContent=isCNC(d)?'V-engrave tile IDs':'Recess tile IDs'
+ $('markHint').textContent=deepPrint(d)?'IDs shrink or shift to clear walls and sockets. All read in the same direction. The plate maps flag any that won’t fit.':'Numbers match the assembly map.'
  $('snapRow').hidden=!inch
  $('inchSnap').value=String(snap)
  $('metric').setAttribute('aria-pressed',String(!inch))
@@ -1432,14 +1434,33 @@ $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('
  }
  refresh()
 }
-let lastPlan,planSignature
+// Schedule packing once per revision. A slow response for a previous printer,
+// design or dialog must never enable a download for the current one.
+let plateReview,plateTimer
+function reviewPlates(){
+ if(plateReview?.id===rev)return plateReview
+ const id=rev
+ plateReview={id,waiting:true}
+ clearTimeout(plateTimer)
+ plateTimer=setTimeout(()=>{
+  if(id===rev&&exportDialog.open)worker.postMessage({id,d,mode:'plates'})
+ },80)
+ return plateReview
+}
 let filamentTimer,filamentRevision=-1,estimating=false
 function requestFilament(valid){
  $('filament').hidden=!valid
+ clearTimeout(filamentTimer)
  if(!valid||filamentRevision===rev)return
+ // Measuring every slice of a photo can delay a requested kit. Only start
+ // that optional work when the estimate is expanded for a large print.
+ if(data.parts.length>64&&!$('filament').open){
+  $('plaTotal').textContent='Estimate PLA usage'
+  $('plaDetails').textContent=''
+  return
+ }
  $('plaTotal').textContent='Estimating PLA…'
  $('plaDetails').textContent='Reading the printable parts and plate layout.'
- clearTimeout(filamentTimer)
  if(estimating||pending)return
  filamentTimer=setTimeout(()=>{
   if($('review').hidden||$('filament').hidden||pending)return
@@ -1447,8 +1468,17 @@ function requestFilament(valid){
   worker.postMessage({id:rev,d,mode:'filament'})
  },250)
 }
+$('filament').ontoggle=()=>{
+ if(!$('filament').open&&estimating&&data.parts.length>64&&exportDialog.open)worker.postMessage({mode:'cancelEstimate'})
+ if(exportDialog.open&&!$('filament').hidden)requestFilament(true)
+}
 function showFilament(result){
  estimating=false
+ if(result.cancelled){
+  filamentRevision=-1
+  if(exportDialog.open&&!$('filament').hidden)requestFilament(true)
+  return
+ }
  if(result.id!==rev){
   if(!$('review').hidden)review()
   return
@@ -1536,6 +1566,11 @@ function benchReady(){
 }
 const exportDialog=$('exportDialog')
 function closeReview(){
+ clearTimeout(plateTimer)
+ clearTimeout(filamentTimer)
+ if(estimating)worker.postMessage({mode:'cancelEstimate'})
+ if(plateReview?.waiting||plateReview?.error)plateReview=null
+ $('filament').open=false
  $('review').hidden=true
  exportDialog.close()
 }
@@ -1629,18 +1664,16 @@ function review(){
  if(!panel)$('methodHelp').textContent=print?builtIn?'Print face down. Inspect the ramp in your slicer and test before printing the set.':'Print face down. Check the joint with a test fit before printing the set.':'Check stock and fit on a sample before making the set.'
  const {parts,edges}=data
  const {groups,panel:panelIssues,fit,badBevel,conflicts}=checks()
- let large=[]
- const blockedLayout=d.relief?.field&&(groups!==1||checks().issues.length>0)
+ let large=[],plates
+ const blockedLayout=(print||d.relief?.field)&&(groups!==1||checks().issues.length>0)
  if(print&&blockedLayout){
   $('plateNote').textContent='Plate layout follows the fit and connection checks.'
  }else if(print){
-  const signature=JSON.stringify([d.bed_x,d.bed_y,d.bed_z,data.joint.id,edges.length,parts.map(t=>[t.h,t.points,t.tabs])])
-  if(signature!==planSignature){
-   lastPlan=platePlan(d,data);planSignature=signature
-  }
-  large=lastPlan.large
-  const count=lastPlan.bins.length
-  $('plateNote').textContent=(large.length?'Adjust bed or tile size.':count+' plate'+(count===1?'':'s')+(edges.length?builtIn?' with built-in tabs.':' including keys.':'.'))+' '+stockSize(margin,inch)+' edge margin · '+stockSize(gap,inch)+' between parts.'
+  plates=reviewPlates()
+  large=plates.large||[]
+  const count=plates.count
+  $('plateNote').textContent=plates.waiting?'Arranging '+parts.length+' tiles on the print bed…':plates.error?'Plate layout unavailable.':
+   (large.length?'Adjust bed or tile size.':count+' plate'+(count===1?'':'s')+(edges.length?builtIn?' with built-in tabs.':' including keys.':'.'))+' '+stockSize(margin,inch)+' edge margin · '+stockSize(gap,inch)+' between parts.'
  }
  let issue
  const flag=(id,label,reason)=>{issue??={id,label,reason}}
@@ -1653,7 +1686,7 @@ function review(){
  const listIds=ids=>ids.length<=12?ids.join(', '):ids.slice(0,10).join(', ')+' and '+(ids.length-10)+' more'
  const lines=[]
  let support=''
- const bodies=blockedLayout?parts.length:panel?panelFamilies(parts).length:bodyGroups(parts).length
+ const bodies=blockedLayout?parts.length:print?plates?.bodies:panel?panelFamilies(parts).length:bodyGroups(parts).length
  if(bodies<parts.length)lines.push(panel?bodies+' panel outline'+(bodies===1?'':'s')+'. Each tile has its own cut heights and seat locations.':bodies+' distinct bodies before numbering. Matching tiles share a drawing.')
  if(d.layout==='voronoi')lines.push(uKey(d)?'Only seams with room for a slot in both walls receive keys. Try thinner stock if groups separate.':'Only seams with room on both sides receive connections. Increase seed spacing if groups separate.')
 
@@ -1692,11 +1725,19 @@ function review(){
   }
   if(openBack(d)&&!uKey(d)&&blockDepth(d.thickness))lines.push(2*edges.length+' backing blocks')
  }
- if(conflicts.length){
+ $('printMarks').hidden=!print||!parts.length||!!data.joint?.error
+ $('enablePrintMarks').hidden=$('printMarks').hidden||!!d.numbers
+ if(print){
+  const adapted=parts.filter(t=>t.printMark).length
+  $('printMarks').classList.toggle('partial',!!conflicts.length)
+  $('printMarks').textContent=!d.numbers?'Underside numbers are off. Use the plate maps to identify each tile.':
+   'Underside IDs · '+(parts.length-conflicts.length)+' of '+parts.length+' tiles'+(adapted?' · '+adapted+' adjusted to fit':'')+'.'+
+   (conflicts.length?' Label '+listIds(conflicts)+' before lifting them off the plate. See the highlighted tiles in the guide.':'')
+ }else if(conflicts.length){
   invalid=true
   lines.push('Number too close to an edge or pocket on tiles '+listIds(conflicts)+'. Disable underside numbers or enlarge the tiles.')
+  flag('numbers','Review underside numbers',lines.at(-1))
  }
- if(conflicts.length)flag('numbers','Review underside numbers',lines.at(-1))
  if(method==='cnc'){
   if(data.joint.error){invalid=true;flag('keySize','Review key size',data.joint.error)}
   if(data.joint.error)lines.push(data.joint.error)
@@ -1711,7 +1752,11 @@ function review(){
   flag(data.joint.problem.field,'Edit dimensions',data.joint.error)
  }
  if(print&&large.length)lines.push('Outside usable print area or build height: tile '+large[0].id+(large.length>1?' and '+(large.length-1)+' more':''))
- if(print&&large.length)flag(checkPlacement(null,lastPlan).field,'Review printer size',lines.at(-1))
+ if(print&&large.length)flag(checkPlacement(null,plates).field,'Review printer size',lines.at(-1))
+ if(plates?.error){
+  invalid=true
+  flag('machine','Review printer size',plates.error)
+ }
  if(groups===1&&print&&!large.length&&!invalid)lines.push('Slice each plate as one object, by layer. Check brims and purge lines.')
  if(d.layout)lines.push('Physical fit untested. Verify a sample first.')
  if(data.buildIssue){invalid=true;flag(data.buildField,'Edit dimensions',data.buildIssue)}
@@ -1752,8 +1797,9 @@ function review(){
  $('checks').textContent=lines.filter(v=>v!==issue?.reason).map(labelMM).join('\n')
  $('reviewNotes').hidden=!$('checks').textContent
  heightOption(panel&&!issue&&!invalid)
- $('kit').disabled=!!pending||groups!==1||invalid||(print&&!!large.length)
- requestFilament(print&&groups===1&&!invalid&&!large.length)
+ $('kit').disabled=!!pending||groups!==1||invalid||!!large.length||!!plates?.waiting
+ if(plates?.waiting&&!pending)$('kit').textContent='Planning plates…'
+ requestFilament(print&&!!plates?.count&&!invalid&&!large.length)
  $('showAssembly').disabled=assemblyLoading||$('kit').disabled||!scene
  $('showCap').hidden=!panel||d.sheetMode==='cnc'||!data.parts.some(t=>t.n===6&&!t.joints)
  $('showWorkshop').hidden=!uKey(d)||d.sheetMode==='cnc'
@@ -1799,6 +1845,7 @@ $('kit').onclick=()=>{
  worker.postMessage({id:rev,d,mode:'kit',inch,aids:$('aids').checked,references:$('references').checked,stem:pending.file.slice(0,-4)})
 }
 function failed(){
+ if(plateReview?.waiting)plateReview={id:rev,error:'Could not plan the print plates. Save your design and reload.'}
  scene?.keyFailure()
  workshop?.fail('Build unavailable. Save your design and reload.')
  assemblyReady();benchReady();capReady()
@@ -1808,6 +1855,13 @@ function failed(){
 }
 worker.onerror=failed
 worker.onmessage=({data:result})=>{
+ if(result.mode==='plates'){
+  if(result.id===rev&&plateReview?.id===rev&&exportDialog.open){
+   plateReview=result
+   review()
+  }
+  return
+ }
  if(result.mode==='image')return photo.receive(result)
  if(typeof result.id==='string'&&result.id.startsWith('walk:')){
   workshop?.receive(result)
@@ -1849,6 +1903,10 @@ worker.onmessage=({data:result})=>{
   return
  }
  if(result.mode==='filament'){showFilament(result);return}
+ if(result.mode==='estimateProgress'){
+  if(result.id===rev)$('plaTotal').textContent='Estimating PLA · '+result.done+' / '+result.total
+  return
+ }
  if(result.mode==='guide'){
   guideReady()
   if(result.error){exportNotice(String(result.error).slice(0,220),true);return}

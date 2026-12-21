@@ -128,7 +128,7 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
  const data=views(mesh),{bounds,top,base,section}=data
  const id=t&&d.numbers&&isCNC(d)&&t.engraving
  const idNote=id?'ID   '+id.angle+'° V / '+stockSize(id.depth,d)+' deep':
-  'ID recess   '+(d.numbers?(d.method==='panel'?stockSize(.6,d):length(d,.6))+' deep':'none')
+  'ID recess   '+(t?.printMark===null?'none / see plate map':d.numbers?(d.method==='panel'?stockSize(.6,d):length(d,.6))+' deep':'none')
  const seams=[]
  if(t&&d.method==='panel'){
   const frame=sheetFrame(t)

@@ -498,6 +498,8 @@ button.primary:hover:enabled{background:#ffcca0}
 #plaDetails{display:block;color:#e0cbc6;font-size:12px;line-height:1.5;margin:7px 0 0}
 #filament{padding:9px 0;border-block:1px solid #604740;font-variant-numeric:tabular-nums}
 #plaTotal{color:#ffe2ca;font-weight:600}
+#printMarks:not([hidden]){display:block;line-height:1.5;margin:8px 0 12px;color:#563932}
+#printMarks.partial{border-left:3px solid #a34a27;padding-left:9px}
 #plaDetails{white-space:pre-line;max-height:15rem;overflow:auto}
 #plateNote,#stockHelp,#capHelp{display:block;font-size:12px;line-height:1.5;color:#e0cbc6;margin:5px 0 12px}
 #bedCheck summary{font-size:13px;color:var(--peach)}

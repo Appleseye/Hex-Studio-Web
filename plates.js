@@ -9,28 +9,30 @@ export const printers=[
 ]
 const pad=gap/2
 const round=n=>Math.round(n*1e6)/1e6
-function pose(points,angle){
+function pose(points,angle,W=Infinity,H=Infinity){
  const c=Math.cos(angle),s=Math.sin(angle)
  const poly=points.map(([x,y])=>[x*c-y*s,x*s+y*c])
  const left=Math.min(...poly.map(p=>p[0])),bottom=Math.min(...poly.map(p=>p[1]))
  const width=Math.max(...poly.map(p=>p[0]))-left,height=Math.max(...poly.map(p=>p[1]))-bottom
+ if(width+gap>W+1e-6||height+gap>H+1e-6)return null
  const offsetX=pad-left,offsetY=pad-bottom
  const shape=poly.map(([x,y])=>[x+offsetX,y+offsetY])
- const rows=[]
- for(let j=0;j<Math.ceil(round(height+gap));j++){
-  const lo=j-pad,hi=j+1+pad
-  let a=Infinity,b=-Infinity
-  for(let i=0;i<shape.length;i++){
-   let [x,y]=shape[i],[u,v]=shape[(i+1)%shape.length]
-   if(y>v){[x,u]=[u,x];[y,v]=[v,y]}
-   if(y>hi||v<lo)continue
-   const slope=v===y?0:(u-x)/(v-y)
+ const rows=Math.ceil(round(height+gap))
+ const loX=new Float64Array(rows).fill(Infinity),hiX=new Float64Array(rows).fill(-Infinity)
+ // Only visit strips intersecting this edge, including both ends.
+ for(let i=0;i<shape.length;i++){
+  let [x,y]=shape[i],[u,v]=shape[(i+1)%shape.length]
+  if(y>v){[x,u]=[u,x];[y,v]=[v,y]}
+  const slope=v===y?0:(u-x)/(v-y)
+  const end=Math.min(rows-1,Math.floor(v+pad))
+  for(let j=Math.max(0,Math.ceil(y-pad-1));j<=end;j++){
+   const lo=j-pad,hi=j+1+pad
    const x1=x+Math.max(0,lo-y)*slope,x2=u-Math.max(0,v-hi)*slope
-   a=Math.min(a,x1,x2);b=Math.max(b,x1,x2)
+   loX[j]=Math.min(loX[j],x1-pad,x2-pad)
+   hiX[j]=Math.max(hiX[j],x1+pad,x2+pad)
   }
-  rows.push([a-pad,b+pad])
  }
- return {c,s,width,height,offsetX,offsetY,rows}
+ return {c,s,width,height,offsetX,offsetY,rows,loX,hiX}
 }
 function poses(points,W,H){
  // No rotation can fit an outline longer than the bed diagonal.
@@ -46,9 +48,12 @@ function poses(points,W,H){
  for(const a of [0,edge,...Array.from({length:17},(_,i)=>(i+1)*Math.PI/36)]){
   if(options.length&&a!==edge)break
   for(let i=0;i<4;i++){
-   const p=pose(points,a+i*Math.PI/2)
-   if(p.width+gap>W+1e-6||p.height+gap>H+1e-6)continue
-   const signature=[p.width,p.height,...[0,.5,.999].flatMap(f=>p.rows[Math.floor(f*p.rows.length)])].map(round).join()
+   const p=pose(points,a+i*Math.PI/2,W,H)
+   if(!p)continue
+   const signature=[p.width,p.height,...[0,.5,.999].flatMap(f=>{
+    const j=Math.floor(f*p.rows)
+    return [p.loX[j],p.hiX[j]]
+   })].map(round).join()
    if(!seen.has(signature)){options.push(p);seen.add(signature)}
   }
   if(a===0&&edge===0&&options.length)break
@@ -59,16 +64,16 @@ function place(bin,item,W,H,grid){
  let best
  for(const p of item.options){
   const maxX=W-p.width-gap
-  const stride=grid&&item.id?p.rows.length:1
-  for(let y=0;y+p.rows.length<=H&&(!best||y+p.height<=best.top+1e-6);y+=stride){
+  const stride=grid&&item.id?p.rows:1
+  for(let y=0;y+p.rows<=H&&(!best||y+p.height<=best.top+1e-6);y+=stride){
    let x=0
    // Jump over each conflicting interval. Later jumps can intersect
    // earlier rows, so confirm the entire silhouette at the final X.
    retry:while(x<=maxX+1e-6){
-    for(let j=0;j<p.rows.length;j++){
+    for(let j=0;j<p.rows;j++){
      const row=bin.rows[y+j]
      if(!row)continue
-     const [a,b]=p.rows[j]
+     const a=p.loX[j],b=p.hiX[j]
      for(let k=0;k<row.length;k+=2){
       if(row[k]>=x+b-1e-6)break
       if(row[k+1]>x+a+1e-6){x=row[k+1]-a;continue retry}
@@ -82,18 +87,58 @@ function place(bin,item,W,H,grid){
  }
  if(!best)return false
  const {x,y,p}=best
- p.rows.forEach(([a,b],j)=>{
+ for(let j=0;j<p.rows;j++){
+  const a=p.loX[j],b=p.hiX[j]
   const row=bin.rows[y+j]??=[]
   let k=0
   while(k<row.length&&row[k]<x+a)k+=2
   row.splice(k,0,x+a,x+b)
- })
+ }
+ return commit(bin,item,x,y,p)
+}
+function commit(bin,item,x,y,p){
  bin.items.push({id:item.id,h:item.h,c:p.c,s:p.s,x:x+p.offsetX,y:y+p.offsetY})
  bin.height=Math.max(bin.height,item.h)
  return true
 }
+// A photo can have thousands of distinct outlines. Keep only the rightmost
+// occupied X on each strip. For a given Y, the largest difference between
+// this frontier and the new left edge is the first safe X. This still nests
+// slopes and tabs, without repeatedly testing every previously placed tile.
+function placeDense(bin,item,W,H){
+ const right=bin.rows
+ // If even the narrowest bounding box cannot start in this bin, skip
+ // the strip search. Earlier beds are worth revisiting for smaller tiles.
+ if(item.options.every(p=>p.width+gap+bin.minX>W+1e-6))return false
+ let best,limit=W+1e-6
+ for(const p of item.options){
+  const width=p.width+gap
+  for(let y=0;y+p.rows<=H;y++){
+   let x=0
+   const bound=limit-width
+   if(bound<0)break
+   for(let j=0;j<p.rows;j++){
+    x=Math.max(x,right[y+j]-p.loX[j])
+    if(x>bound)break
+   }
+   if(x>bound)continue
+   const end=x+width
+   if(!best||end<limit-1e-6||y<best.y){
+    best={x,y,p}
+    limit=end
+   }
+   if(x===0)break
+  }
+ }
+ if(!best)return false
+ const {x,y,p}=best
+ for(let j=0;j<p.rows;j++)right[y+j]=x+p.hiX[j]
+ bin.minX=Math.min(...right)
+ return commit(bin,item,x,y,p)
+}
 export function platePlan(d,{parts,edges}){
  const W=Math.floor(d.bed_x-2*margin+gap),H=Math.floor(d.bed_y-2*margin+gap)
+ const dense=parts.length>64
  const cache=new Map(),tiles=parts.map(t=>{
   const points=printEnvelope(t).map(([x,y])=>[x,-y])
   const tag=JSON.stringify(points)
@@ -101,21 +146,24 @@ export function platePlan(d,{parts,edges}){
   const area=Math.abs(points.reduce((sum,[x,y],i)=>{const [u,v]=points[(i+1)%points.length];return sum+x*v-y*u},0))/2
   return {id:t.i+1,h:t.h,area,options:cache.get(tag)}
  })
- const large=tiles.filter(t=>!t.options.length||t.h>d.bed_z)
+ const large=tiles.filter(t=>!t.options.length||t.h>d.bed_z).map(({id,h})=>({id,h}))
  if(large.length)return {bins:[],large}
  // Conservative key envelope is slightly larger than the snug profile.
  const k=(parts[0]?.resolvedKey||16)/16,xKey=8*k+.1,yKey=4.1*k+.1
  const key={id:0,h:keyDepth({resolvedKey:parts[0]?.resolvedKey}),options:[0,Math.PI/2].map(a=>pose([[-xKey,-yKey],[xKey,-yKey],[xKey,yKey],[-xKey,yKey]],a))}
+ const tryPlace=dense?placeDense:place
  const pack=(order,grid=false)=>{
   const bins=[]
   let keyStart=0
   for(const item of parts[0]?.tabs?order:[...order,...Array(edges.length).fill(key)]){
-   let i=item.id?0:keyStart
-   while(i<bins.length&&!place(bins[i],item,W,H,grid))i++
+   // Bound the active window for distinct tiles. Loose keys all share
+   // one outline, so they can fill leftover space across every plate.
+   let i=item.id?(dense?Math.max(0,bins.length-8):0):keyStart
+   while(i<bins.length&&!tryPlace(bins[i],item,W,H,grid))i++
    if(!item.id)keyStart=i
    if(i===bins.length){
-    const bin={rows:[],items:[],height:0}
-    if(!place(bin,item,W,H,grid))throw Error('Cannot fit a part on this bed.')
+    const bin={rows:dense?new Float64Array(H):[],items:[],height:0,minX:0}
+    if(!tryPlace(bin,item,W,H,grid))throw Error('Cannot fit a part on this bed.')
     bins.push(bin)
    }
   }
@@ -125,7 +173,15 @@ export function platePlan(d,{parts,edges}){
  const byArea=pack(order)
  const byHeight=pack([...tiles].sort((a,b)=>b.h-a.h||b.area-a.area))
  const score=bins=>bins.reduce((n,b)=>n+b.height,0)
- const bins=[byArea,byHeight,pack(order,true)].sort((a,b)=>a.length-b.length||score(a)-score(b))[0]
+ const choices=[byArea,byHeight]
+ if(!dense)choices.push(pack(order,true))
+ else if(cache.size>1){
+  // Long, irregular cells have fewer usable orientations near a bed edge.
+  // Place those first as an alternative to sorting by height or area.
+  const span=t=>Math.max(t.options[0].width,t.options[0].height)
+  choices.push(pack([...order].sort((a,b)=>span(b)-span(a))))
+ }
+ const bins=choices.sort((a,b)=>a.length-b.length||score(a)-score(b))[0]
  return {bins,large}
 }
 

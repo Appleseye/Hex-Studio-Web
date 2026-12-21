@@ -38,7 +38,7 @@ export function reliefReview(inches,edit){
    stats.lastChild.classList.toggle('rrBad',check.groups>1)
    const problems=[]
    if(check.groups>1)problems.push(check.groups+' separate groups')
-   if(check.conflicts.length)problems.push(check.conflicts.length+' tile IDs won’t fit')
+   if(check.conflicts.length)problems.push(check.conflicts.length+' tile IDs on the plate map only')
    for(const issue of check.issues)if(issue.code!=='numbers')problems.push(issue.message)
    if(problems.length)warnings.push(titles[i]+' · '+problems.join(', '))
   })

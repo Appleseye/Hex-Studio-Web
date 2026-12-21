@@ -148,20 +148,28 @@ export const bevelConflict=d=>d.method==='panel'&&lid(d)==='overlay'&&d.bevel_en
 export const blockDepth=w=>w>=11?0:Math.max(4,11-w)
 // Shared by the mesh and the clearance checks, in tile-local XY.
 export function markRects(t){
+ if(t.printMark===null)return []
+ const {x:dx=0,y:dy=0,size=t.resolvedKey===8?'compact':'standard'}=t.printMark??{}
+ // Shrink the counters, not just the line weight. Even the smallest
+ // stencil leaves a 0.46 mm line, counter, digit gap and underline gap.
+ const condensed=size==='small'||size==='micro'
+ const step=size==='small'?.69:.46
  const digits=String(t.i+1),out=[[0,5.2,4,.6]]
+ if(condensed)out[0]=[0,2*step+.92,2*step+.46,.46]
  for(let i=0;i<digits.length;i++){
-  const cx=(i-(digits.length-1)/2)*7
+  const cx=(i-(digits.length-1)/2)*(condensed?2*step+.92:7)
   const segments=['abcdef','bc','abged','abgcd','fgbc','afgcd','afgecd','abc','abcdefg','abcdfg'][digits[i]]
   for(const ch of segments){
    const [x,y,w,h]={a:[0,-3.5,5,1],b:[2,-1.75,1,3.6],c:[2,1.75,1,3.6],d:[0,3.5,5,1],e:[-2,1.75,1,3.6],f:[-2,-1.75,1,3.6],g:[0,0,5,1]}[ch]
-   out.push([cx+x,y,w,h])
+   if(condensed)out.push(w===1?[cx+Math.sign(x)*step,Math.sign(y)*step,.46,2*step+.08]:[cx,y/3.5*2*step,2*step+.46,.46])
+   else out.push([cx+x,y,w,h])
   }
  }
- if(t.resolvedKey===8){
-  const [cx,cy]=t.markCenter||[0,0]
+ if(size==='compact'){
+  const [cx,cy]=t.printMark?[dx,dy]:t.markCenter||[0,0]
   return out.map(([x,y,w,h])=>[x*.56+cx,y*.6+cy,w*.56,Math.max(.5,h*.6)])
  }
- return out
+ return dx||dy?out.map(([x,y,w,h])=>[x+dx,y+dy,w,h]):out
 }
 export function marksInside(t,outline,inset=0){
  const rects=markRects(t)

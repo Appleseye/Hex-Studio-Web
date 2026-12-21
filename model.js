@@ -1,4 +1,5 @@
 import {buildFields} from './settings.js'
+import {printMark} from './print-marks.js'
 import {imageOf,imageSampler,validImage,cellValue,toneValue} from './heightmap.js'
 import {inRange,tileLimit} from './free-field.js'
 import {engravingProfile} from './engraving.js'
@@ -82,23 +83,8 @@ export function edgeFactor(d,parts){
 export function markingConflicts(d,parts){
  if(!d.numbers||openBack(d))return [] // open cap is checked against the inner wall in wallSet
  return parts.filter(t=>{
-  if(t.resolvedKey===8){
-   if(!marksInside(t,t.points,2.5))return true
-   const {roof,reach,half}=printPad(.5)
-   // Only sockets have a ramp inside the cavity. Test an ID segment
-   // against the ramp at the bottom of the engraving, in seat coordinates.
-   const inset=reach-Math.max(0,t.h-2.42-roof)
-   if(inset<=2.4||!t.sides.length)return false
-   const marks=markRects(t)
-   return seatLocations(t,1).some(({x,y,angle},i)=>{
-    if(t.tabs?.includes(t.sides[i]))return false
-    const r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r)
-    return marks.some(([a,b,w,h])=>
-     (x-a)*c+(y-b)*s<=inset+.1+(w*Math.abs(c)+h*Math.abs(s))/2&&
-     Math.abs((x-a)*s-(y-b)*c)<=half+.1+(w*Math.abs(s)+h*Math.abs(c))/2)
-   })
-  }
-  if(!marksInside(t,t.points,deepPrint(d)?2.4:0))return true
+  if(deepPrint(d))return t.printMark===null
+  if(!marksInside(t,t.points))return true
   if(d.method!=='panel')return false
   const marks=markRects(t)
   return seatLocations(t,d.thickness).some(({x,y,angle})=>{
@@ -356,12 +342,19 @@ export function resolve(d){
   if(!parts[0].tabs)assignTabs(parts,links)
   joint.integrated=true
  }
+ if(deepPrint(d)&&d.numbers&&!joint.error){
+  for(const t of parts){
+   const placement=printMark(t,d)
+   if(placement!==undefined)t.printMark=placement
+  }
+ }
  const buildField=stockIssue?(stockIssue.h<=d.bevel_height?'r-bevel_height':'r-bevel_width'):d.method==='panel'?'r-width':'r-minimum'
  return {parts,edges:links,joint,buildIssue,buildField,layout:d.layout,seed:d.seed,irregularity:d.irregularity,...(d.relief&&{relief:d.relief}),...(d.image&&{image:d.image})}
 }
 
 export function meshKey(d,t){
  const tabs=t.tabs?'built-in:'+t.tabs.join(','):'loose'
- const mark=d.numbers&&t.engraving?t.engraving.angle+'@'+t.engraving.depth:''
+ const mark=!d.numbers?'':t.engraving?t.engraving.angle+'@'+t.engraving.depth:
+  t.printMark===undefined?'':JSON.stringify(t.printMark)
  return [tabs,mark,d.method==='panel'?capSize(d):'',d.forkLimit,d.keyStock,d.slotFit,d.sheetMode,d.bit,t.resolvedKey,d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')+(d.relief?'/'+JSON.stringify(t.points):'')
 }

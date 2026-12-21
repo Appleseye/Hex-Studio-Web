@@ -28,6 +28,8 @@ Extract the ZIP and open **00 - Start here**. Choose **Export to real life → D
 
 **3D print** includes the arranged STLs in **01 - Print plates**. The guide identifies tiles on each plate and estimates filament. Print each plate once. Select the extra files at export if you need **02 - Replacement parts**.
 
+Leave **Build → Underside numbers** on for mosaics. The ID stays upright relative to the sculpture, even when a tile is rotated for packing. The short line belongs below the digits. Check small strokes in the slicer preview. The narrowest strokes are 0.46 mm. If an ID cannot clear the walls and socket ramps, the tile prints blank. Keep the supplied plate arrangement and transfer the red tile numbers from the plate map before removing those parts.
+
 **Solid stock** includes **01 - CNC models** for machining or **01 - Patterns and drawings** for manual cuts. Send the shop the guide and folder 01. Include optional 2D DXFs if the shop requests them.
 
 **Saw-cut panels** start with the stock list in the guide. Use **01 - Cut list** for finished sizes and **02 - Patterns and drawings** for full-size outlines. The kit adds the key schedule when profiles differ, placement tables for pockets or irregular seams, and dimensioned drawings when needed. Printable shop aids go in **05 - Printable shop aids** when selected. The export review offers alternate geometry and tables in **99 - Reference**.

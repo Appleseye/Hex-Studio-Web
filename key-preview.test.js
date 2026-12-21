@@ -77,15 +77,15 @@ async function preview(doc,tabs){
 
 const adaptive=studyModel(studyField(1),355.6,true).doc,regular=gallery('voronoi')[0]
 for(const d of gallery('adaptive'))await preview({...d,width:28,numbers:false},true)
-// The marked design is still blocked for export, but the detailed preview
-// keeps its sockets and every label which fits without cutting a wall.
+// A small ID may move or be omitted. Neither affects the sockets.
 {
  const d={...gallery('adaptive')[0],width:26}
  const data=resolve(d),check=inspectDesign(d,data)
- const bad=check.conflicts[0]-1,good=data.parts.findIndex(t=>!check.conflicts.includes(t.i+1))
+ const bad=data.parts.findIndex(t=>t.printMark!==undefined),good=data.parts.findIndex(t=>t.printMark===undefined)
  assert(bad>=0&&good>=0)
+ assert.deepEqual(check.issues,[])
  const known=data.parts.map(t=>meshKey(previewPart(check,t),t))
- assert.equal(known[bad],meshKey({...check.fit,numbers:false},data.parts[bad]))
+ assert.equal(known[bad]===meshKey({...check.fit,numbers:false},data.parts[bad]),data.parts[bad].printMark===null)
  assert.equal(known[good],meshKey(check.fit,data.parts[good]))
  known[bad]=known[good]=null
  let answer
@@ -95,8 +95,8 @@ for(const d of gallery('adaptive'))await preview({...d,width:28,numbers:false},t
   await globalThis.onmessage({data:{mode:'preview',d,known}})
   assert.equal(answer.meshes.filter(Boolean).length,2)
   assert(answer.meshes[bad].triVerts.length&&answer.meshes[good].triVerts.length)
-  await globalThis.onmessage({data:{mode:'kit',d}})
-  assert.match(answer.error,/underside numbers/)
+  await globalThis.onmessage({data:{mode:'plates',d}})
+  assert.ok(answer.count>0,answer.error)
  }finally{globalThis.postMessage=saved}
 }
 await preview(adaptive,true)
