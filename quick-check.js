@@ -1,0 +1,42 @@
+// Fast feedback without a browser, a CAD engine, test images or build artifacts.
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {build,stop} from 'esbuild'
+import {gallery} from './gallery.js'
+import {resolve,validate} from './model.js'
+import {inspectDesign} from './checks.js'
+import {imageDesign} from './image-design.js'
+import {encodePixels} from './heightmap.js'
+import {platePlan} from './plates.js'
+
+const start=performance.now()
+process.env.GOMAXPROCS='1'
+try{
+ // Leave external packages out of the temporary bundle. Follow the local
+ // dependency graph, including lazy imports, without executing UI code.
+ await build({entryPoints:['app.js','worker.js','build.js','browser.test.js','test.js','foundation.test.js'],
+  outdir:'dist',bundle:true,format:'esm',platform:'node',packages:'external',write:false})
+}finally{stop()}
+const html=readFileSync('studio.html','utf8')
+const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1])
+assert.equal(ids.length,new Set(ids).size,'Duplicate studio control ID')
+for(const id of ['save','open','export','exportDialog','file','kit','plateNote','printMarks','enablePrintMarks'])
+ assert.ok(ids.includes(id),'Missing studio control '+id)
+
+await import('./versions.test.js')
+await import('./print-marks.test.js')
+// Exercise the actual photo-to-plate path on a tiny generated gradient.
+const raster={w:8,h:8,pixels:encodePixels(Uint8Array.from({length:64},(_,i)=>4*i))}
+for(const layout of ['hex','adaptive']){
+ const doc=imageDesign({...gallery()[0],method:'print',integrated:true,numbers:true},raster,{layout,count:12})
+ const d=validate({...doc,width:56,bed_x:256,bed_y:256,bed_z:256})
+ const data=resolve(d),check=inspectDesign(d,data)
+ assert.deepEqual(check.issues,[])
+ assert.equal(check.groups,1)
+ const {large,bins}=platePlan(d,data)
+ assert.deepEqual(large,[])
+ const ids=bins.flatMap(b=>b.items.map(p=>p.id))
+ assert.deepEqual(ids.filter(Boolean).sort((a,b)=>a-b),data.parts.map(t=>t.i+1))
+ assert.equal(ids.length,12+(data.joint.integrated?0:data.edges.length))
+}
+console.log('Local checks passed in '+Math.round(performance.now()-start)+' ms. Full suites run on GitHub.')

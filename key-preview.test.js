@@ -76,6 +76,18 @@ async function preview(doc,tabs){
 }
 
 const adaptive=studyModel(studyField(1),355.6,true).doc,regular=gallery('voronoi')[0]
+// An edit that lands during CAD initialization must discard the old job.
+// The next preview still needs its complete geometry.
+{
+ const saved=globalThis.postMessage,messages=[]
+ try{
+  globalThis.postMessage=result=>messages.push(result)
+  const active=globalThis.onmessage({data:{mode:'preview',d:regular,id:917}})
+  await globalThis.onmessage({data:{mode:'cancelPreview'}})
+  await active
+  assert.deepEqual(messages,[{mode:'preview',id:917,cancelled:true}])
+ }finally{globalThis.postMessage=saved}
+}
 for(const d of gallery('adaptive'))await preview({...d,width:28,numbers:false},true)
 // A small ID may move or be omitted. Neither affects the sockets.
 {

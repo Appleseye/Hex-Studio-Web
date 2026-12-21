@@ -1,4 +1,5 @@
 import {makeCapReview} from './cap-process.js'
+import {requestCAD} from './local-cad.js'
 import {imageDesign} from './image-design.js'
 import {imageSampler,imageOf,cellValue} from './heightmap.js'
 import {workshopIndex,workshopReview} from './workshop.js'
@@ -31,7 +32,8 @@ import {panelFamilies,bodyGroups} from './groups.js'
 import {drawingPDF} from './pdf.js'
 import {testPair,validate,resolve,meshKey,xy,profile} from './model.js'
 import {zipSync,strToU8} from 'fflate'
-const ready=kernel()
+let ready
+if(globalThis.localCAD)globalThis.stepWasm=async()=>globalThis.localCAD(await requestCAD())
 const benchSource=typeof JIG_SOURCE==='string'?JIG_SOURCE:''
 const cache=new Map()
 // Keep reusable geometry bounded even when the user tries many dense patterns.
@@ -60,7 +62,7 @@ function map(d,parts,under){
 let lastWorkshop
 // Review, guide and kit must use the same bed placements. Revisions are
 // UI-local, so validate cache hits against the complete design as well.
-let printCache,estimateRun=0
+let printCache,estimateRun=0,previewRun=0
 function printPlan(design,data){
  const signature=JSON.stringify(design)
  if(printCache?.signature!==signature)printCache={signature,layout:platePlan(design,data)}
@@ -69,6 +71,8 @@ function printPlan(design,data){
 onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=false,wallId,capTile,photo}})=>{
  try{
   if(mode==='cancelEstimate'){estimateRun++;return}
+  if(mode==='cancelPreview'){previewRun++;return}
+  const preview=mode==='preview'?++previewRun:0
   if(['plates','kit','guide','assembly','fit','filament'].includes(mode))estimateRun++
   const run=estimateRun
   d=validate(d)
@@ -123,7 +127,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    const file=templates(d,job,inch,stem).pdf
    return postMessage({mode,id,file},[file.buffer])
   }
-  const build=await ready
+  const build=await (ready??=kernel().catch(error=>{ready=null;throw error}))
   if(mode==='filament'||mode==='guide'&&!stock){
    // Don't pin every CAD mesh in memory just to estimate material. Yield
    // between batches so closing the review or requesting a kit takes priority.
@@ -228,23 +232,33 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    const named=Object.fromEntries(Object.entries(files).map(([path,bytes])=>[kit.path(path,prefix),bytes]))
    return sendKit(named)
   }
-  const pieces=[]
-  const meshes=parts.map(t=>{
-   if(panel&&references&&mode!=='preview'){
-    pieces[t.i]=[]
-    return build(d,t,pieces[t.i],false,list.tiles[t.i])
-   }
-   const part=mode==='preview'?previewPart(check,t):d
-   const key=meshKey(part,t)
-   if(mode==='preview'&&known?.[t.i]===key)return null
-   return meshFor(key,part,t,build)
-  })
   if(mode==='preview'){
+   // Let edits cancel stale CAD work between tiles. Only finished previews
+   // reach the renderer. Kit generation and guide exports are independent.
+   const meshes=[]
+   let next=performance.now()+45
+   for(const t of parts){
+    if(performance.now()>=next){
+     await new Promise(done=>setTimeout(done,0))
+     next=performance.now()+45
+    }
+    if(preview!==previewRun)return postMessage({mode,id,cancelled:true})
+    const part=previewPart(check,t),key=meshKey(part,t)
+    meshes.push(known?.[t.i]===key?null:meshFor(key,part,t,build))
+   }
    // Loose printed keys have a snug offset made by the CAD kernel. Send
    // the one shared outline so every preview instance matches the STL.
    const keyPath=!stock&&!builtIn&&edges.length?build.keyPath(d):undefined
    return postMessage({mode,id,meshes,keyPath})
   }
+  const pieces=[]
+  const meshes=parts.map(t=>{
+   if(panel&&references){
+    pieces[t.i]=[]
+    return build(d,t,pieces[t.i],false,list.tiles[t.i])
+   }
+   return meshFor(meshKey(d,t),d,t,build)
+  })
   const keyMesh=!stock&&!builtIn&&edges.length?build(d):null
   if(!stock&&!filament)try{
    filament=cached.filament=filamentPlan(layoutPlan.bins,meshes.map(mesh=>build.filament(mesh)),keyMesh&&build.filament(keyMesh,false))
@@ -304,7 +318,10 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   if(cnc)try{
    step=await import('./step.js')
    await step.loadCAD()
-  }catch{throw Error('Could not load the CAD engine. Check your connection and reload to retry. Your design is still here.')}
+  }catch{
+   if(globalThis.localCAD)throw Error('Could not load the local CNC engine. Keep the local folder together or rebuild the studio.')
+   throw Error('Could not load the CAD engine. Check your connection and reload to retry. Your design is still here.')
+  }
   async function saveCAD(name,items){
    try{
     const {bytes}=await step.writeSTEP(items)

@@ -95,12 +95,14 @@ Use Node.js 24 and pnpm 11.25.0. The 3D view needs WebGL 2. Solid generation use
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
-node test.js
-node build.js
+pnpm test
+pnpm studio
 ```
 
-Double-click `site/index.html` to open the local studio in a browser. Each build refreshes the offline copy in `local/`. Local and live designs have separate browser histories. Use Save to download a design and Open to move it between them.
+`pnpm test` runs quick local checks for the app, saved designs, tile IDs and photo print layouts. `pnpm studio` builds the editor without regenerating the CNC demonstration or copying the video. Use `node build.js` for the full site.
+
+Double-click `site/index.html` to open the local studio in a browser. Keep the `local/` folder together so CNC exports can load the STEP engine offline. For a single portable HTML file, use `node build.js --studio-only --offline my-studio.html` and choose a new output filename. Local and live designs have separate browser histories. Use Save to download a design and Open to move it between them.
 
 To test the hosted version, serve `dist/` over HTTP. For example, with Python installed, run `python -m http.server 8000 --bind 127.0.0.1 --directory dist` and open [localhost:8000](http://localhost:8000).
 
-The [Pages workflow](.github/workflows/pages.yml) tests and publishes the build on pushes to `main`. See [dependency notices](https://appleseye.github.io/Hex-Studio-Web/licenses.txt) or [report an issue](https://github.com/Appleseye/Hex-Studio-Web/issues).
+The [Pages workflow](.github/workflows/pages.yml) runs manufacturing, design, desktop and mobile tests on separate GitHub runners. All four must pass before a push to `main` goes live. See [dependency notices](https://appleseye.github.io/Hex-Studio-Web/licenses.txt) or [report an issue](https://github.com/Appleseye/Hex-Studio-Web/issues).

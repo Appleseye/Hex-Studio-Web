@@ -18,7 +18,7 @@ The first three steps above and below automatic spacing retain the original scat
 
 For 3D printing, **Shape → Keep room for joints** is on by default. Reduce width or edge length on a connected design to find its limit at the current slider snap. Denser tries smaller steps and sections of a stroke when a full pass would lose a connection. For tight fits, the planner can change the assembly order and omit redundant joints to keep a full socket on the receiving tile. Tab dimensions and clearances stay fixed.
 
-The limit checks wall space and connections. If the numbers won't fit, increase the size or switch off underside numbers in Build. Empty areas, later edits, bed fit and actual printer calibration still need review. Switch off the limit for free exploration. Export always checks the finished design.
+The limit checks wall space and connections. Underside numbers can shift or shrink while staying upright. The guide marks tiles with no room for an ID in red on their plate maps. Empty areas, later edits, bed fit and actual printer calibration still need review. Switch off the limit for free exploration. Export always checks the finished design.
 
 **Clear area** or a right drag restores automatic spacing locally in one pass. **Clear all** removes every density mark. **Undo** beside the brush size reverses the last stroke or clear. Use the main Undo and Redo controls for the full edit history. **Done** returns to the previous tool.
 
@@ -109,7 +109,9 @@ Open the numbered review in Chrome. The first run can start from a supplied exam
 
 ## Checks before promoting a review
 
-Use Node 24 and the locked pnpm dependencies. Run serially.
+Use Node 24 and the locked pnpm dependencies. For routine changes run `pnpm test` first, then `pnpm studio` to refresh the local copy. These commands use one esbuild processor and a single V8 background worker. They skip Chromium, CAD generation and large test cases.
+
+The full Pages workflow runs four suites in parallel on separate GitHub machines. The mobile job includes offline launch and CNC export checks. The desktop job supplies the site artifact. Publication requires all jobs to pass. To reproduce an issue locally, run only the relevant command at a time.
 
 - `node test.js` runs the existing geometry, packing, drawing, jig and export checks.
 - `node regression.js` compares 60 cases and seven actual kits with the V6 baseline at commit 23524ec. The two CNC kits carry updated expectations for the tooling page and V-engraved geometry. It checks file paths, STL and DXF data, tables and PDF page counts. It does not compare PDF appearance or STEP bytes. Keep the local snapshot independent of operating system and browser CI until checked on Linux.

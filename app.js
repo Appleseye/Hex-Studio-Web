@@ -1,5 +1,6 @@
 import {capPlayer} from './cap-player.js'
 import {workPlayer} from './work-player.js'
+import {supplyCAD} from './local-cad.js'
 import walnut from './site/Walnut-trio.hex.json' with {type:'json'}
 import {assemblyPlayer} from './player.js'
 import {inspectDesign,checkPlacement,fitPrintWidth,previewIssue} from './checks.js'
@@ -370,6 +371,7 @@ function changeMode(next){
  $('toolMenu').hidden=next==='3D'
  $('stage').classList.toggle('drawOnly',next==='Draw')
  mode=next
+ if(mode==='Draw')stopPreview()
  if(immersive()){
   studioState(true)
   scene?.setSelected(mode==='3D'?null:selected)
@@ -1295,7 +1297,13 @@ function controls(){
  for(const b of $('studies').children)b.classList.toggle('current',b.dataset.study===d.name)
 }
 let guideLoading=false,pending=null,needFit=false
-let previewBusy=false,queuedRevision=0
+let previewBusy=false,previewStopping=false,queuedRevision=0
+function stopPreview(){
+ if(previewBusy&&!previewStopping){
+  previewStopping=true
+  worker.postMessage({mode:'cancelPreview'})
+ }
+}
 let assessment,boardPlan
 function boards(){
  if(!boardPlan)boardPlan=sheetPlan(checks().fit,data)
@@ -1313,7 +1321,7 @@ function showStudio(reset,meshes,keyPath){
 // Keep the actual manufacturing checks and kit geometry in the export path.
 const checks=()=>assessment??={...inspectDesign(d,data),lightPreview:d.tiles.length>256}
 function requestDetails(){
- if(!scene||!d.tiles.length||mode==='Draw'||pending||checks().lightPreview)return
+ if(document.hidden||!scene||!d.tiles.length||mode==='Draw'||pending||checks().lightPreview)return
  if(frame){requestAnimationFrame(requestDetails);return}
  if(previewBusy){queuedRevision=rev;return}
  const known=scene.known()
@@ -1332,6 +1340,7 @@ const legacySize=doc=>doc.printSize==='original'||doc.printSize==='compact'
 let savedDoc,savedGeometry
 const finishOnly=new Set(['wood','stain','strength','sheen','lightRig','name'])
 function refresh(reset=false,changed,sized){
+ stopPreview()
  fitNote()
  applyJointChoice(d)
  if(legacySize(d)){
@@ -1366,7 +1375,10 @@ function persist(force=false){
  if(warning)$('saved').textContent=warning
 }
 window.addEventListener('pagehide',persist)
-document.addEventListener('visibilitychange',()=>{if(document.hidden)persist()})
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){stopPreview();persist()}
+ else requestDetails()
+})
 function download(file,name){
  const link=document.createElement('a')
  link.download=name;link.href=URL.createObjectURL(new Blob([file],{type:'application/octet-stream'}))
@@ -1851,10 +1863,11 @@ function failed(){
  assemblyReady();benchReady();capReady()
  estimating=false;filamentRevision=-1
  guideReady()
- previewBusy=false;queuedRevision=0;pending=null;$('saved').textContent='Geometry unavailable · Save your design';exportNotice('Could not build the mesh. Save your design and reload.',true);controls()
+ previewBusy=previewStopping=false;queuedRevision=0;pending=null;$('saved').textContent='Geometry unavailable · Save your design';exportNotice('Could not build the mesh. Save your design and reload.',true);controls()
 }
 worker.onerror=failed
 worker.onmessage=({data:result})=>{
+ if(result.mode==='localCAD'){supplyCAD(result.port);return}
  if(result.mode==='plates'){
   if(result.id===rev&&plateReview?.id===rev&&exportDialog.open){
    plateReview=result
@@ -1916,9 +1929,10 @@ worker.onmessage=({data:result})=>{
  }
  if(result.mode==='progress'){$('kit').textContent=result.progress;return}
  if(result.mode==='preview'){
-  previewBusy=false
-  if(queuedRevision===rev&&result.id!==rev)requestDetails()
+  previewBusy=previewStopping=false
+  if(queuedRevision===rev&&(result.cancelled||result.id!==rev))requestDetails()
   queuedRevision=0
+  if(result.cancelled||document.hidden)return
  }
  if(result.error){
   console.warn(result.error)

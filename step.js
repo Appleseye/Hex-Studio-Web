@@ -5,7 +5,7 @@ let ready
 export function loadCAD(){
  // This OpenCascade build expects a URL even when running in a blob worker.
  return ready??=(async()=>{
-  const url=globalThis.stepWasm&&URL.createObjectURL(new Blob([globalThis.stepWasm()],{type:'application/wasm'}))
+  const url=globalThis.stepWasm&&URL.createObjectURL(new Blob([await globalThis.stepWasm()],{type:'application/wasm'}))
   try{setOC(await init({print:()=>{},...(url?{locateFile:()=>url}:{})}))}
   finally{if(url)URL.revokeObjectURL(url)}
  })().catch(error=>{ready=null;throw error})

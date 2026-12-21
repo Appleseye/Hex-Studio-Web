@@ -2,26 +2,36 @@ import {build} from 'esbuild'
 import {dirname,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
-import {rmSync,cpSync,readFileSync,writeFileSync,existsSync,mkdirSync} from 'node:fs'
+import {rmSync,cpSync,readFileSync,writeFileSync,existsSync,mkdirSync,statSync} from 'node:fs'
+const studioOnly=process.argv.includes('--studio-only')
+if(studioOnly)process.env.GOMAXPROCS='1'
+const stepPath='node_modules/replicad-opencascadejs/dist/replicad_single.wasm'
+// Use the same content signature for the offline and hosted STEP engines.
+let stepFile
 rmSync('dist/engine.scad',{force:true})
-cpSync('site','dist',{recursive:true,filter:path=>path!==join('site','index.html')})
+if(studioOnly){
+ mkdirSync('dist',{recursive:true})
+ for(const file of ['style.css','mark.svg','vortex.jpg','caldera.jpg','drift.jpg'])cpSync('site/'+file,'dist/'+file)
+}else cpSync('site','dist',{recursive:true,filter:path=>path!==join('site','index.html')})
 const libs=['three','manifold-3d','fflate','lucide','replicad','replicad-opencascadejs','@fontsource-variable/space-grotesk']
 const extraLibs=['flatbush','opentype.js'].map(n=>n+'\n'+readFileSync(join(dirname(fileURLToPath(import.meta.resolve('replicad'))),'../..',n,'LICENSE'),'utf8'))
 writeFileSync('dist/licenses.txt',extraLibs.join('\n\n')+'\n'+libs.map(n=>n+'\n'+readFileSync('node_modules/'+n+'/LICENSE','utf8')).join('\n\n'))
 cpSync('node_modules/@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2','dist/display.woff2')
 cpSync('node_modules/manifold-3d/manifold.wasm','dist/manifold.wasm')
-cpSync('node_modules/replicad-opencascadejs/dist/replicad_single.wasm','dist/replicad_single.wasm')
+if(!studioOnly)cpSync(stepPath,'dist/replicad_single.wasm')
 await build({entryPoints:['step.js'],outdir:'dist',format:'esm',bundle:true,minify:true,external:['node:*']})
 const bench=await build({entryPoints:['inspect.js'],bundle:true,format:'esm',write:false,minify:true})
 const define={JIG_SOURCE:JSON.stringify('/*\n'+readFileSync('node_modules/three/LICENSE','utf8')+'\n*/\n'+bench.outputFiles[0].text)}
 await build({define,entryPoints:['app.js','worker.js'],outdir:'dist',format:'esm',bundle:true,minify:true,external:['node:*','./step.js']})
 // Static hosting caches each URL independently, including dynamic imports.
 function publish(file){
- const bytes=readFileSync('dist/'+file)
+ const step=file==='replicad_single.wasm'
+ const bytes=readFileSync(step?stepPath:'dist/'+file)
  if(!bytes.length)throw Error('Empty asset '+file)
  const hash=createHash('sha256').update(bytes).digest('hex').slice(0,12)
  const target=file.replace(/(\.[^.]+)$/,'.'+hash+'$1')
- writeFileSync('dist/'+target,bytes)
+ if(step)stepFile='cnc-'+hash+'.js'
+ if(!studioOnly||statSync('dist/'+target,{throwIfNoEntry:false})?.size!==bytes.length)writeFileSync('dist/'+target,bytes)
  return target
 }
 function versionDependency(entry,file){
@@ -49,7 +59,7 @@ if(process.argv.includes('--local'))html=localReview(html,label)
 writeFileSync('dist/index.html',html)
 
 // Build the example independently so its models load only on the CNC page.
-if(!process.argv.includes('--studio-only')){
+if(!studioOnly){
  await build({entryPoints:['cnc-viewer.js'],outfile:'dist/cnc/viewer.js',format:'esm',bundle:true,minify:true})
  await import('./cnc-example.js')
  const example='dist/cnc/index.html'
@@ -87,14 +97,24 @@ if(review&&process.argv.includes('--local')&&process.env.HEX_REVIEW_DESIGN){
  }
  const data=(name,type)=>'data:'+type+';base64,'+readFileSync('dist/'+name).toString('base64')
  const embed=src=>'decodeWasm("'+readFileSync('dist/'+src).toString('base64')+'")'
- const decode='const decodeWasm=s=>{const v=atob(s),a=new Uint8Array(v.length);for(let i=0;i<a.length;i++)a[i]=v.charCodeAt(i);return a};'
+ const decode='const decodeWasm=s=>{if(Uint8Array.fromBase64)return Uint8Array.fromBase64(s);const v=atob(s),a=new Uint8Array(v.length);for(let i=0;i<a.length;i++)a[i]=v.charCodeAt(i);return a};'
  const inline=await build({define,entryPoints:['worker.js'],format:'esm',bundle:true,minify:true,external:['node:*'],write:false})
- const worker=decode+'globalThis.stepWasm=()=>'+embed('replicad_single.wasm')+';globalThis.embeddedWasm='+embed('manifold.wasm')+';'+inline.outputFiles[0].text.replaceAll('import.meta.url','self.location.href')
+ const worker='globalThis.embeddedWasm='+embed('manifold.wasm')+';'+inline.outputFiles[0].text.replaceAll('import.meta.url','self.location.href')
+ // Keep the stable Chrome URL for drafts. The local copy reads its CNC engine
+ // only for the first STEP export. Portable HTML files still embed everything.
+ const portable=!!path
+ const step=portable?'globalThis.stepWasm=()=>decodeWasm("'+readFileSync(stepPath,'base64')+'");':'globalThis.localCAD=decodeWasm;'
  const page=template
   .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+readFileSync('site/style.css','utf8').replace('display.woff2',data('display.woff2','font/woff2'))+'</style>')
   .replaceAll('mark.svg',data('mark.svg','image/svg+xml'))
-  .replace('<script type="module" src="app.js"></script>',()=>exampleData+'<script type="module">globalThis.offlineWorker=URL.createObjectURL(new Blob(['+JSON.stringify(worker).replaceAll("<","\\u003c")+'],{type:"text/javascript"}));globalThis.thumbs='+JSON.stringify(Object.fromEntries(['Vortex','Caldera','Drift'].map(n=>[n,data(n.toLowerCase()+'.jpg','image/jpeg')])))+';globalThis.credits="'+data('licenses.txt','text/plain')+'";'+readFileSync('dist/app.js','utf8')+'</script>')
+  .replace('<script type="module" src="app.js"></script>',()=>exampleData+'<script type="module">'+
+   (portable?'':'globalThis.localStepFile='+JSON.stringify(stepFile)+';')+
+   'globalThis.offlineWorker=URL.createObjectURL(new Blob(['+JSON.stringify(decode+step+worker).replaceAll("<","\\u003c")+'],{type:"text/javascript"}));globalThis.thumbs='+JSON.stringify(Object.fromEntries(['Vortex','Caldera','Drift'].map(n=>[n,data(n.toLowerCase()+'.jpg','image/jpeg')])))+';globalThis.credits="'+data('licenses.txt','text/plain')+'";'+readFileSync('dist/app.js','utf8')+'</script>')
  mkdirSync('local',{recursive:true})
+ const prefix='globalThis.localStepData="'
+ if(!portable&&statSync('local/'+stepFile,{throwIfNoEntry:false})?.size!==prefix.length+4*Math.ceil(statSync(stepPath).size/3)+2){
+  writeFileSync('local/'+stepFile,prefix+readFileSync(stepPath,'base64')+'";')
+ }
  writeFileSync('local/index.html',localReview(page,version||label))
  // Classic scripts can load from disk. Only redirect once the local copy exists.
  writeFileSync('local/open.js','location.replace(new URL("index.html",document.currentScript.src).href+location.search+location.hash)\n')

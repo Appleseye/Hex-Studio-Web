@@ -24,6 +24,8 @@ const server=createServer(async(req,res)=>{
 const fixture=validate({...gallery()[0],name:'Workshop',tiles:[{q:0,r:0},{q:1,r:0},{q:0,r:1}],width:112,minimum:62,maximum:110,
  method:'panel',plate:false,lid:'overlay',capStock:'wall',thickness:6.35,join:'auto',stockForm:'board',boardLength:810,boardWidth:550,kerf:3.175,bit:6.35,bevel_enabled:true,wood:'Walnut'})
 const offline=process.argv[2],out=process.env.REVIEW_SCREENSHOTS
+const suite=process.env.HEX_BROWSER_SUITE??'all'
+assert.ok(['all','desktop','mobile'].includes(suite),'Unknown browser suite')
 let browser,page
 const errors=[]
 try{
@@ -842,9 +844,11 @@ try{
   console.log(prefix+' browser checks passed')
  }
  // Exercise the actual Explorer entry point with no network or local server.
- if(!offline){
+ if(!offline&&suite!=='desktop'){
   const context=await browser.newContext({offline:true})
   page=await context.newPage()
+  const engineRequests=[]
+  page.on('request',request=>{if(/\/cnc-[a-f0-9]{12}\.js$/.test(request.url()))engineRequests.push(request.url())})
   page.on('pageerror',e=>errors.push(e.message))
   const entry=pathToFileURL('site/index.html')
   await page.goto(entry.href)
@@ -856,11 +860,25 @@ try{
   await page.locator('#imageChoose').waitFor()
   await page.reload()
   await page.locator('#counts').waitFor()
+  // The local launcher should only read the large offline engine on a STEP
+  // export, and reuse the initialized engine for the next kit.
+  const single=validate({...gallery()[0],name:'Engine check',method:'cnc',solidMode:'cnc',width:76,
+   minimum:25,maximum:30,numbers:false,tiles:[{q:0,r:0}]})
+  await page.locator('#file').setInputFiles({name:'Single.hex.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(single))})
+  await page.waitForFunction(()=>document.getElementById('name').value==='Engine check')
+  await page.locator('#export').click()
+  assert.deepEqual(engineRequests,[])
+  for(let i=0;i<2;i++){
+   const [download]=await Promise.all([page.waitForEvent('download',{timeout:30000}),page.locator('#kit').click()])
+   const files=unzipSync(await readFile(await download.path()))
+   assert.ok(Object.keys(files).some(name=>name.endsWith('.step')))
+   assert.equal(engineRequests.length,1)
+  }
   await context.close()
-  console.log('Offline file launcher, image dialog and reload passed')
+  console.log('Offline file launcher, reload, image dialog and on-demand CNC exports passed')
  }
- await check(false)
- await check(true)
+ if(suite!=='mobile')await check(false)
+ if(suite!=='desktop')await check(true)
  assert.deepEqual(errors,[])
 } catch(e){
  if(page&&!page.isClosed()){
