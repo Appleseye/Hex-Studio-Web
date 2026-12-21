@@ -165,6 +165,10 @@ try{
    assert.ok(await el('exportDialog').isVisible())
    await click('dismiss')
   }
+  if(offline&&!mobile&&!await page.locator('#reviewDefaults').count()){
+   if(await el('capReview').isVisible())await click('capClose')
+   if(await el('exportDialog').isVisible())await click('dismiss')
+  }
   if(await page.locator('#reviewDefaults').count()){
    assert.equal(await el('name').inputValue(),await page.locator('#reviewDefaults').evaluate(el=>JSON.parse(el.textContent).example.name))
    if(!mobile){
@@ -798,6 +802,24 @@ try{
   }
   await context.close()
   console.log(prefix+' browser checks passed')
+ }
+ // Exercise the actual Explorer entry point with no network or local server.
+ if(!offline){
+  const context=await browser.newContext({offline:true})
+  page=await context.newPage()
+  page.on('pageerror',e=>errors.push(e.message))
+  const entry=pathToFileURL('site/index.html')
+  await page.goto(entry.href)
+  await page.locator('.localReview').waitFor({timeout:15000})
+  assert.equal(page.url(),pathToFileURL('local/index.html').href)
+  await page.locator('#counts').waitFor()
+  assert.equal(await page.locator('#fallback').isVisible(),false)
+  await page.locator('#importImage').click()
+  await page.locator('#imageChoose').waitFor()
+  await page.reload()
+  await page.locator('#counts').waitFor()
+  await context.close()
+  console.log('Offline file launcher, image dialog and reload passed')
  }
  await check(false)
  await check(true)

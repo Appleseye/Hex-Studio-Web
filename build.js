@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
 import {rmSync,cpSync,readFileSync,writeFileSync,existsSync,mkdirSync} from 'node:fs'
 rmSync('dist/engine.scad',{force:true})
-cpSync('site','dist',{recursive:true})
+cpSync('site','dist',{recursive:true,filter:path=>path!==join('site','index.html')})
 const libs=['three','manifold-3d','fflate','lucide','replicad','replicad-opencascadejs','@fontsource-variable/space-grotesk']
 const extraLibs=['flatbush','opentype.js'].map(n=>n+'\n'+readFileSync(join(dirname(fileURLToPath(import.meta.resolve('replicad'))),'../..',n,'LICENSE'),'utf8'))
 writeFileSync('dist/licenses.txt',extraLibs.join('\n\n')+'\n'+libs.map(n=>n+'\n'+readFileSync('node_modules/'+n+'/LICENSE','utf8')).join('\n\n'))
@@ -35,15 +35,17 @@ versionDependency('worker.js','manifold.wasm')
 versionDependency('worker.js','./step.js')
 versionDependency('app.js','./worker.js')
 versionDependency('style.css','display.woff2')
-let html=readFileSync('dist/index.html','utf8')
+const template=readFileSync('studio.html','utf8')
+const label='V6.5 · 09'
+function localReview(html,version){
+ return html.replace('<title>Hex Studio · V6.5</title>','<title>Local review '+version+' · Hex Studio</title>')
+  .replace('<span class="version">V6.5</span>','<span class="localReview">Local review<b>'+version+'</b></span>')
+}
+let html=template
 for(const file of ['style.css','app.js']){
  html=html.replace(file,publish(file))
 }
-if(process.argv.includes('--local')){
- const label='V6.5 · 09'
- html=html.replace('<title>Hex Studio · V6.5</title>','<title>Local review '+label+' · Hex Studio</title>')
-  .replace('<span class="version">V6.5</span>','<span class="localReview">Local review<b>'+label+'</b></span>')
-}
+if(process.argv.includes('--local'))html=localReview(html,label)
 writeFileSync('dist/index.html',html)
 
 // Build the example independently so its models load only on the CNC page.
@@ -61,8 +63,10 @@ if(review&&process.argv.includes('--local')&&process.env.HEX_REVIEW_DESIGN){
  const defaults={example,inch:process.env.HEX_REVIEW_UNITS!=='mm'}
  exampleData='<script type="application/json" id="reviewDefaults">'+JSON.stringify(defaults).replaceAll('<','\\u003c')+'</script>'
 }
-if(review||process.argv.includes('--offline')){
- let path=process.argv[process.argv.indexOf('--offline')+1]||'../V6/Hex Studio V6.html',version
+// Keep one stable file URL for Chrome's local draft and history. Never ship it in dist.
+{
+ const offline=process.argv.indexOf('--offline')
+ let path=offline===-1?null:process.argv[offline+1]||'../V6/Hex Studio V6.html',version
  if(review){
   const dir=process.env.HEX_REVIEW_DIR||'../V6/Local reviews'
   mkdirSync(dir,{recursive:true})
@@ -84,12 +88,16 @@ if(review||process.argv.includes('--offline')){
  const decode='const decodeWasm=s=>{const v=atob(s),a=new Uint8Array(v.length);for(let i=0;i<a.length;i++)a[i]=v.charCodeAt(i);return a};'
  const inline=await build({define,entryPoints:['worker.js'],format:'esm',bundle:true,minify:true,external:['node:*'],write:false})
  const worker=decode+'globalThis.stepWasm=()=>'+embed('replicad_single.wasm')+';globalThis.embeddedWasm='+embed('manifold.wasm')+';'+inline.outputFiles[0].text.replaceAll('import.meta.url','self.location.href')
- const page=readFileSync('site/index.html','utf8')
-  .replace('<title>Hex Studio · V6.5</title>',title=>review?'<title>Local review '+version+' · Hex Studio</title>':title)
-  .replace('<span class="version">V6.5</span>',badge=>review?'<span class="localReview">Local review<b>'+version+'</b></span>':badge)
+ const page=template
   .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+readFileSync('site/style.css','utf8').replace('display.woff2',data('display.woff2','font/woff2'))+'</style>')
   .replaceAll('mark.svg',data('mark.svg','image/svg+xml'))
   .replace('<script type="module" src="app.js"></script>',()=>exampleData+'<script type="module">globalThis.offlineWorker=URL.createObjectURL(new Blob(['+JSON.stringify(worker).replaceAll("<","\\u003c")+'],{type:"text/javascript"}));globalThis.thumbs='+JSON.stringify(Object.fromEntries(['Vortex','Caldera','Drift'].map(n=>[n,data(n.toLowerCase()+'.jpg','image/jpeg')])))+';globalThis.credits="'+data('licenses.txt','text/plain')+'";'+readFileSync('dist/app.js','utf8')+'</script>')
- writeFileSync(path,page,review?{flag:'wx'}:{})
- console.log(path)
+ mkdirSync('local',{recursive:true})
+ writeFileSync('local/index.html',localReview(page,version||label))
+ // Classic scripts can load from disk. Only redirect once the local copy exists.
+ writeFileSync('local/open.js','location.replace(new URL("index.html",document.currentScript.src).href+location.search+location.hash)\n')
+ if(path){
+  writeFileSync(path,review?localReview(page,version):page,review?{flag:'wx'}:{})
+  console.log(path)
+ }
 }

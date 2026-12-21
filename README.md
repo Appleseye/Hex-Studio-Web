@@ -97,6 +97,8 @@ node test.js
 node build.js
 ```
 
-Serve `dist/` over HTTP. For example, with Python installed, run `python -m http.server 8000 --bind 127.0.0.1 --directory dist` and open [localhost:8000](http://localhost:8000).
+Double-click `site/index.html` to open the local studio in a browser. Each build refreshes the offline copy in `local/`. Local and live designs have separate browser histories. Use Save to download a design and Open to move it between them.
+
+To test the hosted version, serve `dist/` over HTTP. For example, with Python installed, run `python -m http.server 8000 --bind 127.0.0.1 --directory dist` and open [localhost:8000](http://localhost:8000).
 
 The [Pages workflow](.github/workflows/pages.yml) tests and publishes the build on pushes to `main`. See [dependency notices](https://appleseye.github.io/Hex-Studio-Web/licenses.txt) or [report an issue](https://github.com/Appleseye/Hex-Studio-Web/issues).

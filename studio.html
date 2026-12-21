@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hex Studio · V6.5</title><link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg"></head>
+<body>
+<header>
+ <div class="brand"><img src="mark.svg" width="36" alt="">Hex Studio <span class="version">V6.5</span></div>
+ <div class="history"><button id="undo" title="Undo (Ctrl Z)"><i data-lucide="undo-2"></i></button><button id="redo" title="Redo (Ctrl Shift Z)"><i data-lucide="redo-2"></i></button></div>
+ <div class="spacer"></div>
+ <button id="help" title="Quick guide (F1)"><i data-lucide="circle-help"></i></button>
+ <button id="open" title="Open a saved version or a design file (Ctrl O)" aria-label="Open" aria-haspopup="dialog" aria-controls="saveDialog"><i data-lucide="folder-open"></i><span>Open</span></button>
+ <button id="save" title="Save a version or download a design (Ctrl S)" aria-label="Save" aria-haspopup="dialog" aria-controls="saveDialog"><i data-lucide="save"></i><span>Save</span></button>
+ <button id="export" class="primary" aria-label="Export to real life" aria-haspopup="dialog" aria-controls="exportDialog"><i data-lucide="download"></i><b>Export<span> to real life</span></b></button>
+</header>
+<main>
+ <section id="workspace">
+  <div id="stage">
+   <div id="three">
+    <div id="fallback" hidden>3D needs WebGL 2. Use Draw to edit your design.</div>
+   </div>
+   <div id="drawing" hidden><canvas id="grid" aria-label="Editable tile grid"></canvas>
+    <div class="tools glass" id="tools" role="group" aria-label="Drawing tools"></div>
+   </div>
+   <div id="densityDock" hidden>
+    <button id="densityTool" data-tool="Density" aria-expanded="false" aria-controls="brushBar" title="Paint local tile density">
+     <svg viewBox="0 0 24 22" aria-hidden="true" fill="currentColor"><circle cx="2" cy="6" r="1.25"/><circle cx="2" cy="16" r="1.25"/><circle cx="9" cy="3" r="1.6"/><circle cx="9" cy="11" r="1.6"/><circle cx="9" cy="19" r="1.6"/><circle cx="15" cy="6" r="2"/><circle cx="15" cy="16" r="2"/><circle cx="21" cy="3" r="2.25"/><circle cx="21" cy="11" r="2.25"/><circle cx="21" cy="19" r="2.25"/></svg>
+     Density
+    </button>
+    <div id="brushBar" class="glass" role="group" aria-label="Density brushes" hidden>
+     <div class="brushActions">
+      <button data-brush="more" title="Paint more, smaller tiles"><svg aria-hidden="true" viewBox="0 0 18 18" fill="currentColor"><circle cx="3" cy="4" r="1.7"/><circle cx="9" cy="4" r="1.7"/><circle cx="15" cy="4" r="1.7"/><circle cx="6" cy="9" r="1.7"/><circle cx="12" cy="9" r="1.7"/><circle cx="3" cy="14" r="1.7"/><circle cx="9" cy="14" r="1.7"/><circle cx="15" cy="14" r="1.7"/></svg>Denser</button>
+      <button data-brush="less" title="Paint fewer, larger tiles"><svg aria-hidden="true" viewBox="0 0 18 18" fill="currentColor"><circle cx="3" cy="4" r="2.1"/><circle cx="15" cy="4" r="2.1"/><circle cx="9" cy="14" r="2.1"/></svg>Less dense</button>
+      <button data-brush="reset" title="Brush away density edits here and restore automatic spacing"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="currentColor" d="M3 4v5h5M3.2 9a7 7 0 1 1 1.2 5"/></svg>Clear area</button>
+     </div>
+     <div class="brushSummary">
+      <select id="brushSize" aria-label="Brush size" title="Brush radius · [ and ] to resize"><option value="0.55">Fine</option><option value="0.95">Small</option><option value="2" selected>Medium</option><option value="3.25">Large</option><option value="5">Broad</option></select>
+      <select id="brushStrength" aria-label="Density steps per stroke" title="Steps per stroke · Hold Alt to reverse"><option value="1">1 step</option><option value="3">3 steps</option></select>
+      <button id="undoDensity" title="Undo the last density stroke or clear" disabled><i data-lucide="undo-2"></i>Undo</button>
+      <button id="clearAllDensity" title="Restore automatic spacing across the whole drawing" disabled>Clear all</button>
+      <button id="finishBrush" title="Return to the previous tool">Done</button>
+     </div>
+     <button id="traceImage" aria-pressed="false" hidden>Show image beneath grid</button>
+    </div>
+   </div>
+   <output id="densityNote" role="status" hidden></output>
+   <div id="jointStatus">
+    <button id="printAlert" hidden aria-live="polite"></button>
+    <div class="glass" id="keyPreview" hidden>
+     <span id="keyContext"></span>
+     <button type="button" id="keyView" aria-controls="showKeys"></button>
+    </div>
+   </div>
+   <small id="fullHint">Tap to show exit</small>
+   <button class="compact glass" id="toolMenu" aria-controls="tools" aria-expanded="false"><span>Draw</span></button>
+   <button class="compact glass" id="viewMenu" aria-label="Camera views" aria-controls="views" aria-expanded="false"><i data-lucide="eye"></i></button>
+   <div class="modes glass" id="modes" role="group" aria-label="Workspace mode">
+    <button data-mode="3D" class="active"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round"><path d="M7 2h10l5 6-5 6H7L2 8Z M2 8v8l5 6h10l5-6V8 M7 14v8m10-8v8"/></svg>3D view</button>
+    <button data-mode="Draw"><i data-lucide="pencil"></i>Draw</button>
+    <button data-mode="Split"><i data-lucide="columns-2"></i>Split</button>
+    <button id="expand" title="Full screen" aria-label="Full screen" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/></svg></button>
+   </div>
+   <div class="bottom">
+    <div class="glass views" id="views">
+     <button id="fit" title="Fit to view (F)" aria-label="Fit to view"><i data-lucide="scan"></i>Fit</button>
+     <button id="resetView">Reset angle</button>
+     <button data-view="Angle" class="active">Angle</button><button data-view="Top">Top</button><button data-view="Front">Front</button><button data-view="Base" title="Inspect pockets and recessed tile numbers">Underside</button>
+    </div>
+    <div id="hint"></div>
+   </div>
+   <div id="backdrop">
+    <button class="glass" id="backdropButton" aria-label="Background and grid planes" aria-expanded="false" aria-controls="surfaces">
+     <i></i><span>Background</span>
+     <svg class="gridMini" viewBox="0 0 30 30" aria-hidden="true" fill="currentColor" stroke="currentColor" stroke-width=".85" stroke-linejoin="round">
+      <g data-plane="xz" transform="matrix(1 -.5 0 1 2 8)"><path d="M0 0H13V13H0Z"/><path d="M4.33 0V13M8.67 0V13M0 4.33H13M0 8.67H13"/></g>
+      <g data-plane="yz" transform="matrix(1 .5 0 1 15 1.5)"><path d="M0 0H13V13H0Z"/><path d="M4.33 0V13M8.67 0V13M0 4.33H13M0 8.67H13"/></g>
+      <g data-plane="xy" transform="matrix(1 -.5 1 .5 2 21)"><path d="M0 0H13V13H0Z"/><path d="M4.33 0V13M8.67 0V13M0 4.33H13M0 8.67H13"/></g>
+     </svg>
+     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="m4 10 4-4 4 4"/></svg></button>
+    <div class="glass" id="surfaces" hidden role="group" aria-label="3D background"></div>
+   </div>
+   <div id="tip" hidden></div>
+  </div>
+  <div class="tray">
+   <button id="browse" aria-haspopup="dialog"><strong>Browse layouts</strong><span id="activeLayout"></span><i data-lucide="chevron-down"></i></button>
+   <div class="trayTitle">Studies</div>
+   <div id="studies"></div>
+   <button id="new"><i data-lucide="plus"></i>Blank</button>
+  </div>
+ </section>
+ <aside>
+  <div class="project">
+   <div class="name"><input id="name" maxlength="80" aria-label="Design name"><label for="name" title="Rename design"><i data-lucide="pencil"></i></label></div>
+   <div id="stats"><span id="counts"></span><span id="dimensions" title="Assembled width × depth × height"></span>
+     <div id="units" role="group" aria-label="Measurement units"><button id="metric" title="Millimeters">mm</button><button id="imperial" title="Inches">in</button></div>
+   </div>
+  </div>
+  <div class="tabs">
+   <button class="active" id="shape" aria-controls="shapePanel" aria-pressed="true">Shape</button>
+   <button id="finish" aria-controls="finishPanel" aria-pressed="false">Finish</button>
+   <button id="build" aria-controls="buildBox" aria-pressed="false">Build</button>
+  </div>
+  <div id="panel">
+   <div id="buildBox" hidden>
+    <label class="row" for="method">Manufacturing method</label>
+    <select id="method"><option value="print">3D print</option><option value="cnc">Solid stock</option><option value="panel">Panel construction</option></select>
+    <div id="tabOption" hidden>
+     <label class="row" for="printConnection">Butterfly joints</label>
+     <select id="printConnection" aria-describedby="printKeyInfo"><option value="auto">Auto</option><option value="builtin">Built-in tabs only</option><option value="separate">Separate keys only</option></select>
+     <small id="printKeyInfo"></small>
+    </div>
+    <div id="solid" hidden>
+     <label>Cutting method<select id="solidMode"><option value="manual">Manual</option><option value="cnc">CNC</option></select></label>
+     <label>Tile material · weight estimate<select id="material"><option>Wood</option><option>Aluminum</option><option>Steel</option></select></label>
+     <label>Butterfly key · length × thickness<select id="keySize"></select></label>
+     <small id="keyInfo"></small>
+    </div>
+    <div id="wood" hidden>
+    <h3>Stock</h3>
+    <label>Stock format<select id="stockForm"><option value="board">Lumber · measured boards</option><option value="sheet">Sheet goods</option></select></label>
+    <div id="boardFields">
+     <label class="row"><span id="boardWidthLabel">Actual width</span><input id="boardWidth" type="text" autocomplete="off"></label>
+     <label class="row"><span id="boardLengthLabel">Usable length</span><input id="boardLength" type="text" autocomplete="off"></label>
+     <small id="boardHelp"></small>
+    </div>
+    <label>Wall stock<select id="stock"><option value="">Custom thickness…</option><optgroup label="Inches"><option value="3.175">1/8 in</option><option value="6.35">1/4 in</option><option value="9.525">3/8 in</option><option value="12.7">1/2 in</option><option value="15.875">5/8 in</option><option value="19.05">3/4 in</option></optgroup><optgroup label="Millimeters"><option value="3">3 mm</option><option value="6">6 mm</option><option value="9">9 mm</option><option value="12">12 mm</option><option value="18">18 mm</option><option value="24">24 mm</option></optgroup></select></label>
+    <label id="sideStock" hidden><span id="stockLabel">Side thickness (mm)</span> <input id="thickness" type="number" value="3" min="1" max="24" step="0.1"></label>
+    <small id="stockHelp">Enter the actual thickness of your board.</small>
+    <label>Cap stock<select id="capStock"><option value="wall">Match wall stock</option></select></label>
+    <label class="row" id="capGaugeRow" hidden><span id="capGaugeLabel">Cap thickness (mm)</span><input id="capGauge" type="text" autocomplete="off"></label>
+    <small id="capHelp" hidden></small>
+    <label class="toggle" id="plateOption" hidden>Bottom plate<input id="plate" type="checkbox" checked></label>
+    <small id="baseHelp"></small>
+    <h3>Cutting</h3>
+    <label id="panelMode" hidden>Cutting method<select id="sheetMode"><option value="saw">Saw · strip cuts</option><option value="cnc">CNC · profiles &amp; miters</option></select></label>
+    <label class="row"><span id="gapLabel">Saw kerf</span><input type="number" id="cutGap" step="any"></label>
+    <label class="row" hidden><span id="cncGapLabel">Minimum part gap</span><input type="text" id="cncGap" placeholder="Auto"></label>
+    <label class="toggle" id="wrapLabel">Keep walls in order<input id="wrap" type="checkbox" checked></label>
+    <label>Wall grain<select id="panelGrain"></select></label>
+    <small id="wrapNote"></small>
+    <a id="cncExample" hidden target="_blank" rel="noopener" href="https://appleseye.github.io/Hex-Studio-Web/cnc/">Explore a CNC example in 3D ↗</a>
+    <h3>Joinery</h3>
+    <label>Top joint<select id="lid"><option value="overlay">Full cap</option><option value="inset">Flush inset</option><option value="miter">45° miter</option></select></label>
+    <label>Tile connection<select id="join"><option value="auto">Auto · U or flat per seam</option><option value="u">U-keys only</option><option value="flat">Flat keys only · glue</option><option value="straight">Straight key · pocket</option><option value="butterfly">Rounded butterfly</option></select></label>
+    <div id="slotSettings" hidden>
+     <label>Key stock<select id="keyStock"><option value="wall">Wall offcuts</option><option value="3.175">1/8 in · separate stock</option><option value="six">6 mm · separate stock</option><option value="6.35">1/4 in · separate stock</option><option value="custom">Measured thickness…</option></select></label>
+     <label class="row" id="keyGaugeRow" hidden><span id="keyGaugeLabel">Key thickness</span><input id="keyGauge" type="text" autocomplete="off"></label>
+     <label>Key sizing<select id="slotFit"><option value="auto">Auto · match wall stock</option><option value="inch">Inch bits &amp; fractions</option><option value="metric">Metric bits &amp; stops</option><option value="stock">Extra clearance</option></select></label>
+     <small id="slotInfo"></small>
+    </div>
+    </div>
+    <div id="cncBox" hidden>
+     <label>CNC machine<select id="cncProfile"></select></label>
+     <div id="cncAxes" hidden>
+      <label class="row"><span>X · length</span><input type="text" id="cncX"></label>
+      <label class="row"><span>Y · width</span><input type="text" id="cncY"></label>
+      <label class="row"><span>Z · height</span><input type="text" id="cncZ"></label>
+     </div>
+     <small id="cncHint"></small>
+    </div>
+    <label class="toggle" id="showKeyOption" hidden><span id="showKeyLabel">Show installed keys</span><input id="showKeys" type="checkbox" autocomplete="off"></label>
+    <small id="stockInfo"></small>
+    <details id="markOptions"><summary>Underside numbers <span id="markState"></span></summary>
+     <label class="toggle"><span id="markLabel">Recess tile IDs</span><input id="numbers" type="checkbox" checked></label>
+     <small>Numbers match the assembly map. Turn them off for an unmarked finish or when space is tight.</small>
+    </details>
+    <button id="inspect">Inspect underside</button>
+   </div>
+   <div id="individual" hidden><div class="row"><b id="tileName"></b><button id="resetTile">Use pattern</button><button id="deselect" title="Deselect"><i data-lucide="x"></i></button></div><div id="height"></div></div>
+   <div id="shapePanel">
+    <button id="importImage" aria-haspopup="dialog" aria-controls="imageDialog">
+     <svg viewBox="0 0 38 26" aria-hidden="true"><path d="M1 23 13 8 19 16 24 10 37 23Z" fill="currentColor"/><path d="M6 24 13 15 20 24M19 24 24 17 31 24" fill="none" stroke="#efdcc4" stroke-width="1.6"/><circle cx="26" cy="5" r="3" fill="currentColor"/></svg>
+     <span>Import image</span><span aria-hidden="true">→</span>
+    </button>
+    <label id="metricSnapRow" class="row">Slider snap<select id="metricSnap"><option value="0">Off</option><option value="0.1">0.1 mm</option><option value="0.5">0.5 mm</option><option value="1">1 mm</option><option value="2">2 mm</option><option value="5">5 mm</option><option value="10">10 mm</option></select></label>
+    <label id="snapRow" class="row" hidden>Slider snap<select id="inchSnap"><option value="16">1/16 in</option><option value="8">1/8 in</option><option value="0">Off</option></select></label>
+    <div id="sizing"></div>
+    <div id="printGuardRow" hidden>
+     <label class="toggle" title="Stop shrinking or adding detail when walls or connections would no longer fit. Turn off to explore freely.">Keep room for joints<input id="printGuard" type="checkbox" checked aria-describedby="jointLimitNote"></label>
+     <small id="jointLimitNote" role="status" hidden></small>
+    </div>
+    <div id="variation" hidden><button id="shuffle" title="Change the cell shapes and keep your tile edits">Randomize cells</button></div>
+    <div id="densityOption" hidden>
+     <button id="paintDensity" aria-controls="brushBar"><i data-lucide="brush"></i>Paint density</button>
+     <button id="clearDensity" title="Restore automatic spacing across the whole drawing">Clear all density</button>
+     <small id="legacyField" hidden>This design keeps its original square grid. Choose a study or Blank to paint density on a continuous grid.</small>
+    </div>
+    <label class="row" for="pattern">Height pattern</label><select id="pattern"></select>
+    <div id="imageTone" hidden>
+     <label class="toggle">Invert heights<input type="checkbox" id="invertHeights"></label>
+    </div>
+    <div id="bounds"></div>
+    <section id="distribution">
+     <small>Height distribution</small>
+     <div class="finishChoices" id="heightModes" role="group" aria-label="Height distribution">
+      <button data-choice="continuous">Continuous</button><button data-choice="stepped">Stepped</button><button id="incrementMode" data-choice="increment" hidden>Increment</button>
+     </div>
+     <div id="levelCount"></div>
+     <div id="incrementBox" hidden>
+      <div class="row"><label for="increment">Height increment</label><div class="num"><input id="increment" autocomplete="off" type="text"><span id="incrementUnit"></span></div></div>
+      <div id="pitches" class="finishChoices" role="group" aria-label="Height increment presets"></div>
+     </div>
+     <div id="levelInfo"><small id="levelSummary"></small><div id="levelList"></div></div>
+    </section>
+    <div id="wave"></div>
+    <label class="toggle">Beveled edges<input type="checkbox" id="bevel_enabled"></label>
+    <small id="bevelHint" hidden>In Build, set Top joint to Full cap to enable bevels.</small><div id="bevel"></div>
+    <button id="restore">Reset all custom heights</button>
+   </div>
+   <div id="finishPanel" hidden>
+    <section id="previewLighting">
+      <small>Preview lighting</small>
+      <div class="finishChoices" id="lightRig" role="group" aria-label="Preview lighting">
+       <button data-choice="Studio">Studio</button><button data-choice="Warm">Warm</button><button data-choice="Raking" title="Low side light reveals texture">Raking</button>
+      </div>
+    </section>
+    <section id="timber">
+     <div class="row"><b>Wood grain</b><button id="clearWood">Use colors</button></div>
+     <div id="species"></div>
+     <div id="woodFinish" hidden>
+      <label>Wall grain<select id="grain"><option value="vertical">Vertical</option><option value="horizontal">Horizontal</option><option value="mixed">Mixed · alternate tiles</option></select></label>
+      <small id="grainEffect">Wall grain also changes how panels are laid out for cutting.</small>
+      <div class="row"><small>Stain</small><small id="stainName"></small></div><div id="stains"></div>
+      <div id="stainAmount"></div>
+      <small>Surface finish</small>
+      <div class="finishChoices" id="sheen" role="group" aria-label="Surface finish">
+       <button data-choice="Matte">Matte</button><button data-choice="Satin">Satin</button><button data-choice="Gloss">Gloss</button>
+      </div>
+     </div>
+    </section>
+
+    <section id="colorFinish">
+     <div class="paletteHead"><b>Surface finish</b><span id="surfaceName"></span></div>
+     <div id="surfaceChoices" role="group" aria-label="Preview surface"></div>
+     <small id="surfaceNote"></small>
+    </section>
+    <div id="swatches">
+     <div class="paletteHead"><b>Gradient colors</b><span id="paletteName"></span></div>
+     <small>Low to high</small>
+     <div id="gradients" role="group" aria-label="Height gradients"></div>
+     <div class="paletteHead"><b>Solid colors</b><span id="solidName"></span></div>
+     <div id="solids" role="group" aria-label="Solid colors"></div>
+    </div>
+   </div>
+   <button id="exportBottom" class="primary" aria-haspopup="dialog" aria-controls="exportDialog"><i data-lucide="download"></i>Export to real life</button>
+  </div>
+  <div id="status"><i data-lucide="check"></i><span id="saved">Draft in this browser</span></div>
+  <dialog id="exportDialog" aria-labelledby="reviewTitle" aria-describedby="reviewName">
+   <section id="review" hidden>
+    <div class="reviewHead">
+     <div><span id="reviewMethod"></span><h2 id="reviewTitle">Export review</h2></div>
+     <button id="dismiss" aria-label="Close export review" title="Close (Esc)" autofocus><i data-lucide="x"></i></button>
+    </div>
+    <div class="reviewBody">
+     <div class="reviewSummary">
+      <strong id="reviewName"></strong>
+      <span id="reviewCounts"></span><span id="reviewSize" title="Width × depth × height"></span>
+     </div>
+     <div id="correction" role="status" hidden><b>Before export</b><div id="reason"></div><button id="fix"></button></div>
+     <div class="reviewColumns">
+      <div>
+       <h3>Build details</h3>
+       <div id="reviewSolid" hidden><b id="solidWeight"></b><div id="solidJoint"></div></div>
+       <div id="budget" hidden><b></b><div></div><details><summary>Materials &amp; setups</summary><div id="breakdown"></div></details></div>
+       <div id="printerBox"  hidden>
+        <label for="machine">Printer</label><select id="machine"></select>
+       <details id="bedCheck"><summary id="bedTitle">Printer space in mm</summary><div id="printer"></div></details>
+        <small id="plateNote"></small>
+        <details id="filament" hidden>
+         <summary id="plaTotal"></summary>
+         <div id="plaDetails"></div>
+        </details>
+       </div>
+       <div id="heightTip" hidden><b id="heightSaving"></b><p id="heightChange"></p><button id="tryHeight"></button></div>
+       <p id="methodHelp"></p>
+       <section id="tooling" aria-labelledby="toolTitle" hidden>
+        <h4 id="toolTitle">Suggested tooling <span id="toolCount"></span></h4>
+        <div id="toolWarning" hidden></div>
+        <ul id="toolList"></ul>
+        <details><summary>Cutting sizes &amp; setup</summary><div id="toolNotes"></div></details>
+       </section>
+       <p id="supportNote" hidden></p>
+       <details id="reviewNotes"><summary>Build checks</summary><div id="checks"></div></details>
+      </div>
+      <div>
+       <h3>Preview &amp; files</h3>
+       <button id="showWorkshop" type="button" hidden aria-haspopup="dialog" aria-controls="workshop">
+        <span>Assembly V2</span><small>Follow a wall from the board</small>
+       </button>
+       <button id="showCap" type="button" hidden aria-haspopup="dialog" aria-controls="capReview">
+        <span id="processLabel">Preview build process</span><small>Hex cap study</small>
+       </button>
+       <button id="showAssembly" type="button">Preview assembly</button>
+       <button id="guide">Download build guide PDF</button>
+       <div id="fitBox" hidden><button id="testFit" aria-describedby="fitNote">Download test fit</button><small id="fitNote"></small></div>
+       <p id="kitContents"></p>
+       <div id="aidBox" hidden>
+        <label class="toggle">Include printable jigs<input type="checkbox" id="aids" autocomplete="off"></label>
+        <small>Preview corner shoes, marking jigs and miter checks. Test on scrap with light hand tension. Rockers are for dry fitting only.</small>
+        <button id="seeJigs">Inspect jigs in 3D</button>
+       </div>
+       <label class="toggle"><span id="referenceLabel">Include extra reference files</span><input type="checkbox" id="references" autocomplete="off"></label>
+       <details id="fileHelp">
+        <summary>How do I open these files?</summary>
+        <p>Extract the ZIP first. Open the <b>00 - Start here</b> PDF for your build.</p>
+        <p><b>JSON · Editable design</b><br>Choose <b>Open</b> in Hex Studio and select the <b>.hex.json</b> file in <b>90 - Edit in Studio</b>. Save your current work first.</p>
+        <p><b>CSV · Tables</b><br>For kits with tables, open a blank <a href="https://sheets.google.com/" target="_blank" rel="noopener noreferrer">Google Sheets</a> spreadsheet on a computer. Choose <b>File → Import → Upload</b> and select a CSV. Choose <b>Insert new sheets</b>, set the separator to <b>Comma</b>, then click <b>Import data</b>. Repeat for each table.</p>
+        <p><b>DXF · 2D drawings</b><br>A shop can import these outlines into CAD or CAM. STEP files contain 3D models. The shop creates its own toolpaths.</p>
+       </details>
+      </div>
+     </div>
+    </div>
+    <div id="exportStatus" role="status"></div>
+    <div class="reviewFoot">
+     <button id="editShape">Edit shape</button>
+     <button id="editBuild">Edit build</button>
+     <button class="primary" id="kit" aria-describedby="reason kitContents">Download STL kit</button>
+    </div>
+   </section>
+  </dialog>
+ </aside>
+</main>
+<dialog id="workshop" aria-labelledby="workTitle">
+ <div class="workHead">
+  <div><small id="workName"></small><h2 id="workTitle">Assembly V2</h2></div>
+  <div class="workPick">
+   <select id="workTile" aria-label="Choose tile"></select>
+   <select id="workSide" aria-label="Choose wall"></select>
+  </div>
+  <button type="button" id="workClose">Close</button>
+ </div>
+ <div id="workWait" role="status" hidden></div>
+ <div id="workReady" hidden>
+  <nav id="workPhases" aria-label="Assembly chapters"></nav>
+  <div class="workBody">
+   <div id="workStage">
+    <div class="workCameras" aria-label="Camera angles" role="group">
+     <button type="button" data-work-view="Angle">Angle</button>
+     <button type="button" data-work-view="Face">Face</button>
+     <button type="button" data-work-view="Back">Back</button>
+    </div>
+    <div id="workLegend"></div>
+   </div>
+   <section class="workNotes" aria-label="Operation details">
+    <div class="workNoteTop">
+     <svg id="workMap" viewBox="-58 -58 116 116" role="img" aria-label="Selected wall in plan view"></svg>
+     <div><small id="workCode"></small><div id="workOrigin"></div></div>
+    </div>
+    <div aria-live="polite"><h3 id="workOp"></h3><p id="workDetail"></p></div>
+    <div class="workTools">
+     <button type="button" id="workCompare"></button>
+     <button type="button" aria-pressed="true" id="workInk">Shop marks</button>
+     <button type="button" id="workJig" hidden></button>
+    </div>
+    <dl id="workDims"></dl>
+    <div id="workLinks">
+     <button type="button" id="workMate" hidden></button>
+     <button type="button" id="workCap" hidden></button>
+    </div>
+    <details id="workRefs">
+     <summary>Guide, patterns &amp; jigs</summary>
+     <div id="workRefsText"></div>
+     <div class="workTools">
+      <button type="button" id="workGuide">Guide PDF ↓</button>
+      <button type="button" id="workPaper">Templates ↓</button>
+      <button type="button" id="workDesign">Example design ↓</button>
+     </div>
+    </details>
+    <small id="workCaution"></small>
+   </section>
+   <div class="workTransport">
+    <button type="button" id="workPlay">Play</button>
+    <button type="button" id="workPrev" aria-label="Previous step">←</button>
+    <input type="range" min="1" step="1" id="workStep" aria-label="Assembly V2 step">
+    <span id="workCount"></span>
+    <button type="button" id="workNext" aria-label="Next step">→</button>
+   </div>
+  </div>
+ </div>
+</dialog>
+<dialog id="capReview" aria-labelledby="capTitle">
+ <header><div><small id="capName"></small><h2 id="capTitle">Build process · Hexagonal cap</h2></div>
+  <button type="button" id="capClose">Close</button>
+ </header>
+ <nav id="capPhases" aria-label="Cap operations"></nav>
+ <div class="capWork">
+  <div id="capStage">
+   <div class="capCameras">
+    <button data-cap-view="Angle">Angle</button><button data-cap-view="Face">Face</button><button data-cap-view="Back">Back</button>
+   </div>
+   <div id="capLegend"></div>
+  </div>
+  <section>
+   <div aria-live="polite"><small id="capKicker"></small><h3 id="capOperation"></h3></div>
+   <p id="capDetail"></p>
+   <select id="capBoard" aria-label="Stock layout" hidden></select>
+   <div id="capDiagram"></div>
+   <div id="capMeasures"></div>
+   <div id="capAction">
+    <button type="button" id="capTurn" hidden>Replay turn</button>
+    <button type="button" id="capCompare"></button>
+    <button type="button" id="capInk" aria-pressed="true">Shop marks</button>
+    <button type="button" id="capDashes" aria-pressed="true">Pencil dashes</button>
+    <button type="button" id="capPrint">Marker STL ↓</button>
+   </div>
+   <small id="capFoot"></small>
+  </section>
+ </div>
+ <div class="capTransport">
+  <button id="capPlay" type="button">Play</button>
+  <button id="capPrev" type="button" aria-label="Previous operation">←</button>
+  <input id="capStep" aria-label="Cap operation" type="range" min="1" step="1">
+  <span id="capCount"></span>
+  <button id="capNext" type="button" aria-label="Next operation">→</button>
+ </div>
+</dialog>
+<dialog id="assembly" aria-labelledby="assemblyTitle">
+ <div class="assemblyHead"><div><small id="assemblyName"></small><h2 id="assemblyTitle">Assembly</h2></div>
+ <button type="button" id="assemblyClose" aria-label="Close assembly preview">Close</button></div>
+ <div id="assemblyStage">
+  <div class="glass" id="assemblyViews">
+   <button type="button" data-pose="Angle">Angle</button><button type="button" data-pose="Top">Top</button><button type="button" data-pose="Base">Underside</button>
+  </div>
+ </div>
+ <div class="assemblyStrip">
+  <div class="assemblyHead"><b id="assemblyStatus" aria-live="polite"></b><span id="assemblyCount"></span></div>
+  <div class="assemblyControls">
+   <button id="assemblyPrev" aria-label="Previous stage">←</button>
+   <input type="range" id="assemblyStep" aria-label="Assembly stage" min="1" step="1">
+   <button id="assemblyNext" aria-label="Next stage">→</button>
+  </div>
+  <div class="assemblyOptions">
+   <button type="button" id="assemblyAll">Show complete</button>
+   <button type="button" id="assemblyExplode" aria-pressed="false">Explode tile</button>
+   <button type="button" id="assemblyMarks" aria-pressed="true" hidden>Match marks</button>
+   <button type="button" id="assemblyFollow" hidden></button>
+   <span id="assemblySource" aria-live="polite"></span>
+  </div>
+  <small>Drag to orbit · Tap a part for its ID</small>
+ </div>
+</dialog>
+<dialog id="imageDialog" aria-labelledby="imageTitle">
+ <div class="imageHead"><h2 id="imageTitle">Image relief</h2><button id="imageClose" aria-label="Close image import"><i data-lucide="x"></i></button></div>
+ <input id="imageFile" type="file" hidden accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp">
+ <div id="imageStart">
+  <button id="imageChoose" autofocus>
+   <svg aria-hidden="true" viewBox="0 0 150 72"><circle cx="104" cy="17" r="12" fill="#e39862"/><path fill="#bc6a4b" d="M4 64 50 5 96 64Z"/><path fill="#733e3a" d="M47 64 91 24 138 64Z"/><path fill="#394d49" d="M72 64 115 35 148 64Z"/><path stroke="#fbedd6" fill="none" d="M14 64 50 19 71 45M26 64 50 33 64 51M38 64 50 48 56 56"/></svg>
+   <strong>Choose an image</strong><span>or drop a JPG, PNG or WebP here</span>
+  </button>
+  <button id="imageReuse" hidden>Reuse this design’s crop</button>
+  <p>Turn light and dark areas into raised and recessed tiles. Use a photograph, illustration or grayscale height map.</p>
+ </div>
+ <div id="imageEditor" hidden>
+  <div class="imageStage">
+   <div class="imageModes" role="group" aria-label="Preview">
+    <button id="showCrop" aria-pressed="true">Crop</button>
+    <button id="showTiles" aria-pressed="false">Tiles</button>
+   </div>
+   <div class="imageViewport"><canvas id="imageCanvas" tabindex="0" aria-label="Image crop. Drag or use arrow keys to reposition."></canvas></div>
+   <div class="imageFoot"><button id="imageReplace">Change image</button><span id="imageTip"></span></div>
+  </div>
+  <div class="imageParams">
+   <label for="imageLayout">Layout</label><select id="imageLayout"></select>
+   <div class="imageCount"><label for="imageCount">Tiles</label><input type="number" id="imageCount" min="16" max="2048" step="1" value="256"></div>
+   <input id="imageAmount" type="range" min="4" max="45.26" step="0.01" aria-label="Tile count">
+   <small id="imageAdaptive" hidden>Detail attracts more tiles. Leave room below 2,048 to paint more in Draw → Density.</small>
+   <div class="imagePair">
+    <label for="imageRatio">Crop</label><select id="imageRatio"><option value="0">Original</option><option value="1">Square</option><option value="0.75">Portrait 3 ∶ 4</option><option value="1.3333333333">Landscape 4 ∶ 3</option><option value="1.7777777778">Wide 16 ∶ 9</option></select>
+   </div>
+   <label for="imageZoom">Zoom <output for="imageZoom" id="zoomText"></output></label>
+   <input type="range" id="imageZoom" min="100" max="400" value="100">
+   <label for="imageContrast">Contrast <output for="imageContrast" id="contrastText"></output></label>
+   <input type="range" id="imageContrast" min="25" max="250" value="100">
+   <label class="toggle">Invert heights<input type="checkbox" id="imageInvert"></label>
+   <small id="imagePolarity"></small>
+  </div>
+ </div>
+ <div id="imageError" role="alert" hidden></div>
+ <div class="imageActions">
+  <small>Processed on this device. Saved designs and kits include a small grayscale copy of the crop.</small>
+  <button id="imageCancel">Cancel</button><button id="makeImage" class="primary" hidden>Create new relief</button>
+ </div>
+</dialog>
+<dialog id="reliefReview" aria-labelledby="reliefTitle">
+ <div class="rrHead">
+  <div>
+   <div class="rrKicker">Voronoi study <span id="rrVersion"></span></div>
+   <h2 id="reliefTitle">Ridge &amp; valley</h2>
+  </div>
+  <div class="rrViews" role="group" aria-label="Linked views">
+   <button id="rrAngle">Angle</button><button id="rrTop">Top</button><button id="rrJoints">Joints</button>
+  </div>
+  <button id="rrClose" autofocus title="Back to Studio (Esc)" aria-label="Close comparison"><i data-lucide="x"></i></button>
+ </div>
+ <div class="rrIntent">Two spacing settings for Adaptive Voronoi. Each uses 100 cells on the same terrain. Uniform is the 0% baseline.</div>
+ <div class="rrPair" id="rrPair"></div>
+ <div class="rrLegend" id="rrLegend"></div>
+ <div class="rrControls">
+  <div class="rrResult" aria-live="polite"><strong id="rrVerdict"></strong><span id="rrMeaning"></span></div>
+  <div class="rrSlider"><label for="rrBias">Adaptive strength <output id="rrValue" for="rrBias"></output></label>
+   <input type="range" id="rrBias" min="0" max="100" step="10" value="100">
+  </div>
+  <label class="rrScale">Footprint<select id="rrSize"></select></label>
+ </div>
+ <div id="rrWarning" role="status"></div>
+</dialog>
+<dialog id="saveDialog" aria-labelledby="saveTitle">
+ <div class="saveHead">
+  <h2 id="saveTitle">Save design</h2>
+  <button type="button" id="browseFiles" class="primary" hidden><i data-lucide="folder-open"></i>Browse files</button>
+  <input hidden type="file" id="file" accept=".json">
+  <button type="button" aria-label="Close save dialog" id="saveClose"><i data-lucide="x"></i></button>
+ </div>
+ <div class="saveCurrent" id="saveCurrent">
+  <div id="draftThumb" class="saveThumb"></div>
+  <div class="saveSummary">
+   <h3 id="draftTitle"></h3>
+   <div id="draftDetails"></div>
+   <div id="draftSize"></div>
+  </div>
+  <div class="saveActions">
+   <button type="button" id="saveVersion" class="primary">Save version</button>
+   <button type="button" id="saveDownload"><i data-lucide="download"></i>Download design</button>
+  </div>
+ </div>
+ <div role="status" id="saveStatus"></div>
+ <div class="versionHead">
+  <h3>Version history</h3>
+  <select id="saveProject" aria-label="Browse saved sculptures"></select>
+ </div>
+ <div id="saveList" aria-label="Saved versions"></div>
+ <div class="saveFoot" id="saveFoot">Versions stay in this browser. Download a <b>.hex.json</b> file for a backup or another device.</div>
+  <div class="saveFoot" id="openFoot" hidden>Browse files opens a <b>.hex.json</b> design. <button id="openImage">Import an image instead</button></div>
+</dialog>
+<dialog id="library" aria-labelledby="libTitle">
+ <div class="libHead"><h2 id="libTitle">Choose a layout</h2><button id="libClose" aria-label="Close layouts"><i data-lucide="x"></i></button></div>
+ <div id="layouts"><small class="legend">The numbers count sides as you go around a corner. <b>4 · 8 · 8</b> means a square and two octagons.</small></div>
+</dialog>
+<dialog id="bench"><button id="exitBench">Back to Studio</button><iframe title="Jig bench" sandbox="allow-scripts allow-downloads"></iframe></dialog>
+<dialog id="modal"><button id="close" title="Close"><i data-lucide="x"></i></button><div id="content"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="app.js"></script></body></html>
