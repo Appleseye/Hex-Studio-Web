@@ -7,7 +7,7 @@ import {inspectDesign,previewPart} from './checks.js'
 import {connectorMeshes} from './scene.js'
 import {fork,seatLocations} from './fabrication.js'
 import {deepPrint,keyDepth,keyScale} from './joints.js'
-import {tabSpec} from './assembly.js'
+import {tabSpec,tabRoot} from './assembly.js'
 
 globalThis.onmessage??=null
 await import('./worker.js')
@@ -43,36 +43,42 @@ async function preview(doc,tabs){
  assert.ok(!result.error,result.error)
  assert.equal(result.meshes.filter(Boolean).length,2)
  assert.equal(!!result.keyPath,deepPrint(d)&&!tabs)
- const [keys]=connectorMeshes(fit,data,result.keyPath)
- assert.equal(keys.count,edges.length)
- const g=keys.geometry,m=new Matrix4()
- g.computeBoundingBox()
- const half=8*keyScale(fit)+(result.keyPath ? .05 : 0)
- near(g.boundingBox.min.x,tabs?0:-half)
- near(g.boundingBox.max.x,half)
- near(g.boundingBox.min.z,0)
- near(g.boundingBox.max.z,tabs?tabSpec.root:keyDepth(fit))
- if(tabs){
-  const v=g.attributes.position
-  for(let k=0;k<v.count;k++)if(v.getZ(k)>0)near(v.getZ(k),tabSpec.root-tabSpec.slope*v.getX(k))
-  assert.ok(edges.some(([i,,s])=>!parts[i].tabs.includes(s)))
+ const batches=connectorMeshes(fit,data,result.keyPath),m=new Matrix4()
+ const depthFor=([i,,s])=>tabs?parts[i].seamDepths[parts[i].sides.indexOf(s)]:keyDepth(fit)
+ const depths=[...new Set(edges.map(depthFor))]
+ assert.equal(depths.length,batches.length)
+ for(const [index,keys] of batches.entries()){
+  const depth=depths[index],group=edges.filter(e=>depthFor(e)===depth)
+  assert.equal(keys.count,group.length)
+  const g=keys.geometry
+  g.computeBoundingBox()
+  const half=8*keyScale(fit)+(result.keyPath ? .05 : 0)
+  near(g.boundingBox.min.x,tabs?0:-half)
+  near(g.boundingBox.max.x,half)
+  near(g.boundingBox.min.z,0)
+  near(g.boundingBox.max.z,tabs?tabRoot(depth):depth)
+  if(tabs){
+   const v=g.attributes.position
+   for(let k=0;k<v.count;k++)if(v.getZ(k)>0)near(v.getZ(k),tabRoot(depth)-tabSpec.slope*v.getX(k))
+   assert.ok(edges.some(([i,,s])=>!parts[i].tabs.includes(s)))
+  }
+  group.forEach(([i,,s],k)=>{
+   keys.getMatrixAt(k,m)
+   const t=parts[i],a=seatLocations(t,1)[t.sides.indexOf(s)]
+   const sign=tabs&&!t.tabs.includes(s)?-1:1,angle=a.angle*Math.PI/180
+   near(m.elements[12],t.x+a.x);near(m.elements[13],t.y+a.y)
+   near(m.elements[0],sign*Math.cos(angle));near(m.elements[1],sign*Math.sin(angle))
+  })
  }
- edges.forEach(([i,,s],k)=>{
-  keys.getMatrixAt(k,m)
-  const t=parts[i],a=seatLocations(t,1)[t.sides.indexOf(s)]
-  const sign=tabs&&!t.tabs.includes(s)?-1:1,angle=a.angle*Math.PI/180
-  near(m.elements[12],t.x+a.x);near(m.elements[13],t.y+a.y)
-  near(m.elements[0],sign*Math.cos(angle));near(m.elements[1],sign*Math.sin(angle))
- })
  // Probe both halves of the same seam, two millimeters from its center.
  // A highlighted tab must have solid material over the receiving pocket.
- keys.getMatrixAt(0,m)
+ batches[0].getMatrixAt(0,m)
  const [a,b]=tabs&&!parts[i].tabs.includes(s)?[j,i]:[i,j]
  const tip=new Vector3(2,0,0).applyMatrix4(m),root=new Vector3(-2,0,0).applyMatrix4(m)
  near(underside(parts[a],result.meshes[a],root),tabs?0:keyDepth(fit))
- near(underside(parts[b],result.meshes[b],tip),keyDepth(fit))
+ near(underside(parts[b],result.meshes[b],tip),depths[0])
  if(tabs)near(underside(parts[a],result.meshes[a],tip),0)
- keys.dispose();g.dispose();keys.material.dispose()
+ for(const keys of batches){keys.dispose();keys.geometry.dispose();keys.material.dispose()}
 }
 
 const adaptive=studyModel(studyField(1),355.6,true).doc,regular=gallery('voronoi')[0]

@@ -1,10 +1,13 @@
 import {panelTile} from './parts.js'
+import {reliefBody,vault} from './curved-shell.js'
+import {ledgeThickness} from './rim-id.js'
+import {socketRise} from './joints.js'
 import {shoePath,beltRidges,reliefRadius,reliefSlot} from './belt.js'
 import {jigMarks,grooveMarks} from './jigMarks.js'
 import init from 'manifold-3d'
 import {engraving} from './engraving.js'
 import {filamentModel} from './filament.js'
-import {tabSpec} from './assembly.js'
+import {tabSpec,tabRoot,tabSlope} from './assembly.js'
 import {markRects,fork,uKey,lid,capSize,straight,wallSet,blockDepth,openBack,panels,base as bottom,backing} from './fabrication.js'
 import {printPad,deepPrint,keyDepth,keyScale,samplePath,butterfly,stripKey} from './joints.js'
 import {slotProfile,keyProfile} from './fabrication.js'
@@ -25,7 +28,7 @@ export async function kernel(){
   return snugPaths.get(scale)
  }
  function build(d,t,pieces,clip=false,record){
-  if(t?.resolvedKey)d={...d,resolvedKey:t.resolvedKey}
+  if(t?.resolvedKey)d={...d,resolvedKey:t.resolvedKey,jointDepth:t.jointDepth??d.jointDepth}
   const owned=[],keep=o=>(owned.push(o),o)
   const section=p=>keep(new C([p]))
   const cube=(size,at)=>keep(keep(M.cube(size)).translate(at))
@@ -39,8 +42,14 @@ export async function kernel(){
    const cap=capSize(d),style=lid(d)
    const {h,sides}=t,a=t.flat/2,bw=style==='overlay'&&d.bevel_enabled?d.bevel_width:0,bh=bw?d.bevel_height:0
    const hex=b=>section(t.points.map(([x,y])=>[x*(1-b/a),y*(1-b/a)]))
-   const shell=hex(0),body=[keep(shell.extrude(h-bh))]
-   if(bh)body.push(move(keep(shell.extrude(bh,0,0,(a-bw)/a)),h-bh))
+   const shell=hex(0),body=[]
+   if(t.face){
+    const {vertices,indices}=reliefBody(t,d)
+    body.push(keep(new M(new m.Mesh64({numProp:3,vertProperties:new Float64Array(vertices.flat()),triVerts:new Uint32Array(indices.flat())}))))
+   }else{
+    body.push(keep(shell.extrude(h-bh)))
+    if(bh)body.push(move(keep(shell.extrude(bh,0,0,(a-bw)/a)),h-bh))
+   }
    const stock=d.method==='cnc'||d.method==='panel'
    const union=[],cuts=[]
    if(stock){
@@ -54,22 +63,42 @@ export async function kernel(){
     }
    }else{
     const cavity=t.joints?keep(shell.offset(-2.4,'Miter')):hex(2.4)
-    const inner=move(keep(cavity.extrude(h-2.38)),-.02)
-    union.push(keep(add(body).subtract(inner)))
+    // An open test wall needs no cap over the clipped cavity.
+    const hollow=clip&&t.rimDown?h+.04:(t.face?.low??h)-2.38
+    let inner=move(keep(cavity.extrude(hollow)),-.02)
+    if(t.face){
+     // Repeated open bays support the common floor under the relief.
+     // The cavity clips these transverse profiles to the actual polygon.
+     const {left,bay,web,count,H,axis,front,run,slope}=vault(t,d)
+     if(slope>0||count>1){
+      const paths=Array.from({length:count},(_,i)=>{
+       const x=left+i*(bay+web),y=x+bay
+       return [[x,-.1],[y,-.1],[y,H-slope],[y-slope,H],[x+slope,H],[x,H-slope]]
+      })
+      const tool=keep(keep(keep(new C(paths)).extrude(run)).rotate([90,0,0]))
+      const bays=axis?keep(rot(tool,90).translate([front,0,0])):keep(tool.translate([0,front+run,0]))
+      inner=keep(inner.intersect(bays))
+     }
+     if(d.numbers&&t.printMark?.ledge){
+      const [x,y,w,l]=t.printMark.ledge
+      inner=keep(inner.subtract(cube([w,l,ledgeThickness+.1],[x,y,-.1])))
+     }
+    }
+    union.push(keep((t.face?body[0]:add(body)).subtract(inner)))
    }
    // Keep the roof and the 45 degree transition. On short tiles the
    // ramp terminates in the face instead of extending beyond it.
-   let pad
-   if(openBack(d))pad=cube([blockDepth(d.thickness)+.2,backing.width,backing.height],[a-d.thickness-blockDepth(d.thickness),-backing.width/2,0])
-   else if(!stock){
-    const {reach,half,radius:r,roof}=printPad(keyScale(d))
+   function flange(depth){
+    if(openBack(d))return cube([blockDepth(d.thickness)+.2,backing.width,backing.height],[a-d.thickness-blockDepth(d.thickness),-backing.width/2,0])
+    const {reach,half,radius:r,roof}=printPad(keyScale(d),t,depth)
     const footprint=[[a,-half],[a,half]]
     for(const sign of [1,-1])for(let j=0;j<=8;j++){
      const theta=(sign===1?0:Math.PI/2)+j*Math.PI/16
      footprint.push([a-reach+r-r*Math.sin(theta),sign*(half-r)+r*Math.cos(theta)])
     }
-    pad=hull([keep(section(footprint).extrude(roof)),cube([2.4,2*half,roof+reach-2.4],[a-2.4,-half,0])])
-    if(roof+reach-2.4>h-bh)pad=keep(pad.intersect(cube([reach+1,2*half+2,h-bh],[a-reach-.5,-half-1,0])))
+    const pad=hull([keep(section(footprint).extrude(roof)),cube([2.4,2*half,roof+reach-2.4],[a-2.4,-half,0])])
+    const stop=(t.face?.low??h)-bh
+    return roof+reach-2.4>stop?keep(pad.intersect(cube([reach+1,2*half+2,stop],[a-reach-.5,-half-1,0]))):pad
    }
    const u=uKey(d),f=u?fork(d):null
    function rimSlot(){
@@ -79,30 +108,43 @@ export async function kernel(){
     const tool=keep(section(samplePath(face,Math.PI/80).reverse()).extrude(d.thickness+.2))
     return keep(rot(keep(tool.rotate([90,0,0])),90).translate([a-d.thickness-.1,0,0]))
    }
-   const pocket=u?rimSlot():keep(keep((stock?section(samplePath(straight(d)?stripKey(d,.1):butterfly(keyScale(d),.1),Math.PI/80)):keep(wing.offset(.1,'Miter'))).extrude(keyDepth(d)+.02)).translate([a,0,-.02]))
-   // The hollow half is a vertical socket. The projecting half is clipped
-   // by a ramp so every printed layer starts at the tile wall.
-   let tab,slot=pocket
-   if(t.tabs){
-    const {root,slope,reach,half,clearance,overlap}=tabSpec
-    slot=keep(keep(keep(wing.offset(clearance,'Miter')).extrude(keyDepth(d)+.02)).translate([a,0,-.02]))
-    if(t.tabs.length){
-     const xz=[[-overlap,0],[reach+.1,0],[reach+.1,root-slope*(reach+.1)],[0,root],[-overlap,root]]
-     const wedge=keep(keep(keep(section(xz).extrude(2*half)).rotate([90,0,0])).translate([0,half,0]))
-     tab=keep(keep(keep(wing.extrude(root)).intersect(wedge)).translate([a,0,0]))
+   function socket(depth){
+    if(u)return rimSlot()
+    const profile=stock?section(samplePath(straight(d)?stripKey(d,.1):butterfly(keyScale(d),.1),Math.PI/80)):
+     keep(wing.offset(t.tabs?tabSpec.clearance:.1,'Miter'))
+    if(t.face||t.rimDown){
+     // Keep the full pocket through the last engaged layer. Above it,
+     // close both edges inward at 45 degrees to leave only a short bridge.
+     const rise=socketRise(keyScale(d)),half=4.1*keyScale(d)+.2,end=depth+rise
+     const roof=[[-half,-.1],[half,-.1],[half,depth],[half-rise,end],[-half+rise,end],[-half,depth]]
+     const length=8*keyScale(d)+1
+     const wedge=keep(rot(keep(keep(section(roof).extrude(2*length)).rotate([90,0,0])),90).translate([-length,0,0]))
+     const voidBody=move(keep(profile.extrude(end+.2)),-.02)
+     return keep(keep(voidBody.intersect(wedge)).translate([a,0,0]))
     }
+    return keep(keep(profile.extrude(depth+.02)).translate([a,0,-.02]))
    }
-   if(t.joints){
-    for(const [i,joint] of t.joints.entries()){
-     const place=solid=>keep(rot(keep(solid.translate([-a,0,0])),joint.angle).translate([joint.x,joint.y,0]))
-     if(t.tabs?.includes(sides[i])){union.push(place(tab));continue}
-     if(!stock||openBack(d)&&!u&&blockDepth(d.thickness))union.push(place(pad))
-     cuts.push(place(slot))
+   // The projecting half ramps only on face-down prints. A pair uses
+   // the same working depth on both sides, plus the tab's axial play.
+   function tongue(depth){
+    const {reach,half,overlap}=tabSpec,root=tabRoot(depth),slope=tabSlope(t)
+    const xz=[[-overlap,0],[reach+.1,0],[reach+.1,root-slope*(reach+.1)],[0,root],[-overlap,root]]
+    const wedge=keep(keep(keep(section(xz).extrude(2*half)).rotate([90,0,0])).translate([0,half,0]))
+    return keep(keep(keep(wing.extrude(root)).intersect(wedge)).translate([a,0,0]))
+   }
+   const fittings=new Map()
+   for(const [i,s] of sides.entries()){
+    const joint=t.joints?.[i],depth=t.seamDepths?.[i]??keyDepth(d)
+    const place=solid=>joint?keep(rot(keep(solid.translate([-a,0,0])),joint.angle).translate([joint.x,joint.y,0])):
+     rot(solid,t.start+360*s/t.n)
+    if(!fittings.has(depth))fittings.set(depth,{})
+    const fit=fittings.get(depth)
+    if(t.tabs?.includes(s)){
+     union.push(place(fit.tab??=tongue(depth)))
+     continue
     }
-   }else for(const s of sides){
-    if(t.tabs?.includes(s)){union.push(rot(tab,t.start+360*s/t.n));continue}
-    if(!stock||openBack(d)&&!u&&blockDepth(d.thickness))union.push(rot(pad,t.start+360*s/t.n))
-    cuts.push(rot(slot,t.start+360*s/t.n))
+    if(!stock||openBack(d)&&!u&&blockDepth(d.thickness))union.push(place(fit.pad??=flange(depth)))
+    cuts.push(place(fit.slot??=socket(depth)))
    }
    // Seven-segment recesses face the underside. The short bar defines orientation.
    if(d.numbers&&(stock||t.printMark!==null)){
@@ -115,7 +157,7 @@ export async function kernel(){
      const tip=([x,y])=>keep(cone.translate([x,y,z-.02]))
      for(const line of id.strokes)cuts.push(hull(line.map(tip)))
     }else{
-     const start=openBack(d)?h-cap-.02:stock?-.02:h-2.42
+     const start=openBack(d)?h-cap-.02:stock||t.face?-.02:h-2.42
      cuts.push(add(markRects(t).map(([x,y,w,l])=>cube([w,l,.62],[x-w/2,y-l/2,start]))))
     }
    }
@@ -143,7 +185,7 @@ export async function kernel(){
    }
    if(!result.volume())throw Error('Empty mesh')
    if(clip){
-    const width=printPad(keyScale(d)).reach+1.5
+    const width=printPad(keyScale(d),t).reach+1.5
     const extra=t.tabs?.length?tabSpec.reach+.1:0
     const strip=cube([a*3,width+extra,h+2],[-1.5*a,t.start===90?a-width:-a-extra,-1])
     return keep(result.intersect(strip)).getMesh()
@@ -200,7 +242,7 @@ export async function kernel(){
  // A scaled hex gives the test wall short stiffening returns. Keep the
  // production flange, shoulder, pocket and print orientation unchanged.
  build.fitPlate=(d,pair,samples)=>{
-  d={...d,resolvedKey:pair[0].resolvedKey??d.resolvedKey}
+  d={...d,rimDown:!!(pair[0].face||d.rimDown),resolvedKey:pair[0].resolvedKey??d.resolvedKey,jointDepth:pair[0].jointDepth??d.jointDepth}
   const owned=[],keep=s=>(owned.push(s),s)
   try{
    const integrated=!!pair[0].tabs
@@ -209,10 +251,11 @@ export async function kernel(){
     const a=24*keyScale(d)
     const points=Array.from({length:6},(_,j)=>[a/Math.cos(Math.PI/6)*Math.cos(j*Math.PI/3),a/Math.cos(Math.PI/6)*Math.sin(j*Math.PI/3)])
     const tabs=integrated?(i?[]:[0]):undefined
-    const mesh=build({...d,numbers:false},{points,n:6,flat:2*a,h,sides:[0],tabs,start:i?90:270},null,true)
+    const mesh=build({...d,numbers:false},{points,n:6,flat:2*a,h,sides:[0],tabs,start:i?90:270,widePad:tile.widePad,rimDown:d.rimDown},null,true)
     samples?.push(mesh)
     const part=keep(new M(new m.Mesh(mesh)))
     const shift=a+(integrated?5:3)
+    if(d.rimDown)return keep(part.translate([0,i?-shift:shift,0]))
     return keep(keep(part.rotate([180,0,0])).translate([0,i?shift:-shift,h]))
    })
    if(!integrated){

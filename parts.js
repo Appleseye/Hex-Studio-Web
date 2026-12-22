@@ -42,7 +42,7 @@ export function panelTile(d,t){
  return {t,sides,seats,panels,pads,walls,items:[...panels,...pads,...walls]}
 }
 export function partsList(design,{parts,edges,joint}){
- const d=fitFork(joint?{...design,resolvedKey:joint.id}:design,parts,edges)
+ const d=fitFork(joint?{...design,resolvedKey:joint.id,jointDepth:joint.depth}:design,parts,edges)
  const panel=d.method==='panel',u=uKey(d)
  const tiles=parts.map(t=>{
   if(panel)return panelTile(d,t)

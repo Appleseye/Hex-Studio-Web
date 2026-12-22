@@ -97,7 +97,8 @@ function hover(k,e){
  const t=data?.parts.find(t=>key(t)===k),tip=$('tip')
  tip.hidden=!t
  if(!t)return
- tip.textContent='Tile '+(t.i+1)+'  ·  '+display(t.h)+(inch?' in':' mm')
+ const range=t.face&&t.h-t.face.low>.001?display(t.face.low)+'–':''
+ tip.textContent='Tile '+(t.i+1)+'  ·  '+range+display(t.h)+(inch?' in':' mm')
  const b=$('stage').getBoundingClientRect()
  tip.style.left=clamp(e.clientX-b.left+14,4,b.width-155)+'px';tip.style.top=Math.max(5,e.clientY-b.top-46)+'px'
 }
@@ -535,7 +536,7 @@ function renderStudies(){
  }
 }
 $('new').onclick=()=>{
- const {image,contrast,inverted,depthMix,subjectLift,background,...blank}=d
+ const {image,contrast,inverted,depthMix,subjectLift,background,curvature,...blank}=d
  if(d.relief)blank.relief=freeRelief(d.relief.image?'Ridge':d.relief.source,d.relief.bias,d.relief.seed,d.relief.regularity)
  if(d.pattern==='Image')blank.pattern=d.relief?'Terrain':'Ripple'
  replace({...blank,name:'Untitled',tiles:[],step:0,levels:undefined,increment:undefined,printSize:undefined})
@@ -561,7 +562,7 @@ $('deselect').onclick=()=>select(null)
 $('resetTile').onclick=()=>{begin();remember();commitFootprint();chosen().forEach(t=>t.height=null);refresh()}
 $('restore').onclick=()=>{begin();remember();commitFootprint();d.tiles.forEach(t=>t.height=null);refresh()}
 function field(parent,k,label,step=1,unit='mm'){
- let [lo,hi]=k==='levels'?[2,24]:k==='contrast'?[25,250]:k==='depthMix'?[1,99]:k==='subjectLift'?[-100,100]:['irregularity','strength','bias','regularity','background'].includes(k)?[0,100]:limits[k]??[24,180]
+ let [lo,hi]=k==='levels'?[2,24]:k==='contrast'?[25,250]:k==='depthMix'?[1,99]:k==='curvature'?[1,100]:k==='subjectLift'?[-100,100]:['irregularity','strength','bias','regularity','background'].includes(k)?[0,100]:limits[k]??[24,180]
  const div=document.createElement('div')
  div.className='field'
  div.innerHTML='<div class="row"><label for="r-'+k+'">'+label+'</label><div class="num"><input aria-label="'+label+' value" type="number">'+unit+'</div></div><input type="range" id="r-'+k+'">'
@@ -576,7 +577,7 @@ function field(parent,k,label,step=1,unit='mm'){
   if(!history.editing)begin()
   if(!Number.isFinite(v))return
   if(k==='minimum'&&d.pattern==='Level')d.maximum=Math.max(d.maximum,clamp(v,lo,hi))
-  v=clamp(['levels','contrast','depthMix','subjectLift','background'].includes(k)?Math.round(v):v,lo,hi)
+  v=clamp(['levels','contrast','depthMix','subjectLift','background','curvature'].includes(k)?Math.round(v):v,lo,hi)
   if(k==='height'){commitFootprint();chosen().forEach(t=>t.height=v)}
   else if(k==='edge'||k==='width'){
    const factor=k==='edge'?edgeFactor(d,data.parts):1
@@ -875,7 +876,10 @@ for(const b of $('heightSources').children)b.onclick=async()=>{
   if(job===depthJob){depthJob=null;depthFailure=image;syncSource(image)}
  }finally{clearTimeout(timeout)}
 }
-field('imageTone','contrast','Contrast',1,'%')
+field('contrastField','contrast','Contrast',1,'%')
+field('curveFields','curvature','Surface detail',1,'%')
+$('curveFaces').onchange=()=>changeDesign('curvature',$('curveFaces').checked?100:0)
+$('smoothSeams').onclick=()=>changeDesign('bevel_enabled',false)
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
 field('sizing','edge','Hex side length',.1)
@@ -1060,8 +1064,10 @@ function solidControls(){
   const {id,integrated}=data.joint
   const issue=warning?.message||(checks().groups>1?'Separate groups. Connect the gaps in Draw.':'')
   const label=integrated?'Built-in tabs':legacySize(d)?'Saved keys':'Separate keys'
-  const detail=integrated?'4 mm reach, 6 mm sockets. Best for small tiles.':(id+.1)+' mm long, '+keyDepth({resolvedKey:id})+' mm deep.'
-  info.textContent=issue||(!data.edges.length?'No shared joints yet.':(choice==='auto'?label+' · ':'')+labelMM(detail))
+  const {depth,maxDepth}=data.joint
+  const range=maxDepth>depth?stockSize(depth,inch)+'–'+stockSize(maxDepth,inch):stockSize(depth??0,inch)
+  const detail=integrated?stockSize(4,inch)+' reach · '+range+' sockets':labelMM((id+.1)+' mm long · '+depth+' mm deep')
+  info.textContent=issue||(!data.edges.length?'No shared joints yet.':(choice==='auto'?label+' · ':'')+detail)
   info.classList.toggle('fitWarning',!!issue)
  }
  $('solid').hidden=d.method!=='cnc'
@@ -1114,8 +1120,12 @@ for(const key of cncAxes){
  }
 }
 function cncControls(){
- $('cncBox').hidden=!isCNC(d)
- if(!isCNC(d))return
+ const box=$('cncBox')
+ box.hidden=!isCNC(d)
+ if(box.hidden)return
+ // Share one machine profile and keep it next to the active cutting method.
+ const method=d.method==='panel'?$('panelMode'):$('solidMode').closest('label')
+ if(method.nextElementSibling!==box)method.after(box)
  $('cncProfile').value=d.cncProfile||''
  $('cncAxes').hidden=d.cncProfile!=='custom'
  const space=cncSpace(d)
@@ -1194,12 +1204,12 @@ function controls(){
   $(id+'Label').textContent=title+(inch?' (in)':' (mm)')
   $(id).value=inch?inches(v):v
  }
- $('baseHelp').textContent=d.plate!==false?'Adds separate '+stockSize(9,inch)+' base stock. Switch off for open backs with U or flat keys.':'Open back. Auto uses flat keys where the U-shaped legs would collide.'
- $('boardHelp').textContent='Grain follows length. Use clear dimensions after trimming defects. Applies to each thickness.'
+ $('baseHelp').textContent=d.plate!==false?'Adds a '+stockSize(9,inch)+' base. Turn off for open backs.':'Open back. Auto uses flat keys where U-keys won’t fit.'
+ $('boardHelp').textContent='Use trimmed dimensions for each thickness. Grain runs lengthwise.'
  $('sheetMode').value=d.sheetMode||'saw'
  $('wrapLabel').hidden=!cnc
  $('wrap').checked=d.wrap!==false
- $('wrapNote').textContent=cnc?'Grain runs left to right. Allow room for angled tools. Increase the minimum gap if your cutter or holder needs it.':'Grain runs left to right. Change wood and stain in Finish.'
+ $('wrapNote').textContent=cnc?'Grain runs left to right. Allow clearance for angled cutters and holders.':'Grain runs left to right. Choose wood and stain in Finish.'
  $('cncGap').parentElement.hidden=!cnc
  $('cncExample').hidden=!cnc
  $('cncGapLabel').textContent='Minimum part gap'+(inch?' (in)':' (mm)')
@@ -1215,12 +1225,12 @@ function controls(){
  $('metricSnap').value=String(metricSnap)
  $('markState').textContent=d.numbers?'On':'Off'
  $('markLabel').textContent=isCNC(d)?'V-engrave tile IDs':'Recess tile IDs'
- $('markHint').textContent=deepPrint(d)?'IDs shrink or shift to clear walls and sockets. All read in the same direction. The plate maps flag any that won’t fit.':'Numbers match the assembly map.'
+ $('markHint').textContent=data.parts[0]?.face?'Recessed on a small ledge inside the rim. Plate maps flag missing IDs.':deepPrint(d)?'IDs stay upright and clear the sockets. Plate maps flag missing IDs.':'Numbers match the assembly map.'
  $('snapRow').hidden=!inch
  $('inchSnap').value=String(snap)
  $('metric').setAttribute('aria-pressed',String(!inch))
  $('imperial').setAttribute('aria-pressed',String(inch))
- $('stockHelp').textContent=inch?'Enter the actual thickness, e.g. 3/4 or 23/32.':'Enter the actual thickness in mm. 3/4 in = 19.05 mm.'
+ $('stockHelp').textContent=inch?'Use measured thickness, such as 3/4 or 23/32.':'Use the measured thickness in mm.'
  $('stockLabel').textContent='Wall thickness ('+(inch?'in':'mm')+')'
  printerChoices()
  $('bedTitle').textContent='Edit bed · '+[d.bed_x,d.bed_y,d.bed_z].map(display).join(' × ')+(inch?' in':' mm')
@@ -1256,7 +1266,7 @@ function controls(){
  $('bevel_enabled').disabled=lid(d)!=='overlay'
  $('bevelHint').hidden=lid(d)==='overlay'
  $('bevelHint').textContent=d.bevelPaused?'Bevels paused. They return with Full cap, solid stock or 3D print.':'Choose Full cap in Build to enable bevels.'
- $('grainEffect').textContent=d.method==='panel'?'Grain direction affects the cutting layout. Stain and sheen affect the preview only.':'Wood, stain and grain affect the preview only.'
+ $('grainEffect').textContent=d.method==='panel'?'Grain changes the cutting layout. Stain and sheen are preview only.':'Wood, stain and grain are preview only.'
  $('plateOption').hidden=d.method!=='panel'
  $('plate').checked=d.plate!==false
  $('method').value=d.method||'print'
@@ -1294,7 +1304,7 @@ function controls(){
  const tiles=chosen()
  $('individual').hidden=!tiles.length||$('shapePanel').hidden
  if(tiles.length){
-  const ids=tiles.map(t=>d.tiles.indexOf(t)),values=ids.map(i=>data.parts[i].h)
+  const ids=tiles.map(t=>d.tiles.indexOf(t)),values=ids.map(i=>data.parts[i].nominal??data.parts[i].h)
   const mixed=Math.min(...values)!==Math.max(...values)
   $('tileName').textContent=tiles.length===1?'Tile '+(ids[0]+1):tiles.length+' selected'
   $('resetTile').disabled=tiles.every(t=>t.height==null)
@@ -1302,7 +1312,7 @@ function controls(){
   const number=$('height').querySelector('.num input')
   if(mixed)number.value=''
   number.placeholder=mixed?'Mixed':''
-  $('height').querySelector('label').textContent=tiles.length>1?'Set all heights':'Tile height'
+  $('height').querySelector('label').textContent=data.parts[0]?.face?'Set flat height':tiles.length>1?'Set all heights':'Tile height'
  }
  const map=d.relief&&spacingOf(d.relief)
  $('variation').hidden=d.layout!=='voronoi'||!!d.relief&&!map
@@ -1315,6 +1325,16 @@ function controls(){
  if(image&&!photoPattern)$('pattern').add(new Option('Image','Image'),0)
  if(!image)photoPattern?.remove()
  $('imageTone').hidden=d.pattern!=='Image'
+ const curved=!!d.curvature&&deepPrint(d)&&d.pattern==='Image'
+ $('curveFaces').checked=curved
+ $('curveFaces').disabled=!deepPrint(d)
+ $('curveFields').hidden=!curved
+ const groove=curved&&d.bevel_enabled&&d.bevel_width>0
+ $('smoothSeams').hidden=!groove
+ $('curveHint').textContent=!deepPrint(d)?'Choose 3D print in Build for curved faces.':!curved?
+  'Follow the image within each tile.':
+  'Experimental · Print open side down. '+(d.curvature<100?'Set detail to 100% to match edge heights. ':
+  'Edges match except at custom heights. ')+(groove?'Bevels leave a groove.':'')
  syncSource(image)
  $('invertHeights').checked=!!d.inverted
  const terrain=$('pattern').querySelector('option[value="Terrain"]')
@@ -1326,6 +1346,7 @@ function controls(){
  fields.bevel_width.div.querySelector('label').textContent=d.layout==='voronoi'?'Min. bevel width':'Bevel width'
  for(const [k,f] of Object.entries(fields))if(k!=='height'){
   if(k==='depthMix')f.set(lastMix)
+  else if(k==='curvature')f.set(d.curvature||100)
   else if(k==='subjectLift'||k==='background')f.set(d[k]??(k==='background'?100:0))
   else if(k==='bias'){if(map)f.set(map.bias)}
   else if(k==='regularity'){if(map?.field===3)f.set(map.regularity)}
@@ -1336,7 +1357,8 @@ function controls(){
  $('bevel').hidden=!d.bevel_enabled
  fields.phase.div.hidden=fields.wavelength.div.hidden=!['Spiral','Dunes','Ripple','Tide'].includes(d.pattern)
  fields.angle.div.hidden=!['Dunes','Gradient','Tide'].includes(d.pattern)
- fields.maximum.div.hidden=$('distribution').hidden=d.pattern==='Level'
+ fields.maximum.div.hidden=d.pattern==='Level'
+ $('distribution').hidden=d.pattern==='Level'||curved&&d.curvature===100
  $('incrementMode').hidden=d.method!=='panel'&&!d.increment
  highlight('heightModes','choice',heightMode())
  $('incrementBox').hidden=!d.increment
@@ -1363,7 +1385,7 @@ function controls(){
  }else if(d.levels||d.increment){
   const values=[...new Set(heightLevels(d))]
   const fixed=d.tiles.filter(t=>t.height!=null).length
-  const active=new Set(data.parts.filter(t=>t.height==null).map(t=>t.h))
+  const active=new Set(data.parts.filter(t=>t.height==null).map(t=>t.nominal??t.h))
   const used=active.size
   const label=v=>(inch?levelInches(v):v)+(inch?' in':' mm')
   const limit=d.increment&&d.maximum-values.at(-1)>.00006?' Last full step at '+label(values.at(-1))+'.':''
@@ -1429,7 +1451,7 @@ function refresh(reset=false,changed,sized){
  fitNote()
  applyJointChoice(d)
  if(legacySize(d)){
-  const geometry=JSON.stringify([d.layout,d.width,d.minimum,d.maximum,d.pattern,d.angle,d.phase,d.wavelength,d.step,d.increment,d.levels,d.seed,d.irregularity,d.relief,d.tiles])
+  const geometry=JSON.stringify([d.layout,d.width,d.minimum,d.maximum,d.pattern,d.angle,d.phase,d.wavelength,d.step,d.increment,d.levels,d.seed,d.irregularity,d.relief,d.tiles,d.curvature])
   if(savedDoc===d&&geometry!==savedGeometry)delete d.printSize
   savedGeometry=geometry
  }
@@ -1490,9 +1512,12 @@ const designs=saveDialog({
 })
 $('save').onclick=()=>designs('save')
 $('open').onclick=()=>designs('open')
-function dialog(html){$('content').innerHTML=html;$('modal').showModal()}
+navigationPreference($('navigation'))
+if(globalThis.credits)$('helpCredits').href=globalThis.credits
+$('help').onclick=()=>$('modal').showModal()
 $('close').onclick=()=>$('modal').close()
-$('help').onclick=()=>{dialog('<h2>Make a tiled sculpture</h2><p><a href="https://appleseye.github.io/Hex-Studio-Web/triptych/" target="_blank" rel="noopener">Watch Triptych · Walnut panel build film (3:24)</a></p><p>Choose Browse layouts to switch tile geometry. This browser keeps the latest draft for each layout. Use Save to keep numbered versions in this browser. Choose Open to revisit a version or select Browse files to open a design from your device. Opening an earlier version keeps unsaved edits as a recovery draft. Download design saves a portable .hex.json file. Draw and Erase affect one tile at a time. Wide draw and Wide erase include all tiles sharing an edge. Select one tile or drag across several in Draw. Ctrl or Cmd toggles tiles. Set a shared height or choose Use pattern to release the selection’s height overrides. Click a tile in 3D for an exact height.</p><p><label>Navigation <select id="navigation"><option value="auto">Auto</option><option value="pad">Touchpad</option><option value="mouse">Mouse</option></select></label></p><p>Slide two fingers to pan or pinch to zoom. In 3D, drag or hold Shift and slide two fingers to orbit. With a mouse, use the wheel to zoom and Shift-drag to pan.</p><p> Use Underside to check the recessed numbers and key pockets. Press F to fit and Ctrl Z to undo.</p><p>Set bevels in Shape. Choose colors and materials in Finish. Switch units beside the sculpture dimensions. Open Build for manufacturing method, joinery and underside numbers. Export checks connections and bed size. The ZIP includes files for your manufacturing method, an illustrated guide and an editable design. The editable file keeps the shape, materials and build settings. Versions also remember the preview surface. Units, navigation and background stay in this browser. Choose Preview assembly in Export to step through the build guide’s assembly order.</p><a href="'+(globalThis.credits||'licenses.txt')+'" target="_blank">Software credits</a>');navigationPreference($('navigation'))}
+$('helpWorkshop').onclick=()=>{$('modal').close();startWorkshop(null,true)}
+$('helpCompare').onclick=()=>{$('modal').close();compare()}
 $('showKeys').onchange=()=>{
  keySettings[previewMethod]=$('showKeys').checked
  scene?.showKeys($('showKeys').checked)
@@ -1617,15 +1642,6 @@ function startWorkshop(wallId,demo=false){
 }
 $('showWorkshop').onclick=()=>startWorkshop()
 $('workshop').onclose=()=>{workshop?.dispose();workshop=null}
-$('help').addEventListener('click',()=>{
- const b=document.createElement('button')
- b.textContent='Try Assembly V2 · Three walnut hexagons'
- b.onclick=()=>{$('modal').close();startWorkshop(null,true)}
- $('content').querySelector('h2').after(b)
- const photoTip=document.createElement('p')
- photoTip.textContent='Shape → Import image maps brightness, depth or a blend to tile heights. Use Brightness for height maps. Isolate subject flattens the background. Select Pick and tap the photo to choose a different area. Use Sculpt depth for local changes. In Shape, Trim to subject previews the outline before removing tiles. Adaptive Voronoi → Draw → Density still lets you trace the image.'
- b.before(photoTip)
-})
 function capReady(){
  capLoading=false
  $('processLabel').textContent='Preview build process'
@@ -1758,13 +1774,19 @@ function review(){
   const pair=!data.joint.error&&testPair(d,data)
   $('testFit').disabled=!!pending||!pair
   $('testFit').textContent=pending?.fit?'Building test fit…':'Download test fit'
-  $('fitNote').textContent=data.joint.error||(pair?builtIn?'Two wall sections with a built-in tab and matching socket. No loose key.':'Two wall sections and one matching key, '+stockSize(data.joint.id+.1,inch)+' long × '+stockSize(keyDepth({resolvedKey:data.joint.id}),inch)+' deep. Test before printing the kit.':'Draw two tiles sharing a keyed edge to test the fit.')
+  $('fitNote').textContent=data.joint.error||(pair?builtIn?'Two wall sections with a built-in tab and '+stockSize(pair[0].jointDepth,inch)+' socket.':'Two wall sections and one matching key, '+stockSize(data.joint.id+.1,inch)+' long × '+stockSize(keyDepth(checks().fit),inch)+' deep.':'Draw two tiles sharing a keyed edge to test the fit.')
  }
  const kit=kitPlan(checks().fit,data,{references:$('references').checked,aids:$('aids').checked})
  $('referenceLabel').textContent=kit.extras
  $('kitContents').textContent=kit.description
+ $('plateFileHelp').hidden=kit.form!=='print'
+ $('patternFileHelp').hidden=!kit.required.includes('Templates - Letter.pdf')&&!(kit.production&&!kit.lean)
+ $('shopFileHelp').hidden=!kit.profiles
+ $('tableFileHelp').hidden=!$('references').checked&&!kit.required.some(name=>name.endsWith('.csv'))
  if(!pending)$('kit').textContent=kit.button
- if(!panel)$('methodHelp').textContent=print?builtIn?'Print face down. Inspect the ramp in your slicer and test before printing the set.':'Print face down. Check the joint with a test fit before printing the set.':'Check stock and fit on a sample before making the set.'
+ if(!panel)$('methodHelp').textContent=checks().fit.rimDown?
+  'Curved faces up · Open rims on the bed. Check the bridges and first layer in your slicer. Print one tile before the set.':
+  print?'Print face down. Check the joint with a test fit first.':'Check stock and fit on a sample before making the set.'
  const {parts,edges}=data
  const {groups,panel:panelIssues,fit,badBevel,conflicts}=checks()
  let large=[],plates
@@ -1834,7 +1856,7 @@ function review(){
   const adapted=parts.filter(t=>t.printMark).length
   $('printMarks').classList.toggle('partial',!!conflicts.length)
   $('printMarks').textContent=!d.numbers?'Underside numbers are off. Use the plate maps to identify each tile.':
-   'Underside IDs · '+(parts.length-conflicts.length)+' of '+parts.length+' tiles'+(adapted?' · '+adapted+' adjusted to fit':'')+'.'+
+   'Underside IDs · '+(parts.length-conflicts.length)+' of '+parts.length+' tiles'+(fit.rimDown?' · On the rim':adapted?' · '+adapted+' adjusted to fit':'')+'.'+
    (conflicts.length?' Label '+listIds(conflicts)+' before lifting them off the plate. See the highlighted tiles in the guide.':'')
  }else if(conflicts.length){
   invalid=true
@@ -2075,22 +2097,11 @@ const compare=reliefReview(()=>inch,doc=>{
  changeMode('3D')
  message('Opened '+doc.name+' · Undo to return')
 })
-$('help').addEventListener('click',()=>{
- const b=document.createElement('button')
- b.textContent='Compare Voronoi spacing · 100 tiles each'
- b.onclick=()=>{$('modal').close();compare()}
- $('content').querySelector('h2').after(b)
- if(d.relief?.field){
-  const p=document.createElement('p')
-  p.textContent='In Adaptive Voronoi, open Density beside the drawing tools. Use Denser for smaller tiles or Less dense for larger ones. Lift and paint again to layer strokes. Pick 1 step for control or 3 steps to build up detail quickly. Fine snaps to a single point. Use [ and ] to resize or hold Alt to reverse the brush. Clear area or right-drag restores automatic spacing. Undo reverses one stroke. For 3D prints, Shape → Keep room for joints checks walls and connections as you add detail to existing tiles. Turn it off for artwork. Export checks your final design either way.'
-  b.before(p)
- }
-})
 const badge=document.querySelector('.localReview')
-if(badge?.textContent.endsWith('09b')){
+if(badge?.textContent.endsWith('09d')){
  const launch=document.createElement('button')
  launch.className='localReview'
- launch.setAttribute('aria-label','Local review 09b · Import image')
+ launch.setAttribute('aria-label','Local review 09d · Import image')
  launch.append(...badge.childNodes)
  badge.replaceWith(launch)
  launch.title='Import image'

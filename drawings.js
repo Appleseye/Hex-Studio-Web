@@ -1,4 +1,5 @@
-import {tabSpec} from './assembly.js'
+import {tabSpec,tabRoot} from './assembly.js'
+import {reliefBody} from './curved-shell.js'
 import {cutFrame} from './groups.js'
 import {cutterNote,isCNC} from './cam.js'
 import {paperInches,sawInches,stockSize as stockLabel} from './units.js'
@@ -14,14 +15,17 @@ const lines=edges=>edges.map(([a,b])=>'M'+a+'L'+b).join('')
 
 // Cancel interior triangle edges on each horizontal face. Coordinates
 // remain in assembled model space, with Z up and the underside at Z=0.
-export function views({vertProperties:p,triVerts:idx,numProp},baseZ=0,markZ=baseZ+.6){
+export function views({vertProperties:p,triVerts:idx,numProp},baseZ=0,markZ=baseZ+.6,face){
  const v=Array.from({length:p.length/numProp},(_,i)=>Array.from(p.slice(i*numProp,i*numProp+3)))
  const bounds=[0,1,2].map(k=>span(v.map(a=>a[k])))
  const zMax=bounds[2][1],section=[],planes=new Map()
  const cut=(bounds[1][0]+bounds[1][1])/2
  for(let i=0;i<idx.length;i+=3){
   const ids=idx.slice(i,i+3),pts=Array.from(ids,j=>v[j]),hits=[]
-  const flat=pts.every(a=>a[2]===pts[0][2])
+  // Level patches of a sculpted roof are neither a boundary nor visible
+  // from below. Keep only downward horizontal facets on those parts.
+  const [a,b,c]=pts
+  const flat=b[2]===a[2]&&c[2]===a[2]&&(!face||(b[0]-a[0])*(c[1]-a[1])<(b[1]-a[1])*(c[0]-a[0]))
   for(let j=0;j<3;j++){
    const k=(j+1)%3,a=pts[j],b=pts[k]
    if(flat){
@@ -40,11 +44,36 @@ export function views({vertProperties:p,triVerts:idx,numProp},baseZ=0,markZ=base
   const z=edge[0][2]
   if(Math.abs(z-markZ)<.0001)marks.push(edge.map(a=>a.slice(0,2)))
   if(z>baseZ&&z<baseZ+bottom&&z!==zMax)visible.push(edge.map(a=>a.slice(0,2)))
-  ;(z===zMax?top:Math.abs(z-baseZ)<.0001?base:inside).push(edge.map(a=>a.slice(0,2)))
+  ;(!face&&z===zMax?top:Math.abs(z-baseZ)<.0001?base:inside).push(edge.map(a=>a.slice(0,2)))
+ }
+ if(face){
+  const rim=face.rim.map(i=>face.points[i].slice(0,2))
+  rim.forEach((a,i)=>top.push([a,rim[(i+1)%rim.length]]))
  }
  const vertices=section.flat()
  const sectionBounds=[0,1].map(k=>span(vertices.map(p=>p[k])))
  return {marks,visible,bounds,section,sectionBounds,top,base,inside,cut}
+}
+
+// Three height contours on the part sheet, separate from the DXF outlines.
+// Intersections use the same straight triangle edges as the STL section.
+function reliefContours({points,triangles,low,high},rotate){
+ const segments=[]
+ if(high-low<.01)return segments
+ for(const t of [.25,.5,.75]){
+  const z=low+t*(high-low)
+  for(const tri of triangles){
+   const hits=[]
+   for(let i=0;i<3;i++){
+    const a=points[tri[i]],b=points[tri[(i+1)%3]]
+    if((a[2]>z)===(b[2]>z))continue
+    const f=(z-a[2])/(b[2]-a[2])
+    hits.push(rotate([a[0]+f*(b[0]-a[0]),a[1]+f*(b[1]-a[1]),z]))
+   }
+   if(hits.length===2)segments.push(hits)
+  }
+ }
+ return segments
 }
 
 const length=(d,v)=>d.inch?paperInches(d,v,d.fitDimension):d.fitDimension&&uKey(d)?+v.toFixed(5):fmt(v)
@@ -114,24 +143,26 @@ export const markAngle=(frame,angle)=>Math.round((((frame.degrees-angle+540)%360
 
 export function drawing(name,mesh,outer,qty,d={},t,copies){
  if(!t)d={...d,fitDimension:true}
+ else if(t.jointDepth)d={...d,jointDepth:t.jointDepth}
  const cap=capSize(d),style=lid(d),faceJoints=[]
  const precise=v=>d.method==='panel'?stockSize(v,d):length(d,v)
- const original=mesh,stock=outer
+ const original=mesh,stock=outer,frame=t&&sheetFrame(t)
  if(t){
-  const frame=sheetFrame(t)
   outer=outer.map(frame.rotate)
   const p=new Float64Array(mesh.vertProperties)
   for(let i=0;i<p.length;i+=mesh.numProp)p.set(frame.rotate([p[i],p[i+1]]),i)
   mesh={vertProperties:p,numProp:mesh.numProp,triVerts:mesh.triVerts}
   copies=copies?.map(copy=>({...copy,angle:markAngle(frame,copy.angle)}))
  }
- const data=views(mesh),{bounds,top,base,section}=data
+ const face=t?.face
+ const data=views(mesh,0,.6,face),{bounds,base,section}=data
+ const top=face?data.top.map(pair=>pair.map(frame.rotate)):data.top
+ const contours=face?reliefContours(face,frame.rotate):[]
  const id=t&&d.numbers&&isCNC(d)&&t.engraving
  const idNote=id?'ID   '+id.angle+'° V / '+stockSize(id.depth,d)+' deep':
-  'ID recess   '+(t?.printMark===null?'none / see plate map':d.numbers?(d.method==='panel'?stockSize(.6,d):length(d,.6))+' deep':'none')
+  (face?'Rim ID   ':'ID recess   ')+(t?.printMark===null?'none / see plate map':d.numbers?(d.method==='panel'?stockSize(.6,d):length(d,.6))+' deep':'none')
  const seams=[]
  if(t&&d.method==='panel'){
-  const frame=sheetFrame(t)
   const inner=panels(t,d.thickness,d.plate).map(s=>frame.rotate(s.inner))
   // A joint only crosses material. Leave the hollow center of A-A clear.
   const crossings=p=>p.flatMap(([x,y],i)=>{
@@ -148,7 +179,6 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
  }
  const inside=d.method==='panel'&&!openBack(d)?data.visible:data.inside
  if(t&&openBack(d)){
-  const frame=sheetFrame(t)
   // Show the exposed portions of each block-to-wall bond on the open rim.
   for(const {corners} of (uKey(d)?[]:supports(t,d.thickness))){
    for(const line of bondLines(corners,d.thickness,straight(d)))inside.push(line.map(frame.rotate))
@@ -203,12 +233,18 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
   const i=notes.findIndex(line=>line.startsWith('Key seats'))
   const sockets=t.sides.length-t.tabs.length
   const counts=t.tabs.length+' tab'+(t.tabs.length===1?'':'s')+' / '+sockets+' socket'+(sockets===1?'':'s')
-  notes[i]=detail||!sockets?counts:counts+' / depth '+precise(keyDepth(d))
+  const range=(tab,fn=v=>v)=>{
+   const sizes=(t.seamDepths??t.sides.map(()=>keyDepth(d))).filter((_,k)=>t.tabs.includes(t.sides[k])===tab).map(fn)
+   const [lo,hi]=span(sizes)
+   return precise(lo)+(hi>lo?'–'+precise(hi):'')
+  }
+  notes[i]=detail?counts:counts+(sockets?' / depth '+range(false):' / root '+range(true,tabRoot))
   if(detail){
-   notes[i+1]=sockets?'Pocket depth   '+precise(keyDepth(d)):'Tab reach   '+precise(tabSpec.reach)
-   notes[i+2]=sockets?'Side clearance   '+precise(tabSpec.clearance):'Ramped root   '+precise(tabSpec.root)
+   notes[i+1]=sockets?'Pocket depth   '+range(false):'Tab reach   '+precise(tabSpec.reach)
+   notes[i+2]=t.tabs.length?(t.face?'Tab height   ':'Ramped root   ')+range(true,tabRoot):'Side clearance   '+precise(tabSpec.clearance)
   }
  }
+ if(face)notes[1]='Height   '+length(d,face.low)+' to '+length(d,face.high)
  const batch=!!copies
  const target=batch&&d.numbers?`<circle r="9" fill="#fff" stroke="#ac482d" stroke-dasharray="2 2"/>${text(0,3,'ID',10,'middle')}`:''
  const lower=batch? -54:0
@@ -219,20 +255,20 @@ export function drawing(name,mesh,outer,qty,d={},t,copies){
  ${text(958,51,'QTY '+qty+'    /    '+unit(d).toUpperCase()+'    /    DO NOT SCALE',14,'end')}
  ${path('M20 71H980M20 '+(423+lower/2)+'H980M20 '+(652+lower)+'H980M500 71V'+(652+lower),grey,1)}
  <g transform="translate(0 ${lower/5})">
- ${panel(d,'01   FACE   /   RED LINE MARKS CUT A-A',254,254,bounds,[...(t?.tabs?.length?[[base.filter(pair=>pair.some(([x,y])=>outer.some(([a,b],i)=>{const [u,v]=outer[(i+1)%outer.length];return (x-a)*(v-b)-(y-b)*(u-a)>.0001}))),grey,.85]]:[]),[ring,ink,1],[faceJoints,'#007e86',1.4],[top,detail?'#007e86':ink,detail?.65:1.5],[[data.sectionBounds[0].map(x=>[x,data.cut])],red,.95]])}
+ ${panel(d,face?'01   RELIEF   /   RED LINE MARKS CUT A-A':'01   FACE   /   RED LINE MARKS CUT A-A',254,254,bounds,[...(t?.tabs?.length?[[base.filter(pair=>pair.some(([x,y])=>outer.some(([a,b],i)=>{const [u,v]=outer[(i+1)%outer.length];return (x-a)*(v-b)-(y-b)*(u-a)>.0001}))),grey,.85]]:[]),[ring,ink,1],[faceJoints,'#007e86',1.4],...(face?[[contours,'#64899b',.75]]:[]),[top,detail?'#007e86':ink,detail?.65:1.5],[[data.sectionBounds[0].map(x=>[x,data.cut])],red,.95]])}
  ${panel(d,'02   UNDERSIDE   /   FLIPPED ABOUT X',730,254,back,[[mirror(inside),grey,1],[mirror(base),ink,1.6]],false,target)}
  </g>
  <g transform="translate(250 ${423+lower/2}) scale(${batch?.87:1}) translate(-250 -423)">
- ${panel(d,seams.length?'03   SECTION A-A   /   TEAL = JOINTS':'03   SECTION A-A   /   WIDTH AT CUT',254,553,data.sectionBounds,[[section,ink,1.6],...(seams.length?[[seams,'#007e86',1.6]]:[])],true)}
+ ${panel(d,face?'03   SECTION A-A   /   SIZE AT CUT':seams.length?'03   SECTION A-A   /   TEAL = JOINTS':'03   SECTION A-A   /   WIDTH AT CUT',254,553,data.sectionBounds,[[section,ink,1.6],...(seams.length?[[seams,'#007e86',1.6]]:[])],true)}
  </g>
  <g transform="translate(743 ${423+lower/2}) scale(${batch?.87:1}) translate(-743 -423)">
  ${text(539,447,'04   PART DATA',13)}
  ${detail}
  ${notes.map((s,i)=>text(532,483+i*29,s,Math.min(14,(detail?375:680)/s.length))).join('')}
  </g>
- ${batch?copyStrip(copies,d.numbers):text(39,674,t&&d.method==='panel'?'Example assembly for tile '+(t.i+1)+'. Use the panel schedule or cut list for each tile, including wall heights and joints.':t?.tabs?'BUILT-IN TABS    /    Envelope includes tabs. Assemble upright in guide order. Test the fit before printing the set.':'REFERENCE ONLY    /    Verify tolerances, tool access and internal corner radii before machining.',13)}
+ ${batch?copyStrip(copies,d.numbers):text(39,674,face?'RELIEF    /    Heights from the rim. Blue contours divide the height range into quarters. Use the STL for the surface.':t&&d.method==='panel'?'Example assembly for tile '+(t.i+1)+'. Use the panel schedule or cut list for each tile, including wall heights and joints.':t?.tabs?'BUILT-IN TABS    /    Envelope includes tabs. Assemble upright in guide order. Test the fit before printing the set.':'REFERENCE ONLY    /    Verify tolerances, tool access and internal corner radii before machining.',13)}
  </svg>`
- return {svg,dxf:profileDXF(stock,t?views(original):data)}
+ return {svg,dxf:profileDXF(stock,t?views(original,0,.6,face):data)}
 }
 
 // For convex footprints, depth order is constant over their shared screen X range.
@@ -270,6 +306,65 @@ export function backToFront(tiles){
  return ordered
 }
 
+// Share the isometric silhouette between the build guide and drawing set.
+// A peak can project above the far rim. Trace the upper envelope of the
+// actual triangles instead of outlining just the rim or printing the mesh.
+export function reliefIso(d,t,fit,colors,ink,w){
+ const {vertices,indices}=reliefBody(t,d,false)
+ const project=([u,v,z])=>fit([(t.x+u+t.y+v)*Math.sqrt(3)/2,(t.x+u-t.y-v)/2-z]).map(fmt)
+ const points=vertices.map(project)
+ const rim=t.face.rim,steps=rim.length/t.n
+ const bottom=points.slice(-rim.length)
+ const bevel=vertices.length>t.face.points.length+rim.length
+ const lip=bevel?points.slice(t.face.points.length,-rim.length):rim.map(i=>points[i])
+ const xs=[...new Set(points.map(p=>p[0]))].sort((a,b)=>a-b)
+ const slots=new Map(xs.map((x,i)=>[x,i])),upper=xs.map(x=>[x,Infinity])
+ for(const [x,y] of points){
+  const p=upper[slots.get(x)]
+  p[1]=Math.min(y,p[1])
+ }
+ // Each nonvertical edge occurs once from left to right on a closed mesh.
+ // Base vertices need no extra edges because their matching lip is higher.
+ let folded=false
+ for(const tri of indices){
+  const [a,b,c]=tri.map(i=>points[i])
+  if(tri[0]<t.face.points.length&&tri[1]<t.face.points.length&&tri[2]<t.face.points.length&&
+   (b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1])>.01)folded=true
+  for(let k=0;k<3;k++){
+   const [x,y]=points[tri[k]],[u,v]=points[tri[(k+1)%3]]
+   if(x>=u)continue
+   const end=slots.get(u)
+   for(let i=slots.get(x);i<=end;i++){
+    const h=y+(v-y)*(xs[i]-x)/(u-x)
+    if(h<upper[i][1])upper[i][1]=h
+   }
+  }
+ }
+ const poly=(p,fill)=>`<polygon points="${p.join(' ')}" fill="${fill}" stroke="${ink}" stroke-width="${w}" stroke-linejoin="round"/>`
+ const front=[],walls=[]
+ for(let i=0;i<rim.length;i+=steps){
+  const j=(i+steps)%rim.length,a=bottom[i],b=bottom[j]
+  if(b[0]<=a[0])continue
+  const edge=lip.slice(i,i+steps).concat([lip[j]])
+  front.push(a,b)
+  walls.push(poly([a,b,...edge.reverse()],colors[b[1]>a[1]?1:2]))
+ }
+ const profile=[]
+ for(const p of upper){
+  const a=profile.at(-2),b=profile.at(-1)
+  if(a&&Math.abs((p[0]-a[0])*(b[1]-a[1])-(p[1]-a[1])*(b[0]-a[0]))<.015*(p[0]-a[0]))profile.pop()
+  profile.push(p)
+ }
+ let out=poly([...profile,...front.sort((a,b)=>b[0]-a[0])],colors[0])
+ // Omit interior lines on small or self-occluding faces.
+ if(!folded&&xs.at(-1)-xs[0]>45&&t.face.high-t.face.low>.1){
+  const segments=reliefContours(t.face,project)
+  out+=path(lines(segments),colors[3],.55)
+  if(bevel)out+=path(lines(rim.map((j,i)=>[points[j],points[rim[(i+1)%rim.length]]])),colors[3],.6)
+ }
+ return out+walls.join('')
+}
+
 export function assembly(d,parts,keys,bodies){
  const style=lid(d),cap=capSize(d)
  const tiles=parts.map(t=>{
@@ -295,6 +390,7 @@ export function assembly(d,parts,keys,bodies){
   return polygon(plan,project,'#f5f8fa',1)+text(x,y+size*.33,t.i+1,size,'middle')
  }).join('')
  const image=backToFront(tiles).map(({base,roof,t})=>{
+  if(t.face)return `<g data-tile="${t.i+1}">`+reliefIso(d,t,iso,['#edf4f4','#afc5cc','#71909e','#79969d'],'#233648',parts.length>55?.4:.7)+'</g>'
   const bevel=style==='overlay'&&d.bevel_enabled&&d.bevel_width?d.bevel_height:0
   const face=bevel?roof.map(([x,y],i)=>{
    const [a,b]=t.points[i],k=Math.sqrt(3)*d.bevel_width/t.flat
@@ -348,7 +444,7 @@ export function assembly(d,parts,keys,bodies){
  ${text(958,51,'GENERAL ARRANGEMENT    /    '+unit(d).toUpperCase()+'    /    DO NOT SCALE',13,'end')}
  ${path('M20 71H980M20 641H980M532 71V641M532 475H980','#8a9ca8',1)}
  ${text(45,102,'01   PLAN   /   FINISHED FACE UP',14)}
- ${text(555,102,d.method==='panel'?'02   ISOMETRIC   /   PANEL JOINTS':'02   ISOMETRIC   /   SIMPLIFIED',14)}
+ ${text(555,102,d.method==='panel'?'02   ISOMETRIC   /   PANEL JOINTS':parts.some(t=>t.face)?'02   ISOMETRIC   /   IMAGE RELIEF':'02   ISOMETRIC   /   SIMPLIFIED',14)}
  ${plan}
  <g transform="translate(266 348)">
  ${path(lines(extension),'#ac482d',.65)}
@@ -360,7 +456,7 @@ export function assembly(d,parts,keys,bodies){
  ${[width,depth,height].map((n,i)=>text(555+i*118,566,length(d,n),Math.min(20,180/String(length(d,n)).length))).join('')}
  ${d.method==='panel'?text(555,639,sawInches(d)?'~ nearest 1/16 in. Use full-size patterns for fit.':'See the full-size templates for fit.',13):''}
  ${text(555,612,summary,14)}
- ${text(42,669,d.method==='panel'?'Side miters / '+stockSize(cap,d)+' '+style+' cap / '+(openBack(d)?'open rim':stockSize(bottom,d)+' base')+' / '+(!keys?'No connections':uKey(d)?'Keys from below':straight(d)?'glued straight keys':'butterfly keys')+' / See panel sheets.':!keys?'No connections. Use the underside map for orientation.':parts[0]?.tabs?'Built-in tabs. Install upright in the order shown in the Build guide.':'Matching bodies share a sheet. Use one of each tile. Use the underside map when fitting keys.',13)}
+ ${text(42,669,d.method==='panel'?'Side miters / '+stockSize(cap,d)+' '+style+' cap / '+(openBack(d)?'open rim':stockSize(bottom,d)+' base')+' / '+(!keys?'No connections':uKey(d)?'Keys from below':straight(d)?'glued straight keys':'butterfly keys')+' / See panel sheets.':!keys?'No connections. Use the underside map for orientation.':parts[0]?.tabs?'Built-in tabs. Install upright in the order shown in the Build guide.':parts[0]?.face?'One sheet per relief tile. Use the plate map for identification and the STL for the surface.':'Matching bodies share a sheet. Use one of each tile. Use the underside map when fitting keys.',13)}
  </svg>`
 }
 

@@ -136,11 +136,11 @@ function placeDense(bin,item,W,H){
  bin.minX=Math.min(...right)
  return commit(bin,item,x,y,p)
 }
-export function platePlan(d,{parts,edges}){
+export function platePlan(d,{parts,edges,joint}){
  const W=Math.floor(d.bed_x-2*margin+gap),H=Math.floor(d.bed_y-2*margin+gap)
  const dense=parts.length>64
  const cache=new Map(),tiles=parts.map(t=>{
-  const points=printEnvelope(t).map(([x,y])=>[x,-y])
+  const points=plateOutline(t)
   const tag=JSON.stringify(points)
   if(!cache.has(tag))cache.set(tag,poses(points,W,H))
   const area=Math.abs(points.reduce((sum,[x,y],i)=>{const [u,v]=points[(i+1)%points.length];return sum+x*v-y*u},0))/2
@@ -150,7 +150,7 @@ export function platePlan(d,{parts,edges}){
  if(large.length)return {bins:[],large}
  // Conservative key envelope is slightly larger than the snug profile.
  const k=(parts[0]?.resolvedKey||16)/16,xKey=8*k+.1,yKey=4.1*k+.1
- const key={id:0,h:keyDepth({resolvedKey:parts[0]?.resolvedKey}),options:[0,Math.PI/2].map(a=>pose([[-xKey,-yKey],[xKey,-yKey],[xKey,yKey],[-xKey,yKey]],a))}
+ const key={id:0,h:joint?.depth??keyDepth(parts[0]),options:[0,Math.PI/2].map(a=>pose([[-xKey,-yKey],[xKey,-yKey],[xKey,yKey],[-xKey,yKey]],a))}
  const tryPlace=dense?placeDense:place
  const pack=(order,grid=false)=>{
   const bins=[]
@@ -185,7 +185,11 @@ export function platePlan(d,{parts,edges}){
  return {bins,large}
 }
 
-// Combine the exact face-down STL triangles without booleans or scaling.
+export function plateOutline(t){
+ const p=printEnvelope(t)
+ return t.face?p:p.map(([x,y])=>[x,-y])
+}
+// Combine the exact print-oriented STL triangles without booleans or scaling.
 // Center on the occupied bounds so slicer auto-centering preserves margins.
 export function plateSTL(bin,tiles,key){
  const parts=bin.items.map(t=>({...t,bytes:t.id?tiles[t.id-1]:key}))

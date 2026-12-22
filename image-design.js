@@ -63,6 +63,7 @@ export function imageDesign(current,raster,{layout=layoutId(current),count=256,b
  // Keep build settings and compatible palettes without importing study
  // overrides, legacy sizing or a previous image's points.
  const d={...current,pattern:'Image',name:'Image relief',step:0,contrast,inverted,tiles:[]}
+ delete d.curvature
  for(const k of ['layout','relief','image','seed','irregularity','increment','levels','printSize','subjectLift','background'])delete d[k]
  if(subjectLift!==undefined)d.subjectLift=subjectLift
  if(background!==undefined)d.background=background

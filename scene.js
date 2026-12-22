@@ -3,7 +3,7 @@ import {keyPart} from './cam.js'
 import {surfaceShader} from './surfaces.js'
 import {cutFrame} from './groups.js'
 import {bondLines,deepPrint,keyDepth,samplePath} from './joints.js'
-import {tabSpec} from './assembly.js'
+import {tabSlope,tabRoot} from './assembly.js'
 import {timber,finishUniforms} from './timber.js'
 import {panelID,straight} from './fabrication.js'
 import {woods,lighting,vertical} from './wood.js'
@@ -13,6 +13,7 @@ import {studioOrbit} from './orbit.js'
 import * as T from 'three'
 import {key,profile,meshKey} from './model.js'
 import {previewIssue,previewPart} from './checks.js'
+import {reliefBody} from './curved-shell.js'
 
 // Match the CAD profile while the worker computes pockets and engravings.
 export function previewGeometry(d,h,t=profile(d.layout,{q:0},d.width)){
@@ -21,10 +22,21 @@ export function previewGeometry(d,h,t=profile(d.layout,{q:0},d.width)){
  const ring=(inset,z)=>t.points.map(([x,y])=>[x*(1-2*inset/t.flat),y*(1-2*inset/t.flat),z])
  const base=ring(0,0),rim=ring(0,shoulder),top=ring(width,h),points=[]
  const wall=openBack(d)?d.thickness:2.4,back=h-(openBack(d)?capSize(d):2.4)
- const lip=ring(wall,0),ceiling=ring(wall,back)
+ const lip=ring(wall,0),ceiling=ring(wall,t.face?t.face.low-2.4:back)
  function band(a,b,i,j){points.push(...a[i],...a[j],...b[j],...a[i],...b[j],...b[i])}
+ if(t.face){
+  const {vertices,indices}=reliefBody(t,d,false)
+  for(const [a,b,c] of indices)points.push(...vertices[a],...vertices[b],...vertices[c])
+ }
  for(let i=0;i<t.n;i++){
   const j=(i+1)%t.n
+  if(t.face){
+   if(t.flat<=2*wall||t.face.low<=2.4){points.push(0,0,0,...base[j],...base[i]);continue}
+   band(lip,base,i,j)
+   band(lip,ceiling,j,i)
+   points.push(0,0,t.face.low-2.4,...ceiling[j],...ceiling[i])
+   continue
+  }
   band(base,rim,i,j)
   if(width)band(rim,top,i,j)
   if(d.method==='cnc'||(d.method==='panel'&&!openBack(d))||t.flat<=2*wall||back<=0){
@@ -81,7 +93,7 @@ export function woodCoordinates(g,t,d,placements,piece){
  g.setAttribute('fiber',new T.BufferAttribute(uv,2))
 }
 export function studioMaterial(t,width,neighbors,detailed,d,surface){
- const material=new T.MeshStandardMaterial({color:d.wood?woods[d.wood][0]:t.color,roughness:.68,flatShading:true,vertexColors:detailed})
+ const material=new T.MeshStandardMaterial({color:d.wood?woods[d.wood][0]:t.color,roughness:.68,flatShading:!t?.face,vertexColors:detailed})
  if(d.wood)material.userData.finish=finishUniforms(d)
  material.customProgramCacheKey=()=>d.wood?'timber':'plain'
  material.onBeforeCompile=shader=>{
@@ -143,24 +155,30 @@ export function connectorMeshes(d,{parts,edges,joint},keyPath){
  const tabs=!!joint?.integrated
  const seats=rim?null:parts.map(t=>seatLocations(t,d.thickness??1))
  const plan=rim?d.plan:edges.map(([i,,s])=>{
-  const a=seats[i][parts[i].sides.indexOf(s)]
+  const k=parts[i].sides.indexOf(s),a=seats[i][k],depth=parts[i].seamDepths?.[k]
   // The smaller tile ID need not be the male end. The other side of
   // this seam shares its midpoint and faces the opposite direction.
-  if(tabs&&!parts[i].tabs.includes(s))return {i,a:{...a,angle:a.angle+180},flat:false}
-  return {i,a,flat:false}
+  if(tabs&&!parts[i].tabs.includes(s))return {i,a:{...a,angle:a.angle+180},flat:false,depth}
+  return {i,a,flat:false,depth}
  })
- const groups=[]
- for(const flat of [false,true]){
-  const group=plan.filter(p=>p.flat===flat)
-  if(!group.length)continue
+ const groups=[],byProfile=new Map()
+ for(const p of plan){
+  const id=tabs?p.depth:p.flat
+  if(!byProfile.has(id))byProfile.set(id,[])
+  byProfile.get(id).push(p)
+ }
+ for(const group of byProfile.values()){
+  const {flat,depth}=group[0]
   const {path,h}=keyPart(forKey(d,flat))
   const outline=tabs?tabOutline(samplePath(path)):deepPrint(d)?keyPath:samplePath(path,Math.PI/80)
   const shape=new T.Shape(outline.map(p=>new T.Vector2(...p)))
-  const g=new T.ExtrudeGeometry(shape,{depth:tabs?tabSpec.root:h,bevelEnabled:false})
+  const root=tabs?tabRoot(depth):h
+  const g=new T.ExtrudeGeometry(shape,{depth:root,bevelEnabled:false})
   if(rim){g.translate(0,0,-h/2);g.rotateX(Math.PI/2)}
   if(tabs){
    const v=g.attributes.position
-   for(let k=0;k<v.count;k++)if(v.getZ(k)>0)v.setZ(k,tabSpec.root-v.getX(k)*tabSpec.slope)
+   const slope=tabSlope(parts[0])
+   for(let k=0;k<v.count;k++)if(v.getZ(k)>0)v.setZ(k,root-v.getX(k)*slope)
    g.computeVertexNormals()
   }
   const material=new T.MeshStandardMaterial({color:flat?0x71dacc:0xe1ad68,roughness:.7})
@@ -179,11 +197,32 @@ export function connectorMeshes(d,{parts,edges,joint},keyPath){
 }
 export {connectorMeshes as panelKeys}
 
+// Only average triangles belonging to the sampled face. Preserve the sharp
+// shoulder, pocket, ID and wall normals on the same non-indexed mesh.
+function smoothPhoto(g,face){
+ const pos=g.attributes.position,norm=g.attributes.normal
+ const at=(x,y,z)=>Math.fround(x)+','+Math.fround(y)+','+Math.fround(z)
+ const map=new Map(face.points.map(p=>[at(...p),new T.Vector3()]))
+ const list=[],a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
+ for(let i=0;i<pos.count;i+=3){
+  if(norm.getZ(i)<=0||pos.getZ(i)<face.low-.0001)continue
+  const u=map.get(at(...a.fromBufferAttribute(pos,i))),v=map.get(at(...b.fromBufferAttribute(pos,i+1))),w=map.get(at(...c.fromBufferAttribute(pos,i+2)))
+  if(!u||!v||!w)continue
+  b.sub(a).cross(c.sub(a))
+  u.add(b);v.add(b);w.add(b)
+  list.push(i,u,v,w)
+ }
+ for(const normal of map.values())normal.normalize()
+ for(let i=0;i<list.length;i+=4)for(let k=0;k<3;k++){
+  const v=list[i+k+1]
+  if(v.lengthSq())norm.setXYZ(list[i]+k,v.x,v.y,v.z)
+ }
+}
 export function shadeTriangles(g,t,d){
  // Bake cavity shading into the actual triangles. This keeps IDs and
  // socket floors legible even when the camera looks straight inside.
  const pos=g.attributes.position,norm=g.attributes.normal
- const depth=uKey(d)?fork(d).depth:keyDepth({...d,resolvedKey:t.resolvedKey})
+ const depths=t.seamDepths??[uKey(d)?fork(d).depth:keyDepth({...d,resolvedKey:t.resolvedKey,jointDepth:t.jointDepth??d.jointDepth})]
  const socketShade=d.method==='panel'?.35:.075
  const faceZ=openBack(d)?t.h-capSize(d):0
  const idWidth=t.engraving?String(t.i+1).length*3.5:0
@@ -196,9 +235,10 @@ export function shadeTriangles(g,t,d){
   if(t.engraving&&nz<-.15&&nz>-.95&&z>faceZ&&z<faceZ+t.engraving.depth&&
      Math.abs(pos.getY(j))<5.6&&Math.abs(pos.getX(j))<idWidth)light=.035
   else if(nz<-.99){
-   light=z<.01?1.45:Math.abs(z-depth)<.01?socketShade:Math.abs(z-(openBack(d)?t.h-capSize(d)+.6:d.method==='cnc'||d.method==='panel'?.6:t.h-1.8))<.01?.035:.72
+   const markZ=openBack(d)?t.h-capSize(d)+.6:(t.face||d.method==='cnc'||d.method==='panel') ? .6 : t.h-1.8
+   light=z<.01?1.45:depths.some(depth=>Math.abs(z-depth)<.01)?socketShade:Math.abs(z-markZ)<.01?.035:.72
   }else if(nz<.1&&interior)light=.33
-  else if(nz>0&&nz<1)light=1+.18*Math.sin(Math.PI*nz)
+  else if(!t.face&&nz>0&&nz<1)light=1+.18*Math.sin(Math.PI*nz)
   for(let v=j;v<j+3;v++){
    const shade=light*(Math.abs(nz)<.1?.64+.36*pos.getZ(v)/t.h:1)
    if(!d.wood&&light===.035&&parseInt(t.color.slice(3,5),16)<120){
@@ -208,6 +248,7 @@ export function shadeTriangles(g,t,d){
   }
  }
  g.setAttribute('color',new T.BufferAttribute(color,3))
+ if(t.face)smoothPhoto(g,t.face)
 }
 
 export function createScene(host,select,hover,onOrbit){
@@ -407,10 +448,11 @@ export function createScene(host,select,hover,onOrbit){
    const match=k?.has(mesh.userData.key)
    mesh.material.emissive.set(match?0x482218:0)
    if(match){
-    const pts=mesh.userData.points.map(([x,y])=>new T.Vector3(x,y,0).multiplyScalar(1-4/mesh.userData.flat))
+    const face=mesh.userData.face
+    const pts=face?face.rim.map(i=>new T.Vector3(...face.points[i])):mesh.userData.points.map(([x,y])=>new T.Vector3(x,y,0).multiplyScalar(1-4/mesh.userData.flat))
     if(!focus){focus=new T.Group();scene.add(focus)}
     const line=new T.LineLoop(new T.BufferGeometry().setFromPoints(pts),new T.LineBasicMaterial({color:0xfff1ca}))
-    line.position.copy(mesh.position);line.position.z=mesh.userData.h+.2;focus.add(line)
+    line.position.copy(mesh.position);line.position.z=face ? .2 : mesh.userData.h+.2;focus.add(line)
    }
   }
   queue()
@@ -497,7 +539,7 @@ export function createScene(host,select,hover,onOrbit){
       m.add(new T.LineSegments(joints,pen))
      }
    m.castShadow=m.receiveShadow=true
-   m.userData={signature,stamp,detail,key:key(t),h:t.h,points:t.points,flat:t.flat}
+   m.userData={signature,stamp,detail,key:key(t),h:t.h,points:t.points,flat:t.flat,face:t.face}
    m.position.set(t.x,t.y,0)
    tiles.add(m)
   }

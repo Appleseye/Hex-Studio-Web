@@ -155,7 +155,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
     while(samples.length<parts.length){
      if(run!==estimateRun)return postMessage({mode,id,cancelled:true})
      const t=parts[samples.length]
-     samples.push(build.filament(meshFor(meshKey(d,t),d,t,build)))
+     samples.push(build.filament(meshFor(meshKey(d,t),d,t,build),!t.face))
      if(performance.now()>next){
       postMessage({id,mode:'estimateProgress',done:samples.length,total:parts.length})
       await new Promise(done=>setTimeout(done,0))
@@ -213,10 +213,13 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    try{
     const key=builtIn?null:build.filament(samples.pop(),false)
     const items=builtIn?[{id:1},{id:2}]:[{id:1},{id:2},{id:0}]
-    const plan=filamentPlan([{items}],samples.map(mesh=>build.filament(mesh)),key)
+    const plan=filamentPlan([{items}],samples.map(mesh=>build.filament(mesh,!d.rimDown)),key)
     materialNote='\n\nTest plate PLA estimate · '+report(plan)+'\n'+assumptions(builtIn)
    }catch(error){console.warn('Test plate estimate unavailable',error)}
-   files[prefix+'PRINT.txt']=strToU8(builtIn?'Print both pieces face down as supplied at 100% in mm. No loose key. Check the ramp in your slicer.\nFlip both pieces upright. Rest the tabbed wall on its open rim with the tab at the table. Lower the slotted wall straight down over the tab. Both rims should sit flat. Stop if it binds or whitens. Check sideways play. Lift the socket straight up to separate.'+materialNote:'Print the complete plate at 100% in mm. Two cropped hex walls and one '+measure(d.resolvedKey+.1)+' x '+measure(keyDepth(d))+' key (length x depth). Use the same slicer settings as the full kit.\nBring the pocket openings together and press the key in flat by hand. Stop if it binds or the plastic whitens. Check for rocking and loose fit.\nThese standardized samples test the joint only. Print every tile in the full kit.'+materialNote)
+   const pose=d.rimDown?'Open rims on the bed. Check the bridges over the sockets.':'Print both pieces face down as supplied. Flip both upright to assemble.'
+   const instructions=builtIn?'No loose key. Check the '+measure(pair[0].jointDepth)+' socket. Rest the tabbed wall on its open rim. Lower the slotted wall over the tab. Check that both rims sit flat. Lift the slotted wall to separate.':
+    'Two wall sections and one '+measure(d.resolvedKey+.1)+' × '+measure(keyDepth(d))+' key (length × depth). Bring the socket openings together and press the key in flat by hand.'
+   files[prefix+'PRINT.txt']=strToU8('Print the plate at 100% in mm using the settings planned for the full set. '+pose+'\n'+instructions+' Stop if the plastic binds or whitens. Check for rocking and sideways play. This sample tests the joint only.'+materialNote)
    const file=zipSync(files,{level:4})
    return postMessage({id,mode,file},[file.buffer])
   }
@@ -232,7 +235,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
     for(const {id} of bin.items){
      if(!id)continue
      const t=parts[id-1],mesh=meshFor(meshKey(d,t),d,t,build)
-     tiles[t.i]=binary(mesh,t.h)
+     tiles[t.i]=binary(mesh,t.face?0:t.h)
     }
     files['plates/plate-'+String(i+1).padStart(2,'0')+'.stl']=plateSTL(bin,tiles,keySTL)
     tiles.length=0
@@ -274,7 +277,10 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   const files={'design.hex.json':strToU8(designJSON(design))}
   if(!lean)Object.assign(files,{
   'front.svg':strToU8(map(d,parts,false)),'underside.svg':strToU8(map(d,parts,true)),
-  'tiles.csv':strToU8('tile,q,r,height_mm,neighbors\n'+parts.map(t=>[t.i+1,t.q,t.r,t.h,edges.filter(([a,b])=>a===t.i||b===t.i).map(([a,b])=>1+(a===t.i?b:a)).join(' ')].join(',')).join('\n'))})
+  'tiles.csv':strToU8('tile,q,r,'+(d.rimDown?'min_face_mm,max_face_mm':'height_mm')+',neighbors\n'+parts.map(t=>[
+   t.i+1,t.q,t.r,...(t.face?[t.face.low,t.face.high].map(v=>+v.toFixed(5)):[t.h]),
+   edges.filter(([a,b])=>a===t.i||b===t.i).map(([a,b])=>1+(a===t.i?b:a)).join(' ')
+  ].join(',')).join('\n'))})
   const families=panel&&!lean?panelFamilies(parts):[]
   const groups=lean?[]:panel?families.map(family=>({part:family[0].tile,family})):bodyGroups(parts)
   if(!lean&&d.layout==='voronoi'&&d.bevel_enabled&&d.bevel_width){
@@ -335,7 +341,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   }
   for(const [i,t] of parts.entries()){
    const name=tileName(i+1)
-   if(!stock||references)files[name+'.stl']=binary(meshes[i],t.h)
+   if(!stock||references)files[name+'.stl']=binary(meshes[i],t.face?0:t.h)
    if(!profiles)continue
    if(cnc){
     if(typeof self!=='undefined')postMessage({mode:'progress',id,progress:'Building STEP '+(i+1)+' / '+parts.length})
@@ -354,7 +360,8 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
     if(open&&!u&&t.sides.length)files['profiles/'+name+'-rim.dxf']=strToU8(camDXF({path:t.points,pockets:items.filter(p=>p.wall).flatMap(p=>p.pockets||[])}).replace('CUT_OUTSIDE','REF_RIM_DO_NOT_CUT'))
     if(!references)continue
    }
-   const layers=cnc?null:views(meshes[i],0,!d.numbers?Infinity:open?t.h-cap+.6:stock?.6:t.h-1.8)
+   const markZ=!d.numbers?Infinity:open?t.h-cap+.6:(stock||t.face) ? .6:t.h-1.8
+   const layers=cnc?null:views(meshes[i],0,markZ,t.face)
    if(panel){
     for(const {name:piece,mesh} of pieces[i]){
      if(references)files['components/'+name+'/'+piece+'.stl']=binary(mesh,t.h)
@@ -508,7 +515,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    <header><h1>Hex Studio / ${pages.length} sheets</h1>Print or save as PDF in landscape. Dimensions in ${inch?'inches unless marked. DXF and STL geometry stays in millimeters':'mm, rounded to 0.01'}. Red lines mark dimensions and the section plane. Grey underside lines show interior levels.
    ${panel?'<p>Vertical joints join mitered sides. Horizontal joints seat the cap and any base. Teal section lines show contact surfaces. Import each tile’s components together at their saved positions for a separate-piece model.</p>':''}
    <p>Matching bodies share a drawing. See parts.csv for the sheet for each tile. Use one of each tile. Hold the part as shown in view 02. Rotate only the ID. CW means clockwise and CCW means counterclockwise.</p>
-   ${cnc?'<p>STEP and DXF coordinates are in millimeters. Read the Start here file for setup directions. Ignore REF layers.</p>':'<p>DXF profiles are 1:1 in assembled XY, viewed from above. Isolate one layer at a time. STOCK is the nominal closed outline. FACE and BASE are separate surface boundaries and can overlap STOCK. Flip Y for the face-down tile STL. These are references, not toolpaths. Confirm depth, fit, cutter radii and access before machining.</p>'}</header>`+pages.join(''))
+   ${cnc?'<p>STEP and DXF coordinates are in millimeters. Read the Start here file for setup directions. Ignore REF layers.</p>':d.rimDown?'<p>Curved faces up. The STL defines the surface. DXFs show plan outlines and rim details only.</p>':'<p>DXF profiles are 1:1 in assembled XY, viewed from above. Isolate one layer at a time. STOCK is the nominal closed outline. FACE and BASE are separate surface boundaries and can overlap STOCK. Flip Y for the face-down tile STL. These are references, not toolpaths. Confirm depth, fit, cutter radii and access before machining.</p>'}</header>`+pages.join(''))
   const named={}
 
   kit.verify(files)

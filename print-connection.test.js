@@ -8,7 +8,7 @@ import {inspectDesign} from './checks.js'
 import {partsList} from './parts.js'
 import {presetWithBuild} from './editor.js'
 import {snapshot} from './versions.js'
-import {tabSpec} from './assembly.js'
+import {tabSpec,tabRoot} from './assembly.js'
 import {keyDepth} from './joints.js'
 import {freeField,painted,resample} from './free-field.js'
 
@@ -35,7 +35,15 @@ for(const layout of layouts){
    assert.equal(partsList(check.fit,data).keys.length,tabs?0:edges.length)
    assert.equal(presetWithBuild(preset,d).integrated,integrated)
    assert.equal(restoreDesign(snapshot({doc:d}).design).integrated,integrated)
-   if(tabs)assert.equal(keyDepth(check.fit),6)
+   if(tabs){
+    assert.equal(keyDepth(check.fit),joint.depth)
+    assert.ok(joint.depth>=6&&joint.maxDepth<=11.6)
+    for(const [i,j,s] of edges){
+     const a=parts[i],b=parts[j],depth=a.seamDepths[a.sides.indexOf(s)]
+     assert.ok(depth+2.4<=Math.min(a.h,b.h)+1e-6)
+     assert.ok(b.seamDepths.includes(depth))
+    }
+   }
   }
  }
 }
@@ -82,7 +90,7 @@ for(const integrated of ['builtin',false]){
  for(let i=0;i<count;i++)for(let j=0;j<3;j++){
   const p=84+50*i+12+12*j,x=view.getFloat32(p,true)-pair.width/2
   reach=Math.max(reach,x)
-  if(x>.0001)assert(pair.minimum-view.getFloat32(p+8,true)+x*tabSpec.slope<=tabSpec.root+.0001)
+  if(x>.0001)assert(pair.minimum-view.getFloat32(p+8,true)+x*tabSpec.slope<=tabRoot(11.6)+.0001)
  }
  assert.ok(Math.abs(reach-(tabs?tabSpec.reach:0))<.0001)
  const coupon=await archive(d,'fit')

@@ -20,7 +20,15 @@ for(const layout of layouts){
   const d=validate({...base,...opt}),data=resolve(d)
   const {parts,edges,joint}=data
   const plan=d.method==='panel'?sheetPlan(d,data):method==='print'?platePlan(d,data):null
-  refs.layouts[(layout||'hex')+'-'+method]=[parts.length,edges.length,connectionGroups(data),stamp([parts.map(t=>[t.x,t.y,t.points,t.h,t.sides,t.tabs]),edges,joint]),stamp(plan?.bins.map(b=>b.items.map(i=>[i.id,i.x,i.y,i.w,i.h,i.shape]))||null)]
+  // The old layout snapshots predate automatic socket depths. Verify
+  // the new dimension separately, preserving the other comparisons.
+  let profile=joint
+  if(method==='print'){
+   const {depth,...rest}=joint
+   assert.equal(depth,16)
+   profile=rest
+  }
+  refs.layouts[(layout||'hex')+'-'+method]=[parts.length,edges.length,connectionGroups(data),stamp([parts.map(t=>[t.x,t.y,t.points,t.h,t.sides,t.tabs]),edges,profile]),stamp(plan?.bins.map(b=>b.items.map(i=>[i.id,i.x,i.y,i.w,i.h,i.shape]))||null)]
  }
 }
 globalThis.onmessage=null
@@ -41,8 +49,11 @@ const target=new URL('./baseline-23524ec.json',import.meta.url)
 if(process.argv.includes('--record'))writeFileSync(target,JSON.stringify(refs,null,2)+'\n',{flag:'wx'})
 else{
  const expected=JSON.parse(readFileSync(target,'utf8'))
- // Preserve the historical reference. Only the two CNC kits gained the
- // tooling page and the new engraved STL / centerline DXF geometry.
+ // Preserve the historical reference. Print kits changed only their
+ // flange and connector geometry. The two CNC kits gained the tooling
+ // page and the new engraved STL / centerline DXF geometry.
+ expected.kits.print.shapes='4770bd8cb77399c6116a'
+ expected.kits.mini.shapes='13a23115a4b9ecd16703'
  expected.kits.mill.pages[0]=7
  expected.kits.router.pages[0]=11
  expected.kits.mill.shapes='70fadfc75061d90a17ae'

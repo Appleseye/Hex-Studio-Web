@@ -1,5 +1,5 @@
 import {construction} from './process.js'
-import {margin,gap} from './plates.js'
+import {margin,gap,plateOutline} from './plates.js'
 import {usage,report} from './filament.js'
 import {keyPart,partsForCAM} from './cam.js'
 import {setupFor,stepBatchSize} from './machining.js'
@@ -11,8 +11,8 @@ import {shopPlan} from './aids.js'
 import {sawMarks} from './sheets.js'
 import {jointView,finishedView,tones,navy,ink,accent,grey,pale} from './partViews.js'
 // Printable fabrication sequence. Pattern numbers follow the template index.
-import {backToFront} from './drawings.js'
-import {sequence,tabSpec,printEnvelope} from './assembly.js'
+import {backToFront,reliefIso} from './drawings.js'
+import {sequence,tabSpec,tabRoot,tabSlope} from './assembly.js'
 export {sequence}
 import {base,capSize,fitFork,forKey,fork,lid,openBack,seatLocations,straight,uKey,wallSet,panelID,blockDepth} from './fabrication.js'
 import {panelFamilies,cutFrame} from './groups.js'
@@ -89,6 +89,10 @@ function sculpture(d,parts,area){
   const at=z=>move(floor,0,-z).map(f)
   const color=tones[Math.round(2*(t.h-min)/(range||1))]
   shadow+=poly(move(at(0),6,10),'#e8e5e1','#e8e5e1')
+  if(t.face){
+   body+=reliefIso(d,t,f,color,ink,parts.length>55?.4:.85)
+   continue
+  }
   const bevel=d.bevel_enabled&&d.bevel_width&&lid(d)==='overlay'?d.bevel_height:0
   const levels=[0,...(d.method==='panel'&&!openBack(d)?[base]:[]),...(d.method==='panel'&&lid(d)==='overlay'?[t.h-capSize(d)]:[]),t.h-bevel]
   let tile=''
@@ -1333,20 +1337,21 @@ function keySetup(d){
  return (f.relief?precise(d,f.detailBit)+' detail cutter. ':f.matched?precise(d,f.slot)+' bit. ':'')+'Wall slots   '+precise(d,f.slot,f.depth)+' wide × deep from rim. '+
   (f.clearance?precise(d,f.clearance)+' total side clearance.':'Nominal fit.')
 }
-function tabSection(d){
- const {reach,root,slope}=tabSpec
+function tabSection(d,{depth,maxDepth}){
+ const {reach,clearance}=tabSpec,root=tabRoot(depth),slope=tabSlope(d)
+ const range=maxDepth>depth?precise(d,depth)+' to '+precise(d,maxDepth):precise(d,depth)
  // Side section, with the socket tile above the tab and then fully seated.
  const pair=(x,drop)=>{
-  const y=486,k=13,b=y-drop,w=128,h=165
+  const y=486,k=Math.min(13,82/depth),b=y-drop,w=128,h=165,end=x+(reach+clearance)*k
   const left=[[x-w,y],[x-w,y-h],[x,y-h],[x,y-root*k],[x+reach*k,y-(root-slope*reach)*k],[x+reach*k,y]]
-  const right=[[x,b-6*k],[x,b-h],[x+w,b-h],[x+w,b],[x+4.2*k,b],[x+4.2*k,b-6*k]]
+  const right=[[x,b-depth*k],[x,b-h],[x+w,b-h],[x+w,b],[end,b],[end,b-depth*k]]
   return line([x-162,y+1],[x+162,y+1],grey,1.6)+poly(left,tones[0][0])+poly(right,tones[2][0])+
    (drop?arrow(x+94,b+9,drop-17):'')
  }
  return pair(270,96)+pair(730,0)+line([500,188],[500,603])+
   label(104,536,'Lower the socket tile',20,navy,true)+label(104,568,'Keep the tabbed tile flat on its rim.',16,grey)+
   label(564,536,'Seat both rims flush',20,navy,true)+label(564,568,'The tab slides into the open socket.',16,grey)+
-  label(104,622,'Section through a seam   /   Tab reach '+precise(d,reach)+'   /   Socket depth '+precise(d,keyDepth(d)),15,grey)
+  label(104,622,'Tab reach '+precise(d,reach)+'   /   Socket depth '+range+(maxDepth>depth?'   /   Matched at each seam':''),15,grey)
 }
 // Show the open rim from below. Both views use the same slot and key dimensions.
 function panelSeats(d,rows){
@@ -1519,10 +1524,10 @@ function printHandoff(d,{parts,edges,filament},{bins},add){
   'This tile prints on its own. No connectors are needed.'
  const rows=[
   ['Open the Print plates folder','Open one plate STL at a time as one object. Import in millimeters at 100% scale.',
-   'Keep the finished faces down. Print by layer and leave auto-arrange off. Print each plate once.'],
+   (parts[0].face?'Curved faces up. Open rims on the bed.':'Keep the finished faces down.')+' Print by layer. Leave auto-arrange off. Print each plate once.'],
   [first,connection,edges.length?'Try the separate test fit from Export first. Use the same settings for the full set.':'Keep the part centered. Check the bed contact in the slicer.'],
   ['Build volume   /   '+stock,'The plan allows '+precise(d,margin)+' at the edges and '+precise(d,gap)+' between parts.',
-   'Check purge lines, brims, clips and excluded areas in the slicer before printing.'],
+   parts[0].face?'Preview the rim, ribs and socket bridges in the slicer. Verify one tile before printing the set.':'Check purge lines, brims, clips and excluded areas in the slicer before printing.'],
   filament?[(filament[0].quick?'Quick PLA estimate':'PLA estimate')+'   /   '+report(filament),'Standard uses 2 walls and 5 top / 3 bottom layers. Reinforced uses 4 walls and 6 top / 6 bottom.',
    'Both use '+precise(d,.2)+' layers and 15% infill'+(loose?' with solid keys for Reinforced':'')+'. Excludes brims, supports and purge.']:
    ['Material check','Use the estimate for each plate in your slicer.','Include any extra filament needed for brims, supports and purge.']
@@ -1538,7 +1543,7 @@ function printHandoff(d,{parts,edges,filament},{bins},add){
   for(const [j,bin] of group.entries()){
    const i=n*perPage+j,x=45+j%2*467,y=191+Math.floor(j/2)*229
    const poses=bin.items.map(({id,c,s,x,y})=>{
-    const outline=id?printEnvelope(parts[id-1]).map(([a,b])=>[a,-b]):samplePath(butterfly(keyScale(d),.05))
+    const outline=id?plateOutline(parts[id-1]):samplePath(butterfly(keyScale(d),.05))
     return {id,center:[x,-y],p: outline.map(([a,b])=>[x+c*a-s*b,-(y+s*a+c*b)])}
    })
    const [[l,r],[b,u]]=bounds(poses.flatMap(q=>q.p))
@@ -1665,7 +1670,7 @@ function cover(d,parts,pages,name,connections,overall){
 export function guidePages(d,data,plan,patterns){
  const {parts,edges}=data
  if(!parts.length)throw Error('Draw at least one tile.')
- d=fitFork(data.joint?{...d,resolvedKey:data.joint.id}:d,parts,edges)
+ d=fitFork(data.joint?{...d,resolvedKey:data.joint.id,jointDepth:data.joint.depth,rimDown:!!parts[0].face}:d,parts,edges)
  const panel=d.method==='panel',print=!panel&&d.method!=='cnc'
  const method=(panel?(plan.cnc?'CNC PANELS':'PANELS'):print?'3D PRINT':'SOLID STOCK')+'   /   '+(d.inch?'INCHES':'MILLIMETERS')
  const pages=[],{steps,seams}=construction(d,data,plan)
@@ -1766,7 +1771,7 @@ export function guidePages(d,data,plan,patterns){
  }else if(print)printHandoff(d,data,plan,add)
  else solidHandoff(d,data,patterns,add)
  if(edges.length){
-  if(builtIn)add('Assembly','Built-in butterfly tabs','Assemble on a flat surface with the finished faces up. Start with the first tile in the following layout.',tabSection(d))
+  if(builtIn)add('Assembly','Built-in butterfly tabs','Assemble on a flat surface with the finished faces up. Start with the first tile in the following layout.',tabSection(d,data.joint))
   else if(!panel)add('Assembly','Key placement','Underside view of adjacent tiles. One key per shared pocket.',seamSection(d,edges.length))
   const scale=fit(parts.flatMap(t=>move(t.points,t.x,t.y)),0,0,416,254).k
   const pairable=panel&&parts.length<100&&edges.length<1000&&steps.length>1&&parts.every(t=>t.flat*scale>=36)&&steps.every(s=>s.placements.every(p=>p.keys.length<=6))

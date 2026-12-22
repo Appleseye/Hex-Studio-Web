@@ -1,0 +1,104 @@
+import {imageSampler,maskSampler,detailSampler,toneValue} from './heightmap.js'
+
+// Changing the tile width, height or curvature reuses the same image data.
+// Keep one filtered raster per source, invalidating edited planes in place.
+const filtered=new WeakMap()
+function cachedField(d,image,count,steps){
+ const key=[image.w,image.h,...image.frame,image.pixels,image.depth,image.mask,image.detail,
+  d.depthMix,d.contrast,d.inverted,d.subjectLift,d.background,count,steps]
+ const old=filtered.get(image)
+ if(old&&key.every((v,i)=>v===old.key[i]))return old.read
+ const read=field(d,image,count,steps)
+ filtered.set(image,{key,read})
+ return read
+}
+
+// Filter the photograph once in its own frame. A separate blur inside each
+// polygon would leave a crease at every seam, especially in mixed tilings.
+function field(d,image,count,steps){
+ const {w,h,frame:[left,top,width,height]}=image
+ const read=imageSampler(image,d.depthMix),mask=maskSampler(image),detail=detailSampler(image)
+ const tone=(x,y)=>toneValue(d,read(x,y),mask?.(x,y),detail?.(x,y))
+ if(w<=3&&h<=3)return tone
+ // Average fine detail below the mesh pitch before interpolating. Use
+ // pixel centres, with the same +Y convention as the height controls.
+ const pitch=Math.max(1,Math.sqrt(w*h/count)/(1.4*steps))
+ const cols=Math.ceil(w/pitch),rows=Math.ceil(h/pitch)
+ const samples=new Float64Array(cols*rows)
+ const weights=new Uint32Array(samples.length)
+ for(let j=0;j<h;j++){
+  const y=top-(j+.5)*height/h,row=cols*Math.floor((j+.5)*rows/h)
+  for(let i=0;i<w;i++){
+   const at=row+Math.floor((i+.5)*cols/w)
+   samples[at]+=tone(left+(i+.5)*width/w,y)
+   weights[at]++
+  }
+ }
+ for(let i=0;i<samples.length;i++)samples[i]/=weights[i]
+ // Cubic B-spline weights are non-negative and sum to one. Even sharp
+ // brush marks cannot overshoot the selected height range.
+ function spline(a,b,c,d,t){
+  const u=1-t
+  return (a*u**3+b*(4-6*t*t+3*t**3)+c*(4-6*u*u+3*u**3)+d*t**3)/6
+ }
+ return (x,y)=>{
+  const u=Math.max(0,Math.min(cols-1,(x-left)*cols/width-.5))
+  const v=Math.max(0,Math.min(rows-1,(top-y)*rows/height-.5))
+  const i=Math.floor(u),j=Math.floor(v)
+  const a=Math.max(0,i-1),b=Math.min(cols-1,i+1),c=Math.min(cols-1,i+2)
+  const row=k=>{
+   const r=k*cols
+   return spline(samples[r+a],samples[r+i],samples[r+b],samples[r+c],u-i)
+  }
+  return spline(row(Math.max(0,j-1)),row(j),row(Math.min(rows-1,j+1)),row(Math.min(rows-1,j+2)),v-j)
+ }
+}
+
+// Subdivide every triangle of the centre fan on the same barycentric
+// lattice. Ring k has n*k vertices, sharing the spokes and wraparound.
+function topology(n,steps){
+ const triangles=[],rim=[]
+ let start=1,prev=0
+ for(let k=1;k<=steps;k++){
+  for(let i=0;i<n*k;i++){
+   const j=i-Math.floor(i/k)
+   const a=k===1?0:prev+j%(n*(k-1)),b=start+i,c=start+(i+1)%(n*k)
+   triangles.push([a,b,c])
+   if(i%k<k-1)triangles.push([a,c,prev+(j+1)%(n*(k-1))])
+   if(k===steps)rim.push(b)
+  }
+  prev=start
+  start+=n*k
+ }
+ return {triangles,rim}
+}
+
+export function photoSampler(d,image){
+ const count=Math.max(1,d.tiles.length)
+ // Keep the large-mosaic work bounded. A 2,048-hex image uses just
+ // 37 samples per face. A small study gets up to 24 per edge.
+ const steps=Math.max(3,Math.min(24,Math.floor(Math.sqrt(24576/count))))
+ const read=cachedField(d,image,count,steps),patterns=new Map()
+ const {minimum,maximum,width}=d,amount=d.curvature/100
+ return t=>{
+  const {n,flat,h}=t
+  if(!patterns.has(n))patterns.set(n,topology(n,steps))
+  const inset=d.bevel_enabled&&d.bevel_width<flat/2&&d.bevel_height<h?d.bevel_width:0
+  const scale=(1-2*inset/flat)/steps,points=[]
+  let low=Infinity,high=-Infinity
+  function add(x,y){
+   const f=read((t.x+x)/width,(t.y+y)/width)
+   const value=minimum+(maximum-minimum)*f
+   const z=t.height!=null?h:Math.max(minimum,Math.min(maximum,amount===1?value:h+amount*(value-h)))
+   points.push([x,y,z])
+   low=Math.min(low,z)
+   high=Math.max(high,z)
+  }
+  add(0,0)
+  for(let k=1;k<=steps;k++)for(let side=0;side<n;side++){
+   const [x,y]=t.points[side],[a,b]=t.points[(side+1)%n]
+   for(let j=0;j<k;j++)add(scale*((k-j)*x+j*a),scale*((k-j)*y+j*b))
+  }
+  return {...patterns.get(n),points,low,high}
+ }
+}

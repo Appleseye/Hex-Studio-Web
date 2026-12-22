@@ -33,15 +33,18 @@ export function panelFamilies(parts){
 export function bodyGroups(parts){
  const groups=[]
  for(const t of parts){
+  // Peak height alone does not describe a sculpted surface.
+  if(t.face){groups.push({part:t,copies:[{id:t.i+1,angle:0}]});continue}
   let found=false
   for(const {part:a,copies} of groups){
    // Integrated joints need the same tab/socket handedness after rotation.
    if(!!a.tabs!==!!t.tabs||a.tabs?.length!==t.tabs?.length)continue
+   if(a.widePad!==t.widePad||a.jointDepth!==t.jointDepth)continue
    if(t.n!==a.n||t.h!==a.h||t.flat!==a.flat||t.sides.length!==a.sides.length)continue
    // Irregular footprints may have offset pockets. Only identical local
    // polygons AND pocket transforms can share a sheet.
    if(t.joints||a.joints){
-    const shape=p=>JSON.stringify([p.points,p.joints,p.tabs])
+    const shape=p=>JSON.stringify([p.points,p.joints,p.tabs,p.seamDepths])
     if(shape(t)!==shape(a))continue
     copies.push({id:t.i+1,angle:0})
     found=true
@@ -51,6 +54,7 @@ export function bodyGroups(parts){
    for(let k=0;k<t.n;k++){
     if(!a.sides.every(i=>t.sides.includes((i+k)%t.n)))continue
     if(a.tabs&&!a.tabs.every(i=>t.tabs.includes((i+k)%t.n)))continue
+    if(a.seamDepths&&!a.sides.every((i,j)=>a.seamDepths[j]===t.seamDepths[t.sides.indexOf((i+k)%t.n)]))continue
     const angle=((t.start-a.start+360*k/t.n)%360+360)%360
     const rad=angle*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad)
     if(!a.points.every(([x,y],i)=>{

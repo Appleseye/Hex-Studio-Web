@@ -1,3 +1,4 @@
+import './test-errors.js'
 import assert from 'node:assert/strict'
 import {screenCell} from './grid.js'
 import {gridBounds,panelKeys,previewGeometry} from './scene.js'
@@ -5,7 +6,7 @@ import {Matrix4,Vector3} from 'three'
 import {edgeFactor,testPair,xy,key as tileKey,meshKey,miniPrint,minWidth} from './model.js'
 import {material,report,filamentPlan} from './filament.js'
 import {previewFilament,previewSamples} from './pla-preview.js'
-import {printEnvelope,tabSpec} from './assembly.js'
+import {printEnvelope,tabSpec,tabRoot} from './assembly.js'
 for(const study of Object.values(studies)){
  for(const tile of study.tiles){
   for(const unit of [18.5,48,112]){
@@ -163,7 +164,7 @@ for(const layout of [undefined,'mixed','square','triangle','weave','strip',...Ob
  assert.equal(t.h,24)
  const mesh=build(doc,t)
  closed(mesh)
- assert(mesh.vertProperties.some((v,i)=>i%3===2&&Math.abs(v-11.6)<.001))
+ assert(mesh.vertProperties.some((v,i)=>i%3===2&&Math.abs(v-t.jointDepth)<.001))
 }
 for(const layout of [undefined,'mixed','square','triangle','weave','strip',...Object.keys(families)]){
  const presets=gallery(layout)
@@ -473,11 +474,11 @@ await import('./worker.js')
    if(layout==='voronoi'||!layout)assert.equal(plan.bins.length,1)
    for(const bin of plan.bins)checkPlate(d,data,bin)
    const t=parts.reduce((a,b)=>a.sides.length>b.sides.length?a:b)
-   const mesh=build(d,{...t,h:12}),stats=build.filament(mesh)
+   const mesh=build(d,t),stats=build.filament(mesh)
    closed(mesh)
    assert(Math.abs(stats.full-meshVolume(mesh))<.01)
    assert(stats.values[0]>0&&stats.values[0]<=stats.values[1]&&stats.values[1]<=stats.full)
-   assert(mesh.vertProperties.some((v,i)=>i%3===2&&Math.abs(v-6)<.001))
+   assert(mesh.vertProperties.some((v,i)=>i%3===2&&Math.abs(v-joint.depth)<.001))
   }
  }
  const d=miniPrint({...gallery('voronoi')[0],integrated:false,bed_x:256,bed_y:256})
@@ -505,8 +506,8 @@ await import('./worker.js')
  await globalThis.onmessage({data:{d,mode:'kit',references:true}})
  assert(!result.error,result.error)
  const kit=readKit(result.file),notes=pdfText(kit['Build guide.pdf'])
- assert(notes.includes(report(plans).replace(/ +/g,' '))&&notes.includes('8.1 mm long, 6 mm deep'))
- assert.deepEqual(kit['butterfly-key.stl'],binary(build({...d,resolvedKey:8})))
+ assert(notes.includes(report(plans).replace(/ +/g,' '))&&notes.includes('8.1 mm long, '+data.joint.depth+' mm deep'))
+ assert.deepEqual(kit['butterfly-key.stl'],binary(build({...d,resolvedKey:8,jointDepth:data.joint.depth})))
  assert(!kit['plate-02.stl'])
  const pair=testPair(d,data),test=build.fitPlate(d,pair)
  closed(test)
@@ -561,7 +562,7 @@ await import('./worker.js')
      const u=(p[k]-x)*Math.cos(a)+(p[k+1]-y)*Math.sin(a)
      if(u<=.0001)continue
      reach=Math.max(reach,u)
-     assert(p[k+2]+u*tabSpec.slope<=tabSpec.root+.0001)
+     assert(p[k+2]+u*tabSpec.slope<=tabRoot(t.seamDepths[i])+.0001)
     }
     assert(Math.abs(reach-(t.tabs.includes(t.sides[i])?tabSpec.reach:0))<.0001)
    }
@@ -605,8 +606,8 @@ await import('./worker.js')
  assert.deepEqual(files['Trial-v001-joint-test.stl'],binary(plate))
  for(const printJoint of [undefined,'standard','deep']){
   const design={...d,printJoint}
-  const key=build(design),bounds=views(key).bounds
-  const depth=11.6
+  const depth=geometry.joint.depth
+  const key=build({...design,jointDepth:depth}),bounds=views(key).bounds
   assert(Math.abs(bounds[2][1]-depth)<.001)
   assert(Math.abs(bounds[0][1]*2-16.1)<.001)
   const test=build.fitPlate(design,pair)
@@ -630,7 +631,7 @@ await import('./worker.js')
    }
   }
   assert.equal(JSON.parse(strFromU8(output['design.hex.json'])).printJoint,'deep')
-  assert(pdfText(output['Build guide.pdf']).includes('11.6 mm'))
+  assert(pdfText(output['Build guide.pdf']).includes(depth+' mm'))
  }
 }
 for(const doc of [pearl,{...pearl,tiles:pearl.tiles.slice(0,1)},
@@ -674,7 +675,7 @@ for(const method of ['cnc','panel','print']){
  closed(mesh)
  const z=Array.from(mesh.vertProperties).filter((_,i)=>i%3===2)
  const level=h=>z.some(v=>Math.abs(v-h)<.0001)
- assert(level(method==='print'?11.6:6.2))
+ assert(level(method==='print'?t.jointDepth:6.2))
  if(method==='cnc')assert(level(t.engraving.depth))
  else assert.equal(level(.6),method==='panel')
  assert.equal(level(9),method==='panel')
@@ -1285,7 +1286,7 @@ for(const [width,size] of [[38,8],[64,16],[84,20],[101.6,24],[112,28]]){
  assert.equal(data.joint.id,size)
  const original=resolve({...d,printSize:'original'}).joint
  assert.equal(original.id,size===8?8:16)
- const design={...d,resolvedKey:size}
+ const design={...d,resolvedKey:size,jointDepth:data.joint.depth}
  const key=build(design)
  closed(key);checkDrawing(key,null,design)
  assert(Math.abs(views(key).bounds[0][1]*2-size-.1)<.001)
@@ -1519,7 +1520,7 @@ async function exportCustom(settings,name){
   assert(result.filament&&!result.detailed)
   data.filament=result.filament
   const detailed=filamentPlan(plan.bins,data.parts.map(t=>build.filament(build(doc,t))),
-   build.filament(build({...doc,resolvedKey:data.joint.id}),false))
+   build.filament(build({...doc,resolvedKey:data.joint.id,jointDepth:data.joint.depth}),false))
   for(const [i,p] of detailed.entries())assert(Math.abs(data.filament[i].total/p.total-1)<.03)
  }
  const out={}

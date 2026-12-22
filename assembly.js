@@ -2,7 +2,11 @@ import {seatLocations} from './fabrication.js'
 
 // Assembly coordinates. The tab is widest at the open rim. With the
 // finished face on the bed, the ramp grows out of the wall gradually.
-export const tabSpec={reach:4,half:2.5,root:5.8,slope:1.1,clearance:.15,overlap:.4}
+export const tabSpec={reach:4,half:2.5,slope:1.1,clearance:.15,axial:.2,overlap:.4}
+export const tabRoot=depth=>+(depth-tabSpec.axial).toFixed(4)
+// A rim-down tongue grows directly from the bed. Only a face-down
+// tongue needs to grow out from the wall on successive layers.
+export const tabSlope=t=>t?.face||t?.rimDown?0:tabSpec.slope
 
 // Tab direction is part of an existing print. Preserve that ordering even
 // on a disconnected drawing while it is still being edited.
@@ -108,14 +112,15 @@ export function sequence({parts,edges}){
 export function assignTabs(parts,edges,order=tabOrder(parts,neighbors(parts,edges))){
  order.forEach((i,k)=>{parts[i].tabs=[];parts[i].install=k+1})
  const seats=parts.map(t=>seatLocations(t,1))
- for(const [i,j,s] of edges){
+ return edges.map(([i,j,s])=>{
   const a=parts[i],b=parts[j]
-  if(a.install<b.install){a.tabs.push(s);continue}
-  const p=seats[i][a.sides.indexOf(s)]
+  const slot=a.sides.indexOf(s),p=seats[i][slot]
   const k=seats[j].findIndex(q=>Math.hypot(a.x+p.x-b.x-q.x,a.y+p.y-b.y-q.y)<1e-5)
   if(k<0)throw Error('Cannot match integrated tab to its socket.')
-  b.tabs.push(b.sides[k])
- }
+  if(a.install<b.install)a.tabs.push(s)
+  else b.tabs.push(b.sides[k])
+  return [a,slot,b,k]
+ })
 }
 
 // Reserve a conservative hull for everything that sticks out of the rim.

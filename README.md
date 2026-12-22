@@ -30,6 +30,8 @@ Try all three on the same crop. Change the mix later in **Shape**, invert the he
 
 **Sculpt depth** lets you raise, lower or restore local detail. Each pass applies once, even when you move slowly. Lift and paint again to build up the effect. With a selection, the brush stays inside it unless you turn that limit off. Switch between **Selection** and **Relief** to inspect the crop. **Apply edits** shows how your actual tiles capture those details. Height steps and custom tile heights still apply.
 
+**Curved faces** is an experimental 3D print option for images. At 100% **Surface detail** with bevels off, each edge follows the same image samples as its neighbor. Lower detail brings back steps. Manual heights stay flat. The print plates put the open rims on the bed. Check one tile in your slicer and test the joint before printing a set.
+
 For a silhouette, choose **Shape → Trim to subject**. Preview which tiles will remain before committing. The largest edge-connected group of tiles at least half selected stays. Trimming renumbers the tiles. Undo restores the original layout. Check joint clearance in Export before making the piece.
 
 **Adaptive Voronoi** concentrates tiles along changes in brightness. In **Draw → Density**, turn on **Show image beneath grid** to trace detail. Paint more or fewer cells, then clear a patch to return to automatic spacing. The crop stays fixed through those edits. Leave some of the 2,048 tiles available if you plan to add detail. To try another layout, choose **Import image → Reuse this design’s crop**. Each import starts a new design. Undo brings the previous one back.

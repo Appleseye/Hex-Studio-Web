@@ -1,3 +1,4 @@
+import './test-errors.js'
 import assert from 'node:assert/strict'
 import {gallery} from './gallery.js'
 import {cncCheck,cncIssue,cncSpace} from './cnc-space.js'
@@ -568,5 +569,7 @@ await import('./relief-field.test.js')
 await import('./relief-design.test.js')
 await import('./key-preview.test.js')
 await import('./print-connection.test.js')
+await import('./joint-depth.test.js')
 await import('./image-design.test.js')
 await import('./print-marks.test.js')
+await import('./curved-print.test.js')

@@ -2,9 +2,12 @@
 // manifest. No meshes, slice sampling or dependence on the displayed scale.
 import {profiles,perimeterWidth,filamentPlan} from './filament.js'
 import {butterfly,samplePath,printPad,keyDepth,keyScale} from './joints.js'
-import {tabSpec} from './assembly.js'
+import {tabSpec,tabRoot,tabSlope} from './assembly.js'
 import {markRects} from './fabrication.js'
 import {clip} from './print-marks.js'
+import {reliefVolume,vault} from './curved-shell.js'
+import {socketRise} from './joints.js'
+import {ledgeThickness} from './rim-id.js'
 
 const skin=2.4 // printed wall and face thickness in cad.js
 const positive=x=>Math.max(0,x)
@@ -25,20 +28,20 @@ function inset(t,A,r){
 }
 
 // Integrate a tab's sloped roof over the projecting half of the butterfly.
-function ramp(p,root){
+function ramp(p,root,slope){
  return p.reduce((sum,[x,y],i)=>{
   const [u,v]=p[(i+1)%p.length]
-  return sum+(x*v-y*u)*(root-tabSpec.slope*(x+u)/3)/2
+  return sum+(x*v-y*u)*(root-slope*(x+u)/3)/2
  },0)
 }
 
-// A kit shares one connector profile. Work out the reusable areas once.
+// One reusable profile for each combination of depth and shoulder size.
 function hardware(d,builtIn){
- const scale=keyScale(d),depth=keyDepth(d),{reach,half,radius,roof}=printPad(scale)
+ const scale=keyScale(d),depth=keyDepth(d),{reach,half,radius,roof}=printPad(scale,d)
  const outline=offset=>samplePath(butterfly(scale,offset))
  const clearance=builtIn?tabSpec.clearance:.1
  const socket=outline(clearance),cut=area(socket)/2
- const tab=builtIn?ramp(clip(outline(0),1,0,0),tabSpec.root):0
+ const tab=builtIn?ramp(clip(outline(0),1,0,0),tabRoot(depth),tabSlope(d)):0
  const keyArea=area(outline(.05)),key={full:keyArea*depth,values:[]}
  const length=reach-skin,width=2*half
  // Two rounded shoulder corners, each made of eight triangles in the CAD pad.
@@ -52,7 +55,7 @@ function hardware(d,builtIn){
   // Offset the pocket outwards, clipping the open mouth at the outer wall.
   const hole=area(clip(outline(clearance+w),1,0,w))
   const floor=area(clip(socket,1,0,w))
-  const tabCore=builtIn&&loops===2?ramp(clip(outline(-w),1,0,-w),tabSpec.root-bottom-top):0
+  const tabCore=builtIn&&loops===2?ramp(clip(outline(-w),1,0,-w),tabRoot(depth)-bottom-top,tabSlope(d)):0
   return H=>{
    const straight=positive(Math.min(H,roof)-top)
    const face=span*(reach-2*w-base)-fillet
@@ -66,7 +69,7 @@ function hardware(d,builtIn){
    return {pad:straight*face-pocket+slope+ceiling,tab:tabCore}
   }
  })
- return {key,tab,core,pad(H){
+ return {key,tab,core,cut,pad(H){
   const u=Math.min(1,positive(H-roof)/length)
   return (width*length-corners)*Math.min(H,roof)-cut*depth+
    length*(width*length*(u-u*u/2)-corners*(u-u*u+u**3/3))
@@ -74,28 +77,48 @@ function hardware(d,builtIn){
 }
 
 export function previewSamples(d,{parts,joint}){
- const hw=hardware({...d,resolvedKey:joint.id},joint.integrated)
+ const profilesByDepth=new Map()
+ function fitting(jointDepth,widePad=false){
+  const id=jointDepth+(widePad?'W':'N')
+  if(!profilesByDepth.has(id))profilesByDepth.set(id,hardware({...d,resolvedKey:joint.id,jointDepth,widePad,rimDown:!!parts[0]?.face},joint.integrated))
+  return profilesByDepth.get(id)
+ }
  const tiles=parts.map(t=>{
-  const A=area(t.points),H=t.h-skin,cavity=inset(t,A,skin)
+  const A=area(t.points),H=(t.face?.low??t.h)-skin,cavity=inset(t,A,skin)
   const bevel=d.bevel_enabled?2*d.bevel_width/t.flat:0
   const loss=bevel?A*d.bevel_height*bevel*(1-bevel/3):0
   const marks=d.numbers?markRects(t).reduce((v,[,,w,h])=>v+w*h,0):0
-  const tabs=t.tabs?.length||0,seats=t.sides.length-tabs
-  const full=A*t.h-cavity*H-loss-.6*marks+seats*hw.pad(H)+tabs*hw.tab
+  let full=A*t.h-cavity*H-loss-.6*marks
+  let extra=0
+  if(t.face){
+   // Exact exterior volume. Estimate the fraction of the cavity filled
+   // by parallel ribs and 45-degree shoulders before overlap with pads.
+   const {bay,count,slope,web}=vault(t,d)
+   const ledge=t.printMark?.ledge
+   const webs=((count-1)*web*H+count*slope*slope)/Math.max(.001,count*bay+(count-1)*web)
+   extra=reliefVolume(t,d)-(A*(H+skin)-loss)
+   full+=extra-A*(t.h-t.face.low)+cavity*webs+(ledge?ledge[2]*ledge[3]*ledgeThickness/2:0)
+  }
+  const fittings=profiles.map(()=>0)
+  for(const [k,s] of t.sides.entries()){
+   const tab=t.tabs?.includes(s)
+   const hw=fitting(t.seamDepths?.[k]??joint.depth,!tab&&t.widePad)
+   full+=tab?hw.tab:hw.pad(H)-(t.face?socketRise(joint.id/16)*hw.cut*.82:0)
+   for(const [i,core] of hw.core.entries())fittings[i]+=tab?core(H).tab:core(H).pad
+  }
   const values=profiles.map(({loops,bottom,top,infill},i)=>{
    const w=perimeterWidth(loops),inside=inset(t,A,w)
    // Only the middle of the face and the center of thick walls can
    // receive sparse infill. The hollow cavity never consumes filament.
    const face=positive(skin-bottom-top)
    const walls=positive(inside-inset(t,A,skin-w))
-   const jointCore=hw.core[i](H)
-   const core=inside*face-marks*Math.min(face,.6)+positive(inside-cavity)*top+
-    walls*positive(H-top)+seats*jointCore.pad+tabs*jointCore.tab
+   const core=inside*face+extra*inside/A-marks*Math.min(face,.6)+positive(inside-cavity)*top+
+    walls*positive(H-top)+fittings[i]
    return full-(1-infill)*Math.min(full,positive(core))
   })
   return {full,values}
  })
- return {tiles,key:joint.integrated?null:hw.key}
+ return {tiles,key:joint.integrated?null:fitting(joint.depth).key}
 }
 
 export function previewFilament(d,data,bins){

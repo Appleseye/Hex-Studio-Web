@@ -5,11 +5,42 @@ export const sizes={
  i12:[12.7,4.7625],i19:[19.05,6.35],i25:[25.4,7.9375],i38:[38.1,9.525],i51:[50.8,12.7],i76:[76.2,19.05],i101:[101.6,25.4]
 }
 export const keySize=d=>sizes[d?.method==='cnc'?d.resolvedKey||d.keySize:'legacy']||sizes.legacy
-// The miniature socket has a lower shoulder and matching shorter key.
+// The default depths are the minimum working profiles, used for checks
+// before fitting the depth to the actual tiles on each side of a seam.
 export const deepPrint=d=>d?.method!=='panel'&&d?.method!=='cnc'
-export const keyDepth=d=>deepPrint(d)?d?.resolvedKey===8?6:11.6:keySize(d)[1]
+export const keyDepth=d=>deepPrint(d)?d?.jointDepth??(d?.resolvedKey===8?6:11.6):keySize(d)[1]
 export const keyScale=d=>deepPrint(d)?(d?.resolvedKey||16)/16:keySize(d)[0]/16
-export const printPad=scale=>scale===.5?{reach:5.8,half:3.8,radius:1.8,roof:8}:{reach:8*scale+3,half:4.1*scale+2.7,radius:4.5,roof:14}
+export const socketRise=scale=>Math.max(1,5*scale-2)
+export function printPad(scale,t,depth=t?.jointDepth){
+ const mini=scale===.5
+ const roof=(depth??(mini?6:11.6))+(mini?2:2.4)+(t?.face||t?.rimDown?socketRise(scale):0)
+ if(mini)return t?.widePad?{reach:6.6,half:4.8,radius:3.2,roof}:{reach:5.8,half:3.8,radius:1.8,roof}
+ return t?.widePad?{reach:8*scale+4,half:4.1*scale+3.7,radius:6,roof}:
+  {reach:8*scale+3,half:4.1*scale+2.7,radius:4.5,roof}
+}
+// Reserve a continuous face, an uncut socket roof and the full bevel.
+// On curved, rim-down prints the roof also needs room to close inward.
+function depthLimit(d,t,id){
+ const bevel=d.bevel_enabled&&d.bevel_width?d.bevel_height:0
+ const rise=t.face?socketRise(id/16):0
+ return (t.face?.low??t.h)-rise-Math.max(2.4,(id===8?2:2.4)+bevel)
+}
+export const needsCompact=(d,t)=>(t.face?.low??t.h)<18||depthLimit(d,t,16)+1e-6<11.6
+export const fixedPrint=d=>d.printSize==='original'||d.printSize==='compact'
+export function printDepthLimit(d,t){
+ const id=t.resolvedKey
+ if(fixedPrint(d))return keyDepth({resolvedKey:id})
+ // Bound the slender compact key and the standard key independently.
+ // Round down, never up into a bevel, even on arbitrary image heights.
+ return Math.min(id===8?11.6:16,Math.floor((depthLimit(d,t,id)+1e-6)*5)/5)
+}
+// Tighter seams must remain available. Widen only after the kit's actual
+// socket sides are known, checking separation and all non-opening edges.
+export function widerFlange(t){
+ if(t.sides.length===(t.tabs?.length??0))return false
+ const seats=seatLocations(t,1).filter((_,i)=>!t.tabs?.includes(t.sides[i]))
+ return fits(t,seats,{},[t.resolvedKey,0],printPad(t.resolvedKey/16,{widePad:true}),.3)
+}
 // A single matching size per kit. The edge fraction is a design heuristic,
 // never a load rating. Check the whole support, not just the socket.
 export function printLength(d,parts){
@@ -19,7 +50,7 @@ export function printLength(d,parts){
  const items=connected.map(t=>[t,seatLocations(t,1)])
  for(const length of [32,28,24,20]){
   const pad=printPad(length/16)
-  if(items.every(([t,seats])=>seats.every(({side})=>{
+  if(items.every(([t,seats])=>depthLimit(d,t,length)+1e-6>=11.6&&seats.every(({side})=>{
    const [x,y]=t.points[side],[a,b]=t.points[(side+1)%t.n]
    return Math.hypot(a-x,b-y)*.25+1e-6>=length
   })&&fits(t,seats,d,[length,14],pad)))return length
@@ -32,13 +63,13 @@ export const keyNote=d=>d?.method==='cnc'?keySize(d).join(' x ')+' mm (length x 
 // First reserve socket space on both sides. Voronoi checks during connect.
 // The tight tab pass has already checked every actual receiving support.
 export function printProblem(d,parts,id,directed=false){
- const pad=printPad(id/16),bevel=d.bevel_enabled&&d.bevel_width?d.bevel_height:0
+ const pad=printPad(id/16)
  for(const t of parts){
   const tile='Tile '+(t.i+1)
   if(t.flat<=4.8)return {tile:t.i+1,field:'r-width',message:tile+' needs more width for two walls.'}
-  if(t.h<=2.4)return {tile:t.i+1,field:'r-minimum',message:tile+' needs more height for the top face.'}
+  if((t.face?.low??t.h)<=2.4)return {tile:t.i+1,field:'r-minimum',message:tile+' needs more height for the top face.'}
   if(!t.sides.length)continue
-  if(t.h+1e-6<Math.max(keyDepth({resolvedKey:id})+2.4,pad.roof+bevel))return {tile:t.i+1,field:'r-minimum',message:tile+' needs more height above the joint. Raise the tile or reduce the bevel.'}
+  if(depthLimit(d,t,id)+1e-6<keyDepth({resolvedKey:id}))return {tile:t.i+1,field:'r-minimum',message:tile+' needs more height above the joint. Raise the tile or reduce the bevel.'}
   if(id===8&&!directed&&!t.joints&&!fits(t,seatLocations(t,1),{},[id,0],pad,.1))return {tile:t.i+1,field:'r-width',message:tile+' needs more width for the butterfly sockets.'}
  }
 }

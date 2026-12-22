@@ -1,11 +1,13 @@
 import {buildFields} from './settings.js'
-import {printMark} from './print-marks.js'
+import {photoSampler} from './photo-face.js'
+import {rimID} from './rim-id.js'
+import {printMark,resolvePrintJoints} from './print-marks.js'
 import {imageOf,imageSampler,maskSampler,detailSampler,validImage,cellValue,toneValue} from './heightmap.js'
 import {inRange,tileLimit} from './free-field.js'
 import {engravingProfile} from './engraving.js'
 import {machines} from './cnc-space.js'
 import {capSize,fork,marksInside,markRects,openBack,seatLocations,uKey,rimJoin} from './fabrication.js'
-import {sizes,densities,selectKey,printLength,deepPrint,printPad,printProblem,panelPocketIssue} from './joints.js'
+import {sizes,densities,selectKey,printLength,deepPrint,printPad,printProblem,panelPocketIssue,needsCompact} from './joints.js'
 import {connect,minimumSeam,reliefIndex,validRelief} from './voronoi.js'
 import {directedTabs} from './tight-tabs.js'
 import {assignTabs} from './assembly.js'
@@ -120,10 +122,14 @@ export const connectionGroups=data=>connectedSets(data).length
 export function testPair(d,{parts,edges}){
  if(['cnc','panel'].includes(d.method))return null
  let pair=null,score=Infinity
- for(const [i,j] of edges){
+ for(const [i,j,s] of edges){
   const a=parts[i],b=parts[j]
   const cost=(a.n===b.n?1000:0)+a.h+b.h
-  if(cost<score){score=cost;pair=[a,b]}
+  if(cost>=score)continue
+  score=cost
+  if(!a.seamDepths){pair=[a,b];continue}
+  const jointDepth=a.seamDepths[a.sides.indexOf(s)]
+  pair=(a.tabs.includes(s)?[a,b]:[b,a]).map(t=>({...t,jointDepth}))
  }
  return pair
 }
@@ -166,7 +172,7 @@ export function miniPrint(d){
 const designFields=new Set([
  ...buildFields,...Object.keys(limits),'schema_version','name','pattern','palette','fluted','numbers',
  'bevel_enabled','bevelPaused','tiles','increment','printSize','levels','layout','image','contrast','inverted','depthMix',
- 'subjectLift','background'
+ 'subjectLift','background','curvature'
 ])
 // Old saved files assumed a fixed 6 mm cap. Only migrate at the file/storage boundary.
 export function restoreDesign(input){
@@ -222,6 +228,7 @@ export function validate(d){
  check(d.background===undefined||image?.mask&&Number.isInteger(d.background)&&d.background>=0&&d.background<=100)
  check(d.contrast===undefined||image&&Number.isInteger(d.contrast)&&d.contrast>=25&&d.contrast<=250)
  check(d.inverted===undefined||image&&typeof d.inverted==='boolean')
+ check(d.curvature===undefined||image&&Number.isInteger(d.curvature)&&d.curvature>=0&&d.curvature<=100)
  check(typeof d.name==='string'&&d.name.trim()&&d.name.length<=80&&(patterns.includes(d.pattern)||d.relief&&!image&&d.pattern==='Terrain'||image&&d.pattern==='Image')&&typeof d.palette==='string'&&Object.hasOwn(palettes,d.palette))
  for(const [k,[a,b]] of Object.entries(ranges(d)))check(Number.isFinite(d[k])&&d[k]>=a&&d[k]<=b)
  for(const k of ['numbers','bevel_enabled','fluted'])check(typeof d[k]==='boolean')
@@ -279,6 +286,7 @@ export function resolve(d){
  const read=image&&imageSampler(image,d.depthMix)
  const mask=image&&maskSampler(image)
  const detail=image&&detailSampler(image)
+ const surface=image&&deepPrint(d)&&d.curvature?photoSampler(d,image):null
  const terrain=d.relief?.field?periodic(d.layout,d).elevation:t=>d.relief.heights[reliefIndex(t)]
  const {tiles,width,minimum,maximum,phase,angle,wavelength,pattern,step}=d
  const ids=new Map(tiles.map((t,i)=>[key(t),i])),edges=[]
@@ -316,9 +324,15 @@ export function resolve(d){
    .5+(t.height-(minimum+maximum)/2)/Math.max(12,maximum-minimum)
   const pal=palettes[d.palette]
   const color=gradientPalette(d.palette)?blend(pal,fraction):pal[0]
-  return {...t,...shape,x:X,y:Y,h,sides,i,color}
+  const part={...t,...shape,x:X,y:Y,h,sides,i,color}
+  if(surface){
+   part.nominal=h
+   part.face=surface(part)
+   part.h=part.face.high
+  }
+  return part
  })
- const small=deepPrint(d)&&(width<standardWidth(d.layout)||parts.some(t=>t.h<18))
+ const small=deepPrint(d)&&(width<standardWidth(d.layout)||parts.some(t=>needsCompact(d,t)))
  // A tab's fixed 4 mm reach and ramp require the 8 mm butterfly profile.
  // Use it for seam selection as well as the finished joint at any scale.
  // A refined patch may be tiny even on a large sculpture. Keep the same
@@ -333,6 +347,7 @@ export function resolve(d){
  const buildIssue=stockIssue?'Tile '+(stockIssue.i+1)+' is too small for this bevel. Reduce the bevel in Shape.':
   d.method==='panel'?panelPocketIssue(d,parts):d.method==='cnc'&&d.numbers&&parts.some(t=>t.h<=(engraving?.depth??.6)+(d.bevel_enabled?d.bevel_height:0))?'Increase height for the recessed numbers.':undefined
  if(joint)for(const t of parts)t.resolvedKey=joint.id
+ let tabPairs
  if(deepPrint(d)){
   let issue=printProblem(d,parts,joint.id)
   // Keep all previously working kits (including their tab directions).
@@ -343,18 +358,19 @@ export function resolve(d){
    if(plan){
     links=plan.edges
     issue=printProblem(d,parts,joint.id,true)
-    if(!issue)assignTabs(parts,links,plan.order)
+    if(!issue)tabPairs=assignTabs(parts,links,plan.order)
    }
   }
   if(issue){joint.error=issue.message;joint.problem=issue}
  }
  if(compact&&d.integrated!==false&&!joint.error&&links.length){
-  if(!parts[0].tabs)assignTabs(parts,links)
+  tabPairs??=assignTabs(parts,links)
   joint.integrated=true
  }
+ if(deepPrint(d)&&!joint.error)resolvePrintJoints(d,parts,joint,tabPairs)
  if(deepPrint(d)&&d.numbers&&!joint.error){
   for(const t of parts){
-   const placement=printMark(t,d)
+   const placement=t.face?rimID(t):printMark(t,d)
    if(placement!==undefined)t.printMark=placement
   }
  }
@@ -363,7 +379,10 @@ export function resolve(d){
 }
 
 export function meshKey(d,t){
- const tabs=t.tabs?'built-in:'+t.tabs.join(','):'loose'
+ // Two crops can give a tile the same bounds but opposite curvature.
+ // Topology and XY follow from the profile, bevel and sample count.
+ const relief=t.face?'/rim/'+t.face.points.map(p=>Math.fround(p[2])).join(','):''
+ const tabs=[t.tabs?'built-in:'+t.tabs.join(','):'loose',t.jointDepth,t.seamDepths,t.widePad].join(':')+relief
  const mark=!d.numbers?'':t.engraving?t.engraving.angle+'@'+t.engraving.depth:
   t.printMark===undefined?'':JSON.stringify(t.printMark)
  return [tabs,mark,d.method==='panel'?capSize(d):'',d.forkLimit,d.keyStock,d.slotFit,d.sheetMode,d.bit,t.resolvedKey,d.join,d.lid,d.method,d.plate,d.thickness,d.layout,d.seed,d.irregularity,t.q,t.r,JSON.stringify(t.joints),t.n,t.start,d.numbers?t.i:'',t.flat,t.h,t.sides.join(','),d.numbers,d.bevel_enabled,d.bevel_width,d.bevel_height].join('/')+(d.relief?'/'+JSON.stringify(t.points):'')

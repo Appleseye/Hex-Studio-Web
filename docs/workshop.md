@@ -71,6 +71,12 @@ On shared sheets the ID target marks where to engrave one number per blank. Hold
 
 *Arcade from below. Each pair of opposing pockets takes one butterfly key.*
 
+### Curved image faces
+
+Choose **3D print** in Build, import an image and turn on **Curved faces** in Shape. Use **100%** detail with bevels off for matching edge heights. Slopes can still change slightly at seams. Lower detail blends the surface toward each tile’s ordinary height, including any steps. Tiles with a custom height keep a flat top.
+
+Print the supplied plates with the open rims down. A thin ledge carries the ID near the rim wherever it fits. Interior ribs and inward slopes support a flat ceiling under the relief. The design targets bridge spans up to 6 mm across the narrow direction. In the slicer, inspect the first layer, the socket roofs and the bridge direction. Print the joint test and one complete tile before committing to a full set. This geometry is experimental.
+
 ### Miniatures
 
 Use the normal **Shape** controls for small prints. Set the tile size and height range, then check **Build** for joint fit before exporting. Both Voronoi layouts use **Seed spacing** for the overall cell scale. **Mean edge length** averages the sides of the tiles in your drawing. Individual edges vary.
@@ -79,9 +85,9 @@ Compact prints use smaller flanges and recessed IDs. The 2.4 mm face and wall th
 
 ### Built-in butterfly tabs
 
-Under **Build → Butterfly joints**, **Auto** chooses built-in tabs for compact joints and separate keys for standard joints. **Built-in tabs only** uses the compact profile at any size, with 4 mm of reach and a 6 mm socket. **Separate keys only** keeps loose keys at every size, including the 8.1 × 6 mm miniature key. Each kit uses one connection style. Older miniature files keep their original choice.
+Under **Build → Butterfly joints**, **Auto** chooses built-in tabs for compact joints and separate keys for standard joints. **Built-in tabs only** uses a 4 mm reach. Each tab matches its socket, with a depth of 6 to 11.6 mm depending on the two neighboring heights. **Separate keys only** keeps loose keys at every size. Each kit uses one connection style. Older miniature files keep their original choice.
 
-A sloped tab grows from one wall while the opposite wall prints with a matching socket. The plate planner includes projecting tabs. The tab and its socket use a different fit from the loose keys.
+On flat tiles the tab ramps out from the wall. On curved tiles the tab stands on the bed, so the full projection can engage the socket. The plate planner includes projecting tabs. The tab and its socket use a different fit from the loose keys.
 
 Print the two-wall test first and check the ramp in your slicer. Turn both pieces finished face up. Set the tabbed piece on a flat surface and lower the socket straight over the tab until both rims sit flat. The tab resists sideways separation but allows vertical removal. Keep the assembly supported.
 
@@ -89,7 +95,7 @@ Follow the **Build guide** in order. Each tile drops over all its installed neig
 
 ### Test one connection
 
-For separate keys, Studio automatically sizes one butterfly key for the entire print. **Build** shows the dimensions. Older designs keep their saved key size for reprints until you change the geometry. Standard key lengths are 16.1, 20.1, 24.1, 28.1 or 32.1 mm at 11.6 mm deep. Loose keys have 0.05 mm nominal side clearance.
+For separate keys, Studio sizes one interchangeable butterfly key for the entire print. **Build** shows the dimensions. The shallowest connected tile limits the depth. Miniature keys are 8.1 mm long and 6 to 11.6 mm deep. Standard lengths are 16.1, 20.1, 24.1, 28.1 or 32.1 mm with a depth of 11.6 to 16 mm. Loose keys have 0.05 mm nominal side clearance. Check the actual depth against previous prints before replacing parts. The new profiles have only been checked digitally.
 
 In **3D print → Export review**, choose **Download test fit** for two cropped walls with either a matching loose key or an integrated tab and socket. The test pieces are separate from the full build.
 

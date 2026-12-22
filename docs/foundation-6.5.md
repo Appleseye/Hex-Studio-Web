@@ -16,7 +16,7 @@ The first three steps above and below automatic spacing retain the original scat
 
 **Ridge**, **Basin** and **Dunes** start with editable brush marks. Compare the fine crest, curved rim and bands with their unpainted outlines using **Clear all density** and **Undo**.
 
-For 3D printing, **Shape → Keep room for joints** is on by default. Reduce width or edge length on a connected design to find its limit at the current slider snap. Denser tries smaller steps and sections of a stroke when a full pass would lose a connection. For tight fits, the planner can change the assembly order and omit redundant joints to keep a full socket on the receiving tile. Tab dimensions and clearances stay fixed.
+For 3D printing, **Shape → Keep room for joints** is on by default. Reduce width or edge length on a connected design to find its limit at the current slider snap. Denser tries smaller steps and sections of a stroke when a full pass would lose a connection. For tight fits, the planner can change the assembly order and omit redundant joints to keep a full socket on the receiving tile. Tab reach and clearances stay fixed. The two sides of a seam share a working depth based on the available height. A loose-key set uses a single depth throughout.
 
 The limit checks wall space and connections. Underside numbers can shift or shrink while staying upright. The guide marks tiles with no room for an ID in red on their plate maps. Empty areas, later edits, bed fit and actual printer calibration still need review. Switch off the limit for free exploration. Export always checks the finished design.
 
@@ -114,7 +114,7 @@ Use Node 24 and the locked pnpm dependencies. For routine changes run `pnpm test
 The full Pages workflow runs four suites in parallel on separate GitHub machines. The mobile job includes offline launch and CNC export checks. The desktop job supplies the site artifact. Publication requires all jobs to pass. To reproduce an issue locally, run only the relevant command at a time.
 
 - `node test.js` runs the existing geometry, packing, drawing, jig and export checks.
-- `node regression.js` compares 60 cases and seven actual kits with the V6 baseline at commit 23524ec. The two CNC kits carry updated expectations for the tooling page and V-engraved geometry. It checks file paths, STL and DXF data, tables and PDF page counts. It does not compare PDF appearance or STEP bytes. Keep the local snapshot independent of operating system and browser CI until checked on Linux.
+- `node regression.js` compares 60 cases and seven actual kits with the V6 baseline at commit 23524ec. The CNC kits include the tooling page and V-engraved geometry. The print kits include the deeper connectors and rounded flanges. It checks file paths, STL and DXF data, tables and PDF page counts. It does not compare PDF appearance or STEP bytes. Keep the local snapshot independent of operating system and browser CI until checked on Linux.
 - `node foundation.test.js` checks saving, validation, source mapping, assembly order, component IDs and transferable geometry.
 - `node build.js` then `node browser.test.js` exercises the bundled app with mouse and emulated touch. Windows uses installed Chrome. On Linux install Chromium with `pnpm exec playwright install --with-deps chromium`.
 - `node build.js --review --local` writes a numbered standalone HTML file. Optionally set `HEX_REVIEW_DIR`, `HEX_REVIEW_DESIGN` and `HEX_REVIEW_UNITS` (in or mm). Pass the resulting path to `node browser.test.js` to check the actual file.

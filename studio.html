@@ -3,9 +3,9 @@
 <body>
 <header>
  <div class="brand"><img src="mark.svg" width="36" alt="">Hex Studio <span class="version">V6.5</span></div>
- <div class="history"><button id="undo" title="Undo (Ctrl Z)"><i data-lucide="undo-2"></i></button><button id="redo" title="Redo (Ctrl Shift Z)"><i data-lucide="redo-2"></i></button></div>
+ <div class="history"><button id="undo" title="Undo (Ctrl Z)" aria-label="Undo"><i data-lucide="undo-2"></i></button><button id="redo" title="Redo (Ctrl Shift Z)" aria-label="Redo"><i data-lucide="redo-2"></i></button></div>
  <div class="spacer"></div>
- <button id="help" title="Quick guide (F1)"><i data-lucide="circle-help"></i></button>
+ <button id="help" title="Quick guide (F1)" aria-label="Quick guide" aria-haspopup="dialog" aria-controls="modal"><i data-lucide="circle-help"></i></button>
  <button id="open" title="Open a saved version or a design file (Ctrl O)" aria-label="Open" aria-haspopup="dialog" aria-controls="saveDialog"><i data-lucide="folder-open"></i><span>Open</span></button>
  <button id="save" title="Save a version or download a design (Ctrl S)" aria-label="Save" aria-haspopup="dialog" aria-controls="saveDialog"><i data-lucide="save"></i><span>Save</span></button>
  <button id="export" class="primary" aria-label="Export to real life" aria-haspopup="dialog" aria-controls="exportDialog"><i data-lucide="download"></i><b>Export<span> to real life</span></b></button>
@@ -107,14 +107,14 @@
      <small id="printKeyInfo"></small>
     </div>
     <div id="solid" hidden>
+     <label title="Used to estimate the weight before cuts">Stock material<select id="material"><option>Wood</option><option>Aluminum</option><option>Steel</option></select></label>
      <label>Cutting method<select id="solidMode"><option value="manual">Manual</option><option value="cnc">CNC</option></select></label>
-     <label>Tile material · weight estimate<select id="material"><option>Wood</option><option>Aluminum</option><option>Steel</option></select></label>
      <label>Butterfly key · length × thickness<select id="keySize"></select></label>
      <small id="keyInfo"></small>
     </div>
     <div id="wood" hidden>
     <h3>Stock</h3>
-    <label>Stock format<select id="stockForm"><option value="board">Lumber · measured boards</option><option value="sheet">Sheet goods</option></select></label>
+    <label>Stock format<select id="stockForm"><option value="board">Boards</option><option value="sheet">Sheet goods</option></select></label>
     <div id="boardFields">
      <label class="row"><span id="boardWidthLabel">Actual width</span><input id="boardWidth" type="text" autocomplete="off"></label>
      <label class="row"><span id="boardLengthLabel">Usable length</span><input id="boardLength" type="text" autocomplete="off"></label>
@@ -199,6 +199,13 @@
       <button id="trimSubject" aria-haspopup="dialog">Trim to subject…</button>
      </div>
      <label class="toggle">Invert heights<input type="checkbox" id="invertHeights"></label>
+     <div id="contrastField"></div>
+     <div id="surfaceMode">
+      <label class="toggle">Curved faces<input type="checkbox" id="curveFaces" aria-controls="curveFields" aria-describedby="curveHint"></label>
+      <div id="curveFields" hidden></div>
+      <small id="curveHint"></small>
+      <button id="smoothSeams" type="button" hidden>Turn off bevels</button>
+     </div>
     </div>
     <div id="bounds"></div>
     <section id="distribution">
@@ -233,8 +240,8 @@
       <small id="grainEffect">Wall grain also changes how panels are laid out for cutting.</small>
       <div class="row"><small>Stain</small><small id="stainName"></small></div><div id="stains"></div>
       <div id="stainAmount"></div>
-      <small>Surface finish</small>
-      <div class="finishChoices" id="sheen" role="group" aria-label="Surface finish">
+      <small>Sheen</small>
+      <div class="finishChoices" id="sheen" role="group" aria-label="Sheen">
        <button data-choice="Matte">Matte</button><button data-choice="Satin">Satin</button><button data-choice="Gloss">Gloss</button>
       </div>
      </div>
@@ -247,7 +254,7 @@
     </section>
     <div id="swatches">
      <div class="paletteHead"><b>Gradient colors</b><span id="paletteName"></span></div>
-     <small>Low to high</small>
+     <small>Tile height · low to high</small>
      <div id="gradients" role="group" aria-label="Height gradients"></div>
      <div class="paletteHead"><b>Solid colors</b><span id="solidName"></span></div>
      <div id="solids" role="group" aria-label="Solid colors"></div>
@@ -299,13 +306,13 @@
       </div>
       <div>
        <h3>Preview &amp; files</h3>
+       <button id="showAssembly" type="button" aria-haspopup="dialog" aria-controls="assembly">Preview assembly</button>
        <button id="showWorkshop" type="button" hidden aria-haspopup="dialog" aria-controls="workshop">
-        <span>Assembly V2</span><small>Follow a wall from the board</small>
+        <span>Follow one wall</span><small>Board to assembly</small>
        </button>
        <button id="showCap" type="button" hidden aria-haspopup="dialog" aria-controls="capReview">
-        <span id="processLabel">Preview build process</span><small>Hex cap study</small>
+        <span id="processLabel">Preview build process</span><small>One hexagonal cap</small>
        </button>
-       <button id="showAssembly" type="button">Preview assembly</button>
        <button id="guide">Download build guide PDF</button>
        <div id="fitBox" hidden><button id="testFit" aria-describedby="fitNote">Download test fit</button><small id="fitNote"></small></div>
        <p id="kitContents"></p>
@@ -317,10 +324,12 @@
        <label class="toggle"><span id="referenceLabel">Include extra reference files</span><input type="checkbox" id="references" autocomplete="off"></label>
        <details id="fileHelp">
         <summary>How do I open these files?</summary>
-        <p>Extract the ZIP first. Open the <b>00 - Start here</b> PDF for your build.</p>
-        <p><b>JSON · Editable design</b><br>Choose <b>Open</b> in Hex Studio and select the <b>.hex.json</b> file in <b>90 - Edit in Studio</b>. Save your current work first.</p>
-        <p><b>CSV · Tables</b><br>For kits with tables, open a blank <a href="https://sheets.google.com/" target="_blank" rel="noopener noreferrer">Google Sheets</a> spreadsheet on a computer. Choose <b>File → Import → Upload</b> and select a CSV. Choose <b>Insert new sheets</b>, set the separator to <b>Comma</b>, then click <b>Import data</b>. Repeat for each table.</p>
-        <p><b>DXF · 2D drawings</b><br>A shop can import these outlines into CAD or CAM. STEP files contain 3D models. The shop creates its own toolpaths.</p>
+        <p>Unzip the kit and open the <b>00 - Start here</b> PDF.</p>
+        <p id="plateFileHelp" hidden><b>STL · Print plates</b><br>Open one STL from <b>01 - Print plates</b> in your slicer as a single object. Use millimeters at 100% scale. Keep the layout and print by layer.</p>
+        <p id="patternFileHelp" hidden><b>PDF · Patterns</b><br>Print the Letter templates at actual size. Check the scale before tracing.</p>
+        <p id="shopFileHelp" hidden><b>CAD and CAM</b><br>Import STEP models or DXF outlines into your shop software. The shop creates its own toolpaths.</p>
+        <p id="tableFileHelp" hidden><b>CSV · Tables</b><br>In <a href="https://sheets.google.com/" target="_blank" rel="noopener noreferrer">Google Sheets</a> on a computer, choose <b>File → Import → Upload</b>. Select a CSV, choose <b>Insert new sheets</b> and set the separator to <b>Comma</b>. Click <b>Import data</b> for each table.</p>
+        <p><b>JSON · Editable design</b><br>Save your work. In Hex Studio, choose <b>Open → Browse files</b>. Select the <b>.hex.json</b> file in <b>90 - Edit in Studio</b>.</p>
        </details>
       </div>
      </div>
@@ -337,7 +346,7 @@
 </main>
 <dialog id="workshop" aria-labelledby="workTitle">
  <div class="workHead">
-  <div><small id="workName"></small><h2 id="workTitle">Assembly V2</h2></div>
+  <div><small id="workName"></small><h2 id="workTitle">Follow one wall</h2></div>
   <div class="workPick">
    <select id="workTile" aria-label="Choose tile"></select>
    <select id="workSide" aria-label="Choose wall"></select>
@@ -386,7 +395,7 @@
    <div class="workTransport">
     <button type="button" id="workPlay">Play</button>
     <button type="button" id="workPrev" aria-label="Previous step">←</button>
-    <input type="range" min="1" step="1" id="workStep" aria-label="Assembly V2 step">
+    <input type="range" min="1" step="1" id="workStep" aria-label="Wall assembly step">
     <span id="workCount"></span>
     <button type="button" id="workNext" aria-label="Next step">→</button>
    </div>
@@ -610,14 +619,56 @@
   <select id="saveProject" aria-label="Browse saved sculptures"></select>
  </div>
  <div id="saveList" aria-label="Saved versions"></div>
- <div class="saveFoot" id="saveFoot">Versions stay in this browser. Download a <b>.hex.json</b> file for a backup or another device.</div>
-  <div class="saveFoot" id="openFoot" hidden>Browse files opens a <b>.hex.json</b> design. <button id="openImage">Import an image instead</button></div>
+ <div class="saveFoot" id="saveFoot">Versions stay in this browser. <b>Download design</b> saves a <b>.hex.json</b> file you can share.</div>
+ <div class="saveFoot" id="openFoot" hidden>Use <b>Browse files</b> for a <b>.hex.json</b> design. <button id="openImage">Import an image instead</button></div>
 </dialog>
 <dialog id="library" aria-labelledby="libTitle">
  <div class="libHead"><h2 id="libTitle">Choose a layout</h2><button id="libClose" aria-label="Close layouts"><i data-lucide="x"></i></button></div>
- <div id="layouts"><small class="legend">The numbers count sides as you go around a corner. <b>4 · 8 · 8</b> means a square and two octagons.</small></div>
+ <div id="layouts"><small class="legend">The numbers describe the tiles at each corner. <b>4 · 8 · 8</b> means a square and two octagons.</small></div>
 </dialog>
 <dialog id="bench"><button id="exitBench">Back to Studio</button><iframe title="Jig bench" sandbox="allow-scripts allow-downloads"></iframe></dialog>
-<dialog id="modal"><button id="close" title="Close"><i data-lucide="x"></i></button><div id="content"></div></dialog>
+<dialog id="modal" aria-labelledby="helpTitle">
+ <button id="close" aria-label="Close quick guide" title="Close (Esc)" autofocus><i data-lucide="x"></i></button>
+ <div id="content">
+  <h2 id="helpTitle">Quick guide</h2>
+  <p>Choose a study, start with <b>Blank</b> or turn an image into a tiled sculpture. <b>Browse layouts</b> changes the tile geometry.</p>
+  <details>
+   <summary>Draw and set heights</summary>
+   <p><b>Draw</b> adds tiles. <b>Erase</b> removes them. The wide tools include neighboring tiles that share an edge.</p>
+   <p>In <b>Shape</b>, set tile size, heights and bevels. Click a tile in 3D or drag with <b>Select</b> in Draw to set a custom height. Ctrl or Cmd toggles tiles. <b>Use pattern</b> clears the selected overrides.</p>
+   <p>Choose colors, wood grain and lighting in <b>Finish</b>. Switch units beside the design dimensions.</p>
+  </details>
+  <details>
+   <summary>Turn an image into relief</summary>
+   <p>Choose <b>Shape → Import image</b>. Use <b>Brightness</b> for height maps or try <b>Depth</b> and <b>Blend</b> for photos.</p>
+   <p>For a continuous 3D print, enable <b>Curved faces</b>, set <b>Surface detail</b> to 100% and turn off bevels. Custom heights stay flat.</p>
+   <p><b>Isolate subject</b> separates the background. Use <b>Pick</b> to change the selection or <b>Sculpt depth</b> to adjust local heights. <b>Trim to subject</b> previews which tiles will be removed.</p>
+  </details>
+  <details>
+   <summary>Paint density in Adaptive Voronoi</summary>
+   <p>In <b>Draw → Density</b>, paint with <b>Denser</b> for smaller tiles or <b>Less dense</b> for larger ones. Lift and repeat for a stronger effect. Use <b>Fine</b> for one point or <b>Clear area</b> to restore spacing.</p>
+   <p>Use [ and ] to resize, hold Alt to reverse or right-drag to clear. For 3D printing, <b>Shape → Keep room for joints</b> limits fine detail. Export checks fit either way.</p>
+  </details>
+  <details>
+   <summary>Save and reopen designs</summary>
+   <p>Each layout keeps its latest draft in this browser. <b>Save</b> keeps numbered versions. <b>Open</b> restores a version and keeps unsaved edits as a recovery draft.</p>
+   <p>To move a design between devices, choose <b>Save → Download design</b>, then <b>Open → Browse files</b> on the other device. Units, navigation and background stay in this browser.</p>
+  </details>
+  <details>
+   <summary>Check and export a build</summary>
+   <p>In <b>Build</b>, choose a manufacturing method and connections. Use <b>Underside</b> to inspect joints and tile numbers.</p>
+   <p><b>Export to real life</b> opens a review before download. Check for fit issues, preview assembly or download the kit with a build guide and editable design.</p>
+  </details>
+  <label class="row">Navigation <select id="navigation"><option value="auto">Auto</option><option value="pad">Touchpad</option><option value="mouse">Mouse</option></select></label>
+  <p>Drag in 3D to orbit. Pan with two fingers and pinch to zoom. With a mouse, Shift-drag to pan and scroll to zoom.</p>
+  <p>On a touchpad, Shift and two fingers orbit in 3D. Press <b>F</b> to fit or <b>Ctrl/Cmd + Z</b> to undo.</p>
+  <button id="helpWorkshop">Build three walnut hexagons</button>
+  <button id="helpCompare">Compare Voronoi spacing · 100 tiles each</button>
+  <div class="helpLinks">
+   <a href="https://appleseye.github.io/Hex-Studio-Web/triptych/" target="_blank" rel="noopener">Watch Triptych (3:24)</a>
+   <a id="helpCredits" href="licenses.txt" target="_blank" rel="noopener">Software credits</a>
+  </div>
+ </div>
+</dialog>
 <div id="toast" role="status" hidden></div>
 <script type="module" src="app.js"></script></body></html>
