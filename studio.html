@@ -190,6 +190,14 @@
      </div>
      <small id="sourceNote" role="status"></small>
      <div id="mixField" hidden></div>
+     <div class="photoTools">
+      <button id="editSubject" aria-haspopup="dialog">Isolate subject</button>
+      <button id="sculptPhoto" aria-haspopup="dialog">Sculpt depth</button>
+     </div>
+     <div id="subjectFields" hidden>
+      <div id="subjectSliders"></div>
+      <button id="trimSubject" aria-haspopup="dialog">Trim to subject…</button>
+     </div>
      <label class="toggle">Invert heights<input type="checkbox" id="invertHeights"></label>
     </div>
     <div id="bounds"></div>
@@ -478,6 +486,10 @@
     <input type="range" id="imageMix" min="1" max="99" value="60">
    </div>
    <small id="depthStatus" role="status"></small>
+   <div class="photoTools">
+    <button id="importSubject" aria-haspopup="dialog">Isolate subject</button>
+    <button id="importSculpt" aria-haspopup="dialog">Sculpt depth</button>
+   </div>
    <label for="imageLayout">Layout</label><select id="imageLayout"></select>
    <div class="imageCount"><label for="imageCount">Tiles</label><input type="number" id="imageCount" min="16" max="2048" step="1" value="256"></div>
    <input id="imageAmount" type="range" min="4" max="45.26" step="0.01" aria-label="Tile count">
@@ -495,9 +507,60 @@
  </div>
  <div id="imageError" role="alert" hidden></div>
  <div class="imageActions">
-  <small>Processed on this device. Saved designs and kits include the grayscale crop and any estimated depth map.</small>
+  <small>Processed on this device. Saved designs and kits include the grayscale crop, depth and edits.</small>
   <button id="imageCancel">Cancel</button><button id="makeImage" class="primary" hidden>Create new relief</button>
  </div>
+</dialog>
+<dialog id="photoEditor" aria-labelledby="photoEditTitle">
+ <div class="imageHead"><h2 id="photoEditTitle">Sculpt the image</h2><button id="closePhotoEdit" aria-label="Close without applying"><i data-lucide="x"></i></button></div>
+ <div class="photoWorkspace">
+  <div class="photoStage">
+   <div class="imageModes" id="photoViews" role="group" aria-label="Brush preview">
+    <button data-view="selection">Selection</button><button data-view="relief">Relief</button>
+   </div>
+   <div id="photoPad">
+    <canvas id="photoBrush" tabindex="0" aria-label="Image brush. Use arrow keys to aim and space to paint."></canvas>
+    <span id="photoCursor" hidden></span>
+   </div>
+   <div class="photoLegend"><span id="photoLegend"></span><button id="photoUndo" title="Undo edit" aria-label="Undo edit"><i data-lucide="undo-2"></i></button><button id="photoRedo" title="Redo edit" aria-label="Redo edit"><i data-lucide="redo-2"></i></button></div>
+  </div>
+  <div class="imageParams" id="photoPanel">
+   <div class="photoHeading">Subject <button id="removeSelection">Clear</button></div>
+   <button id="autoSubject">Select automatically</button>
+   <div class="photoGroup" role="group" aria-label="Selection tools">
+    <button data-paint="pick">Pick</button><button data-paint="add">Add</button><button data-paint="erase">Remove</button>
+   </div>
+   <div class="photoHeading">Sculpt <button id="clearDetail">Reset strokes</button></div>
+   <div class="photoGroup" role="group" aria-label="Sculpt tools">
+    <button data-paint="raise">Raise</button><button data-paint="lower">Lower</button><button data-paint="restore">Restore</button>
+   </div>
+   <small id="brushGuide"></small>
+   <div id="photoSizeRow">
+    <label for="photoSize">Brush diameter <output id="photoSizeText" for="photoSize"></output></label>
+    <input type="range" id="photoSize" min="1" max="50" value="12">
+   </div>
+   <div id="photoForceRow">
+    <label for="photoForce">Depth per stroke <output id="photoForceText" for="photoForce"></output></label>
+    <input type="range" id="photoForce" min="1" max="50" value="10">
+   </div>
+   <label id="limitStrokes" class="toggle" hidden>Only inside selection<input type="checkbox" id="photoLimit" checked></label>
+   <div id="photoAdjustment" hidden>
+    <label for="photoLift">Subject lift <output id="photoLiftText" for="photoLift"></output></label>
+    <input type="range" id="photoLift" min="-100" max="100" value="0">
+    <label for="photoBackground">Background depth <output id="photoBackgroundText" for="photoBackground"></output></label>
+    <input type="range" id="photoBackground" min="0" max="100" value="0">
+    <small>0% keeps the background at minimum height. 100% restores its original relief.</small>
+   </div>
+   <small id="photoStatus" role="status"></small>
+  </div>
+ </div>
+ <div class="imageActions"><small>Edits follow the crop. Custom tile heights stay fixed.</small><button id="cancelPhotoEdit">Cancel</button><button id="applyPhotoEdit" class="primary">Apply edits</button></div>
+</dialog>
+<dialog id="trimDialog" aria-labelledby="trimTitle">
+ <div class="imageHead"><h2 id="trimTitle">Trim to subject</h2><button id="closeTrim" aria-label="Close preview"><i data-lucide="x"></i></button></div>
+ <canvas id="trimPreview" width="960" height="640" aria-label="Remaining tiles in color and removed tiles outlined"></canvas>
+ <div id="trimDetail"><strong id="trimSummary"></strong><p id="trimNote"></p></div>
+ <div class="imageActions"><button id="cancelTrim">Cancel</button><button id="applyTrim" class="primary">Trim tiles</button></div>
 </dialog>
 <dialog id="reliefReview" aria-labelledby="reliefTitle">
  <div class="rrHead">

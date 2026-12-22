@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict'
+import {brushStroke} from './photo-brush.js'
+
+const box={w:80,h:40},flat=new Uint8Array(3200).fill(128),at=20*80+40
+const stroke=brushStroke(box,flat,'raise',20,10)
+stroke(10,20)
+const once=stroke(70,20)
+assert.equal(once[at],141)
+assert.equal(once[at+5*80],128)
+assert.equal(stroke(10,20)[at],141)
+const slow=brushStroke(box,flat,'raise',20,10)
+for(let x=10;x<70;x++)slow(x,20)
+assert.deepEqual(slow(70,20),once)
+assert.equal(flat[at],128)
+const twice=brushStroke(box,once,'raise',20,10)(40,20)
+assert.equal(twice[at],154)
+assert.equal(brushStroke(box,twice,'lower',20,10)(40,20)[at],141)
+assert.equal(brushStroke(box,twice,'restore',20,10)(40,20)[at],128)
+const mask=brushStroke(box,new Uint8Array(3200),'add',25,0)(40,20)
+assert.equal(mask[at],255)
+assert.equal(brushStroke(box,mask,'erase',25,0)(40,20)[at],0)
+const limited=brushStroke(box,flat,'lower',50,50,mask)(40,20)
+assert.equal(limited[at],64)
+assert.equal(limited[at+7],128)
+assert.equal(brushStroke(box,limited,'lower',50,50)(40,20)[at],1)
+console.log('Depth brushes passed fast strokes, repeat passes, selection limits and restore.')

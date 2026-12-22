@@ -1,5 +1,5 @@
-// The crop can include an aligned relative depth map (near = high).
-// Both maps share a single frame in layout units, with +Y up.
+// Brightness, relative depth (near = high), subject coverage (white =
+// selected) and local sculpting share a frame in layout units, with +Y up.
 export const imageEdge=384
 export const imageOf=d=>d.image??d.relief?.image
 const fields=new WeakMap()
@@ -10,7 +10,7 @@ export function encodePixels(bytes){
 }
 export function validImage(value){
  if(!value||typeof value!=='object')return false
- const {w,h,pixels,depth,frame,...extra}=value
+ const {w,h,pixels,depth,mask,detail,frame,...extra}=value
  if(Object.keys(extra).length||![w,h].every(n=>Number.isInteger(n)&&n>0&&n<=imageEdge)||
     !Array.isArray(frame)||frame.length!==4||!frame.every(n=>Number.isFinite(n)&&Math.abs(n)<=10000)||
     frame[2]<.001||frame[3]<.001)return false
@@ -21,22 +21,34 @@ export function validImage(value){
    return bytes.length===w*h&&btoa(bytes)===encoded
   }catch{return false}
  }
- return validPlane(pixels)&&(depth===undefined||validPlane(depth))
+ return validPlane(pixels)&&[depth,mask,detail].every(p=>p===undefined||validPlane(p))
 }
 // Blend before contrast, inversion and height quantization. This also works
 // on the mean of each plane for the same tile footprint in the import dialog.
 export const mixValue=(brightness,depth,mix=0)=>mix===0?brightness:mix===100?depth:brightness+(depth-brightness)*mix/100
 
-export function imageSampler(image,mix=0){
- // Keep one pair of decoded planes across all slider positions. The density
- // field reads brightness alone, even when depth sets the tile heights.
+function decoded(image,name){
+ // Decode only the plane that changed since the last brush stroke.
  let planes=fields.get(image)
- if(!planes){
-  planes={light:atob(image.pixels)}
-  fields.set(image,planes)
+ if(!planes)fields.set(image,planes={})
+ const source=image[name]
+ if(planes[name]?.source!==source){
+  const bytes=atob(source)
+  // 128 is neutral. Keep the two ends symmetric before interpolation.
+  planes[name]={source,bytes:name==='detail'?bytes.replaceAll('\x00','\x01'):bytes}
  }
- if(mix)planes.depth??=atob(image.depth)
- const {light,depth}=planes
+ return planes[name].bytes
+}
+export function imageSampler(image,mix=0){
+ return sampler(image,decoded(image,'pixels'),mix&&decoded(image,'depth'),mix)
+}
+export function maskSampler(image){
+ if(image?.mask)return sampler(image,decoded(image,'mask'))
+}
+export function detailSampler(image){
+ if(image?.detail)return sampler(image,decoded(image,'detail'))
+}
+function sampler(image,light,depth,mix=0){
  const {w,h,frame:[left,top,width,height]}=image
  return (x,y)=>{
   const u=Math.max(0,Math.min(w-1,(x-left)*w/width-.5))
@@ -64,7 +76,16 @@ export function cellValue(read,x,y,points,unit=1){
 }
 // Tonal edits affect heights only. Density always follows the source so
 // adjusting contrast or reversing the relief cannot invalidate cell IDs.
-export function toneValue(d,value){
+export function toneValue(d,value,maskFraction=0,detail=128/255){
  const f=(value-.5)*(d.contrast??100)/100+.5
- return Math.max(0,Math.min(1,d.inverted?1-f:f))
+ const tone=Math.max(0,Math.min(1,d.inverted?1-f:f))
+ // Bound the lifted subject before weighting it by coverage. A sliver of
+ // subject on a bright tile must not raise the entire background.
+ const subject=Math.max(0,Math.min(1,tone+(d.subjectLift??0)/100))
+ const background=tone*((d.background??100)/100)
+ const isolated=background+(subject-background)*maskFraction
+ // Apply the brush last, so inverting the picture never reverses the
+ // tools. Ignore interpolation noise at neutral, especially at step ties.
+ const offset=(Math.max(1,detail*255)-128)/127
+ return Math.abs(offset)<1e-12?isolated:Math.max(0,Math.min(1,isolated+offset))
 }

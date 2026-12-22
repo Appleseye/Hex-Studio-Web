@@ -13,6 +13,7 @@ import {saveDialog} from './save-dialog.js'
 import {reliefReview} from './relief-review.js'
 import {imageImport,fromCrop,sampleCrop,sourceFor,depthHint,depthError,stageText} from './image-import.js'
 import {photoDepth} from './photo-depth.js'
+import {photoEditor,previewTrim} from './photo-editor.js'
 import {imageOf} from './heightmap.js'
 import {adaptiveField,randomCells,spacingOf,densityStroke} from './relief-design.js'
 import {freeRelief,resample,brushSteps,maxDetail,tileLimit} from './free-field.js'
@@ -534,7 +535,7 @@ function renderStudies(){
  }
 }
 $('new').onclick=()=>{
- const {image,contrast,inverted,depthMix,...blank}=d
+ const {image,contrast,inverted,depthMix,subjectLift,background,...blank}=d
  if(d.relief)blank.relief=freeRelief(d.relief.image?'Ridge':d.relief.source,d.relief.bias,d.relief.seed,d.relief.regularity)
  if(d.pattern==='Image')blank.pattern=d.relief?'Terrain':'Ripple'
  replace({...blank,name:'Untitled',tiles:[],step:0,levels:undefined,increment:undefined,printSize:undefined})
@@ -560,7 +561,7 @@ $('deselect').onclick=()=>select(null)
 $('resetTile').onclick=()=>{begin();remember();commitFootprint();chosen().forEach(t=>t.height=null);refresh()}
 $('restore').onclick=()=>{begin();remember();commitFootprint();d.tiles.forEach(t=>t.height=null);refresh()}
 function field(parent,k,label,step=1,unit='mm'){
- let [lo,hi]=k==='levels'?[2,24]:k==='contrast'?[25,250]:k==='depthMix'?[1,99]:['irregularity','strength','bias','regularity'].includes(k)?[0,100]:limits[k]??[24,180]
+ let [lo,hi]=k==='levels'?[2,24]:k==='contrast'?[25,250]:k==='depthMix'?[1,99]:k==='subjectLift'?[-100,100]:['irregularity','strength','bias','regularity','background'].includes(k)?[0,100]:limits[k]??[24,180]
  const div=document.createElement('div')
  div.className='field'
  div.innerHTML='<div class="row"><label for="r-'+k+'">'+label+'</label><div class="num"><input aria-label="'+label+' value" type="number">'+unit+'</div></div><input type="range" id="r-'+k+'">'
@@ -575,7 +576,7 @@ function field(parent,k,label,step=1,unit='mm'){
   if(!history.editing)begin()
   if(!Number.isFinite(v))return
   if(k==='minimum'&&d.pattern==='Level')d.maximum=Math.max(d.maximum,clamp(v,lo,hi))
-  v=clamp(k==='levels'||k==='contrast'||k==='depthMix'?Math.round(v):v,lo,hi)
+  v=clamp(['levels','contrast','depthMix','subjectLift','background'].includes(k)?Math.round(v):v,lo,hi)
   if(k==='height'){commitFootprint();chosen().forEach(t=>t.height=v)}
   else if(k==='edge'||k==='width'){
    const factor=k==='edge'?edgeFactor(d,data.parts):1
@@ -782,7 +783,8 @@ $('layouts').onclick=e=>{
  replace(prior?.doc??presetWithBuild(gallery(next==='hex'?undefined:next)[0],d),prior,true)
  if(!d.tiles.length)changeMode('Draw')
 }
-const photo=imageImport(worker,()=>d,doc=>{
+const editImage=photoEditor()
+const photo=imageImport(worker,()=>d,editImage,doc=>{
  replace(doc)
  $('panel').scrollTop=0
  if(scene){
@@ -791,10 +793,34 @@ const photo=imageImport(worker,()=>d,doc=>{
   highlight('views','view','Top')
  }
 })
-$('importImage').onclick=photo.open
-$('openImage').onclick=()=>{$('saveDialog').close();photo.open()}
+$('importImage').onclick=()=>{cancelDepth();syncSource(imageOf(d));photo.open()}
+$('openImage').onclick=()=>{$('saveDialog').close();$('importImage').click()}
 $('invertHeights').onchange=()=>changeDesign('inverted',$('invertHeights').checked)
 field('mixField','depthMix','Depth share',1,'%')
+field('subjectSliders','subjectLift','Subject lift',1,'%')
+field('subjectSliders','background','Background depth',1,'%')
+function editCrop(kind){
+ const image=imageOf(d)
+ if(!image||depthJob)return
+ const source=fromCrop(image)
+ editImage(image,d,kind,{source,plane:map=>sampleCrop(source,{x:0,y:0,w:image.w,h:image.h},map).depth},(next,settings)=>{
+  if(image!==imageOf(d))return
+  begin();remember()
+  const owner=d.relief??d
+  owner.image=next
+  delete d.background;delete d.subjectLift
+  Object.assign(d,settings)
+  depthFailure=null
+  refresh()
+ })
+}
+$('editSubject').onclick=()=>editCrop('subject')
+$('sculptPhoto').onclick=()=>editCrop('sculpt')
+$('trimSubject').onclick=()=>previewTrim(d,data,next=>{
+ begin();remember(true)
+ d=next;selected.clear();refresh(true)
+ message('Trimmed to '+d.tiles.length+' tiles. Undo to restore the outline.')
+})
 let depthJob,depthFailure,lastMix=60
 function cancelDepth(){
  depthJob?.controller.abort()
@@ -804,6 +830,9 @@ function syncSource(image){
  if(depthJob&&(image!==depthJob.image||d.pattern!=='Image'))cancelDepth()
  if(!image)return
  const mode=depthJob?.mode??sourceFor(d.depthMix)
+ $('editSubject').disabled=$('sculptPhoto').disabled=$('trimSubject').disabled=!!depthJob
+ $('editSubject').textContent=image.mask?'Edit subject':'Isolate subject'
+ $('subjectFields').hidden=!image.mask
  if(mode==='blend'&&d.depthMix>0&&d.depthMix<100)lastMix=d.depthMix
  highlight('heightSources','source',mode)
  $('mixField').hidden=mode!=='blend'||!!depthJob
@@ -1297,6 +1326,7 @@ function controls(){
  fields.bevel_width.div.querySelector('label').textContent=d.layout==='voronoi'?'Min. bevel width':'Bevel width'
  for(const [k,f] of Object.entries(fields))if(k!=='height'){
   if(k==='depthMix')f.set(lastMix)
+  else if(k==='subjectLift'||k==='background')f.set(d[k]??(k==='background'?100:0))
   else if(k==='bias'){if(map)f.set(map.bias)}
   else if(k==='regularity'){if(map?.field===3)f.set(map.regularity)}
   else f.set(k==='edge'?d.width*edgeFactor(d,data.parts):d[k]??(k==='levels'?7:k==='contrast'?100:75))
@@ -1593,7 +1623,7 @@ $('help').addEventListener('click',()=>{
  b.onclick=()=>{$('modal').close();startWorkshop(null,true)}
  $('content').querySelector('h2').after(b)
  const photoTip=document.createElement('p')
- photoTip.textContent='Shape → Import image maps brightness, estimated depth or a blend to tile heights. For height maps use Brightness. In Blend, raise Depth share to favor form over lighting. Change the mix later in Shape without moving the tiles. In Adaptive Voronoi, Draw → Density can show the original image beneath the grid.'
+ photoTip.textContent='Shape → Import image maps brightness, depth or a blend to tile heights. Use Brightness for height maps. Isolate subject flattens the background. Select Pick and tap the photo to choose a different area. Use Sculpt depth for local changes. In Shape, Trim to subject previews the outline before removing tiles. Adaptive Voronoi → Draw → Density still lets you trace the image.'
  b.before(photoTip)
 })
 function capReady(){
@@ -2016,7 +2046,7 @@ worker.onmessage=({data:result})=>{
  }
 }
 window.addEventListener('keydown',e=>{
- if($('saveDialog').open||$('reliefReview').open||$('imageDialog').open){
+ if($('saveDialog').open||$('reliefReview').open||$('imageDialog').open||$('photoEditor').open||$('trimDialog').open){
   if((e.ctrlKey||e.metaKey)&&['s','o'].includes(e.key.toLowerCase()))e.preventDefault()
   return
  }

@@ -42,7 +42,7 @@ async function decode(file){
  finally{URL.revokeObjectURL(url)}
 }
 
-export function sampleCrop(source,{x,y,w,h},depth){
+export function sampleCrop(source,{x,y,w,h},depth,layers={}){
  const k=imageEdge/Math.max(w,h)
  const canvas=surface(Math.max(1,Math.round(k*w)),Math.max(1,Math.round(k*h)))
  const ctx=canvas.getContext('2d')
@@ -52,12 +52,13 @@ export function sampleCrop(source,{x,y,w,h},depth){
  const bytes=new Uint8Array(rgba.length/4)
  for(let i=0,j=0;i<bytes.length;i++,j+=4)bytes[i]=Math.round(.2126*rgba[j]+.7152*rgba[j+1]+.0722*rgba[j+2])
  const raster={w:canvas.width,h:canvas.height,pixels:encodePixels(bytes)}
- if(depth){
-  const u=depth.width/source.width,v=depth.height/source.height
-  ctx.drawImage(depth,x*u,y*v,w*u,h*v,0,0,canvas.width,canvas.height)
+ for(const [key,plane] of Object.entries({depth,...layers})){
+  if(!plane)continue
+  const u=plane.width/source.width,v=plane.height/source.height
+  ctx.drawImage(plane,x*u,y*v,w*u,h*v,0,0,canvas.width,canvas.height)
   const map=ctx.getImageData(0,0,canvas.width,canvas.height).data
   for(let i=0;i<bytes.length;i++)bytes[i]=map[4*i]
-  raster.depth=encodePixels(bytes)
+  raster[key]=encodePixels(bytes)
  }
  return raster
 }
@@ -66,7 +67,7 @@ export const sourceFor=mix=>mix===100?'depth':mix?'blend':'brightness'
 export const depthHint='Depth runs on this device. First use loads about 42 MB.'
 export const stageText=stage=>stage==='estimating'?'Estimating depth…':stage==='preparing'?'Preparing model…':'Loading depth model…'
 export const depthError='Couldn’t estimate depth. Try again or use Brightness.'
-export function imageImport(worker,current,commit){
+export function imageImport(worker,current,edit,commit){
  const $=id=>document.getElementById(id)
  const dialog=$('imageDialog'),canvas=$('imageCanvas'),ctx=canvas.getContext('2d')
  const amount=$('imageAmount'),count=$('imageCount'),layout=$('imageLayout')
@@ -78,7 +79,38 @@ export function imageImport(worker,current,commit){
  let source,crop,drag,result,tiles=true,timer,revision=0,readId=0,working=false,queued=false,loading=false
  const mix=$('imageMix'),sources=$('imageSources'),status=$('depthStatus')
  let depth,task,mode='brightness',stage,failed=false
+ let layers={},adjust={},exact
  const share=()=>mode==='depth'?100:mode==='blend'?+mix.value:0
+ const tone=()=>({...adjust,depthMix:share(),contrast:+contrast.value,inverted:invert.checked})
+ const cropId=()=>[crop.x,crop.y,crop.w,crop.h].join('/')
+ // Store brush layers in the source frame, so panning/zooming never
+ // stretches the selection. Use the exact edited bytes at the same crop.
+ function refine(kind){
+  if(!result||task||loading)return
+  const image=imageOf(result.doc)
+  edit(image,tone(),kind,{source,plane:map=>sampleCrop(source,crop,map).depth},(next,params,map)=>{
+   if(map)depth=map
+   adjust=params
+   exact={id:cropId(),planes:{}}
+   for(const k of ['mask','detail']){
+    if(!next[k]){delete layers[k];continue}
+    exact.planes[k]=next[k]
+    if(next[k]===image[k])continue
+    const scale=Math.min(2048/Math.max(source.width,source.height),next.w/crop.w)
+    if(!layers[k]){
+     const layer=layers[k]=surface(Math.max(1,Math.round(source.width*scale)),Math.max(1,Math.round(source.height*scale)))
+     const g=layer.getContext('2d')
+     g.fillStyle=k==='detail'?'#808080':'black'
+     g.fillRect(0,0,layer.width,layer.height)
+    }
+    const layer=layers[k],u=layer.width/source.width,v=layer.height/source.height
+    layer.getContext('2d').drawImage(fromCrop({...next,pixels:next[k]}),crop.x*u,crop.y*v,crop.w*u,crop.h*v)
+   }
+   tiles=true;schedule(0)
+  })
+ }
+ $('importSubject').onclick=()=>refine('subject')
+ $('importSculpt').onclick=()=>refine('sculpt')
  function stopDepth(){
   task?.abort()
   task=null
@@ -108,6 +140,8 @@ export function imageImport(worker,current,commit){
  }
  function sync(){
   create.disabled=!result||loading||!!task||!count.validity.valid||!count.value
+  $('importSubject').disabled=$('importSculpt').disabled=create.disabled
+  $('importSubject').textContent=layers.mask?'Edit subject':'Isolate subject'
   create.textContent=loading?'Reading…':task?'Estimating depth…':!result&&working?'Mapping…':'Create new relief'
   for(const b of sources.children)b.setAttribute('aria-pressed',String(b.dataset.source===mode))
   $('imageMixRow').hidden=mode!=='blend'
@@ -158,16 +192,16 @@ export function imageImport(worker,current,commit){
    l=Math.min(l,x);r=Math.max(r,x);b=Math.min(b,y);t=Math.max(t,y)
   }
   const k=size(r-l,t-b)
-  const tone={contrast:+contrast.value,inverted:invert.checked}
+  const settings=tone()
   function paint(c,scale,weight,lines){
    c.setTransform(scale,0,0,-scale,-l*scale,t*scale)
    c.lineWidth=.6/scale
    c.strokeStyle='#27181a75'
-   for(const {points,value,depth} of result.faces){
+   for(const {points,value,depth,mask,detail} of result.faces){
     c.beginPath()
     for(const [x,y] of points)c.lineTo(x,y)
     c.closePath()
-    c.fillStyle=blend(palettes[result.doc.palette],toneValue(tone,mixValue(value,depth,weight)))
+    c.fillStyle=blend(palettes[result.doc.palette],toneValue(settings,mixValue(value,depth,weight),mask,detail))
     c.fill()
     if(!lines)c.strokeStyle=c.fillStyle
     c.stroke()
@@ -177,7 +211,7 @@ export function imageImport(worker,current,commit){
   if(depth)for(const button of sources.children){
    const thumb=button.firstElementChild,s=Math.min(148/(r-l),104/(t-b))
    const weight=button.dataset.source==='brightness'?0:button.dataset.source==='depth'?100:+mix.value
-   const key=[revision,tone.contrast,tone.inverted,weight].join('/')
+   const key=[revision,settings.contrast,settings.inverted,weight].join('/')
    if(thumb.dataset.preview===key)continue
    thumb.dataset.preview=key
    thumb.width=Math.ceil((r-l)*s);thumb.height=Math.ceil((t-b)*s)
@@ -190,8 +224,9 @@ export function imageImport(worker,current,commit){
   if(working){queued=true;return}
   if(!dialog.open||!source||!count.validity.valid||!count.value)return
   try{
-   const raster=sampleCrop(source,crop,depth)
-   const options={layout:layout.value,count:+count.value}
+   const raster=sampleCrop(source,crop,depth,layers)
+   if(exact?.id===cropId())Object.assign(raster,exact.planes)
+   const options={layout:layout.value,count:+count.value,...adjust}
    working=true
    worker.postMessage({mode:'image',id:revision,d:current(),photo:{raster,options}})
   }catch{working=false;error('Could not map this crop. Try another image.')}
@@ -217,6 +252,9 @@ export function imageImport(worker,current,commit){
  function load(image,reuse=false){
   stopDepth();failed=false
   const previous=reuse&&imageOf(current())
+  layers={};exact=null;adjust={}
+  for(const k of ['mask','detail'])if(previous?.[k])layers[k]=fromCrop({...previous,pixels:previous[k]})
+  if(previous?.mask)adjust={subjectLift:current().subjectLift??0,background:current().background??100}
   depth=previous?.depth?fromCrop({...previous,pixels:previous.depth}):null
   mode=depth?sourceFor(current().depthMix):'brightness'
   mix.value=mode==='blend'?current().depthMix:60
@@ -256,6 +294,7 @@ export function imageImport(worker,current,commit){
  }
  function release(){
   stopDepth();depth=null
+  layers={};exact=null;adjust={}
   revision++;readId++;queued=false
   clearTimeout(timer)
   source=crop=drag=result=null
@@ -307,8 +346,8 @@ export function imageImport(worker,current,commit){
  new ResizeObserver(draw).observe(canvas.parentElement)
  create.onclick=()=>{
   if(!result||create.disabled)return
-  const doc={...result.doc,inverted:invert.checked,contrast:+contrast.value}
-  if(depth)doc.depthMix=share()
+  const doc={...result.doc,...tone()}
+  if(!depth)delete doc.depthMix
   dialog.close()
   commit(doc)
  }

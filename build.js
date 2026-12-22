@@ -63,7 +63,7 @@ versionDependency('app.js','./worker.js')
 versionDependency('app.js','./depth-worker.js')
 versionDependency('style.css','display.woff2')
 const template=readFileSync('studio.html','utf8')
-const label='V6.5 · 09b'
+const label='V6.5 · 09c'
 function localReview(html,version){
  return html.replace('<title>Hex Studio · V6.5</title>','<title>Local review '+version+' · Hex Studio</title>')
   .replace('<span class="version">V6.5</span>','<span class="localReview">Local review<b>'+version+'</b></span>')

@@ -26,9 +26,15 @@ On your own open-back, saw-cut panels with automatic, flat or U-keys, choose **E
 
 Try all three on the same crop. Change the mix later in **Shape**, invert the heights or adjust contrast. The tile positions, density edits and custom heights stay in place. Older designs can estimate depth from the saved grayscale crop. Import the original photo again for the full color input.
 
+**Isolate subject** is available while importing and later in **Shape**. The mint overlay marks the selection. It uses estimated depth, or brightness if depth is unavailable. **Pick** a different area, then **Add** or **Remove** with the brush. **Subject lift** shifts the selected heights by a percentage of the height range. **Background depth** starts at zero for a flat base. Set it to 100% to restore the surrounding relief.
+
+**Sculpt depth** lets you raise, lower or restore local detail. Each pass applies once, even when you move slowly. Lift and paint again to build up the effect. With a selection, the brush stays inside it unless you turn that limit off. Switch between **Selection** and **Relief** to inspect the crop. **Apply edits** shows how your actual tiles capture those details. Height steps and custom tile heights still apply.
+
+For a silhouette, choose **Shape → Trim to subject**. Preview which tiles will remain before committing. The largest edge-connected group of tiles at least half selected stays. Trimming renumbers the tiles. Undo restores the original layout. Check joint clearance in Export before making the piece.
+
 **Adaptive Voronoi** concentrates tiles along changes in brightness. In **Draw → Density**, turn on **Show image beneath grid** to trace detail. Paint more or fewer cells, then clear a patch to return to automatic spacing. The crop stays fixed through those edits. Leave some of the 2,048 tiles available if you plan to add detail. To try another layout, choose **Import image → Reuse this design’s crop**. Each import starts a new design. Undo brings the previous one back.
 
-The picture stays in your browser. Choosing **Depth** or **Blend** loads about 42 MB on first use to run [Depth Anything V2 Small](depth-assets/README.md) on your device. Brightness works without it. A portable design or manufacturing kit includes a grayscale copy of the crop up to 384 pixels on its longest side and the depth map if generated. Keep that in mind when sharing files.
+The picture stays in your browser. Choosing **Depth**, **Blend** or automatic subject selection loads about 42 MB on first use to run [Depth Anything V2 Small](depth-assets/README.md) on your device. Brightness and manual painting work without it. A portable design or manufacturing kit includes the grayscale crop up to 384 pixels on its longest side, plus any depth map, selection and sculpting edits. Even after trimming, that crop includes the background. Keep that in mind when sharing files.
 
 **From a study**
 

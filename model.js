@@ -1,6 +1,6 @@
 import {buildFields} from './settings.js'
 import {printMark} from './print-marks.js'
-import {imageOf,imageSampler,validImage,cellValue,toneValue} from './heightmap.js'
+import {imageOf,imageSampler,maskSampler,detailSampler,validImage,cellValue,toneValue} from './heightmap.js'
 import {inRange,tileLimit} from './free-field.js'
 import {engravingProfile} from './engraving.js'
 import {machines} from './cnc-space.js'
@@ -165,7 +165,8 @@ export function miniPrint(d){
 // File schema is shared by custom designs and presets. Never infer it from a study.
 const designFields=new Set([
  ...buildFields,...Object.keys(limits),'schema_version','name','pattern','palette','fluted','numbers',
- 'bevel_enabled','bevelPaused','tiles','increment','printSize','levels','layout','image','contrast','inverted','depthMix'
+ 'bevel_enabled','bevelPaused','tiles','increment','printSize','levels','layout','image','contrast','inverted','depthMix',
+ 'subjectLift','background'
 ])
 // Old saved files assumed a fixed 6 mm cap. Only migrate at the file/storage boundary.
 export function restoreDesign(input){
@@ -217,6 +218,8 @@ export function validate(d){
  const image=imageOf(d)
  check(d.depthMix===undefined||image&&Number.isInteger(d.depthMix)&&d.depthMix>=0&&d.depthMix<=100&&
   (d.depthMix===0||image.depth!==undefined))
+ check(d.subjectLift===undefined||image?.mask&&Number.isInteger(d.subjectLift)&&d.subjectLift>=-100&&d.subjectLift<=100)
+ check(d.background===undefined||image?.mask&&Number.isInteger(d.background)&&d.background>=0&&d.background<=100)
  check(d.contrast===undefined||image&&Number.isInteger(d.contrast)&&d.contrast>=25&&d.contrast<=250)
  check(d.inverted===undefined||image&&typeof d.inverted==='boolean')
  check(typeof d.name==='string'&&d.name.trim()&&d.name.length<=80&&(patterns.includes(d.pattern)||d.relief&&!image&&d.pattern==='Terrain'||image&&d.pattern==='Image')&&typeof d.palette==='string'&&Object.hasOwn(palettes,d.palette))
@@ -272,7 +275,10 @@ export function heightLevels({minimum,maximum,levels,increment}){
 }
 export function resolve(d){
  const bands=heightLevels(d)
- const read=d.pattern==='Image'&&imageSampler(imageOf(d),d.depthMix)
+ const image=d.pattern==='Image'&&imageOf(d)
+ const read=image&&imageSampler(image,d.depthMix)
+ const mask=image&&maskSampler(image)
+ const detail=image&&detailSampler(image)
  const terrain=d.relief?.field?periodic(d.layout,d).elevation:t=>d.relief.heights[reliefIndex(t)]
  const {tiles,width,minimum,maximum,phase,angle,wavelength,pattern,step}=d
  const ids=new Map(tiles.map((t,i)=>[key(t),i])),edges=[]
@@ -286,7 +292,9 @@ export function resolve(d){
   const [X,Y]=coords[i],x=X-cx,y=Y-cy,p=rad(phase),u=along[i]-cx*Math.cos(rad(angle))-cy*Math.sin(rad(angle)),v=y*Math.cos(rad(angle))-x*Math.sin(rad(angle))
   const radius=Math.hypot(x,y)
   const shape=profile(d.layout,t,width,d)
-  const f=read?toneValue(d,cellValue(read,X/width,Y/width,shape.points,width)):
+  const f=read?toneValue(d,cellValue(read,X/width,Y/width,shape.points,width),
+   mask&&cellValue(mask,X/width,Y/width,shape.points,width),
+   detail&&cellValue(detail,X/width,Y/width,shape.points,width)):
    pattern==='Terrain'?terrain(t):{Spiral:radius>1e-6?.5+.5*Math.sin(k*radius-2*Math.atan2(y,x)+p):.5,
    Dunes:.5+.5*Math.cos(k*u+p+1.45*Math.sin(k*v*.67)),Ripple:.5+.5*Math.cos(k*radius+p),
    Tide:.5+.5*Math.sin(p+k*along[i]),Gradient:span>1e-9?(along[i]-lo)/span:.5,

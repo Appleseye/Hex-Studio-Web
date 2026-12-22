@@ -55,15 +55,17 @@ function fitFrame(d,ratio){
  return [(left+right-w)/2,(top+bottom+h)/2,w,h]
 }
 
-export function imageDesign(current,raster,{layout=layoutId(current),count=256,bias=100,contrast=100,inverted=false,depthMix=0}={}){
- if(!validImage({...raster,frame:[0,0,1,1]}))throw Error('Check the image crop and depth map.')
+export function imageDesign(current,raster,{layout=layoutId(current),count=256,bias=100,contrast=100,inverted=false,depthMix=0,subjectLift,background}={}){
+ if(!validImage({...raster,frame:[0,0,1,1]}))throw Error('Check the image crop and its saved edits.')
  const ratio=raster.w/raster.h
  if(!Number.isInteger(count)||count<1||count>tileLimit||!Number.isFinite(ratio)||ratio<=0)throw Error('Check the tile count and crop.')
  const adaptive=layout==='adaptive',same=layout===layoutId(current)
  // Keep build settings and compatible palettes without importing study
  // overrides, legacy sizing or a previous image's points.
  const d={...current,pattern:'Image',name:'Image relief',step:0,contrast,inverted,tiles:[]}
- for(const k of ['layout','relief','image','seed','irregularity','increment','levels','printSize'])delete d[k]
+ for(const k of ['layout','relief','image','seed','irregularity','increment','levels','printSize','subjectLift','background'])delete d[k]
+ if(subjectLift!==undefined)d.subjectLift=subjectLift
+ if(background!==undefined)d.background=background
  if(raster.depth!==undefined||depthMix!==0)d.depthMix=depthMix
  else delete d.depthMix
  d.schema_version=layout==='hex'?1:2

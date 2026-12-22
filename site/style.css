@@ -52,7 +52,7 @@ p{margin:5px 0 18px}#individual{border-bottom:1px solid var(--line);margin-botto
 #tip,#toast{position:absolute;background:#161319;border:1px solid #58474f;padding:8px 12px;border-radius:7px;pointer-events:none;font-size:13px}
 #toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);box-shadow:0 4px 16px #0007;z-index:5}
 dialog{width:min(450px,94vw);border-radius:16px;border:1px solid #54434b;background:#1d191f;padding:26px;color:var(--ink)}
-dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;font-weight:600}dialog p{font-size:15px}dialog:where(:not(#assembly,#capReview,#exportDialog,#workshop,#saveDialog,#reliefReview,#imageDialog)) button:not(#close){width:100%;margin-top:10px;border:1px solid #4e4149}a{color:var(--peach)}
+dialog::backdrop{background:#09060ac9}#close{float:right}h2{margin:4px 0 18px;font-weight:600}dialog p{font-size:15px}dialog:where(:not(#assembly,#capReview,#exportDialog,#workshop,#saveDialog,#reliefReview,#imageDialog,#photoEditor,#trimDialog)) button:not(#close){width:100%;margin-top:10px;border:1px solid #4e4149}a{color:var(--peach)}
 #fallback{padding:100px 25px}#shapePanel>label{margin-top:18px}
 @media(max-width:1120px){.trayTitle{display:none}.tray{gap:8px;padding:12px}#studies{gap:6px}#studies button{min-width:100px;padding-right:7px}.bottom:has(.views:not([hidden])) #hint{display:none}}
 @media(max-width:850px){main{display:block;height:auto}#workspace{height:max(500px,62dvh)}aside{border-left:0;border-top:1px solid var(--line)}#panel{overflow:visible}.project{padding:15px 20px}.name input{font-size:24px}.tray{padding:9px 12px}#studies button,#new{height:49px}header{padding:0 12px;gap:2px;height:58px}header button{padding:8px}header button span,.history{display:none}.brand{margin:0;font-size:19px;gap:6px}.brand img{width:28px}button.primary{padding:9px 12px}.modes{top:12px}.glass button{padding:8px 10px}.bottom{left:50%;right:auto;transform:translateX(-50%);bottom:10px}#hint{white-space:nowrap;max-width:none}.tools{left:8px;top:72px}#drawing:not(:last-child){min-width:0}.split{flex-direction:column}#stage.split{padding:58px 0 52px}.split .tools{display:flex;top:2px;left:4px}.split .tools button{padding:5px}.split .tools button:hover:after{display:none}}
@@ -1157,4 +1157,56 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
  #imageDialog{overflow:auto}
  #imageEditor{flex-shrink:0}
  .imageParams{overflow:visible}
+}
+.photoTools{display:flex;gap:6px;margin:4px 0 16px}
+.photoTools button,#trimSubject,#autoSubject{flex:1;min-width:0;border-radius:5px;border:1px solid #b99480;padding:10px 3px;background:#f4e6d5;color:#6d3021;font-size:13px}
+.photoTools button:hover:enabled,#trimSubject:hover:enabled,#autoSubject:hover:enabled{color:#5b2719;background:#f9eede;border-color:#874733}
+#trimSubject{width:100%;margin:0 0 13px}
+#photoEditor,#trimDialog{width:min(94vw,930px);padding:0;overflow:hidden;max-height:94dvh;background:#f4ebde;color:#372720;box-shadow:0 24px 100px #0c060a9c;border:1px solid #96745e;border-radius:12px;color-scheme:light}
+#photoEditor[open],#trimDialog[open]{display:flex;flex-direction:column}
+#photoEditor::backdrop,#trimDialog::backdrop{background:#130b10db}
+#photoEditor h2,#trimDialog h2{font:normal 26px Georgia,serif;margin:0;color:#ffeedf}
+.photoWorkspace{display:grid;grid-template-columns:minmax(0,1fr) 310px;grid-template-rows:minmax(0,1fr);height:min(625px,71dvh);min-height:0}
+.photoStage{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;background:radial-gradient(ellipse,#56373a,#291d20 86%);padding:8px 18px;gap:9px;color:#ffede0}
+.photoStage .imageModes button{font-size:13px}
+#photoPad{min-height:0;position:relative;overflow:hidden}
+#photoBrush{position:absolute;inset:0;margin:auto;cursor:crosshair;box-shadow:0 3px 14px #10080b66}
+#photoCursor{position:absolute;pointer-events:none;border:1.5px solid white;box-shadow:0 0 0 1.5px #26121b9c,inset 0 0 0 1px #26121b9c;transform:translate(-50%,-50%);border-radius:50%}
+.photoLegend,.photoHeading,.photoGroup{display:flex;align-items:center;gap:5px}
+.photoLegend span{margin-right:auto;font-size:13px;color:#fff3de;white-space:pre}
+.photoLegend button{padding:8px 10px;background:#20181be0;color:#ffecdb}
+.photoHeading{justify-content:space-between;font:normal 21px Georgia,serif;color:#442725}
+.photoHeading button{font:550 12px Space,sans-serif;padding:8px 3px;color:#853b2c}
+#autoSubject{width:100%;margin-top:8px}
+.photoGroup{margin:7px 0 11px;gap:4px}
+.photoGroup button{color:#57392e;flex:1;background:#e8dac7;border-radius:4px;font-size:13px;padding:10px 0}
+.photoGroup button:hover:enabled,.photoHeading button:hover:enabled,#cancelPhotoEdit:hover:enabled,#cancelTrim:hover:enabled{background:#ddcab5;color:#592521}
+.photoGroup button[aria-pressed=true],.photoGroup button[aria-pressed=true]:hover:enabled{background:#6d3629;color:#fff9ee}
+#photoPanel small,#photoEditor .imageActions small{display:block;font-size:12px;line-height:1.45;color:#655046;font-weight:400}
+#photoPanel #photoStatus:not(:empty){padding:10px 0;color:#783820}
+#photoPanel #brushGuide{margin-bottom:14px;min-height:2.9em}
+#photoPanel #limitStrokes{font-size:13px;margin-bottom:12px}
+#photoAdjustment{border-top:1px solid #cdb69b;padding-top:14px}
+#photoLift{background:linear-gradient(to right,#cbbbab min(50%,var(--fill)),#9b482f min(50%,var(--fill)),#9b482f max(50%,var(--fill)),#cbbbab max(50%,var(--fill))) center/100% 4px no-repeat}
+#cancelPhotoEdit,#cancelTrim{color:#683b2e}
+#applyPhotoEdit,#applyTrim{background:#873d2d;color:white}
+#applyPhotoEdit:hover:enabled,#applyTrim:hover:enabled{background:#663327}
+#trimDialog{width:min(94vw,550px)}
+#trimPreview{width:100%;height:auto;max-height:47dvh;object-fit:contain;background:#291d20;cursor:default}
+#trimDetail{padding:16px 22px;overflow:auto}
+#trimSummary{font:normal 22px Georgia,serif}
+#trimNote{margin:8px 0 0;font-size:14px;line-height:1.45}
+@media(max-width:700px){
+ #photoEditor{width:96vw;max-height:97dvh}
+ #photoEditor h2,#trimDialog h2{font-size:21px}
+ .photoWorkspace{grid-template-columns:100%;height:80dvh;grid-template-rows:minmax(160px,45%) minmax(0,1fr)}
+ .photoStage{padding:4px 10px;gap:5px}
+ .photoLegend button{padding:7px 10px}
+ #photoPanel{overflow:auto;padding:10px 16px}
+ #photoEditor .imageActions small{display:none}
+}
+@media(max-height:510px){
+ #photoEditor,#trimDialog{overflow:auto}
+ #photoPanel{overflow:auto}
+ .photoWorkspace{flex:none;min-height:345px}
 }

@@ -1,7 +1,7 @@
 import {makeCapReview} from './cap-process.js'
 import {requestCAD} from './local-cad.js'
 import {imageDesign} from './image-design.js'
-import {imageSampler,imageOf,cellValue} from './heightmap.js'
+import {imageSampler,maskSampler,detailSampler,imageOf,cellValue} from './heightmap.js'
 import {workshopIndex,workshopReview} from './workshop.js'
 import {assemblyMeshes} from './assembly-meshes.js'
 import {partsList} from './parts.js'
@@ -92,11 +92,13 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   if(mode==='image'){
    const doc=imageDesign(d,photo.raster,photo.options)
    const image=imageOf(doc),read=imageSampler(image)
-   const depth=image.depth&&imageSampler(image,100)
+   const depth=image.depth&&imageSampler(image,100),mask=maskSampler(image),detail=detailSampler(image)
    const faces=doc.tiles.map(t=>{
     const [x,y]=xy(t,1,doc.layout,doc)
     const {points}=profile(doc.layout,t,1,doc)
-    return {value:cellValue(read,x,y,points),depth:depth&&cellValue(depth,x,y,points),points:points.map(([a,b])=>[a+x,b+y])}
+    return {value:cellValue(read,x,y,points),depth:depth&&cellValue(depth,x,y,points),
+     mask:mask&&cellValue(mask,x,y,points),detail:detail&&cellValue(detail,x,y,points),
+     points:points.map(([a,b])=>[a+x,b+y])}
    })
    return postMessage({mode,id,doc,faces})
   }
