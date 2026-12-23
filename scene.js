@@ -14,7 +14,7 @@ import * as T from 'three'
 import {key,profile,meshKey} from './model.js'
 import {previewIssue,previewPart} from './checks.js'
 import {reliefBody} from './curved-shell.js'
-import {mosaicPreview} from './mosaic-preview.js'
+import {mosaicPreview,continuous,faceColors,photoRims} from './mosaic-preview.js'
 import {mosaicBounds} from './grid.js'
 
 // Match the CAD profile while the worker computes pockets and engravings.
@@ -100,7 +100,7 @@ export function studioMaterial(t,width,neighbors,detailed,d,surface,batched=fals
  material.customProgramCacheKey=()=>(d.wood?'timber':'plain')+(batched?'-mosaic':'')
  material.onBeforeCompile=shader=>{
   if(d.wood)timber(shader,d,material.userData.finish)
-  else surfaceShader(shader,surface,t.h,batched)
+  else surfaceShader(shader,surface,t.face?0:t.h,batched)
   shader.uniforms.tileWidth={value:width}
   if(batched)material.userData.tileWidth=shader.uniforms.tileWidth
   shader.uniforms.neighbors={value:neighbors}
@@ -203,8 +203,9 @@ export {connectorMeshes as panelKeys}
 
 // Only average triangles belonging to the sampled face. Preserve the sharp
 // shoulder, pocket, ID and wall normals on the same non-indexed mesh.
-function smoothPhoto(g,face){
- const pos=g.attributes.position,norm=g.attributes.normal
+function smoothPhoto(g,t,d,rims){
+ const {face}=t
+ const pos=g.attributes.position,norm=g.attributes.normal,color=g.attributes.color
  const at=(x,y,z)=>Math.fround(x)+','+Math.fround(y)+','+Math.fround(z)
  const map=new Map(face.points.map(p=>[at(...p),new T.Vector3()]))
  const list=[],a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
@@ -217,12 +218,25 @@ function smoothPhoto(g,face){
   list.push(i,u,v,w)
  }
  for(const normal of map.values())normal.normalize()
+ if(continuous(d,t)){
+  if(rims)for(let j=0;j<face.rim.length;j++)rims(t,j,map.get(at(...face.points[face.rim[j]])))
+  const colorAt=faceColors(d)
+  if(colorAt){
+   // The individual material already supplies the tile colour. Replace
+   // only the sampled face tint and leave ID and socket shading intact.
+   const base=new T.Color(t.color)
+   for(let i=0;i<list.length;i+=4)for(let k=list[i];k<list[i]+3;k++){
+    const c=colorAt(pos.getZ(k))
+    color.setXYZ(k,c.r/base.r,c.g/base.g,c.b/base.b)
+   }
+  }
+ }
  for(let i=0;i<list.length;i+=4)for(let k=0;k<3;k++){
   const v=list[i+k+1]
   if(v.lengthSq())norm.setXYZ(list[i]+k,v.x,v.y,v.z)
  }
 }
-export function shadeTriangles(g,t,d){
+export function shadeTriangles(g,t,d,rims){
  // Bake cavity shading into the actual triangles. This keeps IDs and
  // socket floors legible even when the camera looks straight inside.
  const pos=g.attributes.position,norm=g.attributes.normal
@@ -252,7 +266,7 @@ export function shadeTriangles(g,t,d){
   }
  }
  g.setAttribute('color',new T.BufferAttribute(color,3))
- if(t.face)smoothPhoto(g,t.face)
+ if(t.face)smoothPhoto(g,t,d,rims)
 }
 
 export function createScene(host,select,hover,onOrbit){
@@ -468,7 +482,10 @@ export function createScene(host,select,hover,onOrbit){
   }
   queue()
  }
+ let lastParts,lastRims
  function individualTiles(d,data,meshes,check,board){
+  const rims=lastParts===parts?lastRims:photoRims(d,parts)
+  lastParts=parts;lastRims=rims
   const previous=new Map(tiles.children.map(m=>[m.userData.signature,m]))
   tiles.clear()
 
@@ -478,7 +495,7 @@ export function createScene(host,select,hover,onOrbit){
   }
   const neighbors=parts.map(()=>new Float32Array(6))
   for(const [i,j,s] of data.edges){
-   if(d.layout)continue
+   if(d.layout||rims&&continuous(d,parts[i])&&continuous(d,parts[j]))continue
    neighbors[i][s]=parts[j].h/d.width
    neighbors[j][(s+3)%6]=parts[i].h/d.width
   }
@@ -487,7 +504,7 @@ export function createScene(host,select,hover,onOrbit){
    const placement=d.wood?[placements.get('C'+(t.i+1)),...t.points.map((_,i)=>placements.get(panelID(t.i+1,i+1)))].map(p=>p?[p.x,p.y,p.sheet].join(','):'').join(';'):''
    const stamp=[placement,d.wood,d.grain,d.sheetMode,d.bit,d.kerf,t.i].join('/')+t.color+'/'+neighbors[t.i].join(',')
    const detail=meshes?.[t.i]??old?.userData.detail
-   if(old&&old.userData.stamp===stamp&&(!detail||old.userData.detail)){
+   if(old&&old.userData.stamp===stamp&&old.userData.rims===rims&&(!detail||old.userData.detail)){
     old.position.set(t.x,t.y,0)
     if(d.wood){
       const current=old.material.userData.finish
@@ -504,7 +521,7 @@ export function createScene(host,select,hover,onOrbit){
     g=g.toNonIndexed()
    }else g=previewGeometry(d,t.h,t)
    g.computeVertexNormals()
-   shadeTriangles(g,t,d)
+   shadeTriangles(g,t,d,rims)
    if(d.wood)woodCoordinates(g,t,d,placements)
    const material=studioMaterial(t,d.width,neighbors[t.i],true,{...d},surface)
    const m=new T.Mesh(g,material)
@@ -545,7 +562,7 @@ export function createScene(host,select,hover,onOrbit){
       m.add(new T.LineSegments(joints,pen))
      }
    m.castShadow=m.receiveShadow=true
-   m.userData={signature,stamp,detail,key:key(t),h:t.h,points:t.points,flat:t.flat,face:t.face}
+   m.userData={signature,stamp,detail,key:key(t),h:t.h,points:t.points,flat:t.flat,face:t.face,rims}
    m.position.set(t.x,t.y,0)
    tiles.add(m)
   }
@@ -559,6 +576,7 @@ export function createScene(host,select,hover,onOrbit){
   fitIssues(d,check)
   const large=parts.length&&(data.sections||check.lightPreview&&deepPrint(d))
   if(large){
+   lastParts=lastRims=undefined
    const mesh=batch&&tiles.children[0]
    if(!batch){
     for(const m of tiles.children)m.traverse(o=>{o.geometry.dispose();o.material.dispose()})

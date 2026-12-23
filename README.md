@@ -21,10 +21,12 @@ On your own open-back, saw-cut panels with automatic, flat or U-keys, choose **E
 | Height source | What rises | When to use it |
 | --- | --- | --- |
 | Brightness | Lighter pixels | Height maps, drawings and high-contrast photos |
-| Blend | A mix of depth and light | Start with 60% depth and 40% brightness for a portrait. Raise **Depth share** to soften shadows. |
+| Blend | Depth shapes the relief and brightness adds fine detail | Start at 60% depth for a portrait. Raise **Depth share** to soften shadows. |
 | Depth | Surfaces estimated to be closer to the camera | Emphasize the form of a subject against a busy background. Distances are estimates with no physical scale. |
 
 Try all three on the same crop. Change the mix later in **Shape**, invert the heights or adjust contrast. The tile positions, density edits and custom heights stay in place. Older designs can estimate depth from the saved grayscale crop. Import the original photo again for the full color input.
+
+**Shape → Refine relief** is on for new pictures. It preserves local contrast in Blend and filters small spikes on curved faces before the preview and STL are made. Older files keep their original heights until you turn it on. For a measured height map, use Brightness and turn refinement off if you need the original samples. Large previews may use fewer triangles than the STL.
 
 **Isolate subject** is available while importing and later in **Shape**. The mint overlay marks the selection. It uses estimated depth, or brightness if depth is unavailable. **Pick** a different area, then **Add** or **Remove** with the brush. **Subject lift** shifts the selected heights by a percentage of the height range. **Background depth** starts at zero for a flat base. Set it to 100% to restore the surrounding relief.
 

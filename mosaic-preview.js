@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {key} from './model.js'
+import {key,palettes,blend} from './model.js'
 import {vertical} from './wood.js'
 import {mosaicBounds} from './grid.js'
 
@@ -9,6 +9,58 @@ import {mosaicBounds} from './grid.js'
 const bevel=(d,t)=>d.bevel_enabled&&d.bevel_width>0&&d.bevel_width<t.flat/2&&d.bevel_height<t.h
 const hollow=(sections,t)=>!sections&&t.flat>4.8&&(t.face?.low??t.h)>2.4
 const box=()=>new T.Box3()
+
+// A continuous photo is sampled in world space, including across print
+// seams. Its lighting and palette should follow the same field. Keep the
+// original vertices separate so grain, selection and cut faces stay local.
+export const continuous=(d,t)=>!!t.face&&t.height==null&&d.curvature===100&&!bevel(d,t)
+let lastPalette,ramp
+export function faceColors(d){
+ const stops=palettes[d.palette]
+ if(d.wood||d.curvature!==100||!(stops?.length>1)||d.maximum<=d.minimum)return
+ if(stops!==lastPalette){
+  lastPalette=stops
+  ramp=Array.from({length:512},(_,i)=>new T.Color(blend(stops,i/511)))
+ }
+ const colors=ramp,scale=511/(d.maximum-d.minimum)
+ return z=>colors[Math.max(0,Math.min(511,Math.round((z-d.minimum)*scale)))]
+}
+
+// Sum the area-weighted face normals incident on each rim sample. Only
+// the outer ring contributes, never walls, bevels, overrides or pockets.
+export function photoRims(d,parts){
+ if(d.curvature!==100||!parts.some(t=>continuous(d,t)))return
+ const offsets=new Uint32Array(parts.length+1)
+ for(const t of parts)offsets[t.i+1]=offsets[t.i]+(continuous(d,t)?t.face.rim.length:0)
+ const ids=new Uint32Array(offsets[parts.length]),normals=new Float32Array(ids.length*3)
+ const seen=new Map(),scale=1e4/d.width
+ for(const t of parts){
+  if(!continuous(d,t))continue
+  const {points,rim,triangles}=t.face,offset=offsets[t.i],start=rim[0]
+  for(let j=0;j<rim.length;j++){
+   const p=points[rim[j]]
+   const code=Math.round((p[0]+t.x)*scale)+1e8*Math.round((p[1]+t.y)*scale)
+   let k=seen.get(code)
+   if(k===undefined){k=seen.size*3;seen.set(code,k)}
+   ids[offset+j]=k
+  }
+  // photoSampler stores rings from centre out, ending at the rim.
+  for(let j=triangles.length-1;j>=0;j--){
+   const f=triangles[j]
+   if(f[0]<start&&f[1]<start&&f[2]<start)break
+   const a=points[f[0]],b=points[f[1]],c=points[f[2]]
+   const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],u=c[0]-a[0],v=c[1]-a[1],w=c[2]-a[2]
+   for(let i=0;i<3;i++)if(f[i]>=start){
+    const k=ids[offset+f[i]-start]
+    normals[k]+=y*w-z*v;normals[k+1]+=z*u-x*w;normals[k+2]+=x*v-y*u
+   }
+  }
+ }
+ const n=new T.Vector3()
+ for(let k=0;k<seen.size*3;k+=3)n.fromArray(normals,k).normalize().toArray(normals,k)
+ return (t,j,out)=>out.fromArray(normals,ids[offsets[t.i]+j])
+}
+
 export function mosaicPreview(){
  let geometry,parts,offsets,lookup,bins,region,wood,grain
  const materialColors=new Map()
@@ -30,6 +82,7 @@ export function mosaicPreview(){
   parts=data.parts
   wood=d.wood;grain=d.grain
   const sections=!!data.sections
+  const colorAt=faceColors(d),rims=photoRims(d,parts)
   region=mosaicBounds(parts)
   // A shared edge of a continuous relief has no visible wall. Keep the
   // walls at cutouts, overrides, steps, beveled seams and outside edges.
@@ -59,13 +112,13 @@ export function mosaicPreview(){
   let cursor=0,at=0,t,col
   materialColors.clear()
   const base=d.wood?new T.Color(1,1,1):null
-  function vertex(x,y,z,shade=1,s=null){
+  function vertex(x,y,z,shade=1,s=null,tint=col){
    pos.setXYZ(cursor,x+t.x,y+t.y,z)
-   colors.setXYZ(cursor,col.r*shade,col.g*shade,col.b*shade)
+   colors.setXYZ(cursor,tint.r*shade,tint.g*shade,tint.b*shade)
    if(fiber){
     const up=s!==null&&vertical(d,t.i)
     fiber.setXY(cursor,(s===null?x:up?-z:s)+t.i*89,(s===null?y:up?s:z)+t.i*37)
-   }else Z.setX(cursor,t.h)
+   }else Z.setX(cursor,t.face?0:t.h)
    return cursor++
   }
   function triangle(i,j,k){
@@ -83,8 +136,9 @@ export function mosaicPreview(){
    if(!col){col=new T.Color(t.color);materialColors.set(t.color,col)}
    const bw=bevel(d,t)?d.bevel_width:0,k=1-2*bw/t.flat
    const bh=bw?d.bevel_height:0,start=cursor
+   const paint=colorAt&&continuous(d,t)
    if(face){
-    for(const p of face.points)vertex(p[0],p[1],p[2])
+    for(const p of face.points)vertex(p[0],p[1],p[2],1,null,paint?colorAt(p[2]):col)
     for(const f of face.triangles)triangle(start+f[0],start+f[1],start+f[2])
    }else{
     vertex(0,0,h)
@@ -109,7 +163,9 @@ export function mosaicPreview(){
     const next=(j+1)%n
     // Regular sides are indexed by face normal. Voronoi sides begin
     // at the vertex bearing that index.
-    if(shared(t)&&t.sides.includes(data.layout==='voronoi'?j:next))continue
+    const interior=sections&&t.sides.includes(data.layout==='voronoi'?j:next)
+    if(shared(t)&&interior)continue
+    const wrap=sections&&paint&&!interior
     const [x,y]=points[j],[u,v]=points[next]
     const dx=u-x,dy=v-y,len=fiber?Math.hypot(dx,dy):0
     for(let p=0;p<steps;p++){
@@ -118,8 +174,11 @@ export function mosaicPreview(){
      const z0=face?face.points[face.rim[j*steps+p]][2]:h
      const z1=face?face.points[face.rim[(j*steps+p+1)%face.rim.length]][2]:h
      const s=along+f*len,r=along+g*len
-     vertex(x0,y0,0,.64,s);vertex(x1,y1,0,.64,r)
-     vertex(x1,y1,z1-bh,1,r);vertex(x0,y0,z0-bh,1,s);quad()
+     // Carry the sampled rim colour down the outside of a printed
+     // section, keeping the side gradients aligned at every corner.
+     const c0=wrap?colorAt(z0):col,c1=wrap?colorAt(z1):col
+     vertex(x0,y0,0,.64,s,c0);vertex(x1,y1,0,.64,r,c1)
+     vertex(x1,y1,z1-bh,1,r,c1);vertex(x0,y0,z0-bh,1,s,c0);quad()
      if(bw){
       vertex(x0,y0,z0-bh,1.08,s);vertex(x1,y1,z1-bh,1.08,r)
       vertex(x1*k,y1*k,z1,1.08,r);vertex(x0*k,y0*k,z0,1.08,s);quad()
@@ -137,6 +196,13 @@ export function mosaicPreview(){
   offsets[parts.length]=at
   bins=bins.filter(Boolean)
   geometry.computeVertexNormals()
+  if(rims)for(const t of parts)if(continuous(d,t)){
+   const start=idx[offsets[t.i]]
+   for(let j=0;j<t.face.rim.length;j++){
+    rims(t,j,a)
+    geometry.attributes.normal.setXYZ(start+t.face.rim[j],a.x,a.y,a.z)
+   }
+  }
   for(const attribute of Object.values(geometry.attributes))attribute.needsUpdate=true
   geometry.index.needsUpdate=true
   geometry.boundingBox=box()

@@ -72,6 +72,25 @@ try{
    assert.ok(files['01 - Print plates/keys.stl'])
    const doc=validate(JSON.parse(strFromU8(files['90 - Edit in Studio/design.hex.json'])))
    assert.deepEqual(doc.tiles,tiny.tiles)
+   assert.equal(doc.refinePhoto,true)
+   // Read the STL back from the kit. Every sample in the printed grid
+   // must appear at the correct XY and height, including the seam rows.
+   const layout=sectionPlan(doc,resolve(doc))
+   for(const s of layout.sections){
+    const file=files['01 - Print plates/section-'+String(s.id).padStart(2,'0')+'.stl']
+    const view=new DataView(file.buffer,file.byteOffset,file.byteLength)
+    const {nx,ny,z}=sectionHeights(doc,s,layout),seen=new Uint8Array(z.length)
+    for(let k=84;k<file.length;k+=50){
+     if(view.getFloat32(k+8,true)<=0)continue
+     for(let j=k+12;j<=k+36;j+=12){
+      const x=(view.getFloat32(j,true)/s.w+.5)*nx,y=(view.getFloat32(j+4,true)/s.h+.5)*ny
+      if(Math.abs(x-Math.round(x))>1e-5||Math.abs(y-Math.round(y))>1e-5)continue
+      const id=Math.round(x)+Math.round(y)*(nx+1)
+      if(view.getFloat32(j+8,true)===z[id])seen[id]=1
+     }
+    }
+    assert.ok(seen.every(Boolean),'STL must contain the full refined section surface')
+   }
   }else assert.ok(files['joint-test.stl'])
   for(const [name,file] of Object.entries(files))if(name.endsWith('.stl')){
    const view=new DataView(file.buffer,file.byteOffset,file.byteLength)

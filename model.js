@@ -3,7 +3,7 @@ import {imageGeometry} from './image-geometry.js'
 import {photoSampler} from './photo-face.js'
 import {rimID} from './rim-id.js'
 import {printMark,resolvePrintJoints} from './print-marks.js'
-import {imageOf,imageSampler,maskSampler,detailSampler,validImage,cellValue,toneValue} from './heightmap.js'
+import {imageOf,imageSampler,accentSampler,mixValue,maskSampler,detailSampler,validImage,cellValue,toneValue} from './heightmap.js'
 import {inRange} from './free-field.js'
 import {tileBudget,isSection,sectionAddress} from './section-config.js'
 import {engravingProfile} from './engraving.js'
@@ -175,7 +175,7 @@ export function miniPrint(d){
 const designFields=new Set([
  ...buildFields,...Object.keys(limits),'schema_version','name','pattern','palette','fluted','numbers',
  'bevel_enabled','bevelPaused','tiles','increment','printSize','levels','layout','image','contrast','inverted','depthMix',
- 'subjectLift','background','curvature','sections','surfaceStep','heavyBacking'
+ 'subjectLift','background','refinePhoto','curvature','sections','surfaceStep','heavyBacking'
 ])
 // Old saved files assumed a fixed 6 mm cap. Only migrate at the file/storage boundary.
 export function restoreDesign(input){
@@ -228,6 +228,7 @@ export function validate(d){
  check(d.sections===undefined||image&&typeof d.sections==='boolean'&&(!d.sections||isSection(d)))
  check(d.heavyBacking===undefined||image&&typeof d.heavyBacking==='boolean')
  check(d.surfaceStep===undefined||image&&[1,2,4].includes(d.surfaceStep))
+ check(d.refinePhoto===undefined||image&&typeof d.refinePhoto==='boolean')
  check(d.depthMix===undefined||image&&Number.isInteger(d.depthMix)&&d.depthMix>=0&&d.depthMix<=100&&
   (d.depthMix===0||image.depth!==undefined))
  check(d.subjectLift===undefined||image?.mask&&Number.isInteger(d.subjectLift)&&d.subjectLift>=-100&&d.subjectLift<=100)
@@ -306,7 +307,17 @@ function sectionCells(d,image){
   const j=idx.get((p.q+offset[0])+','+(p.r+offset[1]))
   if(j!=null){p.sides.push(s);if(j>p.i)edges.push([p.i,j,s])}
  })
- const result={params,cells,edges}
+ // Match the custom section mesher's target spacing on the longest
+ // edge. Width alone is not an edge length for mixed or irregular grids.
+ let longest=0
+ for(const {shape} of cells){
+  let a=shape.points.at(-1)
+  for(const b of shape.points){
+   longest=Math.max(longest,(b[0]-a[0])**2+(b[1]-a[1])**2)
+   a=b
+  }
+ }
+ const result={params,cells,edges,longest:Math.sqrt(longest)}
  fieldsByTiles.set(tiles,result)
  return result
 }
@@ -314,21 +325,28 @@ function sectionCells(d,image){
 function resolveSections(d){
  const image=imageOf(d),cache=sectionCells(d,image),{cells,edges}=cache
  const {width,minimum,maximum,tiles}=d
- const planes=[...image.frame,image.w,image.h,image.pixels,image.depth,image.mask,image.detail]
+ const planes=[...image.frame,image.w,image.h,image.pixels,image.depth,image.mask,image.detail,d.refinePhoto]
  if(!cache.planes||planes.some((v,i)=>v!==cache.planes[i])){
-  const readers=[imageSampler(image),image.depth&&imageSampler(image,100),maskSampler(image),detailSampler(image)]
+  const readers=[imageSampler(image),image.depth&&imageSampler(image,100),maskSampler(image),detailSampler(image),d.refinePhoto?accentSampler(image):null]
   cache.values=readers.map(read=>read&&Float32Array.from(cells,p=>cellValue(read,p.x,p.y,p.shape.points)))
   cache.planes=planes
  }
- const [bright,depth,mask,detail]=cache.values
+ const [bright,depth,mask,detail,accent]=cache.values
  const bands=heightLevels(d),amount=(d.depthMix||0)/100
- const steps=Math.max(1,Math.min(24,Math.floor(Math.sqrt(32768/Math.max(1,tiles.length)))))
+ // Respect the requested print pitch up to a bounded preview mesh. A
+ // shared fan has four triangles per square per subdivision squared.
+ const target=Math.ceil(cache.longest*width/(d.surfaceStep||2)-1e-5)
+ const limit=Math.floor(Math.sqrt(65536/Math.max(1,tiles.length)))
+ const steps=d.refinePhoto?Math.max(1,Math.min(24,target,limit)):
+  Math.max(1,Math.min(24,Math.floor(Math.sqrt(32768/Math.max(1,tiles.length)))))
  const surface=d.curvature?photoSampler(d,image,steps):null
  const pal=palettes[d.palette],colors=new Array(512)
  const forms=new Map()
  const parts=cells.map(({shape,x,y,i,sides})=>{
   const tile=tiles[i]
-  const tone=toneValue(d,amount?bright[i]*(1-amount)+depth[i]*amount:bright[i],mask?.[i],detail?.[i])
+  const signal=accent?mixValue(bright[i],depth[i],d.depthMix,accent[i]):
+   amount?bright[i]*(1-amount)+depth[i]*amount:bright[i]
+  const tone=toneValue(d,signal,mask?.[i],detail?.[i])
   let h=minimum+(maximum-minimum)*tone
   if(d.increment)h=bands[clamp(Math.round((h-minimum)/d.increment+1e-10),0,bands.length-1)]
   else if(bands.length)h=bands[Math.round(tone*(bands.length-1))]
@@ -350,7 +368,7 @@ export function resolve(d){
  if(isSection(d))return resolveSections(d)
  const bands=heightLevels(d)
  const image=d.pattern==='Image'&&imageOf(d)
- const read=image&&imageSampler(image,d.depthMix)
+ const read=image&&imageSampler(image,d.depthMix,d.refinePhoto)
  const mask=image&&maskSampler(image)
  const detail=image&&detailSampler(image)
  const surface=image&&deepPrint(d)&&d.curvature?photoSampler(d,image):null

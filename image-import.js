@@ -119,7 +119,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  let depth,task,mode='brightness',stage,failed=false
  let layers={},adjust={},exact,cachedCrop,frameId,adaptive
  const share=()=>mode==='depth'?100:mode==='blend'?+mix.value:0
- const tone=()=>({...adjust,depthMix:share(),contrast:+contrast.value,inverted:invert.checked})
+ const tone=()=>({...adjust,refinePhoto:true,depthMix:share(),contrast:+contrast.value,inverted:invert.checked})
  const cropId=()=>[crop.x,crop.y,crop.w,crop.h].join('/')
  // Adaptive site density depends on the light crop alone. Reuse the
  // packed polygons when depth or local edits change the other planes.
@@ -190,7 +190,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   $('mixText').textContent=mix.value+'%'
   status.setAttribute('aria-busy',String(!!task))
   status.textContent=task?stageText(stage)+' Select Brightness to cancel.':failed?depthError:
-   !depth?depthHint:mode==='blend'?mix.value+'% depth · '+(100-mix.value)+'% brightness':
+   !depth?depthHint:mode==='blend'?mix.value+'% depth · Fine detail from brightness':
    mode==='depth'?(invert.checked?'Farther':'Nearer')+' surfaces rise. Depth is estimated from the photo.':
    invert.checked?'Darker areas rise, including shadows.':'Lighter areas rise, including reflections and highlights.'
   $('imageAdaptive').hidden=layout.value!=='adaptive'
@@ -246,7 +246,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   const lookup=result.lookup
   function light(i,weight){
    const j=4*i
-   return Math.round(255*toneValue(settings,mixValue(values[j],values[j+1],weight),values[j+2],values[j+3]))
+   return Math.round(255*toneValue(settings,mixValue(values[j],values[j+1],weight,result.faces.accents?.[i]),values[j+2],values[j+3]))
   }
   function paint(c,scale,weight,lines){
    if(owner){

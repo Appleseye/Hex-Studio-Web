@@ -1,11 +1,13 @@
 import {imageSampler,maskSampler,detailSampler,toneValue,pixelTone} from './heightmap.js'
+import {soften} from './photo-filter.js'
 
-// Changing the tile width, height or curvature reuses the same image data.
-// Keep one filtered raster per source, invalidating edited planes in place.
+// Keep one filtered raster per source. A section's physical sample spacing
+// matters, but changing its height range or palette reuses this field.
 const filtered=new WeakMap()
 function cachedField(d,image,count,steps){
  const key=[image.w,image.h,...image.frame,image.pixels,image.depth,image.mask,image.detail,
-  d.depthMix,d.contrast,d.inverted,d.subjectLift,d.background,count,steps]
+  d.depthMix,d.contrast,d.inverted,d.subjectLift,d.background,count,steps,d.refinePhoto,
+  d.sections&&d.width,d.sections&&d.surfaceStep]
  const old=filtered.get(image)
  if(old&&key.every((v,i)=>v===old.key[i]))return old.read
  const read=field(d,image,count,steps)
@@ -16,9 +18,21 @@ function cachedField(d,image,count,steps){
 // Filter the photograph once in its own frame. A separate blur inside each
 // polygon would leave a crease at every seam, especially in mixed tilings.
 function field(d,image,count,steps){
- const {w,h,frame:[left,top,width,height]}=image
- if(w<=3&&h<=3)return sectionField(d,image)
+ const {w,h,frame:[,,width,height]}=image
+ if(w<=3&&h<=3)return directField(d,image)
  const tone=pixelTone(image,d)
+ if(d.refinePhoto){
+  // The same filtered field feeds the studio, square plate grids and
+  // polygon meshes. Never restart the filter at tile or plate boundaries.
+  const values=new Float32Array(w*h)
+  for(let i=0;i<values.length;i++)values[i]=tone(i)
+  const pitch=(d.surfaceStep||2)/d.width
+  const facePitch=Math.sqrt(w*h/count)/steps
+  const rx=d.sections?pitch*w/width:facePitch,ry=d.sections?pitch*h/height:facePitch
+  const radius=n=>Math.max(1,.55*n)
+  soften(values,w,h,radius(rx),radius(ry),2)
+  return interpolator(image,w,h,values)
+ }
  // Average fine detail below the mesh pitch before interpolating. Use
  // pixel centres, with the same +Y convention as the height controls.
  const pitch=Math.max(1,Math.sqrt(w*h/count)/(1.4*steps))
@@ -34,6 +48,10 @@ function field(d,image,count,steps){
   }
  }
  for(let i=0;i<samples.length;i++)samples[i]/=weights[i]
+ return interpolator(image,cols,rows,samples)
+}
+
+function interpolator({frame:[left,top,width,height]},cols,rows,samples){
  // Cubic B-spline weights are non-negative and sum to one. Even sharp
  // brush marks cannot overshoot the selected height range.
  function spline(a,b,c,d,t){
@@ -105,6 +123,9 @@ export function photoSampler(d,image,subdivisions){
 // Keep the full edited height map available independently of cell count.
 // Sample at exact image coordinates, including on both sides of a print seam.
 export function sectionField(d,image){
- const read=imageSampler(image,d.depthMix),mask=maskSampler(image),detail=detailSampler(image)
+ return d.refinePhoto?cachedField(d,image,1,1):directField(d,image)
+}
+function directField(d,image){
+ const read=imageSampler(image,d.depthMix,d.refinePhoto),mask=maskSampler(image),detail=detailSampler(image)
  return (x,y)=>toneValue(d,read(x,y),mask?.(x,y),detail?.(x,y))
 }

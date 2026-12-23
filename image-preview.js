@@ -1,7 +1,7 @@
 import {imageDesign,extent} from './image-design.js'
 import {imageGeometry} from './image-geometry.js'
 import {packField} from './free-field.js'
-import {imageOf,imageSampler,maskSampler,detailSampler,cellValue} from './heightmap.js'
+import {imageOf,imageSampler,maskSampler,detailSampler,accentSampler,cellValue} from './heightmap.js'
 
 // One ID per preview pixel. Rasterize the convex outlines in the worker
 // once, then recolor on the main thread without retracing thousands of
@@ -48,6 +48,7 @@ export function imagePreview(d,{raster,options,resolution=768,reuse}){
  const n=doc.tiles.length
  const dense=n>768?ownership(bounds,Math.max(384,Math.min(1024,Math.round(resolution)))):null
  const values=new Float32Array(n*4),paths=dense?null:[]
+ const accent=accentSampler(image),accents=accent?new Float32Array(n):null
  for(let i=0;i<n;i++){
   const tile=doc.tiles[i],[x,y]=center(tile)
   const {points}=shape(tile)
@@ -55,10 +56,12 @@ export function imagePreview(d,{raster,options,resolution=768,reuse}){
   values[4*i+1]=depth?cellValue(depth,x,y,points):0
   values[4*i+2]=mask?cellValue(mask,x,y,points):0
   values[4*i+3]=detail?cellValue(detail,x,y,points):128/255
+  if(accent)accents[i]=cellValue(accent,x,y,points)
   if(dense)dense.fill(i+1,x,y,points)
   else paths.push(points.map(([a,b])=>[a+x,b+y]))
  }
  const owner=dense?.owner,transfer=[values.buffer]
+ if(accents)transfer.push(accents.buffer)
  if(owner){
   // Keep the outline flag in the spare high bit. Draw subtle borders
   // without washing out small cells when zoomed out.
@@ -71,5 +74,5 @@ export function imagePreview(d,{raster,options,resolution=768,reuse}){
  if(owner)transfer.push(owner.pixels.buffer)
  const geometry=reuse?.geometry??(doc.relief?.field&&n>=400?packField(doc.relief,doc.tiles):undefined)
  if(geometry)transfer.push(geometry.buffer)
- return {doc,faces:{values,bounds,paths,owner,geometry},transfer}
+ return {doc,faces:{values,accents,bounds,paths,owner,geometry},transfer}
 }

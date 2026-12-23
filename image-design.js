@@ -132,7 +132,7 @@ export function imageDesign(current,raster,{layout=layoutId(current),count=256,b
  const adaptive=layout==='adaptive',same=layout===layoutId(current)
  // Keep build settings and compatible palettes without importing study
  // overrides, legacy sizing or a previous image's points.
- const d={...current,pattern:'Image',name:'Image relief',step:0,contrast,inverted,tiles:[]}
+ const d={...current,pattern:'Image',name:'Image relief',step:0,contrast,inverted,refinePhoto:true,tiles:[]}
  if(sections)Object.assign(d,{sections:true,surfaceStep:2,curvature:100,bevel_enabled:false,minimum:12.7,maximum:25.4})
  else{delete d.curvature;delete d.sections;delete d.surfaceStep}
  for(const k of ['layout','relief','image','seed','irregularity','increment','levels','printSize','subjectLift','background'])delete d[k]

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
-import {Ray,Vector3} from 'three'
+import {Color,Ray,Vector3} from 'three'
 import {gallery} from './gallery.js'
-import {resolve,key} from './model.js'
+import {resolve,key,blend,palettes} from './model.js'
 import {families} from './periodic.js'
 import {imageDesign} from './image-design.js'
 import {encodePixels} from './heightmap.js'
 import {tileBrush} from './grid.js'
-import {mosaicPreview} from './mosaic-preview.js'
+import {mosaicPreview,photoRims} from './mosaic-preview.js'
+import {previewGeometry,shadeTriangles} from './scene.js'
 
 const raster={w:18,h:18,pixels:encodePixels(Uint8Array.from({length:324},(_,i)=>i%211))}
 const preview=mosaicPreview(),cast=new Ray(new Vector3(),new Vector3(0,0,-1))
@@ -35,11 +36,34 @@ for(const layout of layouts){
   assert.equal(preview.hit(cast),key(t),layout)
  }
  const idx=g.index.array,pos=g.attributes.position,segments=[]
+ const normals=g.attributes.normal,colors=g.attributes.color,seams=new Map()
+ let shared=0
+ for(let v=0;v<pos.count;v++){
+  if(pos.getZ(v)===0||normals.getZ(v)<=0)continue
+  const xyz=code(pos.getX(v),pos.getY(v))
+  const previous=seams.get(xyz)
+  if(previous!==undefined){
+   const n=new Vector3().fromBufferAttribute(normals,v)
+   assert.ok(n.distanceTo(new Vector3().fromBufferAttribute(normals,previous))<1e-6,layout+' normal seam')
+   shared++
+  }else seams.set(xyz,v)
+  const height=(pos.getZ(v)-d.minimum)/(d.maximum-d.minimum)
+  const wanted=new Color(blend(palettes[d.palette],height))
+  const actual=new Color().fromBufferAttribute(colors,v)
+  assert.ok(Math.max(...wanted.toArray().map((x,i)=>Math.abs(x-actual.toArray()[i])))<.015,layout+' palette')
+  assert.equal(g.attributes.tileZ.getX(v),0)
+ }
+ assert.ok(shared>0,layout+' shared top samples')
  for(let i=0;i<idx.length;i+=3){
   const a=idx[i],b=idx[i+1],c=idx[i+2]
   if(pos.getZ(a)!==0||pos.getZ(b)!==0||pos.getZ(c)===0)continue
   // One triangle per edge has both vertices on the bottom plane.
   assert.ok(g.attributes.normal.getZ(a)<.0001)
+  const top=seams.get(code(pos.getX(c),pos.getY(c)))
+  for(let k=0;k<3;k++){
+   assert.ok(Math.abs(colors.array[top*3+k]-colors.array[c*3+k])<.0001,layout+' outside rim')
+   assert.ok(Math.abs(colors.array[b*3+k]-.64*colors.array[c*3+k])<.0001,layout+' outside gradient')
+  }
   segments.push([pos.getX(a),pos.getY(a),pos.getX(b),pos.getY(b)])
  }
  assert.equal(segments.length,walls.size*steps,layout)
@@ -52,17 +76,40 @@ for(const layout of layouts){
 }
 const doc=imageDesign(base,raster,{layout:'hex',count:8,sections:true})
 const data=resolve(doc),g=preview.update(doc,data)
+// The individual preview keeps detailed backs and keys. Top normals and
+// colours must nevertheless match the batched path at the same samples.
+const rims=photoRims(doc,data.parts)
+const tile=data.parts[0],single=previewGeometry(doc,tile.h,tile)
+single.computeVertexNormals()
+shadeTriangles(single,tile,doc,rims)
+for(let i=0;i<tile.face.triangles.length*3;i++){
+ const v=g.index.getX(i)
+ const n=new Vector3().fromBufferAttribute(single.attributes.normal,i)
+ assert.ok(n.distanceTo(new Vector3().fromBufferAttribute(g.attributes.normal,v))<.0001)
+ const c=new Color().fromBufferAttribute(single.attributes.color,i).multiply(new Color(tile.color))
+ assert.ok(c.toArray().every((x,j)=>Math.abs(x-g.attributes.color.array[v*3+j])<.015))
+}
+assert.equal(photoRims({...doc,curvature:80},data.parts),undefined)
+assert.equal(photoRims({...doc,bevel_enabled:true,bevel_width:1,bevel_height:.5},data.parts),undefined)
+assert.equal(photoRims(doc,data.parts.map(t=>({...t,height:15}))),undefined)
+single.dispose()
 assert.equal(preview.update(doc,data),g)
 const a=preview.selected(new Set([key(data.parts[0])]))
 assert.equal(a.geometry.attributes.position.count,2*data.parts[0].face.rim.length)
 a.geometry.dispose();a.material.dispose()
 for(const d of [{...doc,curvature:0},{...doc,tiles:doc.tiles.map((t,i)=>i?t:{...t,height:16})},
  {...doc,wood:'Walnut'},{...doc,bevel_enabled:true,bevel_width:.5,bevel_height:.8},
+ {...doc,palette:'Chalk'},{...doc,sections:false,curvature:100},
  {...doc,sections:false,curvature:50},{...doc,sections:false,curvature:0}]){
  const data=resolve(d),g=preview.update(d,data)
  assert.equal(!!g.attributes.fiber,!!d.wood)
  assert.ok(g.attributes.position.array.every(Number.isFinite))
  assert.ok(g.index.array.every(n=>n<g.attributes.position.count))
+ if(!d.sections||d.palette==='Chalk'){
+  const t=data.parts[0],col=new Color(t.color)
+  const v=d.sections?0:g.index.getX(3*((t.face?.triangles.length??t.n)+t.n)+2)
+  assert.ok(col.toArray().every((x,i)=>Math.abs(x-g.attributes.color.array[v*3+i])<.0001))
+ }
  for(const t of data.parts){
   cast.origin.set(t.x,t.y,250)
   assert.equal(preview.hit(cast),key(t))

@@ -1,4 +1,5 @@
 import {imageOf,encodePixels,toneValue,mixValue} from './heightmap.js'
+import {localLight} from './photo-filter.js'
 import {clamp,key} from './model.js'
 import {brushStroke} from './photo-brush.js'
 import {subjectMask} from './subject-mask.js'
@@ -56,6 +57,7 @@ export function photoEditor(){
   const [x0,y0,x1,y1]=dirty
   dirty=null
   const heights=selection?null:previewHeights
+  const accent=heights&&options.refinePhoto&&options.depthMix>0&&options.depthMix<100?localLight(image):null
   for(let y=y0;y<y1;y++)for(let i=y*w+x0;i<y*w+x1;i++){
    const p=i*4,a=mask?mask[i]/255:0
    if(selection){
@@ -64,7 +66,7 @@ export function photoEditor(){
     out[p+1]=v*(1-.27*a)+74*a+5
     out[p+2]=v*(1-.27*a)+56*a+9
    }else{
-    const f=mixValue(light[i]/255,depth?depth[i]/255:0,options.depthMix)
+    const f=mixValue(light[i]/255,depth?depth[i]/255:0,options.depthMix,accent?accent.charCodeAt(i)/255:undefined)
     heights[i]=toneValue(options,f,a,detail?detail[i]/255:undefined)
    }
    out[p+3]=255

@@ -90,7 +90,9 @@ export function surfaceShader(shader,mode,height,batched=false){
   vec3 eye=(finishPoint-roomCenter)/roomRadius;
   float offset=dot(eye,ray);
   vec3 probe=normalize(eye+ray*(sqrt(max(0.,1.96-dot(eye,eye)+offset*offset))-offset));
-  float mask=${batched?'1.':'clamp(vColor.r,0.,1.)'};
+  // Curved photos print rim down. Their visible caps have varying palette
+  // tints, not the cavity/engraving mask used on the underside.
+  float mask=${batched?'1.':'(faceZ==0. && worldN.z>0.)?1.:clamp(vColor.r,0.,1.)'};
   vec3 base=outgoingLight;
   vec3 tint=max(diffuseColor.rgb,vec3(.0001));
   float broad=softBand(dot(probe,normalize(vec3(.54,-.75,.39)))-.5,.07,.35);
@@ -104,7 +106,7 @@ export function surfaceShader(shader,mode,height,batched=false){
    float layer=(.105-.40*seam+.12*sin(6.283185*z))*visible;
    float path=dot(mm.xy,vec2(.7071,.7071))/.42;
    float tracks=cos(6.283185*path)*(1.-smoothstep(.25,.7,fwidth(path)));
-   bool bed=worldN.z>.999 && abs(mm.z-faceZ)<.01;
+   bool bed=(faceZ==0.?worldN.z<-.999:worldN.z>.999) && abs(mm.z-faceZ)<.01;
    if(bed&&surfaceMode==1){
     vec3 refl=room(probe,.23);
     outgoingLight=base*(.89+.04*tracks)+mask*(.064+.05*fres+.014*tracks)*refl;

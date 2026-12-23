@@ -1,5 +1,6 @@
 // Brightness, relative depth (near = high), subject coverage (white =
 // selected) and local sculpting share a frame in layout units, with +Y up.
+import {localLight} from './photo-filter.js'
 export const imageEdge=384
 export const imageOf=d=>d.image??d.relief?.image
 const fields=new WeakMap()
@@ -25,15 +26,21 @@ export function validImage(value){
 }
 // Blend before contrast, inversion and height quantization. This also works
 // on the mean of each plane for the same tile footprint in the import dialog.
-export const mixValue=(brightness,depth,mix=0)=>mix===0?brightness:mix===100?depth:brightness+(depth-brightness)*mix/100
+export function mixValue(brightness,depth,mix=0,accent=128/255){
+ if(mix===0)return brightness
+ if(mix===100)return depth
+ const weight=mix/100
+ return brightness+(depth-brightness)*mix/100+2*weight*(1-weight)*(accent-128/255)
+}
 
 // Access an existing pixel directly. Filtering a crop one pixel at a
 // time needs no coordinate conversion or neighboring pixel lookups.
 export function pixelTone(image,d){
  const light=decoded(image,'pixels')
  const depth=d.depthMix&&decoded(image,'depth')
+ const accent=d.refinePhoto&&depth&&d.depthMix!==100?localLight(image):null
  const mask=image.mask&&decoded(image,'mask'),detail=image.detail&&decoded(image,'detail')
- return i=>toneValue(d,mixValue(light.charCodeAt(i)/255,depth?depth.charCodeAt(i)/255:0,d.depthMix),
+ return i=>toneValue(d,mixValue(light.charCodeAt(i)/255,depth?depth.charCodeAt(i)/255:0,d.depthMix,accent?accent.charCodeAt(i)/255:undefined),
   mask?mask.charCodeAt(i)/255:0,detail?detail.charCodeAt(i)/255:128/255)
 }
 
@@ -49,8 +56,13 @@ function decoded(image,name){
  }
  return planes[name].bytes
 }
-export function imageSampler(image,mix=0){
- return sampler(image,decoded(image,'pixels'),mix&&decoded(image,'depth'),mix)
+export function imageSampler(image,mix=0,refine=false){
+ const accent=refine&&mix>0&&mix<100?localLight(image):null
+ return sampler(image,decoded(image,'pixels'),mix&&decoded(image,'depth'),mix,accent)
+}
+export function accentSampler(image){
+ const bytes=localLight(image)
+ if(bytes)return sampler(image,bytes)
 }
 export function maskSampler(image){
  if(image?.mask)return sampler(image,decoded(image,'mask'))
@@ -58,7 +70,7 @@ export function maskSampler(image){
 export function detailSampler(image){
  if(image?.detail)return sampler(image,decoded(image,'detail'))
 }
-function sampler(image,light,depth,mix=0){
+function sampler(image,light,depth,mix=0,accent){
  const {w,h,frame:[left,top,width,height]}=image
  return (x,y)=>{
   const u=Math.max(0,Math.min(w-1,(x-left)*w/width-.5))
@@ -69,7 +81,7 @@ function sampler(image,light,depth,mix=0){
    (bytes.charCodeAt(bottomRow+i)*(1-a)+bytes.charCodeAt(bottomRow+next)*a)*b)/255
   if(mix===0)return sample(light)
   if(mix===100)return sample(depth)
-  return mixValue(sample(light),sample(depth),mix)
+  return mixValue(sample(light),sample(depth),mix,accent?sample(accent):undefined)
  }
 }
 // Integrate over a fan of triangles with three weighted sample positions

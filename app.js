@@ -545,7 +545,7 @@ function renderStudies(){
  }
 }
 $('new').onclick=()=>{
- const {image,contrast,inverted,depthMix,subjectLift,background,curvature,sections,surfaceStep,heavyBacking,...blank}=d
+ const {image,contrast,inverted,depthMix,subjectLift,background,refinePhoto,curvature,sections,surfaceStep,heavyBacking,...blank}=d
  blank.width=Math.max(1,blank.width)
  if(d.relief)blank.relief=freeRelief(d.relief.image?'Ridge':d.relief.source,d.relief.bias,d.relief.seed,d.relief.regularity)
  if(d.pattern==='Image')blank.pattern=d.relief?'Terrain':'Ripple'
@@ -816,6 +816,7 @@ $('importImage').onclick=()=>{cancelDepth();syncSource(imageOf(d));photo.open()}
 $('openImage').onclick=()=>{$('saveDialog').close();$('importImage').click()}
 $('invertHeights').onchange=()=>changeDesign('inverted',$('invertHeights').checked)
 field('mixField','depthMix','Depth share',1,'%')
+$('refinePhoto').onchange=e=>changeDesign('refinePhoto',e.target.checked)
 field('subjectSliders','subjectLift','Subject lift',1,'%')
 field('subjectSliders','background','Background depth',1,'%')
 function editCrop(kind){
@@ -855,11 +856,13 @@ function syncSource(image){
  if(mode==='blend'&&d.depthMix>0&&d.depthMix<100)lastMix=d.depthMix
  highlight('heightSources','source',mode)
  $('mixField').hidden=mode!=='blend'||!!depthJob
+ $('refinePhoto').checked=!!d.refinePhoto
+ $('refineRow').hidden=$('refineHint').hidden=mode!=='blend'&&!(deepPrint(d)&&d.curvature)
  const note=$('sourceNote')
  note.setAttribute('aria-busy',String(!!depthJob))
  note.textContent=depthJob?stageText(depthJob.stage)+' Select Brightness to cancel.':
   image===depthFailure?depthError:!image.depth?depthHint+' Uses the saved grayscale crop.':
-  mode==='blend'?lastMix+'% depth · '+(100-lastMix)+'% brightness':
+  mode==='blend'?lastMix+'% depth · '+(d.refinePhoto?'Fine detail from brightness':(100-lastMix)+'% brightness'):
   mode==='depth'?(d.inverted?'Farther':'Nearer')+' surfaces rise. Depth is estimated.':
   d.inverted?'Darker areas rise.':'Lighter areas rise.'
 }
@@ -1110,7 +1113,7 @@ function solidControls(){
   }
   step.value=String(d.surfaceStep??2)
   step.disabled=!d.curvature
-  $('surfaceHelp').textContent=d.curvature?'Target sample spacing for export. Finer detail makes larger files.':'Turn on curved faces for detail within tiles.'
+  $('surfaceHelp').textContent=d.curvature?'Finer spacing captures more detail and increases STL size. The preview may use fewer samples.':'Turn on curved faces for detail within tiles.'
  }else $('sectionNote').textContent='Fuse neighboring tiles into larger pieces sized for your printer.'
  const alert=$('printAlert')
  const warning=print&&checks().printWarning
@@ -1523,7 +1526,7 @@ function requestDetails(){
 // Keep older fixed-size kits reproducible until the user changes the geometry.
 const legacySize=doc=>doc.printSize==='original'||doc.printSize==='compact'
 let savedDoc,savedGeometry
-const finishOnly=new Set(['wood','stain','strength','sheen','lightRig','name','surfaceStep','heavyBacking'])
+const finishOnly=new Set(['wood','stain','strength','sheen','lightRig','name','heavyBacking'])
 function refresh(reset=false,changed,sized){
  stopPreview()
  fitNote()
