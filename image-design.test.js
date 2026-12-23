@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import {gallery} from './gallery.js'
 import {layoutId,designJSON} from './settings.js'
-import {imageDesign} from './image-design.js'
+import {imageDesign,extent} from './image-design.js'
+import {imagePreview} from './image-preview.js'
+import {sectionLimit} from './section-config.js'
 import {imageSampler,imageOf,encodePixels,validImage} from './heightmap.js'
 import {validate,restoreDesign,resolve,key} from './model.js'
 import {inspectDesign} from './checks.js'
@@ -57,6 +59,40 @@ for(const side of [4,5,10,16,31]){
  const square=imageDesign(current,bands,{layout:'square',count:side**2})
  for(const axis of ['q','r'])assert.equal(new Set(square.tiles.map(t=>t[axis])).size,side)
 }
+// A square 24-inch print covers the entire crop. A half-pixel boundary
+// in the import preview must not drop alternating scan lines or edges.
+const options={layout:'square',count:sectionLimit,sections:true}
+const large=imagePreview(current,{raster:bands,options,resolution:810})
+assert.equal(large.doc.tiles.length,32400)
+assert.ok(Math.abs(large.doc.width*180-609.6)<1e-8)
+assert.equal(large.doc.curvature,100)
+assert.equal(large.doc.bevel_enabled,false)
+assert.ok(large.faces.owner.pixels.every(id=>id>0&&(id&32767)<=sectionLimit))
+assert.equal(new Set(large.faces.owner.pixels.map(id=>id&32767)).size,sectionLimit)
+assert.equal(restore(large.doc).tiles.length,sectionLimit)
+assert.throws(()=>imageDesign(current,ramp,{...options,count:sectionLimit+1}))
+assert.throws(()=>imageDesign({...current,method:'cnc'},ramp,options))
+for(const layout of layouts){
+ const doc=imageDesign(current,ramp,{...options,layout,count:2116,size:[609.6,609.6]})
+ const {left,right,top,bottom}=extent(doc)
+ assert.equal(doc.tiles.length,2116)
+ assert.equal(layoutId(doc),layout)
+ assert.ok(Math.abs(doc.width*Math.max(right-left,top-bottom)-609.6)<1e-8)
+}
+for(const size of [[609.6,457.2],[450,600],[600,450]]){
+ const photo=imageDesign(current,ramp,{...options,size,count:2700})
+ const {left,right,top,bottom}=extent(photo)
+ assert.equal(photo.tiles.length,(right-left)*(top-bottom))
+ assert.ok(Math.abs((right-left)*photo.width-size[0])<1e-8)
+ assert.ok(Math.abs((top-bottom)*photo.width-size[1])<1e-8)
+}
+for(const size of [[0,24],[24,1],[200,NaN],[-2,-4]])assert.throws(()=>imageDesign(current,ramp,{...options,size}))
+const adaptive={layout:'adaptive',count:400},preview=imagePreview(current,{raster:bands,options:adaptive})
+const reuse=structuredClone({geometry:preview.faces.geometry,tiles:preview.doc.tiles,frame:imageOf(preview.doc).frame},{transfer:preview.transfer})
+const edit={raster:{...bands,depth:bands.pixels},options:{...adaptive,depthMix:50}}
+const revisited=imagePreview(current,{...edit,reuse}),uncached=imagePreview(current,edit)
+assert.deepEqual(revisited.doc,uncached.doc)
+assert.deepEqual(revisited.faces,uncached.faces)
 const d=imageDesign(current,bands,{layout:'adaptive',count:400})
 const points=resolve(d).parts
 assert.ok(points.filter(p=>p.x>0).length>points.length*.55)

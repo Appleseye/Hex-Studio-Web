@@ -9,6 +9,7 @@ const id=(q,r)=>Math.abs(q)<1024?q+2048*r:q+','+r
 // Detail points inherit an address from the parent, one row band per child.
 // The scatter's hidden boundary points occupy the rows just above 200.
 export const tileLimit=2048
+export const sectionLimit=32400
 const firstBand=1000,band=401
 // Extend the sequence without changing any point in a saved stroke.
 const detailCounts=[0,1,2,3,5,8,12,18,26,39,58,87,130]
@@ -32,7 +33,7 @@ export function validField({field,source,bias,seed,paint,base,regularity,image,.
     !Array.isArray(paint)||paint.length>12000)return false
  if(base!==undefined){
   if(!base||Object.keys(base).some(k=>!['bias','paint','tiles'].includes(k))||
-     !Array.isArray(base.tiles)||base.tiles.length>tileLimit)return false
+     !Array.isArray(base.tiles)||base.tiles.length>(image?sectionLimit:tileLimit))return false
   const start={field,source,bias:base.bias,seed,paint:base.paint,regularity,image}
   if(!validField(start))return false
   const basis=freeField(start),ids=new Set()
@@ -94,9 +95,76 @@ function surface(source,far){
  }
 }
 const fields=new WeakMap()
+const solved=new WeakMap()
 export function freeField(relief){
  if(!fields.has(relief))fields.set(relief,generate(relief))
  return fields.get(relief)
+}
+
+// Undo, trim and sculpting can replace the relief object without moving a
+// single site. Density edits move only a bounded region. This optimization
+// never crosses a seed, bias, regularity, light crop or frame change.
+export function reuseField(next,previous){
+ if(!next?.image||next.field!==3||!fields.has(previous)||fields.has(next))return
+ if(['field','source','bias','seed','regularity'].some(k=>next[k]!==previous[k]))return
+ const a=next.image,b=previous.image
+ if(!b||a.pixels!==b.pixels||a.w!==b.w||a.h!==b.h||a.frame.some((v,i)=>v!==b.frame[i]))return
+ const changed=new Map(previous.paint.map(m=>[id(m[0],m[1]),m]))
+ for(const m of next.paint){
+  const key=id(m[0],m[1])
+  if(changed.get(key)?.[2]===m[2])changed.delete(key)
+  else changed.set(key,m)
+ }
+ if(!changed.size){
+  fields.set(next,fields.get(previous))
+  return
+ }
+ const prior=solved.get(fields.get(previous))
+ if(!prior?.bodies.size)return
+ let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity
+ const cloud=scatter()
+ for(const [q,r] of changed.values()){
+  const [x,y]=cloud.point(q,r)
+  left=Math.min(left,x);right=Math.max(right,x)
+  top=Math.max(top,y);bottom=Math.min(bottom,y)
+ }
+ // Each of two relaxation passes and the final polygon consult sites
+ // within twice the coverage radius. Include both centers' motion at
+ // each step, plus room for child scatter and initial seed jitter.
+ const margin=3*(2*fieldReach(3)+.4)+1
+ left-=margin;right+=margin;top+=margin;bottom-=margin
+ const current=solved.get(freeField(next))
+ for(const [k,p] of prior.centers){
+  if(!p[2]||p.x>=left&&p.x<=right&&p.y>=bottom&&p.y<=top)continue
+  current.centers.set(k,p)
+  if(prior.faces[k]){
+   current.faces[k]=prior.faces[k]
+   current.bodies.add(k)
+  }
+ }
+}
+
+// During import the worker already solved the adaptive polygons. Send
+// their exact double-precision vertices, neighboring addresses and edge
+// normals once. The packed geometry lives outside the editable design.
+export function packField(relief,tiles){
+ const field=freeField(relief)
+ let length=0
+ for(const t of tiles)length+=3+7*field.faces[field.index(t)].n
+ const data=new Float64Array(length)
+ let k=0
+ for(const t of tiles){
+  const [x,y]=field.position(t)
+  const {n,points,edges}=field.faces[field.index(t)]
+  data[k++]=x;data[k++]=y;data[k++]=n
+  for(let i=0;i<n;i++){
+   const {offset,nx,ny,d}=edges[i]
+   data[k++]=points[i][0];data[k++]=points[i][1]
+   data[k++]=offset[0];data[k++]=offset[1]
+   data[k++]=nx;data[k++]=ny;data[k++]=d
+  }
+ }
+ return data
 }
 function generate({source,bias,seed,paint,field,regularity,image}){
  const legacy=field===1
@@ -114,6 +182,32 @@ function generate({source,bias,seed,paint,field,regularity,image}){
  const far=cloud&&((x,y)=>.5+.64*warp(x/4,y/4,9571)+.34*warp(x/1.7,y/1.7,4711))
  const height=image?imageSampler(image):surface(terrains[source],far),centers=new Map(),faces=Object.create(null)
  const bodies=new Set()
+ // Seed only the immutable relief instance that came back from the worker.
+ // Further density edits create new fields and follow the normal solver.
+ function hydrate(tiles,data){
+  let k=0
+  for(const {q,r} of tiles){
+   const x=data[k++],y=data[k++],n=data[k++]
+   raw(q,r)[2]={q,r,x,y,active:true}
+   const points=[],offsets=[],edges=[]
+   let flat=Infinity
+   for(let i=0;i<n;i++){
+    points.push([data[k++],data[k++]])
+    offsets.push([data[k++],data[k++]])
+    const nx=data[k++],ny=data[k++],d=data[k++]
+    edges.push({nx,ny,d,offset:offsets[i]})
+    flat=Math.min(flat,d)
+   }
+   for(let i=0;i<n;i++){
+    const [a,b]=points[i],[u,v]=points[(i+1)%n]
+    edges[i].mid=[(a+u)/2,(b+v)/2]
+    edges[i].len=Math.hypot(a-u,b-v)
+   }
+   const key=id(q,r)
+   faces[key]={n,start:0,points,edges,flat,offsets}
+   bodies.add(key)
+  }
+ }
  function automatic(q,r,x,y){
   const gradient=bias?Math.hypot(height(x+.35,y)-height(x-.35,y),height(x,y+.35)-height(x,y-.35)):0
   const detail=Math.min(1,gradient*2.9)
@@ -209,7 +303,7 @@ function generate({source,bias,seed,paint,field,regularity,image}){
    py=y+.68*warp(x/3,y/3,seed^32997)+amplitude*jy
   }
   point={q:q||0,r:r||0,x:px,y:py,active}
-  if(centers.size>=65536)centers.clear()
+  if(centers.size>=(image?131072:65536))centers.clear()
   centers.set(k,point)
   return point
  }
@@ -352,7 +446,7 @@ function generate({source,bias,seed,paint,field,regularity,image}){
  function index(t){
   const k=id(t.q,t.r)
   if(!faces[k]){
-   if(bodies.size>=24576){
+   if(bodies.size>=(image?sectionLimit+4096:24576)){
     const first=bodies.keys().next().value
     delete faces[first];bodies.delete(first)
    }
@@ -394,7 +488,9 @@ function generate({source,bias,seed,paint,field,regularity,image}){
  }
  const fixed=({q,r})=>{const p=raw(q,r);return [p.x,p.y]}
  const unrelaxed=(x,y,w,visit)=>scan(x,y,w,w,({q,r})=>visit({q,r}),false,0,true)
- return {dynamic:true,faces,index,position,enabled,nearby,hit,elevation,brushSites,unrelaxed,fixed,detailCount:details.size}
+ const grid={dynamic:true,faces,index,position,enabled,nearby,hit,elevation,brushSites,unrelaxed,fixed,hydrate,detailCount:details.size}
+ if(image)solved.set(grid,{centers,bodies,faces})
+ return grid
 }
 
 // Apply strength once per site even when a pointer doubles back.
@@ -445,12 +541,20 @@ export function resample(d,relief){
  // Reproject the same footprint on every stroke. Cascading a sequence
  // of nearest-cell edits would gradually fill holes and drift the outline.
  const base=d.relief.base??{tiles:d.tiles,bias:d.relief.bias,paint:d.relief.paint}
+ const limit=d.sections&&d.pattern==='Image'&&d.method!=='cnc'&&d.method!=='panel'?sectionLimit:tileLimit
  if(base.bias===relief.bias&&JSON.stringify(base.paint)===JSON.stringify(relief.paint)){
+  if(base.tiles.length>limit)return {error:'Switch back to section printing to restore this density.'}
   const {base:unused,...original}=relief
+  if(d.sections)reuseField(original,d.relief)
   return {doc:{...d,relief:original,tiles:base.tiles}}
  }
  relief={...relief,base}
- const before=d.relief.base?freeField({...relief,...base}):freeField(d.relief),after=freeField(relief)
+ const baseline=d.relief.base?{...relief,...base}:d.relief
+ if(d.sections){
+  reuseField(relief,d.relief)
+  reuseField(baseline,d.relief)
+ }
+ const before=freeField(baseline),after=freeField(relief)
  const reach=relief.field===3?fieldReach(3):warpedReach
  const key=t=>id(t.q,t.r)
  const result=new Map(),removed=[],owners=new Map()
@@ -485,6 +589,6 @@ export function resample(d,relief){
    result.set(key(target),{...target,height:t.height})
   }
  }
- if(result.size>tileLimit)return {error:'This pass would make '+result.size+' tiles. Use a smaller brush to stay within '+tileLimit+'.'}
+ if(result.size>limit)return {error:'This pass would make '+result.size+' tiles. Use a smaller brush to stay within '+limit+'.'}
  return {doc:{...d,relief,tiles:[...result.values()]}}
 }

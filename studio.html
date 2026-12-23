@@ -101,6 +101,17 @@
    <div id="buildBox" hidden>
     <label class="row" for="method">Manufacturing method</label>
     <select id="method"><option value="print">3D print</option><option value="cnc">Solid stock</option><option value="panel">Panel construction</option></select>
+    <div id="sectionBuild" hidden>
+     <label class="toggle">Print in sections<input id="printSections" type="checkbox" aria-describedby="sectionNote"></label>
+     <small id="sectionNote">Fuse neighboring tiles into larger pieces sized for your printer.</small>
+     <div id="sectionSettings" hidden>
+      <label for="backing">Section backing</label>
+      <select id="backing"><option value="light">Light · hollow ribs</option><option value="heavy">Thicker · shorter bridges</option></select>
+      <label for="surfaceStep">Export resolution</label>
+      <select id="surfaceStep"></select>
+      <small id="surfaceHelp"></small>
+     </div>
+    </div>
     <div id="tabOption" hidden>
      <label class="row" for="printConnection">Butterfly joints</label>
      <select id="printConnection" aria-describedby="printKeyInfo"><option value="auto">Auto</option><option value="builtin">Built-in tabs only</option><option value="separate">Separate keys only</option></select>
@@ -171,6 +182,15 @@
     </button>
     <label id="metricSnapRow" class="row">Slider snap<select id="metricSnap"><option value="0">Off</option><option value="0.1">0.1 mm</option><option value="0.5">0.5 mm</option><option value="1">1 mm</option><option value="2">2 mm</option><option value="5">5 mm</option><option value="10">10 mm</option></select></label>
     <label id="snapRow" class="row" hidden>Slider snap<select id="inchSnap"><option value="16">1/16 in</option><option value="8">1/8 in</option><option value="0">Off</option></select></label>
+    <div id="imageSize" hidden>
+     <div><b>Finished size</b><small id="sizeUnits"></small></div>
+     <div class="sizeFields">
+      <label>Width<input id="outputWidth" inputmode="decimal" autocomplete="off"></label>
+      <span aria-hidden="true">×</span>
+      <label>Height<input id="outputHeight" inputmode="decimal" autocomplete="off"></label>
+     </div>
+     <small>Linked to the outline. Change the crop ratio in Import image.</small>
+    </div>
     <div id="sizing"></div>
     <div id="printGuardRow" hidden>
      <label class="toggle" title="Stop shrinking or adding detail when walls or connections would no longer fit. Turn off to explore freely.">Keep room for joints<input id="printGuard" type="checkbox" checked aria-describedby="jointLimitNote"></label>
@@ -289,6 +309,8 @@
         <details id="filament" hidden>
          <summary id="plaTotal"></summary>
          <small id="plaNote" role="status"></small>
+         <small id="materialSaving" hidden></small>
+         <button type="button" id="materialSwitch" hidden>Use light backing</button>
          <button type="button" id="refinePLA">Refine from 3D models</button>
          <div id="plaDetails"></div>
         </details>
@@ -306,6 +328,7 @@
       </div>
       <div>
        <h3>Preview &amp; files</h3>
+       <div id="sectionMap" hidden></div>
        <button id="showAssembly" type="button" aria-haspopup="dialog" aria-controls="assembly">Preview assembly</button>
        <button id="showWorkshop" type="button" hidden aria-haspopup="dialog" aria-controls="workshop">
         <span>Follow one wall</span><small>Board to assembly</small>
@@ -500,11 +523,18 @@
     <button id="importSculpt" aria-haspopup="dialog">Sculpt depth</button>
    </div>
    <label for="imageLayout">Layout</label><select id="imageLayout"></select>
+   <label class="toggle" id="imageSectionsRow">Print in sections<input type="checkbox" id="imageSections" aria-describedby="imageSectionTip"></label>
+   <small id="imageSectionTip" hidden></small>
    <div class="imageCount"><label for="imageCount">Tiles</label><input type="number" id="imageCount" min="16" max="2048" step="1" value="256"></div>
    <input id="imageAmount" type="range" min="4" max="45.26" step="0.01" aria-label="Tile count">
    <small id="imageAdaptive" hidden>Detail attracts more tiles. Leave room below 2,048 to paint more in Draw → Density.</small>
    <div class="imagePair">
-    <label for="imageRatio">Crop</label><select id="imageRatio"><option value="0">Original</option><option value="1">Square</option><option value="0.75">Portrait 3 ∶ 4</option><option value="1.3333333333">Landscape 4 ∶ 3</option><option value="1.7777777778">Wide 16 ∶ 9</option></select>
+    <label for="imageRatio">Crop</label><select id="imageRatio"><option value="0">Original</option><option value="1">Square</option><option value="0.75">Portrait 3 ∶ 4</option><option value="1.3333333333">Landscape 4 ∶ 3</option><option value="1.7777777778">Wide 16 ∶ 9</option><option value="custom">Custom size…</option></select>
+   </div>
+   <div id="customImageSize" hidden>
+    <div class="imageCount"><label for="imageWidth">Width <span class="imageUnit"></span></label><input id="imageWidth" type="text" autocomplete="off" aria-describedby="imageDimensions"></div>
+    <div class="imageCount"><label for="imageHeight">Height <span class="imageUnit"></span></label><input id="imageHeight" type="text" autocomplete="off" aria-describedby="imageDimensions"></div>
+    <small id="imageDimensions" aria-live="polite"></small>
    </div>
    <label for="imageZoom">Zoom <output for="imageZoom" id="zoomText"></output></label>
    <input type="range" id="imageZoom" min="100" max="400" value="100">

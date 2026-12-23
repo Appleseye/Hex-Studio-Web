@@ -972,6 +972,65 @@ try{
     assert.ok(await el('numbers').isChecked())
     await click('dismiss')
    }
+   // Reuse a real import, resize the output without rebuilding its cells,
+   // then verify the section plate(s) and editable file from Export.
+   await tap(el('metric'))
+   await tap(el('shape'))
+   await tap(el('importImage'))
+   await tap(el('imageReuse'))
+   await el('imageLayout').selectOption('square')
+   await tap(el('imageSections'))
+   assert.equal(await el('imageCount').getAttribute('max'),'32400')
+   await el('imageRatio').selectOption('custom')
+   await el('imageWidth').fill('400')
+   await el('imageHeight').fill('300')
+   await el('imageCount').fill(mobile?'1200':'2700')
+   await mapped()
+   assert.match(await el('imageDimensions').textContent(),mobile?/400 × 300 mm · 40 × 30 tiles/:/400 × 300 mm · 60 × 45 tiles/)
+   await tap(el('makeImage'))
+   await el('outputWidth').fill('360')
+   await el('outputWidth').blur()
+   assert.equal(+await el('outputHeight').inputValue(),270)
+   await tap(page.locator('[data-mode="Draw"]'))
+   await tap(page.locator('[data-mode="3D"]'))
+   if(!mobile){
+    // The batch is a single mesh. Selection must still identify one tile.
+    const b=await studio.boundingBox()
+    await page.mouse.click(b.x+b.width*.51,b.y+b.height*.51)
+    await el('individual').waitFor()
+    assert.match(await el('tileName').innerText(),/^Tile \d+$/)
+    await click('deselect')
+   }
+   await tap(el('build'))
+   assert.ok(await el('printSections').isChecked())
+   if(!mobile){
+    // A dense image cannot be silently truncated to the individual limit.
+    await click('printSections')
+    assert.ok(await el('printSections').isChecked())
+   }
+   await el('surfaceStep').selectOption('4')
+   await click('export')
+   await page.locator('#sectionMap svg').waitFor({timeout:20000})
+   await page.waitForFunction(()=>!document.getElementById('kit').disabled)
+   if(!mobile){
+    const files=unzipSync(await download('kit'))
+    const plates=Object.keys(files).filter(path=>/^01 - Print plates\/section-\d+\.stl$/.test(path))
+    assert.ok(plates.length>1)
+    assert.equal(plates.length,await page.locator('#sectionMap svg path').count())
+    assert.ok(files['01 - Print plates/keys.stl'])
+    for(const path of plates){
+     const stl=Buffer.from(files[path])
+     assert.ok(stl.length>84)
+     assert.equal(stl.length,84+50*stl.readUInt32LE(80))
+    }
+    assert.equal(Buffer.from(files['00 - Start here - Build guide.pdf']).subarray(0,4).toString(),'%PDF')
+    const doc=validate(JSON.parse(Buffer.from(files['90 - Edit in Studio/design.hex.json']).toString()))
+    assert.ok(doc.sections)
+    assert.equal(doc.tiles.length,2700)
+    assert.equal(doc.surfaceStep,4)
+    assert.ok(Math.abs(doc.width-6)<1e-6)
+   }
+   await click('dismiss')
   }
   await context.close()
   console.log(prefix+' browser checks passed')

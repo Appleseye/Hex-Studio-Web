@@ -1,5 +1,5 @@
 import {panelTile} from './parts.js'
-import {reliefBody,vault} from './curved-shell.js'
+import {reliefBody,vault,backing as sectionBacking} from './curved-shell.js'
 import {ledgeThickness} from './rim-id.js'
 import {socketRise} from './joints.js'
 import {shoePath,beltRidges,reliefRadius,reliefSlot} from './belt.js'
@@ -43,7 +43,13 @@ export async function kernel(){
    const {h,sides}=t,a=t.flat/2,bw=style==='overlay'&&d.bevel_enabled?d.bevel_width:0,bh=bw?d.bevel_height:0
    const hex=b=>section(t.points.map(([x,y])=>[x*(1-b/a),y*(1-b/a)]))
    const shell=hex(0),body=[]
-   if(t.face){
+   if(t.section){
+    // A coarse backing can carry a dense relief without sending all its
+    // top triangles through every Boolean. Clipped bodies supply a closed
+    // mesh when their footprint cannot be represented by the box.
+    const {body:mesh,base}=t.section
+    body.push(mesh?keep(new M(new m.Mesh64(mesh))):keep(shell.extrude(base)))
+   }else if(t.face){
     const {vertices,indices}=reliefBody(t,d)
     body.push(keep(new M(new m.Mesh64({numProp:3,vertProperties:new Float64Array(vertices.flat()),triVerts:new Uint32Array(indices.flat())}))))
    }else{
@@ -62,9 +68,11 @@ export async function kernel(){
      }else cuts.push(move(keep(inside.extrude(h-bottom-cap)),bottom))
     }
    }else{
-    const cavity=t.joints?keep(shell.offset(-2.4,'Miter')):hex(2.4)
+    const footprint=t.section?.body?keep(body[0].slice(.1)):shell
+    const {wall,roof}=sectionBacking(t.face?.low,t.section&&!d.heavyBacking)
+    const cavity=t.joints?keep(footprint.offset(-wall,'Miter')):hex(2.4)
     // An open test wall needs no cap over the clipped cavity.
-    const hollow=clip&&t.rimDown?h+.04:(t.face?.low??h)-2.38
+    const hollow=clip&&t.rimDown?h+.04:(t.face?.low??h)-roof+.02
     let inner=move(keep(cavity.extrude(hollow)),-.02)
     if(t.face){
      // Repeated open bays support the common floor under the relief.
@@ -83,8 +91,18 @@ export async function kernel(){
       const [x,y,w,l]=t.printMark.ledge
       inner=keep(inner.subtract(cube([w,l,ledgeThickness+.1],[x,y,-.1])))
      }
+     if(t.section&&t.joints.length){
+      // Reserve the complete socket in the cavity before subtracting it.
+      // An irregular seam can turn through both halves of the butterfly.
+      // Clipping the reserve to the section prevents overlapping neighbors.
+      const {reach,half}=printPad(keyScale(d),t)
+      const block=cube([reach*2,half*2,H+.2],[-reach,-half,-.1])
+      const pads=t.joints.map(({angle,x,y})=>keep(rot(block,angle).translate([x,y,0])))
+      inner=keep(inner.subtract(add(pads)))
+     }
     }
-    union.push(keep((t.face?body[0]:add(body)).subtract(inner)))
+    if(t.section){union.push(body[0]);cuts.push(inner)}
+    else union.push(keep((t.face?body[0]:add(body)).subtract(inner)))
    }
    // Keep the roof and the 45 degree transition. On short tiles the
    // ramp terminates in the face instead of extending beyond it.
@@ -143,7 +161,7 @@ export async function kernel(){
      union.push(place(fit.tab??=tongue(depth)))
      continue
     }
-    if(!stock||openBack(d)&&!u&&blockDepth(d.thickness))union.push(place(fit.pad??=flange(depth)))
+    if(!t.section&&(!stock||openBack(d)&&!u&&blockDepth(d.thickness)))union.push(place(fit.pad??=flange(depth)))
     cuts.push(place(fit.slot??=socket(depth)))
    }
    // Seven-segment recesses face the underside. The short bar defines orientation.
@@ -338,12 +356,26 @@ export function binary(mesh,h){
  const buf=new Uint8Array(84+50*idx.length/3),view=new DataView(buf.buffer)
  view.setUint32(80,idx.length/3,true)
  let pos=84
+ // Dense photo plates have hundreds of thousands of triangles. Write
+ // their STL records directly, without per-face arrays or callbacks.
+ function vector(x,y,z){
+  view.setFloat32(pos,x,true)
+  view.setFloat32(pos+4,y,true)
+  view.setFloat32(pos+8,z,true)
+  pos+=12
+ }
  for(let i=0;i<idx.length;i+=3){
-  const [a,b,c]=[0,1,2].map(j=>{const v=idx[i+j]*numProp;return h?[p[v],-p[v+1],h-p[v+2]]:[p[v],p[v+1],p[v+2]]})
-  const u=b.map((x,j)=>x-a[j]),v=c.map((x,j)=>x-a[j])
-  const n=u.map((_,j)=>u[(j+1)%3]*v[(j+2)%3]-u[(j+2)%3]*v[(j+1)%3])
-  const len=Math.hypot(...n)||1
-  for(const x of [...n.map(x=>x/len),...a,...b,...c]){view.setFloat32(pos,x,true);pos+=4}
+  const a=idx[i]*numProp,b=idx[i+1]*numProp,c=idx[i+2]*numProp
+  const ax=p[a],ay=h?-p[a+1]:p[a+1],az=h?h-p[a+2]:p[a+2]
+  const bx=p[b],by=h?-p[b+1]:p[b+1],bz=h?h-p[b+2]:p[b+2]
+  const cx=p[c],cy=h?-p[c+1]:p[c+1],cz=h?h-p[c+2]:p[c+2]
+  const ux=bx-ax,uy=by-ay,uz=bz-az,vx=cx-ax,vy=cy-ay,vz=cz-az
+  const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx
+  const len=Math.hypot(x,y,z)||1
+  vector(x/len,y/len,z/len)
+  vector(ax,ay,az)
+  vector(bx,by,bz)
+  vector(cx,cy,cz)
   pos+=2
  }
  return buf

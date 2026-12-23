@@ -65,6 +65,18 @@ On shared sheets the ID target marks where to engrave one number per blank. Hold
 
 ## 3D printing
 
+### Image sections
+
+Choose **Print in sections** in the image importer or Build. Use the **Custom** crop to type width and height, including fractions in inch mode. The importer preserves the shapes of the tiles and shows the actual footprint. After importing, type either finished dimension in Shape to scale both together. The relief height stays independent.
+
+The design can hold up to 32,400 tiles in this mode, compared with 2,048 separate parts. The Voronoi field can run out of sites sooner on narrow crops. The planner leaves 6 mm around the printer bed, keeps tiles whole and checks that all sections can connect. Turn off bevels and set curved faces to 100% for a continuous surface. The visible tile colors are a preview. They do not create a multicolor STL.
+
+The light backing uses thinner ribs with up to 8 mm between the sloped shoulders. The thicker option limits that span to 6 mm. Both leave the underside open and keep material around the sockets. Expand **PLA** in Export for a comparison based on two walls and 15% infill. The result is a planning estimate. Slice a section using your own profile before buying filament. Lowering the height range can save more material than changing the tile count.
+
+Print each section once, open rim down, and print the separate key plate if supplied. Keep the section number with each part. Use the PDF front view to orient the image and its underside view to locate the joints. Test two adjacent sections before committing to the rest. The keys are for alignment. Provide independent support for each section.
+
+### Individual tiles
+
 **3D print** uses an open shell and reinforced key seats. The printer bed limits apply here.
 
 ![Underside of Arcade showing numbered octagons and squares with matching butterfly pockets along the seams](underside.jpg)

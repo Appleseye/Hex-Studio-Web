@@ -1,0 +1,75 @@
+import {imageDesign,extent} from './image-design.js'
+import {imageGeometry} from './image-geometry.js'
+import {packField} from './free-field.js'
+import {imageOf,imageSampler,maskSampler,detailSampler,cellValue} from './heightmap.js'
+
+// One ID per preview pixel. Rasterize the convex outlines in the worker
+// once, then recolor on the main thread without retracing thousands of
+// polygons when the user moves Contrast or Depth share. Zero is empty.
+export function ownership({left,right,bottom,top},resolution){
+ const scale=resolution/Math.max(right-left,top-bottom)
+ const width=Math.max(1,Math.round((right-left)*scale)),height=Math.max(1,Math.round((top-bottom)*scale))
+ const pixels=new Uint16Array(width*height)
+ // Work in the same pixel coordinates on both sides of an edge. Shared
+ // vertices can otherwise fall just above / below a scanline halfway
+ // through a pixel, exposing the background as a one-pixel crack.
+ const xs=[],ys=[],snap=v=>Math.round(v*1e7)/1e7
+ function fill(id,x,y,points){
+  let lo=height,hi=0
+  for(let i=0;i<points.length;i++){
+   const p=points[i]
+   xs[i]=snap((x+p[0]-left)*scale)
+   const value=ys[i]=snap((top-y-p[1])*scale)
+   if(value<lo)lo=value
+   if(value>hi)hi=value
+  }
+  for(let row=Math.max(0,Math.ceil(lo-.5));row<height&&row+.5<hi;row++){
+   const v=row+.5
+   let start=width,end=0
+   for(let a=points.length-1,b=0;b<points.length;a=b++){
+    if((ys[a]<=v)!==(ys[b]<=v)){
+     const u=snap(xs[a]+(v-ys[a])*(xs[b]-xs[a])/(ys[b]-ys[a]))
+     start=Math.min(start,u)
+     end=Math.max(end,u)
+    }
+   }
+   const index=width*row
+   if(start<end)pixels.fill(id,index+Math.max(0,Math.ceil(start-.5)),index+Math.min(width,Math.ceil(end-.5)))
+  }
+ }
+ return {fill,owner:{width,height,pixels}}
+}
+
+export function imagePreview(d,{raster,options,resolution=768,reuse}){
+ const doc=imageDesign(d,raster,options,reuse)
+ const image=imageOf(doc),read=imageSampler(image)
+ const depth=image.depth&&imageSampler(image,100),mask=maskSampler(image),detail=detailSampler(image)
+ const {center,shape}=imageGeometry(doc),bounds=extent(doc)
+ const n=doc.tiles.length
+ const dense=n>768?ownership(bounds,Math.max(384,Math.min(1024,Math.round(resolution)))):null
+ const values=new Float32Array(n*4),paths=dense?null:[]
+ for(let i=0;i<n;i++){
+  const tile=doc.tiles[i],[x,y]=center(tile)
+  const {points}=shape(tile)
+  values[4*i]=cellValue(read,x,y,points)
+  values[4*i+1]=depth?cellValue(depth,x,y,points):0
+  values[4*i+2]=mask?cellValue(mask,x,y,points):0
+  values[4*i+3]=detail?cellValue(detail,x,y,points):128/255
+  if(dense)dense.fill(i+1,x,y,points)
+  else paths.push(points.map(([a,b])=>[a+x,b+y]))
+ }
+ const owner=dense?.owner,transfer=[values.buffer]
+ if(owner){
+  // Keep the outline flag in the spare high bit. Draw subtle borders
+  // without washing out small cells when zoomed out.
+  const {pixels,width}=owner
+  for(let i=pixels.length-1;i>=0;i--){
+   const id=pixels[i]
+   if(id&&(i%width&&id!==pixels[i-1]||i>=width&&id!==pixels[i-width]))pixels[i]|=32768
+  }
+ }
+ if(owner)transfer.push(owner.pixels.buffer)
+ const geometry=reuse?.geometry??(doc.relief?.field&&n>=400?packField(doc.relief,doc.tiles):undefined)
+ if(geometry)transfer.push(geometry.buffer)
+ return {doc,faces:{values,bounds,paths,owner,geometry},transfer}
+}

@@ -8,6 +8,8 @@ import {densityStroke} from './relief-design.js'
 import {designJSON} from './settings.js'
 import {readDesign} from './storage.js'
 import {cropToSubject} from './subject-cutout.js'
+import {historyFor} from './editor.js'
+import {reuseField,packField} from './free-field.js'
 
 const w=48,h=48
 const plane=f=>encodePixels(Uint8Array.from({length:w*h},(_,i)=>f(i%w,Math.floor(i/w))))
@@ -59,4 +61,37 @@ assert.equal(trimmed.relief.base,undefined)
 assert.deepEqual(trimmed.relief.paint,painted.relief.paint)
 assert.deepEqual(imageOf(trimmed),imageOf(painted))
 assert.deepEqual(validate(trimmed),trimmed)
+// Fresh section designs can exceed the original tile cap. A neighborhood
+// edit, undo or trim must reproduce every edge of a cold file import.
+{
+ let doc=imageDesign(current,raster,{layout:'adaptive',count:2116,sections:true})
+ const history=historyFor(()=>({doc}))
+ const edit=()=>densityStroke(doc,[[-12,-4],[-11,-3]],{mode:'more',radius:2,strength:3},false).doc
+ const pack=d=>packField(d.relief,d.tiles)
+ const check=async()=>{
+  const fresh=await readDesign(new Blob([designJSON(doc)]))
+  assert.deepEqual(doc,fresh)
+  assert.deepEqual(pack(doc),pack(fresh))
+ }
+ const initial=pack(doc)
+ history.begin();history.remember(false,'density')
+ doc=edit()
+ assert.ok(doc.tiles.length>2116)
+ await check()
+ history.begin();history.remember(false,'density')
+ doc=edit()
+ assert.ok(doc.tiles.some(t=>t.r>200))
+ await check()
+ for(const reverse of [false,false,true,true]){
+  const back=history.move(reverse).doc.doc
+  reuseField(back.relief,doc.relief)
+  doc=back
+  if(!history.canUndo)assert.deepEqual(pack(doc),initial)
+ }
+ const trimmed=cropToSubject(doc)
+ assert.ok(trimmed.removed>0)
+ doc=trimmed.doc
+ assert.equal(doc.relief.base,undefined)
+ await check()
+}
 console.log('Subject trimming passed on '+layouts.length+' layouts, islands, custom heights and painted density.')

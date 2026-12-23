@@ -17,8 +17,17 @@ function sorted(_key,v){
 }
 export const signature=({design,surface})=>JSON.stringify([design,surface],sorted)
 export function matchingVersion(entries,current){
- const key=signature(current)
- return entries.find(e=>signature(e)===key)
+ let key
+ // Avoid sorting tens of thousands of tile records just to rule out an
+ // obviously different version. Preserve exact equality for candidates.
+ return entries.find(e=>{
+  if(e.surface!==current.surface)return false
+  for(const name of ['name','layout','pattern','width','minimum','maximum','palette','method','curvature']){
+   if(e.design[name]!==current.design[name])return false
+  }
+  if(e.design.tiles.length!==current.design.tiles.length)return false
+  return signature(e)===(key??=signature(current))
+ })
 }
 export function nextEntry(entries,current,recovery,time){
  const match=matchingVersion(entries,current)

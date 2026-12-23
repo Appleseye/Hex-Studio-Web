@@ -1,9 +1,11 @@
 import {buildFields} from './settings.js'
+import {imageGeometry} from './image-geometry.js'
 import {photoSampler} from './photo-face.js'
 import {rimID} from './rim-id.js'
 import {printMark,resolvePrintJoints} from './print-marks.js'
 import {imageOf,imageSampler,maskSampler,detailSampler,validImage,cellValue,toneValue} from './heightmap.js'
-import {inRange,tileLimit} from './free-field.js'
+import {inRange} from './free-field.js'
+import {tileBudget,isSection,sectionAddress} from './section-config.js'
 import {engravingProfile} from './engraving.js'
 import {machines} from './cnc-space.js'
 import {capSize,fork,marksInside,markRects,openBack,seatLocations,uKey,rimJoin} from './fabrication.js'
@@ -34,7 +36,7 @@ export const palettes={
 export const patterns=['Spiral','Ripple','Dunes','Tide','Gradient','Crown','Staircase','Sculpted','Level']
 // Changing fabrication method must preserve the drawing. Check joint and
 // material constraints at the actual tile sizes, independently of the editor.
-export const ranges=()=>({...limits,width:[1,Math.SQRT2*limits.bed_x[1]],minimum:[1,limits.bed_z[1]],maximum:[1,limits.bed_z[1]],wavelength:[1,6000],step:[0,100]})
+export const ranges=d=>({...limits,width:[d?.sections ? .1 : 1,Math.SQRT2*limits.bed_x[1]],minimum:[1,limits.bed_z[1]],maximum:[1,limits.bed_z[1]],wavelength:[1,6000],step:[0,100]})
 export const limits={width:[44,120],minimum:[24,180],maximum:[24,180],angle:[-180,180],phase:[-180,180],step:[0,20],wavelength:[44,1200],bevel_width:[0,2],bevel_height:[.2,2],bed_x:[100,1000],bed_y:[100,1000],bed_z:[100,1000],crown_q:[-200,200],crown_r:[-200,200]}
 
 export const ratio=Math.SQRT2-1
@@ -106,14 +108,15 @@ export function connectedSets({parts,edges}){
  const neighbors=parts.map(()=>[])
  for(const [i,j] of edges){neighbors[i].push(j);neighbors[j].push(i)}
  const seen=new Set(),groups=[]
- function visit(i,group){
-  if(seen.has(i))return
-  seen.add(i);group.push(i)
-  for(const j of neighbors[i])visit(j,group)
- }
  for(const t of parts)if(!seen.has(t.i)){
-  const group=[]
-  visit(t.i,group);groups.push(group)
+  const group=[],stack=[t.i]
+  while(stack.length){
+   const i=stack.pop()
+   if(seen.has(i))continue
+   seen.add(i);group.push(i)
+   for(let j=neighbors[i].length-1;j>=0;j--)stack.push(neighbors[i][j])
+  }
+  groups.push(group)
  }
  return groups
 }
@@ -172,14 +175,14 @@ export function miniPrint(d){
 const designFields=new Set([
  ...buildFields,...Object.keys(limits),'schema_version','name','pattern','palette','fluted','numbers',
  'bevel_enabled','bevelPaused','tiles','increment','printSize','levels','layout','image','contrast','inverted','depthMix',
- 'subjectLift','background','curvature'
+ 'subjectLift','background','curvature','sections','surfaceStep','heavyBacking'
 ])
 // Old saved files assumed a fixed 6 mm cap. Only migrate at the file/storage boundary.
 export function restoreDesign(input){
  let d=validate(input?.method==='panel'&&input.stockForm===undefined?{...input,stockForm:'board'}:input)
  if(input.bevel_enabled&&!d.bevel_enabled)d={...d,bevelPaused:true}
  // Existing miniature kits without a preference used separate keys.
- if(deepPrint(d)&&input.integrated===undefined&&resolve(d).joint.id===8)return {...d,integrated:false}
+ if(deepPrint(d)&&!isSection(d)&&input.integrated===undefined&&resolve(d).joint.id===8)return {...d,integrated:false}
  if(d.method==='panel'&&input.capStock===undefined&&d.lid!=='miter')return {...d,capStock:6}
  return d
 }
@@ -222,6 +225,9 @@ export function validate(d){
  }
  check(d.image===undefined||!d.relief&&validImage(d.image))
  const image=imageOf(d)
+ check(d.sections===undefined||image&&typeof d.sections==='boolean'&&(!d.sections||isSection(d)))
+ check(d.heavyBacking===undefined||image&&typeof d.heavyBacking==='boolean')
+ check(d.surfaceStep===undefined||image&&[1,2,4].includes(d.surfaceStep))
  check(d.depthMix===undefined||image&&Number.isInteger(d.depthMix)&&d.depthMix>=0&&d.depthMix<=100&&
   (d.depthMix===0||image.depth!==undefined))
  check(d.subjectLift===undefined||image?.mask&&Number.isInteger(d.subjectLift)&&d.subjectLift>=-100&&d.subjectLift<=100)
@@ -233,11 +239,11 @@ export function validate(d){
  for(const [k,[a,b]] of Object.entries(ranges(d)))check(Number.isFinite(d[k])&&d[k]>=a&&d[k]<=b)
  for(const k of ['numbers','bevel_enabled','fluted'])check(typeof d[k]==='boolean')
  check(d.width>=minWidth(d.layout,d))
- check(d.minimum<=d.maximum&&Array.isArray(d.tiles)&&d.tiles.length<=tileLimit)
+ check(d.minimum<=d.maximum&&Array.isArray(d.tiles)&&d.tiles.length<=tileBudget(d))
  const used=new Set()
  const field=d.relief?.field?periodic(d.layout,d):null
  for(const t of d.tiles){
-  check(t&&Object.keys(t).every(k=>['q','r','height'].includes(k))&&[t.q,t.r].every(v=>Number.isFinite(v)&&Number.isInteger(v*(d.layout==='mixed'?2:1)))&&inRange(t,d.relief?.field))
+  check(t&&Object.keys(t).every(k=>['q','r','height'].includes(k))&&[t.q,t.r].every(v=>Number.isFinite(v)&&Number.isInteger(v*(d.layout==='mixed'?2:1)))&&(d.sections?sectionAddress(t,d.relief?.field,d.layout):inRange(t,d.relief?.field)))
   check(t.height==null||Number.isFinite(t.height)&&t.height>=ranges(d).minimum[0]&&t.height<=ranges(d).maximum[1])
   check(Number.isInteger(t.q-t.r))
   if(field)check(field.enabled(t))
@@ -280,7 +286,68 @@ export function heightLevels({minimum,maximum,levels,increment}){
  if(!levels)return []
  return Array.from({length:levels},(_,i)=>+(minimum+(maximum-minimum)*i/(levels-1)).toFixed(4))
 }
+// A photographic mosaic can have tens of thousands of cells. Cache in
+// layout units so scaling and height edits don't rebuild the graph or
+// integrate every photograph channel over every cell on every frame.
+const fieldsByTiles=new WeakMap()
+function sectionCells(d,image){
+ const {tiles,layout,seed,irregularity,relief}=d
+ const old=fieldsByTiles.get(tiles)
+ const params=[layout,seed,irregularity,relief,tiles.length]
+ if(old&&params.every((v,i)=>v===old.params[i])&&old.cells.every((p,i)=>p.q===tiles[i].q&&p.r===tiles[i].r))return old
+ const geometry=imageGeometry(d),idx=new Map(),edges=[]
+ const cells=tiles.map((t,i)=>{
+  idx.set(key(t),i)
+  const [x,y]=geometry.center(t)
+  return {x,y,q:t.q,r:t.r,i,shape:geometry.shape(t),sides:[]}
+ })
+ for(const p of cells)p.shape.offsets.forEach((offset,s)=>{
+  if(!offset)return
+  const j=idx.get((p.q+offset[0])+','+(p.r+offset[1]))
+  if(j!=null){p.sides.push(s);if(j>p.i)edges.push([p.i,j,s])}
+ })
+ const result={params,cells,edges}
+ fieldsByTiles.set(tiles,result)
+ return result
+}
+
+function resolveSections(d){
+ const image=imageOf(d),cache=sectionCells(d,image),{cells,edges}=cache
+ const {width,minimum,maximum,tiles}=d
+ const planes=[...image.frame,image.w,image.h,image.pixels,image.depth,image.mask,image.detail]
+ if(!cache.planes||planes.some((v,i)=>v!==cache.planes[i])){
+  const readers=[imageSampler(image),image.depth&&imageSampler(image,100),maskSampler(image),detailSampler(image)]
+  cache.values=readers.map(read=>read&&Float32Array.from(cells,p=>cellValue(read,p.x,p.y,p.shape.points)))
+  cache.planes=planes
+ }
+ const [bright,depth,mask,detail]=cache.values
+ const bands=heightLevels(d),amount=(d.depthMix||0)/100
+ const steps=Math.max(1,Math.min(24,Math.floor(Math.sqrt(32768/Math.max(1,tiles.length)))))
+ const surface=d.curvature?photoSampler(d,image,steps):null
+ const pal=palettes[d.palette],colors=new Array(512)
+ const forms=new Map()
+ const parts=cells.map(({shape,x,y,i,sides})=>{
+  const tile=tiles[i]
+  const tone=toneValue(d,amount?bright[i]*(1-amount)+depth[i]*amount:bright[i],mask?.[i],detail?.[i])
+  let h=minimum+(maximum-minimum)*tone
+  if(d.increment)h=bands[clamp(Math.round((h-minimum)/d.increment+1e-10),0,bands.length-1)]
+  else if(bands.length)h=bands[Math.round(tone*(bands.length-1))]
+  else if(d.step)h=minimum+Math.round((h-minimum)/d.step)*d.step
+  h=tile.height??+clamp(h,minimum,maximum).toFixed(4)
+  const f=tile.height==null?tone:clamp(.5+(h-(minimum+maximum)/2)/Math.max(12,maximum-minimum),0,1)
+  const bin=Math.round(f*511),color=pal.length===1?pal[0]:colors[bin]??=blend(pal,bin/511)
+  let points=forms.get(shape)
+  if(!points){points=shape.points.map(([a,b])=>[a*width,b*width]);forms.set(shape,points)}
+  const t={...tile,x:x*width,y:y*width,n:shape.n,start:shape.start,flat:shape.flat*width,points,h,sides,i,color}
+  if(surface){t.nominal=h;t.face=surface(t);t.h=t.face.high}
+  return t
+ })
+ return {parts,edges,width,sections:true,joint:{id:8,depth:6},layout:d.layout,seed:d.seed,irregularity:d.irregularity,
+  ...(d.relief&&{relief:d.relief}),...(d.image&&{image:d.image})}
+}
+
 export function resolve(d){
+ if(isSection(d))return resolveSections(d)
  const bands=heightLevels(d)
  const image=d.pattern==='Image'&&imageOf(d)
  const read=image&&imageSampler(image,d.depthMix)
@@ -375,7 +442,7 @@ export function resolve(d){
   }
  }
  const buildField=stockIssue?(stockIssue.h<=d.bevel_height?'r-bevel_height':'r-bevel_width'):d.method==='panel'?'r-width':'r-minimum'
- return {parts,edges:links,joint,buildIssue,buildField,layout:d.layout,seed:d.seed,irregularity:d.irregularity,...(d.relief&&{relief:d.relief}),...(d.image&&{image:d.image})}
+ return {parts,edges:links,joint,buildIssue,buildField,width:d.width,layout:d.layout,seed:d.seed,irregularity:d.irregularity,...(d.relief&&{relief:d.relief}),...(d.image&&{image:d.image})}
 }
 
 export function meshKey(d,t){

@@ -6,7 +6,12 @@ import {cropToSubject} from './subject-cutout.js'
 import {photoDepth} from './photo-depth.js'
 
 const $=id=>document.getElementById(id)
-const decode=encoded=>encoded&&Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))
+function decode(encoded){
+ if(!encoded)return
+ const bytes=atob(encoded),out=new Uint8Array(bytes.length)
+ for(let i=0;i<out.length;i++)out[i]=bytes.charCodeAt(i)
+ return out
+}
 const labels={
  pick:'Tap the subject to replace the selection.',
  add:'Paint over areas to include them.',
@@ -23,7 +28,7 @@ export function photoEditor(){
  const cursor=$('photoCursor'),size=$('photoSize'),force=$('photoForce')
  const lift=$('photoLift'),background=$('photoBackground'),limit=$('photoLimit')
  const tools=[...dialog.querySelectorAll('[data-paint]')]
- let image,tone,apply,estimate,light,depth,state,rgba,undo,redo,job,stroke,view,tool,frame,aim,slider
+ let image,tone,apply,estimate,light,depth,state,rgba,undo,redo,job,stroke,view,tool,frame,aim,slider,dirty
  const save=()=>{
   undo.push(state)
   if(undo.length>24)undo.shift()
@@ -48,8 +53,10 @@ export function photoEditor(){
   const options={...tone,subjectLift:mask?state.subjectLift:0,background:mask?state.background:100}
   // Shade the depth field itself, without tying the brush to tile boundaries.
   const {w,h}=image,out=rgba.data
+  const [x0,y0,x1,y1]=dirty
+  dirty=null
   const heights=selection?null:previewHeights
-  for(let i=0;i<w*h;i++){
+  for(let y=y0;y<y1;y++)for(let i=y*w+x0;i<y*w+x1;i++){
    const p=i*4,a=mask?mask[i]/255:0
    if(selection){
     const v=light[i]*(mask ? .47+.53*a : 1)
@@ -62,15 +69,23 @@ export function photoEditor(){
    }
    out[p+3]=255
   }
-  if(heights)for(let i=0;i<w*h;i++){
+  if(heights)for(let y=y0;y<y1;y++)for(let i=y*w+x0;i<y*w+x1;i++){
    const a=heights[i],slope=(i%w?heights[i-1]-a:0)+(i>=w?heights[i-w]-a:0)
    const v=clamp(a+.15*Math.tanh(slope*5),0,1),p=4*i
    out[p]=49+198*v;out[p+1]=33+183*v;out[p+2]=38+141*v
   }
-  ctx.putImageData(rgba,0,0)
+  ctx.putImageData(rgba,0,0,x0,y0,x1-x0,y1-y0)
  }
  let previewHeights
- function queue(){if(!frame)frame=requestAnimationFrame(draw)}
+ // Each changed height also affects shading one pixel to the right
+ // and below. Merge adjacent brush segments until the next animation frame.
+ function queue(x=0,y=0,right=image.w,bottom=image.h){
+  if(dirty){
+   dirty[0]=Math.min(x,dirty[0]);dirty[1]=Math.min(y,dirty[1])
+   dirty[2]=Math.max(right,dirty[2]);dirty[3]=Math.max(bottom,dirty[3])
+  }else dirty=[x,y,right,bottom]
+  if(!frame)frame=requestAnimationFrame(draw)
+ }
  function fit(){
   if(!dialog.open||!image)return
   const scale=Math.min(pad.clientWidth/image.w,pad.clientHeight/image.h)
@@ -85,7 +100,7 @@ export function photoEditor(){
    $(el.id+'Text').textContent=(el===lift&&+el.value>0?'+':'')+el.value+'%'
   }
  }
- function sync(){
+ function sync(redraw=true){
   const adjust=!!state.mask
   for(const b of tools)b.setAttribute('aria-pressed',String(b.dataset.paint===tool))
   for(const b of $('photoViews').children)b.setAttribute('aria-pressed',String(b.dataset.view===view))
@@ -105,7 +120,7 @@ export function photoEditor(){
   lift.value=state.subjectLift;background.value=state.background
   updateSliders()
   cursor.hidden=true
-  queue()
+  if(redraw)queue()
  }
  function selectTool(next){
   tool=next
@@ -183,7 +198,7 @@ export function photoEditor(){
   if(tool==='restore'&&!state.detail){status('No depth strokes to restore yet.');return}
   const before=state[field]??new Uint8Array(image.w*image.h).fill(selection?0:128)
   const path=brushStroke(image,before,tool,+size.value,+force.value,tool!=='restore'&&limit.checked?state.mask:null)
-  if(id!=null)stroke={id,path}
+  if(id!=null)stroke={id,path,x,y,radius:Math.max(1,Math.min(image.w,image.h)*size.value/200)}
   view=selection?'selection':'relief'
   change({[field]:path(x,y)})
   showCursor(x,y)
@@ -196,14 +211,20 @@ export function photoEditor(){
  canvas.onpointermove=e=>{
   if(!e.isPrimary)return
   const p=point(e)
-  if(stroke?.id===e.pointerId){stroke.path(...p);queue()}
+  if(stroke?.id===e.pointerId){
+   const [x,y]=p,r=stroke.radius
+   stroke.path(x,y)
+   queue(Math.max(0,Math.floor(Math.min(stroke.x,x)-r)),Math.max(0,Math.floor(Math.min(stroke.y,y)-r)),
+    Math.min(image.w,Math.ceil(Math.max(stroke.x,x)+r)+1),Math.min(image.h,Math.ceil(Math.max(stroke.y,y)+r)+1))
+   stroke.x=x;stroke.y=y
+  }
   showCursor(...p)
  }
  canvas.onpointerleave=()=>{cursor.hidden=true}
  canvas.onlostpointercapture=e=>{
   if(stroke?.id!==e.pointerId||!dialog.open)return
   stroke=null
-  sync()
+  sync(false)
  }
  canvas.onkeydown=e=>{
   const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]
@@ -227,7 +248,7 @@ export function photoEditor(){
  $('closePhotoEdit').onclick=$('cancelPhotoEdit').onclick=()=>dialog.close()
  dialog.onclose=()=>{
   stop()
-  cancelAnimationFrame(frame);frame=null
+  cancelAnimationFrame(frame);frame=dirty=null
   image=tone=apply=estimate=light=depth=state=rgba=undo=redo=stroke=slider=previewHeights=null
   canvas.width=canvas.height=1
  }

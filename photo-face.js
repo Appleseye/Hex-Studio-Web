@@ -1,4 +1,4 @@
-import {imageSampler,maskSampler,detailSampler,toneValue} from './heightmap.js'
+import {imageSampler,maskSampler,detailSampler,toneValue,pixelTone} from './heightmap.js'
 
 // Changing the tile width, height or curvature reuses the same image data.
 // Keep one filtered raster per source, invalidating edited planes in place.
@@ -17,9 +17,8 @@ function cachedField(d,image,count,steps){
 // polygon would leave a crease at every seam, especially in mixed tilings.
 function field(d,image,count,steps){
  const {w,h,frame:[left,top,width,height]}=image
- const read=imageSampler(image,d.depthMix),mask=maskSampler(image),detail=detailSampler(image)
- const tone=(x,y)=>toneValue(d,read(x,y),mask?.(x,y),detail?.(x,y))
- if(w<=3&&h<=3)return tone
+ if(w<=3&&h<=3)return sectionField(d,image)
+ const tone=pixelTone(image,d)
  // Average fine detail below the mesh pitch before interpolating. Use
  // pixel centres, with the same +Y convention as the height controls.
  const pitch=Math.max(1,Math.sqrt(w*h/count)/(1.4*steps))
@@ -27,10 +26,10 @@ function field(d,image,count,steps){
  const samples=new Float64Array(cols*rows)
  const weights=new Uint32Array(samples.length)
  for(let j=0;j<h;j++){
-  const y=top-(j+.5)*height/h,row=cols*Math.floor((j+.5)*rows/h)
+  const row=cols*Math.floor((j+.5)*rows/h)
   for(let i=0;i<w;i++){
    const at=row+Math.floor((i+.5)*cols/w)
-   samples[at]+=tone(left+(i+.5)*width/w,y)
+   samples[at]+=tone(j*w+i)
    weights[at]++
   }
  }
@@ -73,12 +72,12 @@ function topology(n,steps){
  return {triangles,rim}
 }
 
-export function photoSampler(d,image){
+export function photoSampler(d,image,subdivisions){
  const count=Math.max(1,d.tiles.length)
  // Keep the large-mosaic work bounded. A 2,048-hex image uses just
  // 37 samples per face. A small study gets up to 24 per edge.
- const steps=Math.max(3,Math.min(24,Math.floor(Math.sqrt(24576/count))))
- const read=cachedField(d,image,count,steps),patterns=new Map()
+ const steps=subdivisions??Math.max(3,Math.min(24,Math.floor(Math.sqrt(24576/count))))
+ const read=d.sections?sectionField(d,image):cachedField(d,image,count,steps),patterns=new Map()
  const {minimum,maximum,width}=d,amount=d.curvature/100
  return t=>{
   const {n,flat,h}=t
@@ -101,4 +100,11 @@ export function photoSampler(d,image){
   }
   return {...patterns.get(n),points,low,high}
  }
+}
+
+// Keep the full edited height map available independently of cell count.
+// Sample at exact image coordinates, including on both sides of a print seam.
+export function sectionField(d,image){
+ const read=imageSampler(image,d.depthMix),mask=maskSampler(image),detail=detailSampler(image)
+ return (x,y)=>toneValue(d,read(x,y),mask?.(x,y),detail?.(x,y))
 }

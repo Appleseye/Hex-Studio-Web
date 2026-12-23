@@ -2,7 +2,9 @@ import {imageEdge,imageOf,encodePixels,toneValue,mixValue} from './heightmap.js'
 import {photoDepth} from './photo-depth.js'
 import {layoutId} from './settings.js'
 import {blend,palettes,clamp} from './model.js'
-import {tileLimit} from './free-field.js'
+import {freeField,tileLimit} from './free-field.js'
+import {isSection,sectionLimit} from './section-config.js'
+import {parseInches,inches as displayInches} from './units.js'
 
 function surface(w,h){
  const canvas=document.createElement('canvas')
@@ -67,22 +69,62 @@ export const sourceFor=mix=>mix===100?'depth':mix?'blend':'brightness'
 export const depthHint='Depth runs on this device. First use loads about 42 MB.'
 export const stageText=stage=>stage==='estimating'?'Estimating depth…':stage==='preparing'?'Preparing model…':'Loading depth model…'
 export const depthError='Couldn’t estimate depth. Try again or use Brightness.'
-export function imageImport(worker,current,edit,commit){
+export function imageImport(worker,current,edit,commit,inches=()=>false){
  const $=id=>document.getElementById(id)
  const dialog=$('imageDialog'),canvas=$('imageCanvas'),ctx=canvas.getContext('2d')
  const amount=$('imageAmount'),count=$('imageCount'),layout=$('imageLayout')
  const zoom=$('imageZoom'),contrast=$('imageContrast'),invert=$('imageInvert'),ratio=$('imageRatio')
  const create=$('makeImage'),editor=$('imageEditor'),input=$('imageFile'),tip=$('imageTip')
  for(const b of $('layouts').querySelectorAll('[data-layout]'))layout.add(new Option(b.querySelector('span').textContent,b.dataset.layout))
- count.max=tileLimit
- amount.max=Math.ceil(Math.sqrt(tileLimit)*100)/100
+ const sections=$('imageSections'),sectionHint=$('imageSectionTip')
+ const widthInput=$('imageWidth'),heightInput=$('imageHeight'),dimensionNote=$('imageDimensions')
+ const custom=()=>ratio.value==='custom'
+ function dimensions(){
+  if(!custom())return
+  const mm=el=>inches()?25.4*parseInches(el.value):Number(el.value.trim())
+  const size=[mm(widthInput),mm(heightInput)]
+  if(size.some(x=>!Number.isFinite(x)||x<=0))return null
+  return size[0]/size[1]>=.125&&size[0]/size[1]<=8?size:null
+ }
+ function describeSize(){
+  if(!custom())return
+  const size=dimensions()
+  for(const el of [widthInput,heightInput])el.setAttribute('aria-invalid',String(!size))
+  if(!size){
+   dimensionNote.textContent='Enter positive sizes. The long side can be up to 8× the short side.'
+   return
+  }
+  if(!result){
+   dimensionNote.textContent='Whole tiles will fit inside these dimensions.'
+   return
+  }
+  const {left,right,top,bottom}=result.faces.bounds
+  const w=(right-left)*result.doc.width,h=(top-bottom)*result.doc.width
+  const fmt=x=>inches()?displayInches(x):+x.toFixed(2)
+  const exact=Math.abs(w-size[0])+Math.abs(h-size[1])<.001
+  const squares=layout.value==='square'?' · '+Math.round(right-left)+' × '+Math.round(top-bottom)+' tiles':''
+  dimensionNote.textContent='Actual size '+fmt(w)+' × '+fmt(h)+(inches()?' in':' mm')+squares+
+   (exact?'':'. Whole tiles leave room on one side.')
+ }
+ function budget(){
+  count.max=sections.checked?sectionLimit:tileLimit
+  amount.max=Math.ceil(Math.sqrt(count.max)*100)/100
+  count.labels[0].textContent=sections.checked||custom()?'Tile target':'Tiles'
+  sectionHint.hidden=!sections.checked
+  sectionHint.textContent=(custom()?'':'Starts at '+(inches()?'24 in':'609.6 mm')+' on the long side. ')+'Up to 32,400 tiles.'
+  $('imageAdaptive').textContent='Detail attracts more tiles. Leave room below '+(sections.checked?'32,400':'2,048')+' to add density in Draw.'
+ }
  let source,crop,drag,result,tiles=true,timer,revision=0,readId=0,working=false,queued=false,loading=false
  const mix=$('imageMix'),sources=$('imageSources'),status=$('depthStatus')
  let depth,task,mode='brightness',stage,failed=false
- let layers={},adjust={},exact
+ let layers={},adjust={},exact,cachedCrop,frameId,adaptive
  const share=()=>mode==='depth'?100:mode==='blend'?+mix.value:0
  const tone=()=>({...adjust,depthMix:share(),contrast:+contrast.value,inverted:invert.checked})
  const cropId=()=>[crop.x,crop.y,crop.w,crop.h].join('/')
+ // Adaptive site density depends on the light crop alone. Reuse the
+ // packed polygons when depth or local edits change the other planes.
+ // This cache lives only while the current image dialog is open.
+ const basis=()=>[cropId(),layout.value,count.value,sections.checked,adjust.bias,dimensions()?.join('/')].join(':')
  // Store brush layers in the source frame, so panning/zooming never
  // stretches the selection. Use the exact edited bytes at the same crop.
  function refine(kind){
@@ -90,7 +132,7 @@ export function imageImport(worker,current,edit,commit){
   const image=imageOf(result.doc)
   edit(image,tone(),kind,{source,plane:map=>sampleCrop(source,crop,map).depth},(next,params,map)=>{
    if(map)depth=map
-   adjust=params
+   adjust=params;cachedCrop=null
    exact={id:cropId(),planes:{}}
    for(const k of ['mask','detail']){
     if(!next[k]){delete layers[k];continue}
@@ -139,7 +181,7 @@ export function imageImport(worker,current,edit,commit){
   $('imageError').hidden=!text
  }
  function sync(){
-  create.disabled=!result||loading||!!task||!count.validity.valid||!count.value
+  create.disabled=!result||loading||!!task||!count.validity.valid||!count.value||dimensions()===null
   $('importSubject').disabled=$('importSculpt').disabled=create.disabled
   $('importSubject').textContent=layers.mask?'Edit subject':'Isolate subject'
   create.textContent=loading?'Reading…':task?'Estimating depth…':!result&&working?'Mapping…':'Create new relief'
@@ -160,18 +202,27 @@ export function imageImport(worker,current,edit,commit){
   $('imagePolarity').textContent=labels[+invert.checked]
  }
  function frame(){
-  const a=+ratio.value||clamp(source.width/source.height,1/8,8)
+  const size=dimensions()
+  if(size===null)return
+  const a=size?size[0]/size[1]:+ratio.value||clamp(source.width/source.height,1/8,8)
   const w=Math.min(source.width,source.height*a)*100/+zoom.value,h=w/a
   const cx=crop?crop.x+crop.w/2:source.width/2,cy=crop?crop.y+crop.h/2:source.height/2
   crop={w,h,x:clamp(cx-w/2,0,source.width-w),y:clamp(cy-h/2,0,source.height-h)}
  }
- function size(w,h){
+ function size(w,h,owner){
   const parent=canvas.parentElement
   const k=Math.min(parent.clientWidth/w,parent.clientHeight/h)
   const px=Math.min(2,window.devicePixelRatio||1)
   canvas.style.width=w*k+'px';canvas.style.height=h*k+'px'
-  canvas.width=Math.max(1,Math.round(px*w*k));canvas.height=Math.max(1,Math.round(px*h*k))
+  const width=owner?.width??Math.max(1,Math.round(px*w*k)),height=owner?.height??Math.max(1,Math.round(px*h*k))
+  if(canvas.width!==width)canvas.width=width
+  if(canvas.height!==height)canvas.height=height
+  ctx.resetTransform()
+  if(!owner)ctx.clearRect(0,0,width,height)
   return k*px
+ }
+ function nextFrame(){
+  if(!frameId)frameId=requestAnimationFrame(()=>{frameId=0;draw()})
  }
  function draw(){
   if(!dialog.open||!source)return
@@ -180,31 +231,58 @@ export function imageImport(worker,current,edit,commit){
   $('showCrop').setAttribute('aria-pressed',String(!tiles))
   $('showTiles').setAttribute('aria-pressed',String(tiles))
   canvas.classList.toggle('mosaic',!!show)
-  tip.textContent=show?result.faces.length+' tiles · Top view':task?'Estimating depth…':drag?'Release to update':tiles?'Mapping tiles…':+zoom.value>100?'Drag to position':'Zoom or crop to reposition'
+  tip.textContent=show?result.doc.tiles.length.toLocaleString('en-US')+' tiles · Top view':task?'Estimating depth…':drag?'Release to update':tiles?'Mapping tiles…':+zoom.value>100?'Drag to position':'Zoom or crop to reposition'
+  if(show&&result.doc.tiles.length!==+count.value)tip.textContent=result.doc.tiles.length.toLocaleString('en-US')+
+   (layout.value==='square'?' tiles · Whole rows':' tiles · Maximum for this crop')
   if(!show){
    const {x,y,w,h}=crop
    size(w,h)
    ctx.drawImage(source,x,y,w,h,0,0,canvas.width,canvas.height)
    return
   }
-  let l=Infinity,b=Infinity,r=-Infinity,t=-Infinity
-  for(const face of result.faces)for(const [x,y] of face.points){
-   l=Math.min(l,x);r=Math.max(r,x);b=Math.min(b,y);t=Math.max(t,y)
-  }
-  const k=size(r-l,t-b)
+  const {bounds:{left:l,bottom:b,right:r,top:t},owner,values,paths}=result.faces
+  const k=size(r-l,t-b,owner)
   const settings=tone()
+  const lookup=result.lookup
+  function light(i,weight){
+   const j=4*i
+   return Math.round(255*toneValue(settings,mixValue(values[j],values[j+1],weight),values[j+2],values[j+3]))
+  }
   function paint(c,scale,weight,lines){
+   if(owner){
+    const {pixels,width,height}=owner
+    const patch=lines?result.art:c.createImageData(c.canvas.width,c.canvas.height)
+    const out=lines?result.words:new Uint32Array(patch.data.buffer)
+    const {colors,edge,palette,outline}=result
+    for(let i=1;i<colors.length;i++){
+     const slot=light(i-1,weight)
+     colors[i]=palette[slot];edge[i]=outline[slot]
+    }
+    if(lines){
+     for(let i=0;i<pixels.length;i++){
+      const id=pixels[i]
+      out[i]=id&32768?edge[id&32767]:colors[id]
+     }
+    }else{
+     for(let y=0;y<patch.height;y++){
+      const row=Math.floor((y+.5)*height/patch.height)*width
+      for(let x=0;x<patch.width;x++){
+       const id=pixels[row+Math.floor((x+.5)*width/patch.width)]
+       out[y*patch.width+x]=colors[id&32767]
+      }
+     }
+    }
+    c.putImageData(patch,0,0)
+    return
+   }
    c.setTransform(scale,0,0,-scale,-l*scale,t*scale)
    c.lineWidth=.6/scale
    c.strokeStyle='#27181a75'
-   for(const {points,value,depth,mask,detail} of result.faces){
-    c.beginPath()
-    for(const [x,y] of points)c.lineTo(x,y)
-    c.closePath()
-    c.fillStyle=blend(palettes[result.doc.palette],toneValue(settings,mixValue(value,depth,weight),mask,detail))
-    c.fill()
+   for(let i=0;i<paths.length;i++){
+    c.fillStyle=lookup[light(i,weight)]
+    c.fill(paths[i])
     if(!lines)c.strokeStyle=c.fillStyle
-    c.stroke()
+    c.stroke(paths[i])
    }
   }
   paint(ctx,k,share(),true)
@@ -222,21 +300,30 @@ export function imageImport(worker,current,edit,commit){
  // an older crop or a closed dialog must never become the accepted design.
  function dispatch(){
   if(working){queued=true;return}
-  if(!dialog.open||!source||!count.validity.valid||!count.value)return
+  if(!dialog.open||!source||!count.validity.valid||!count.value||dimensions()===null)return
   try{
-   const raster=sampleCrop(source,crop,depth,layers)
-   if(exact?.id===cropId())Object.assign(raster,exact.planes)
-   const options={layout:layout.value,count:+count.value,...adjust}
+   const id=cropId()
+   if(cachedCrop?.id!==id||cachedCrop.depth!==depth){
+    const raster=sampleCrop(source,crop,depth,layers)
+    if(exact?.id===id)Object.assign(raster,exact.planes)
+    cachedCrop={id,depth,raster}
+   }
+   const options={layout:layout.value,count:+count.value,sections:sections.checked,size:dimensions(),...adjust}
+   const resolution=Math.min(960,Math.round(Math.max(canvas.width,canvas.height)*1.2))
+   const reuse=adaptive?.key===basis()?adaptive:undefined
+   adaptive=null
    working=true
-   worker.postMessage({mode:'image',id:revision,d:current(),photo:{raster,options}})
+   worker.postMessage({mode:'image',id:revision,d:{...current(),tiles:[]},photo:{raster:cachedCrop.raster,options,resolution,reuse}},
+    reuse?[reuse.geometry.buffer]:[])
   }catch{working=false;error('Could not map this crop. Try another image.')}
   sync()
  }
  function schedule(wait=100){
   revision++;queued=false;clearTimeout(timer);result=null;error()
-  sync();draw()
+  describeSize();sync();draw()
+  if(dimensions()===null){tip.textContent='Check dimensions';return}
   if(!count.validity.valid||!count.value){
-   tip.textContent='Enter 16 to '+tileLimit+' tiles'
+   tip.textContent='Enter 16 to '+count.max+' tiles'
    return
   }
   timer=setTimeout(dispatch,wait)
@@ -245,14 +332,43 @@ export function imageImport(worker,current,edit,commit){
   working=false
   if(queued){queued=false;dispatch();return}
   if(!dialog.open||data.id!==revision)return
-  if(data.error){error('Could not map this crop. Try a different tile count.');tip.textContent=''}
-  else{result=data;draw()}
+  if(data.error){error(custom()?data.error.replace(/^Error: /,''):'Could not map this crop. Try a different tile count.');tip.textContent=''}
+  else{
+   result=data
+   if(result.faces.geometry)adaptive={key:basis(),frame:result.doc.relief.image.frame,
+    tiles:result.doc.tiles,geometry:result.faces.geometry}
+   result.lookup=Array.from({length:256},(_,i)=>blend(palettes[result.doc.palette],i/255))
+   const {owner,paths}=result.faces
+   if(owner){
+    const {width,height}=owner
+    result.art=ctx.createImageData(width,height)
+    result.words=new Uint32Array(result.art.data.buffer)
+    result.colors=new Uint32Array(result.doc.tiles.length+1)
+    result.edge=new Uint32Array(result.colors.length)
+    // Uint32 views use the same native byte order as the canvas buffer.
+    const swatch=shade=>{
+     const bytes=new Uint8ClampedArray(256*4)
+     result.lookup.forEach((color,i)=>{
+      for(let k=0;k<3;k++)bytes[4*i+k]=shade*parseInt(color.slice(1+2*k,3+2*k),16)
+      bytes[4*i+3]=255
+     })
+     return new Uint32Array(bytes.buffer)
+    }
+    result.palette=swatch(1);result.outline=swatch(.82)
+   }else result.faces.paths=paths.map(points=>{
+    const path=new Path2D()
+    for(const [x,y] of points)path.lineTo(x,y)
+    path.closePath()
+    return path
+   })
+   describeSize();draw()
+  }
   sync()
  }
  function load(image,reuse=false){
   stopDepth();failed=false
   const previous=reuse&&imageOf(current())
-  layers={};exact=null;adjust={}
+  layers={};exact=null;adjust={};cachedCrop=null;adaptive=null
   for(const k of ['mask','detail'])if(previous?.[k])layers[k]=fromCrop({...previous,pixels:previous[k]})
   if(previous?.mask)adjust={subjectLift:current().subjectLift??0,background:current().background??100}
   depth=previous?.depth?fromCrop({...previous,pixels:previous.depth}):null
@@ -261,7 +377,11 @@ export function imageImport(worker,current,edit,commit){
   source=image;crop=drag=null
   $('imageStart').hidden=true
   editor.hidden=create.hidden=false
-  zoom.value=100;ratio.value='0'
+  zoom.value=100;ratio.value='0';$('customImageSize').hidden=true;budget()
+  widthInput.value=inches()?'24':'600'
+  heightInput.value=inches()?'18':'450'
+  for(const el of dialog.querySelectorAll('.imageUnit'))el.textContent=inches()?'in':'mm'
+  for(const el of [widthInput,heightInput])el.inputMode=inches()?'text':'decimal'
   if(source.width/source.height>8||source.height/source.width>8)ratio.options[0].textContent='Fit · max 8 ∶ 1'
   else ratio.options[0].textContent='Original'
   contrast.value=reuse?current().contrast??100:100
@@ -284,6 +404,8 @@ export function imageImport(worker,current,edit,commit){
  function open(){
   const d=current(),image=imageOf(d)
   layout.value=layoutId(d)
+  $('imageSectionsRow').hidden=d.method==='cnc'||d.method==='panel'
+  sections.checked=isSection(d);budget()
   count.value=image&&d.tiles.length>=16?d.tiles.length:256
   amount.value=Math.sqrt(+count.value)
   $('imageReuse').hidden=!image
@@ -294,7 +416,8 @@ export function imageImport(worker,current,edit,commit){
  }
  function release(){
   stopDepth();depth=null
-  layers={};exact=null;adjust={}
+  layers={};exact=null;adjust={};cachedCrop=null;adaptive=null
+  cancelAnimationFrame(frameId);frameId=0
   revision++;readId++;queued=false
   clearTimeout(timer)
   source=crop=drag=result=null
@@ -311,10 +434,21 @@ export function imageImport(worker,current,edit,commit){
  $('showCrop').onclick=()=>{tiles=false;draw()}
  $('showTiles').onclick=()=>{tiles=true;draw()}
  layout.onchange=()=>{tiles=true;schedule(0)}
- amount.oninput=()=>{count.value=Math.round((+amount.value)**2);tiles=true;schedule()}
+ sections.onchange=()=>{
+  budget()
+  count.value=clamp(+count.value,16,+count.max)
+  amount.value=Math.sqrt(+count.value)
+  tiles=true;schedule(0)
+ }
+ amount.oninput=()=>{count.value=Math.min(+count.max,Math.round((+amount.value)**2));tiles=true;schedule()}
  count.oninput=()=>{amount.value=Math.sqrt(+count.value);tiles=true;schedule(180)}
- count.onchange=()=>{if(!count.value||!count.validity.valid){count.value=clamp(Math.round(+count.value),16,tileLimit);count.oninput()}}
- zoom.oninput=ratio.onchange=()=>{frame();schedule()}
+ count.onchange=()=>{if(!count.value||!count.validity.valid){count.value=clamp(Math.round(+count.value),16,+count.max);count.oninput()}}
+ zoom.oninput=()=>{frame();schedule()}
+ ratio.onchange=()=>{
+  $('customImageSize').hidden=!custom()
+  budget();frame();schedule()
+ }
+ widthInput.oninput=heightInput.oninput=()=>{frame();schedule(220)}
  contrast.oninput=invert.onchange=()=>{tiles=true;sync();draw()}
  function shift(x,y){
   crop.x=clamp(x,0,source.width-crop.w)
@@ -329,7 +463,7 @@ export function imageImport(worker,current,edit,commit){
  canvas.onpointermove=e=>{
   if(drag?.id!==e.pointerId)return
   shift(drag.origin.x-(e.clientX-drag.x)*crop.w/canvas.clientWidth,drag.origin.y-(e.clientY-drag.y)*crop.h/canvas.clientHeight)
-  draw()
+  nextFrame()
  }
  canvas.onlostpointercapture=e=>{
   if(drag?.id!==e.pointerId)return
@@ -348,6 +482,7 @@ export function imageImport(worker,current,edit,commit){
   if(!result||create.disabled)return
   const doc={...result.doc,...tone()}
   if(!depth)delete doc.depthMix
+  if(result.faces.geometry)freeField(doc.relief).hydrate(doc.tiles,result.faces.geometry)
   dialog.close()
   commit(doc)
  }

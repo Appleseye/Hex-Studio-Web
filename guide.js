@@ -124,6 +124,7 @@ function blank(p,x,y,w,h,depth=8,colors=tones[0]){
 const rect=(w,h)=>[[0,0],[w,0],[w,h],[0,h]]
 const tileID=i=>'T'+pad(i+1)
 const keyColors=tones[2]
+export const guideArt={frame,mono,label,line,box,poly,pad}
 function frame(title,art,i,n,method,approx){
  const hex=[[0,-10],[9,-5],[9,5],[0,10],[-9,5],[-9,-5]]
  return '<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 1000 707" stroke-linejoin="round">'+

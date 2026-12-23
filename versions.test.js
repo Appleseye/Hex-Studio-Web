@@ -6,6 +6,9 @@ import {designStorage} from './storage.js'
 import {savedDesign} from './settings.js'
 import {applyJointChoice} from './editor.js'
 import {newProject,nextEntry,snapshot,matchingVersion} from './versions.js'
+import {topPreview,useTopView} from './history-thumbnail.js'
+import {imageDesign} from './image-design.js'
+import {encodePixels} from './heightmap.js'
 
 const doc=applyJointChoice(restoreDesign({...gallery('voronoi')[0],seed:329,irregularity:50,
  method:'panel',stockForm:'board',lid:'miter',bevel_enabled:true,thickness:6,plate:false,join:'auto'}))
@@ -58,4 +61,16 @@ assert.equal(fresh.revision(doc,'Test',{inch:true}).record.snapshot.includes(a.p
 assert.deepEqual(savedDesign(doc),one.design)
 doc.tiles[0].height=60
 assert.equal(one.design.tiles[0].height,53)
+{
+ const raster={w:2,h:2,pixels:encodePixels(Uint8Array.of(0,255,0,255))}
+ const mosaic=imageDesign(gallery()[0],raster,{layout:'square',count:2116,sections:true})
+ assert.equal(useTopView(mosaic),true)
+ const preview=topPreview(resolve(mosaic).parts)
+ assert.equal(preview.w,preview.h)
+ assert.ok(Math.abs(preview.bounds.width-609.6)<1e-6)
+ assert.notDeepEqual(preview.pixels.slice(0,4),preview.pixels.slice(-4))
+ const draft=snapshot({doc:mosaic,...a}),entry=nextEntry([],{...draft,preview},false,123).entry
+ assert.equal(matchingVersion([entry],draft),entry)
+ assert.equal(entry.design.preview,undefined)
+}
 console.log('Local project IDs, draft migration, snapshots, numbered saves, shape restoration and recovery passed')

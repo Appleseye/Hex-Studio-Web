@@ -1,10 +1,28 @@
 import {navigation} from './navigation.js'
 import {scatterExtent} from './scatter.js'
 import {inRange,tileLimit} from './free-field.js'
+import {sectionAddress,sectionLimit} from './section-config.js'
+import {boundsOf} from './section-bounds.js'
 import {periodic} from './periodic.js'
 import {stripHeight,stripDown,stripXY,weaveKind,weaveOffsets,key,xy,clamp,profile,neighborOffsets} from './model.js'
 const draws=tool=>tool==='Draw'||tool==='Wide draw'
 const erases=tool=>tool==='Erase'||tool==='Wide erase'
+const allowed=(t,s)=>s?.sections?sectionAddress(t,s.relief?.field,s.layout):inRange(t,s?.relief?.field)
+// A dense image has more corners than can safely be passed to Math.min
+// in one call. Keep only four running bounds in both viewports.
+export function mosaicBounds(parts,includeShape=true){
+ if(!parts.length)return {left:0,back:0,sx:50,sy:50}
+ if(includeShape){
+  const {left,top:back,width:sx,height:sy}=boundsOf(parts)
+  return {left,back,sx,sy}
+ }
+ let left=Infinity,right=-Infinity,front=Infinity,back=-Infinity
+ for(const {x,y} of parts){
+  left=Math.min(left,x);right=Math.max(right,x)
+  front=Math.min(front,y);back=Math.max(back,y)
+ }
+ return {left,back,sx:right-left,sy:back-front}
+}
 // Expand by one shared edge, even for mixed polygons and painted cells.
 // The hover preview and the committed stroke must agree at the field boundary.
 export function tileBrush(settings,tool,cells){
@@ -16,7 +34,7 @@ export function tileBrush(settings,tool,cells){
   for(const offset of neighborOffsets(settings,t,profile(settings.layout,t,1,settings))){
    if(!offset)continue
    const b={q:t.q+offset[0],r:t.r+offset[1]}
-   if(inRange(b,field)&&(!grid||grid.enabled(b)))result.set(key(b),b)
+   if(allowed(b,settings)&&(!grid||grid.enabled(b)))result.set(key(b),b)
   }
  }
  return [...result.values()]
@@ -133,9 +151,19 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
   ink.hide()
  }
  const w=()=>canvas.clientWidth,h=()=>canvas.clientHeight
+ let minSectionUnit=1,byKey,miniature,scheduled
+ function index(){
+  if(!byKey)byKey=new Map(parts.map(t=>[key(t),t]))
+  return byKey
+ }
+ function requestPaint(){
+  if(!settings?.sections&&parts.length<=256)return paint()
+  scheduled??=requestAnimationFrame(()=>{scheduled=null;paint()})
+ }
  // At extreme zoom on large displays keep the visible area inside the
  // scatter and the working set small enough to reuse the same faces.
  function minZoom(){
+  if(settings?.sections)return minSectionUnit
   // Let large imports fit on a phone without drawing an unbounded grid.
   // Keep the original zoom floor for ordinary sketches.
   const floor=settings?.image||settings?.relief?.image?Math.max(3,Math.sqrt(w()*h()/18000)):minGridUnit
@@ -146,15 +174,16 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
   cancelDensity()
   if(!w()||!h())return
   if(!parts.length){framed=null;unit=48;x=y=0;return paint()}
-  const pts=parts.flatMap(t=>{
-   const [x,y]=xy(t,1,layout,settings)
-   return periodic(layout,settings)||layout==='weave'?profile(layout,t,1,settings).points.map(([a,b])=>[x+a,y+b]):[[x,y]]
-  }),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
+  const full=settings.sections||!!periodic(layout,settings)||layout==='weave'
+  const {left,back,sx,sy}=mosaicBounds(parts,full),scale=settings.width
   const compact=getComputedStyle(canvas.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
   const extra=settings?.relief?.image?35:0
   const margin=settings?.relief?.field?(compact?192:224)+extra:(compact?98:155)
-  unit=Math.max(minZoom(),Math.min(85,(w()-(compact?24:115))/(Math.max(...xs)-Math.min(...xs)+1.2),(h()-margin)/(Math.max(...ys)-Math.min(...ys)+1.2)))
-  x=-(Math.max(...xs)+Math.min(...xs))*unit/2;y=(Math.max(...ys)+Math.min(...ys))*unit/2
+  const fitted=Math.min(85,Math.max(1,w()-(compact?24:115))/(sx/scale+1.2),
+   Math.max(settings.sections?h()*.28:0,h()-margin)/(sy/scale+1.2))
+  minSectionUnit=Math.min(minGridUnit,fitted*.8)
+  unit=Math.max(minZoom(),fitted)
+  x=-(left+sx/2)*unit/scale;y=(back-sy/2)*unit/scale
   if(settings?.relief?.field)y+=(compact?58:64)+extra/2
   paint()
   framed={x,y,unit,w:w(),h:h()}
@@ -164,20 +193,21 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
  function preview(p){
   const t=p&&cell(p.u,p.v),id=t?key(t):undefined
   cursor=p
-  if(id!==previewKey)paint()
+  if(id!==previewKey)requestPaint()
  }
  function paint(){
   if(!w()||!h())return
+  if(scheduled!=null){cancelAnimationFrame(scheduled);scheduled=null}
   if(settings?.relief?.field===3){
    const scale=Math.max(unit,minZoom())
-   const bound=length=>(scatterExtent+2)*scale-length/2
+   const bound=length=>Math.max(0,(scatterExtent+2)*scale-(settings.sections?0:length/2))
    x=clamp(x*scale/unit,-bound(w()),bound(w()))
    y=clamp(y*scale/unit,-bound(h()),bound(h()))
    unit=scale
   }
   const target=cursor&&cell(cursor.u,cursor.v)
   previewKey=target?key(target):undefined
-  const valid=target&&inRange(target,settings?.relief?.field)
+  const valid=target&&allowed(target,settings)
   const footprint=valid?tileBrush(settings,tool,[target]):[]
   const brush=valid&&erases(tool)?new Set(footprint.map(key)):null
   const ratio=Math.min(2,devicePixelRatio)
@@ -201,7 +231,7 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
   function drawField(pen){
    pen.strokeStyle='#39313a'
    motif.nearby(-x/unit,y/unit,w()/2/unit+2,h()/2/unit+2,t=>{
-    if(!inRange(t,settings?.relief?.field))return
+    if(!allowed(t,settings))return
     const [u,v]=motif.position(t)
     pen.save();pen.translate(u*unit,-v*unit);pen.stroke(motifPath(t));pen.restore()
    })
@@ -215,11 +245,15 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
   // hover is costly. Cache just the empty outlines at native resolution.
   const cacheGrid=settings?.relief?.field===3&&unit<32&&width*height<=9000000
   if(!cacheGrid)backdrop=null
+  // At overview scale the empty field would often require calculating
+  // hundreds of thousands of invisible cells outside the photograph.
+  const dense=!!settings?.sections&&w()*h()>(motif?.dynamic?3600:18000)*unit*unit
   if(motif){
    // A continuous grid computes faces on demand. Reuse paths while their
    // faces are cached without pinning old geometry after a local edit.
    if(unit!==cachedUnit){cachedUnit=unit;paths=new WeakMap()}
-   if(cacheGrid){
+   if(dense)backdrop=null
+   else if(cacheGrid){
     const layer=backdrop?.layer??document.createElement('canvas')
     const transform=ctx.getTransform()
     if(backdrop?.motif!==motif||backdrop.unit!==unit||backdrop.x!==x||backdrop.y!==y||
@@ -234,11 +268,15 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
     }
     ctx.resetTransform();ctx.drawImage(layer,0,0);ctx.setTransform(transform)
    }else drawField(ctx)
+  }else if(dense){
+   backdrop=null
   }else if(strip){
    ctx.strokeStyle='#39313a'
-   for(let r=-200;r<=200;r++){
-    if(Math.abs(r*unit*stripHeight/2+y)>h()/2+2*unit)continue
-    for(let q=-200;q<=200;q++){
+   const range=settings?.sections?4096:200
+   const firstRow=Math.max(-range,Math.floor((-h()-2*y-4*unit)/(unit*stripHeight)))
+   const firstCol=Math.max(-range,Math.floor((-w()-2*x-2*unit)/unit))
+   for(let r=firstRow;r<=range&&r*unit*stripHeight/2+y<=h()/2+2*unit;r++){
+    for(let q=firstCol;q<=range&&q*unit/2+x<=w()/2+unit;q++){
      const t={q,r}
      if(Math.abs(q*unit/2+x)>w()/2+unit||(!(r%2)&&!stripDown(t)))continue
      const [u,v]=stripXY(t,unit)
@@ -247,34 +285,39 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
    }
   }else if(weave){
    ctx.strokeStyle='#39313a'
-   const firstRow=Math.max(-200,Math.floor((-h()/2-y-unit)*Math.sqrt(3)/unit))
-   for(let r=firstRow;r<=200&&r*unit/Math.sqrt(3)+y<h()/2+unit;r++){
-    for(let q=-200+Math.abs(r%2);q<=200;q+=2){
+   const range=settings?.sections?4096:200
+   const firstRow=Math.max(-range,Math.floor((-h()/2-y-unit)*Math.sqrt(3)/unit))
+   const firstCol=Math.max(-range,Math.floor((-w()/2-x-unit)/(2*unit))*2)
+   for(let r=firstRow;r<=range&&r*unit/Math.sqrt(3)+y<h()/2+unit;r++){
+    for(let q=firstCol+Math.abs(r%2);q<=range&&q*unit+x<=w()/2+unit;q+=2){
      if(Math.abs(q*unit+x)>w()/2+unit)continue
      ctx.save();ctx.translate(q*unit,r*unit/Math.sqrt(3));ctx.stroke(weave[1+weaveKind(r)]);ctx.restore()
     }
    }
   }else{
    ctx.strokeStyle='#39313a'
+   const range=settings?.sections?4096:200,dx=unit*(tri?.5:layout?1:Math.sqrt(3)/2)
    for(const offset of layout==='mixed'?[0,.5]:[0]){
-    for(let q=-200+offset;q<=200;q++){
-     const u=q*unit*(tri?.5:layout?1:Math.sqrt(3)/2)
+    const firstCol=Math.max(-range,Math.floor((-w()/2-x-unit)/dx))
+    for(let q=firstCol+offset;q<=range&&q*dx+x<=w()/2+unit;q++){
+     const u=q*dx
      if(Math.abs(u+x)>w()/2+unit)continue
      const shift=layout?0:q/2,dy=tri?unit*Math.sqrt(3)/2:unit
-     const a=Math.max(-200,Math.floor((-h()/2-y)/dy-shift)-1),b=Math.min(200,Math.ceil((h()/2-y)/dy-shift))
-     for(let r=a+offset;r<=Math.min(200,b+offset);r++){
+     const a=Math.max(-range,Math.floor((-h()/2-y)/dy-shift)-1),b=Math.min(range,Math.ceil((h()/2-y)/dy-shift))
+     for(let r=a+offset;r<=Math.min(range,b+offset);r++){
       const inverted=tri&&(q+r)%2
       ctx.save();ctx.translate(u,tri?(r+(inverted?1:2)/3)*dy:(r+shift)*unit);ctx.stroke(inverted||offset?small:primary);ctx.restore()
      }
     }
    }
   }
-  if(footprint.length&&draws(tool)&&parts.length<tileLimit){
-   const used=new Set(parts.map(key))
+  const limit=settings?.sections?sectionLimit:tileLimit
+  if(footprint.length&&draws(tool)&&parts.length<limit){
+   const used=index()
+   let room=limit-used.size
    for(const t of footprint){
     if(used.has(key(t)))continue
-    if(used.size>=tileLimit)break
-    used.add(key(t))
+    if(room--<=0)break
     const [u,v]=xy(t,unit,layout,settings)
     const shape=motif?motifPath(t):path(t.q,t.r)
     ctx.save();ctx.translate(u,-v)
@@ -286,29 +329,94 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
   }
   ctx.font='bold '+clamp(unit*.24,10,19)+'px Space';ctx.textAlign='center';ctx.textBaseline='middle'
   const outlines=new Path2D(),erasing=new Path2D()
-  for(const t of parts){
-   const [u,v]=xy(t,unit,layout,settings),hex=motif?motifPath(t):strip?stripPath(t):weave?weave[1+weaveKind(t.r)]:(tri?(t.q+t.r)%2:!Number.isInteger(t.q))?small:primary
+  // Position everything from the resolved polygons. In particular, a
+  // zoom or hover must not recompute the entire irregular field.
+  const factor=unit/(settings?.width||1)
+  const halfW=w()/2+3*unit,halfH=h()/2+3*unit
+  const visible=t=>Math.abs(t.x*factor+x)<halfW&&Math.abs(y-t.y*factor)<halfH
+  const mini=parts.length>256&&unit<18
+  const tracing=tool==='Density'&&reference&&settings?.relief?.image
+  if(mini){
+   // Store paths in layout units to reuse them throughout a gesture.
+   const append=(p,t)=>{
+    const k=1/settings.width
+    for(let i=0;i<t.n;i++){
+     const a=(t.x+t.points[i][0])*k,b=-(t.y+t.points[i][1])*k
+     if(i)p.lineTo(a,b);else p.moveTo(a,b)
+    }
+    p.closePath()
+   }
+   if(!miniature){
+    const fills=new Map(),edges=new Path2D()
+    for(const t of parts){
+     let path=fills.get(t.color)
+     if(!path){path=new Path2D();fills.set(t.color,path)}
+     append(path,t);append(edges,t)
+    }
+    miniature={fills,edges}
+   }
+   const renderTiles=pen=>{
+    pen.scale(unit,unit)
+    for(const [color,path] of miniature.fills){pen.fillStyle=color;pen.fill(path)}
+    pen.strokeStyle='#181319';pen.lineWidth=Math.min(.16,clamp(unit/14,.36,1)/unit)
+    pen.stroke(miniature.edges)
+   }
+   ctx.save()
+   // Keep the tiny polygons off the pointer-move path. Cache the visible
+   // frame only, with a cap on backing-store size for high-DPI displays.
+   if(parts.length>1024&&width*height<=4000000){
+    const transform=ctx.getTransform()
+    const stamp=[unit,width,height,transform.a,transform.d,transform.e,transform.f].join('/')
+    if(miniature.stamp!==stamp){
+     const layer=miniature.layer??=document.createElement('canvas')
+     if(layer.width!==width)layer.width=width
+     if(layer.height!==height)layer.height=height
+     const pen=layer.getContext('2d')
+     pen.resetTransform();pen.clearRect(0,0,width,height);pen.setTransform(transform)
+     renderTiles(pen)
+     miniature.stamp=stamp
+    }
+    ctx.resetTransform();ctx.drawImage(miniature.layer,0,0)
+   }else renderTiles(ctx)
+   ctx.restore()
+   if(brush)for(const id of brush){
+    const t=index().get(id)
+    if(t)erasing.addPath(outline(t.points,factor),{e:t.x*factor,f:-t.y*factor})
+   }
+   if(selected?.size)for(const id of selected){
+    const t=index().get(id)
+    if(t&&!brush?.has(id))outlines.addPath(outline(t.points,factor),{e:t.x*factor,f:-t.y*factor})
+   }
+   ctx.fillStyle='#b51f3aeb';ctx.fill(erasing)
+  }else for(const t of parts){
+   if(!visible(t))continue
+   const u=t.x*factor,v=t.y*factor
+   const hex=motif?.dynamic?outline(t.points,factor):motif?motifPath(t):strip?stripPath(t):weave?weave[1+weaveKind(t.r)]:(tri?(t.q+t.r)%2:!Number.isInteger(t.q))?small:primary
    ctx.save();ctx.translate(u,-v);ctx.fillStyle=t.color;ctx.fill(hex)
-   const span=motif?.dynamic?motif.faces[motif.index(t)].flat*unit:unit
+   const span=motif?.dynamic?t.flat*factor:unit
    ctx.lineWidth=clamp(span/14,.38,1)
    ctx.strokeStyle='#181319';ctx.stroke(hex)
    if(brush?.has(key(t))){
     ctx.fillStyle='#b51f3aeb';ctx.fill(hex)
     erasing.addPath(hex,{e:u,f:-v})
    }else if(selected?.has(key(t)))outlines.addPath(hex,{e:u,f:-v})
-   const light=[1,3,5].reduce((sum,j,i)=>{
-    const v=parseInt(t.color.slice(j,j+2),16)/255
-    return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
-   },0)
-   ctx.fillStyle=!brush?.has(key(t))&&light>.179?'#090607':'white'
-   if(unit>=21&&span>=18+4*Math.floor(Math.log10(t.i+1))&&tool!=='Density'){
-    if(motif?.dynamic)ctx.font='bold '+clamp(span*.29,10,19)+'px Space'
-    ctx.fillText(t.i+1,0,0,span*(hex===small?.35:.8))
+   const label=unit>=21&&span>=18+4*Math.floor(Math.log10(t.i+1))&&tool!=='Density'
+   const mark=t.height!=null&&span>=14
+   if(mark||label){
+    const light=[1,3,5].reduce((sum,j,i)=>{
+     const v=parseInt(t.color.slice(j,j+2),16)/255
+     return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+    },0)
+    ctx.fillStyle=!brush?.has(key(t))&&light>.179?'#090607':'white'
+    if(label){
+     if(motif?.dynamic)ctx.font='bold '+clamp(span*.29,10,19)+'px Space'
+     ctx.fillText(t.i+1,0,0,span*(hex===small?.35:.8))
+    }
+    if(mark)ctx.fillRect(-2,span*(t.n===3?.15:hex===small?.2:.3),4,4)
    }
-   if(t.height!=null&&span>=14)ctx.fillRect(-2,span*(t.n===3?.15:hex===small?.2:.3),4,4)
    ctx.restore()
   }
-  if(tool==='Density'&&reference&&settings.relief?.image){
+  if(tracing){
    const [l,t,sx,sy]=settings.relief.image.frame
    ctx.save()
    ctx.globalAlpha=.87
@@ -316,9 +424,12 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
    ctx.globalAlpha=1
    ctx.strokeStyle='#17141ba0'
    ctx.lineWidth=clamp(unit/24,.45,1)
-   for(const t of parts){
-    const [a,b]=xy(t,unit,layout,settings)
-    ctx.save();ctx.translate(a,-b);ctx.stroke(motifPath(t));ctx.restore()
+   if(mini){
+    ctx.scale(unit,unit);ctx.lineWidth/=unit
+    ctx.stroke(miniature.edges)
+   }else for(const t of parts){
+    if(!visible(t))continue
+    ctx.save();ctx.translate(t.x*factor,-t.y*factor);ctx.stroke(outline(t.points,factor));ctx.restore()
    }
    ctx.restore()
   }
@@ -390,13 +501,13 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
   if(drag.tool==='Density'){dab(u,v,final);drag.x=u;drag.y=v;return}
   if(drag.outside){drag.x=u;drag.y=v;drag.outside=false}
   const dx=u-drag.x,dy=v-drag.y
-  if(drag.tool==='Pan'){x+=dx;y+=dy;paint()}
+  if(drag.tool==='Pan'){x+=dx;y+=dy;requestPaint()}
   else{
    const cells=[]
    const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)*(settings?.relief?.field===3&&periodic(layout,settings).detailCount?24:3)/unit))
    for(let i=drag.seen.size?1:0;i<=steps;i++){
     const t=cell(drag.x+i*dx/steps,drag.y+i*dy/steps)
-    if(t&&!drag.seen.has(key(t))&&inRange(t,settings?.relief?.field)){
+    if(t&&!drag.seen.has(key(t))&&allowed(t,settings)){
      drag.seen.add(key(t));cells.push(t)
     }
    }
@@ -499,9 +610,9 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
   cancelDensity()
   const next=clamp(unit*f,minZoom(),settings?.relief?.field===3?680:190)
   x+=(u-w()/2-x)*(1-next/unit);y+=(v-h()/2-y)*(1-next/unit)
-  unit=next;paint()
+  unit=next;requestPaint()
  }
- navigation(canvas,(dx,dy)=>{cancelDensity();x+=dx;y+=dy;paint()},null,(f,e)=>{
+ navigation(canvas,(dx,dy)=>{cancelDensity();x+=dx;y+=dy;requestPaint()},null,(f,e)=>{
   const {u,v}=point(e)
   zoom(f,u,v)
  })
@@ -510,7 +621,7 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
  // A manual pan or zoom should keep its position when the tool palette opens.
  new ResizeObserver(()=>{
   if(w()&&h()&&framed&&framed.x===x&&framed.y===y&&framed.unit===unit&&
-     (framed.w!==w()||framed.h!==h())&&settings?.relief?.field)return fit()
+     (framed.w!==w()||framed.h!==h())&&(settings?.relief?.field||settings?.sections))return fit()
   cancelDensity();paint()
  }).observe(canvas)
  return {
@@ -533,7 +644,8 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
    if(layout!==data.layout||settings?.relief!==data.relief){
     cancelDensity();drag=null;cursor=null
    }
-   settings=data;layout=data.layout;parts=data.parts;selected=k;paint()
+   if(parts!==data.parts){byKey=null;miniature=null}
+   settings=data;layout=data.layout;parts=data.parts;selected=k;requestPaint()
   }
  }
 }

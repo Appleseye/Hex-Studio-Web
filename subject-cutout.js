@@ -1,14 +1,16 @@
 import {imageOf,maskSampler,cellValue} from './heightmap.js'
-import {key,neighborOffsets,profile,xy} from './model.js'
+import {key} from './model.js'
+import {imageGeometry} from './image-geometry.js'
+import {reuseField} from './free-field.js'
 
 // Crop in layout units, preserving the image frame and tile addresses.
 // Shared edges define the silhouette. Export checks connector clearance.
 export function cropToSubject(d){
  const mask=maskSampler(imageOf(d))
  if(!mask)return {error:'Select a subject before trimming.'}
- const pending=new Map()
+ const pending=new Map(),geometry=imageGeometry(d)
  for(const tile of d.tiles){
-  const [x,y]=xy(tile,1,d.layout,d),shape=profile(d.layout,tile,1,d)
+  const [x,y]=geometry.center(tile),shape=geometry.shape(tile)
   if(cellValue(mask,x,y,shape.points)>=.5-1e-10)pending.set(key(tile),{tile,shape})
  }
  const count=pending.size
@@ -20,7 +22,7 @@ export function cropToSubject(d){
   pending.delete(id)
   const group=[first]
   for(const {tile,shape} of group){
-   for(const offset of neighborOffsets(d,tile,shape)){
+   for(const offset of shape.offsets){
     if(!offset)continue
     const next=key({q:tile.q+offset[0],r:tile.r+offset[1]})
     if(pending.has(next)){
@@ -39,6 +41,7 @@ export function cropToSubject(d){
  if(d.relief?.base){
   doc.relief={...d.relief}
   delete doc.relief.base
+  reuseField(doc.relief,d.relief)
  }
  return {doc,removed,loose:count-largest.length}
 }

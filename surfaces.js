@@ -34,18 +34,21 @@ export function finishSample(i){
  ctx.putImageData(img,0,0)
  return el
 }
-export function surfaceShader(shader,mode,height){
+export function surfaceShader(shader,mode,height,batched=false){
  shader.uniforms.surfaceMode=mode
  shader.uniforms.roomCenter=mode.center
  shader.uniforms.roomRadius=mode.radius
  shader.uniforms.faceZ={value:height}
+ if(batched){
+  shader.vertexShader='attribute float tileZ; varying float faceZ;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfaceZ=tileZ;')
+ }
  shader.vertexShader='varying vec3 finishPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfinishPoint=(modelMatrix*vec4(position,1.)).xyz;')
  shader.fragmentShader=`
   varying vec3 finishPoint;
   uniform int surfaceMode;
   uniform vec3 roomCenter;
   uniform float roomRadius;
-  uniform float faceZ;
+  ${batched?'varying':'uniform'} float faceZ;
   float hashStone(vec3 p){
    p=fract(p*.1031);
    p+=dot(p,p.yzx+33.33);
@@ -87,7 +90,7 @@ export function surfaceShader(shader,mode,height){
   vec3 eye=(finishPoint-roomCenter)/roomRadius;
   float offset=dot(eye,ray);
   vec3 probe=normalize(eye+ray*(sqrt(max(0.,1.96-dot(eye,eye)+offset*offset))-offset));
-  float mask=clamp(vColor.r,0.,1.);
+  float mask=${batched?'1.':'clamp(vColor.r,0.,1.)'};
   vec3 base=outgoingLight;
   vec3 tint=max(diffuseColor.rgb,vec3(.0001));
   float broad=softBand(dot(probe,normalize(vec3(.54,-.75,.39)))-.5,.07,.35);

@@ -1135,6 +1135,12 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
 .imagePair{margin:2px 0 15px}
 .imagePair select{margin:0;width:65%}
 .imageCount input{width:82px;text-align:right}
+#customImageSize{margin:-6px 0 14px}
+#customImageSize .imageCount{margin:6px 0}
+#customImageSize input{background:#fff9ee;color:#32211d;border:1px solid #beaa96;border-radius:5px;padding:8px;width:45%;font:inherit}
+#customImageSize .imageUnit{font-size:12px;color:#65554b}
+#customImageSize input[aria-invalid=true]{border-color:#862b19}
+#imageSectionTip{margin:0 0 11px}
 .imageParams output{color:#8a4029}
 .imageParams .toggle{margin:0 0 6px}
 .imageParams input[type=range]{height:19px;margin:6px 0 13px;background:linear-gradient(to right,#9b482f var(--fill),#cbbbab var(--fill)) center/100% 4px no-repeat;touch-action:pan-y}
@@ -1223,3 +1229,13 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
  #photoPanel{overflow:auto}
  .photoWorkspace{flex:none;min-height:345px}
 }
+#imageSize{padding:0 0 15px;margin-bottom:14px;border-bottom:1px solid #97887955}
+#imageSize>div:first-child{display:flex;align-items:baseline;justify-content:space-between}
+#imageSize .sizeFields{display:grid;grid-template-columns:minmax(0,1fr) 1em minmax(0,1fr);gap:6px;align-items:end;margin:8px 0}
+#imageSize .sizeFields label{display:grid;gap:5px;font-size:12px}
+#imageSize .sizeFields span{line-height:34px;text-align:center}
+#imageSize input{min-width:0;width:100%;font:inherit;font-size:15px;font-variant-numeric:tabular-nums;color:inherit;background:#907e6f12;border:1px solid #95867588;border-radius:6px;padding:7px 9px}
+#sectionSettings{margin-top:14px}
+#sectionMap{background:#282423;padding:13px 14px;text-align:center;border-radius:8px}
+#sectionMap svg{width:100%;max-height:230px;display:block}
+#sectionMap small{display:block;color:#ffdfbd;margin:8px auto 0}

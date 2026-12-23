@@ -29,7 +29,12 @@ export function historyFor(current,limit=80){
   if(!before)begin()
   undo.push({doc:before,refit,kind})
   before=null
-  if(undo.length>limit)undo.shift()
+  // Keep large image histories bounded while retaining the most recent edits.
+  let cells=0
+  for(let i=undo.length-1;i>=0;i--){
+   cells+=undo[i].doc?.doc?.tiles?.length||0
+   if(cells>400000||undo.length-i>limit){undo.splice(0,i+1);break}
+  }
   redo.length=0
  }
  function move(reverse=false){

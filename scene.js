@@ -14,6 +14,8 @@ import * as T from 'three'
 import {key,profile,meshKey} from './model.js'
 import {previewIssue,previewPart} from './checks.js'
 import {reliefBody} from './curved-shell.js'
+import {mosaicPreview} from './mosaic-preview.js'
+import {mosaicBounds} from './grid.js'
 
 // Match the CAD profile while the worker computes pockets and engravings.
 export function previewGeometry(d,h,t=profile(d.layout,{q:0},d.width)){
@@ -92,16 +94,24 @@ export function woodCoordinates(g,t,d,placements,piece){
  }
  g.setAttribute('fiber',new T.BufferAttribute(uv,2))
 }
-export function studioMaterial(t,width,neighbors,detailed,d,surface){
- const material=new T.MeshStandardMaterial({color:d.wood?woods[d.wood][0]:t.color,roughness:.68,flatShading:!t?.face,vertexColors:detailed})
+export function studioMaterial(t,width,neighbors,detailed,d,surface,batched=false){
+ const material=new T.MeshStandardMaterial({color:d.wood?woods[d.wood][0]:batched?0xffffff:t.color,roughness:.68,flatShading:!batched&&!t?.face,vertexColors:detailed})
  if(d.wood)material.userData.finish=finishUniforms(d)
- material.customProgramCacheKey=()=>d.wood?'timber':'plain'
+ material.customProgramCacheKey=()=>(d.wood?'timber':'plain')+(batched?'-mosaic':'')
  material.onBeforeCompile=shader=>{
   if(d.wood)timber(shader,d,material.userData.finish)
-  else surfaceShader(shader,surface,t.h)
+  else surfaceShader(shader,surface,t.h,batched)
   shader.uniforms.tileWidth={value:width}
+  if(batched)material.userData.tileWidth=shader.uniforms.tileWidth
   shader.uniforms.neighbors={value:neighbors}
   shader.vertexShader='varying vec3 localPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocalPoint=position;')
+  if(batched){
+   shader.fragmentShader='varying vec3 localPoint; uniform float tileWidth;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    outgoingLight+=diffuseColor.rgb*${d.wood?"vec3(.34,.355,.38)":"0.36"};
+    #include <opaque_fragment>
+   `)
+   return
+  }
   shader.fragmentShader='varying vec3 localPoint; uniform float tileWidth; uniform float neighbors[6];\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 p=localPoint/tileWidth;
    vec2 axis=vec2(.8660254,-.5);
@@ -128,13 +138,7 @@ export function studioMaterial(t,width,neighbors,detailed,d,surface){
  return material
 }
 
-export function gridBounds(parts){
- if(!parts.length)return {left:0,back:0,sx:50,sy:50}
- const xs=parts.flatMap(t=>t.points.map(([x])=>t.x+x))
- const ys=parts.flatMap(t=>t.points.map(([,y])=>t.y+y))
- const left=Math.min(...xs),back=Math.max(...ys)
- return {left,back,sx:Math.max(...xs)-left,sy:back-Math.min(...ys)}
-}
+export {mosaicBounds as gridBounds}
 
 // Only the projecting half of a tab belongs to the opposite tile's socket.
 // Clip at the seam, interpolating both intersections with the narrow waist.
@@ -303,7 +307,7 @@ export function createScene(host,select,hover,onOrbit){
  scene.add(contact)
  const floor=new T.Mesh(new T.PlaneGeometry(8000,8000),new T.ShadowMaterial({opacity:.24,color:0x0b0209,transparent:true,depthWrite:false}))
  floor.receiveShadow=true;floor.position.z=-.4;scene.add(floor)
- let width=0,height=0,request=0,bounds=new T.Box3(),span=400,focus=null,selection=null,parts=[]
+ let width=0,height=0,request=0,bounds=new T.Box3(),span=400,focus=null,selection=null,parts=[],batch
  // Fixed studio corner. Draw the guides behind solids even from the reverse side.
  const guides={},extentMM=new T.Vector3(),fadeMM=new T.Vector3()
  // Shared zero at the rear left of the footprint, on the bed.
@@ -349,9 +353,10 @@ export function createScene(host,select,hover,onOrbit){
  let framing=null
  function projectionBox(){
   const box=new T.Box3(),p=new T.Vector3()
-  for(const mesh of tiles.children){
-   for(const [x,y] of mesh.userData.points)for(const z of [0,mesh.userData.h]){
-    box.expandByPoint(p.set(mesh.position.x+x,mesh.position.y+y,z).applyMatrix4(cam.matrixWorldInverse))
+  for(const t of parts){
+   for(const [x,y] of t.points){
+    box.expandByPoint(p.set(t.x+x,t.y+y,0).applyMatrix4(cam.matrixWorldInverse))
+    box.expandByPoint(p.set(t.x+x,t.y+y,t.h).applyMatrix4(cam.matrixWorldInverse))
    }
   }
   return box
@@ -442,8 +447,14 @@ export function createScene(host,select,hover,onOrbit){
   framing=center.clone();resize()
  }
  function setSelected(k){
+  if(!focus&&!selection?.size&&!k?.size){selection=k;return}
   selection=k
   if(focus){scene.remove(focus);for(const line of focus.children){line.geometry.dispose();line.material.dispose()}focus=null}
+  if(batch){
+   const line=batch.selected(k)
+   if(line){focus=new T.Group();scene.add(focus);focus.add(line)}
+   queue();return
+  }
   for(const mesh of tiles.children){
    const match=k?.has(mesh.userData.key)
    mesh.material.emissive.set(match?0x482218:0)
@@ -457,12 +468,7 @@ export function createScene(host,select,hover,onOrbit){
   }
   queue()
  }
- function update(d,data,reset,meshes,check,board,keyPath){
-  const rig=lighting[d.lightRig||'Studio']
-  light.color.set(rig[0]);light.intensity=rig[1]
-  parts=data.parts
-  d=check.fit
-  fitIssues(d,check)
+ function individualTiles(d,data,meshes,check,board){
   const previous=new Map(tiles.children.map(m=>[m.userData.signature,m]))
   tiles.clear()
 
@@ -544,6 +550,39 @@ export function createScene(host,select,hover,onOrbit){
    tiles.add(m)
   }
   for(const m of previous.values())m.traverse(o=>{o.geometry.dispose();o.material.dispose()})
+ }
+ function update(d,data,reset,meshes,check,board,keyPath){
+  const rig=lighting[d.lightRig||'Studio']
+  light.color.set(rig[0]);light.intensity=rig[1]
+  parts=data.parts
+  d=check.fit
+  fitIssues(d,check)
+  const large=parts.length&&(data.sections||check.lightPreview&&deepPrint(d))
+  if(large){
+   const mesh=batch&&tiles.children[0]
+   if(!batch){
+    for(const m of tiles.children)m.traverse(o=>{o.geometry.dispose();o.material.dispose()})
+    tiles.clear()
+    batch=mosaicPreview()
+   }
+   const geometry=batch.update(d,data)
+   if(mesh&&mesh.userData.wood===d.wood){
+    const params=mesh.material.userData
+    if(params.tileWidth)params.tileWidth.value=d.width
+    if(d.wood)for(const [name,u] of Object.entries(finishUniforms(d)))params.finish[name].value.copy(u.value)
+    mesh.geometry=geometry
+   }else{
+    const material=studioMaterial(parts[0],d.width,null,true,{...d},surface,true)
+    if(mesh){mesh.material.dispose();tiles.clear()}
+    const m=new T.Mesh(geometry,material)
+    m.userData.wood=d.wood
+    m.castShadow=m.receiveShadow=true
+    tiles.add(m)
+   }
+  }else{
+   batch=null
+   individualTiles(d,data,meshes,check,board)
+  }
   for(const child of connectors.children){child.dispose();child.geometry.dispose();child.material.dispose()}
   connectors.clear()
   keyLabel=blockLabel=empty=status=''
@@ -552,7 +591,9 @@ export function createScene(host,select,hover,onOrbit){
   const loose=deepPrint(d)&&!tabs
   if(loose&&keyPath)keyPaths.set(d.resolvedKey,keyPath)
   const problem=previewIssue(check)
-  if(tabs&&n&&check.lightPreview){
+  if(data.sections){
+   status=parts.length?'Print sections · Simplified underside':''
+  }else if(tabs&&n&&check.lightPreview){
    // These instances use the same seam positions and direction as export.
    connectors.add(...connectorMeshes(d,data))
    status=n+' built-in tab'+(n===1?'':'s')+' · Simplified underside'
@@ -584,9 +625,9 @@ export function createScene(host,select,hover,onOrbit){
   const center=bounds.getCenter(new T.Vector3()),r=Math.max(100,bounds.getSize(new T.Vector3()).length()*.55)
   surface.center.value.copy(center)
   surface.radius.value=Math.max(1,bounds.getSize(new T.Vector3()).length()*.57)
-  const {left,back,sx,sy}=gridBounds(parts)
+  const {left,back,sx,sy}=batch?.bounds??mosaicBounds(parts)
   origin.set(left,back,0)
-  const sz=Math.max(24,...parts.map(t=>t.h))
+  const sz=Math.max(24,bounds.max.z)
   extentMM.set(sx,sy,sz)
   fadeMM.set(Math.max(70,sx*.52),Math.max(70,sy*.52),Math.max(55,sz*.8,Math.min(sx,sy)*.24))
   const w=sx+fadeMM.x,h=sy+fadeMM.y,z=sz+fadeMM.z
@@ -608,6 +649,7 @@ export function createScene(host,select,hover,onOrbit){
   ctx.clearRect(0,0,512,512)
   ctx.beginPath()
   for(const t of parts){
+   if(data.sections&&t.sides.length===t.n)continue
    for(let i=0;i<t.n;i++){
     const x=256+scale*(t.x-center.x+t.points[i][0])
     const y=256-scale*(t.y-center.y+t.points[i][1])
@@ -631,10 +673,23 @@ export function createScene(host,select,hover,onOrbit){
  function hit(e){
   const rect=canvas.getBoundingClientRect()
   ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},cam)
+  if(batch)return batch.hit(ray.ray)
   return ray.intersectObjects(tiles.children,false)[0]?.object.userData.key
  }
  orbit.addEventListener('pick',e=>select(hit(e.pointer)))
- canvas.addEventListener('pointermove',e=>{if(!e.buttons)hover(hit(e),e)})
- canvas.addEventListener('pointerleave',()=>hover())
+ let hoverFrame,move
+ // A high-polling mouse can produce many samples in one frame. Keep
+ // instantaneous clicks but only raycast the last hover position.
+ canvas.addEventListener('pointermove',e=>{
+  if(e.buttons)return
+  move=e
+  hoverFrame??=requestAnimationFrame(()=>{
+   hoverFrame=null
+   if(move)hover(hit(move),move)
+   move=null
+  })
+ })
+ canvas.addEventListener('pointerdown',()=>{move=null})
+ canvas.addEventListener('pointerleave',()=>{move=null;hover()})
  return {surface:value=>{surface.value=value;queue()},showKeys,keyFailure,known:()=>tiles.children.map(m=>m.userData.detail?m.userData.signature:null),plane,gridTint,gridUnits,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
 }

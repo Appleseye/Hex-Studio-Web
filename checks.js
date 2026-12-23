@@ -35,6 +35,8 @@ export function previewPart({fit,conflicts},t){
 // Incomplete layouts can still be previewed. A joint coupon needs no engraving.
 export function inspectDesign(d,data,{coupon=false}={}){
  const {parts,edges,joint,buildIssue,buildField}=data
+ if(data.sections)return {groups:parts.length?1:0,fit:{...d,resolvedKey:8,jointDepth:6,rimDown:true},
+  layoutError:parts.length?'':'Draw at least one tile.',issues:[],conflicts:[],panel:{}}
  const fit=fitFork(joint?{...d,resolvedKey:joint.id,jointDepth:joint.depth}:d,parts,edges)
  if(parts[0]?.face)fit.rimDown=true
  const sets=connectedSets(data),groups=sets.length

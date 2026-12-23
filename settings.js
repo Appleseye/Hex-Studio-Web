@@ -20,7 +20,7 @@ export function savedDesign(d){
 
 // Allow four 384² maps alongside the painted field, its undoable base
 // and the tile overrides. The original photograph stays outside the file.
-export const designLimitMiB=2
-export const designJSON=d=>JSON.stringify(savedDesign(d),null,d.relief?.field?0:2)
+export const designLimitMiB=6
+export const designJSON=d=>JSON.stringify(savedDesign(d),null,d.relief?.field||d.sections?0:2)
 
 export const storagePrefix=globalThis.document?.querySelector('.localReview')?'hexstudio:review65:':'hexstudio:'

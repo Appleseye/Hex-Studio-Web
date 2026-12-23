@@ -27,22 +27,29 @@ export function reliefBody(t,d,base=true){
 // inwards at 1:1, with thin vertical webs only for wider openings. The
 // open span is bounded even on a low, wide tile with little ramp height.
 export const skin=2.4,web=1.2
+// Two extrusion lines per light web at 0.45 mm. Retain the wider rim
+// on taller walls and the original pad dimensions at every socket.
+export function backing(low,light){
+ if(!light)return {wall:skin,roof:skin,rib:web,span:6,rise:3}
+ return {wall:low>24?skin:1.8,roof:1.6,rib:low>18?web:.9,span:8,rise:2}
+}
 export function vault(t,d){
  const {low}=t.face
- const H=low-skin
+ const {wall,roof,rib,span:bridge,rise:maxRise}=backing(low,t.section&&!d.heavyBacking)
+ const H=low-roof
  const ranges=[0,1].map(i=>{
   const coords=t.points.map(p=>p[i])
-  return [Math.min(...coords)+skin,Math.max(...coords)-skin]
+  return [Math.min(...coords)+wall,Math.max(...coords)-wall]
  })
  const span=([a,b])=>b-a
  const axis=span(ranges[0])<=span(ranges[1])?0:1
  const [left,right]=ranges[axis],width=right-left
- const rise=Math.min(3,Math.max(0,H-1.2))
- const count=Math.max(1,Math.ceil((width+web)/(6+2*rise+web)))
- const bay=(width+web)/count-web
+ const rise=Math.min(maxRise,Math.max(0,H-1.2))
+ const count=Math.max(1,Math.ceil((width+rib)/(bridge+2*rise+rib)))
+ const bay=(width+rib)/count-rib
  const slope=Math.min(rise,Math.max(0,(bay-4)/2))
  const [a,b]=ranges[1-axis]
- return {H,axis,count,web,bay,slope,left,front:a-2,run:b-a+4,bridge:bay-2*slope}
+ return {H,axis,count,web:rib,bay,slope,left,front:a-2,run:b-a+4,bridge:bay-2*slope}
 }
 
 // Signed tetrahedra give the true external volume even for local valleys.

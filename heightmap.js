@@ -27,6 +27,16 @@ export function validImage(value){
 // on the mean of each plane for the same tile footprint in the import dialog.
 export const mixValue=(brightness,depth,mix=0)=>mix===0?brightness:mix===100?depth:brightness+(depth-brightness)*mix/100
 
+// Access an existing pixel directly. Filtering a crop one pixel at a
+// time needs no coordinate conversion or neighboring pixel lookups.
+export function pixelTone(image,d){
+ const light=decoded(image,'pixels')
+ const depth=d.depthMix&&decoded(image,'depth')
+ const mask=image.mask&&decoded(image,'mask'),detail=image.detail&&decoded(image,'detail')
+ return i=>toneValue(d,mixValue(light.charCodeAt(i)/255,depth?depth.charCodeAt(i)/255:0,d.depthMix),
+  mask?mask.charCodeAt(i)/255:0,detail?detail.charCodeAt(i)/255:128/255)
+}
+
 function decoded(image,name){
  // Decode only the plane that changed since the last brush stroke.
  let planes=fields.get(image)

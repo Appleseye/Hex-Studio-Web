@@ -1,5 +1,5 @@
 import {restoreDesign,resolve} from './model.js'
-import {historyThumbnail} from './history-thumbnail.js'
+import {historyThumbnail,useTopView,topPreview,topThumbnail} from './history-thumbnail.js'
 import {matchingVersion,snapshot,versionArchive} from './versions.js'
 import {designLimitMiB} from './settings.js'
 
@@ -18,7 +18,7 @@ function summary(doc,surface){
 }
 const label=entry=>entry.version?'Version '+entry.version:'Recovery draft'
 
-export function saveDialog({draft,dimensions,persist,readDesign,download,restore}){
+export function saveDialog({draft,dimensions,persist,readDesign,download,restore,getData}){
  const $=id=>document.getElementById(id)
  const modal=$('saveDialog'),status=$('saveStatus'),list=$('saveList')
  const projects=$('saveProject'),save=$('saveVersion'),archive=versionArchive()
@@ -81,12 +81,17 @@ export function saveDialog({draft,dimensions,persist,readDesign,download,restore
   const date=node('div','versionDate',stamp.format(entry.time))
   let doc
   try{
-   doc=restoreDesign(entry.design)
-   const data=resolve(doc)
-   thumb.append(historyThumbnail(doc,data))
+   // Geometry was validated at save. Revalidate on open, without decoding
+   // six full adaptive designs just to populate the previous versions list.
+   const p=entry.preview
+   const preview=p?.pixels instanceof Uint8ClampedArray&&p.w>0&&p.h>0&&p.pixels.length===4*p.w*p.h&&
+    [p.bounds?.width,p.bounds?.height,p.bounds?.peak].every(Number.isFinite)?p:null
+   doc=preview?entry.design:restoreDesign(entry.design)
+   const data=preview?null:resolve(doc)
+   thumb.append(preview?topThumbnail(preview):historyThumbnail(doc,data))
    if(entry.design.name!==current.design.name)title.append(node('span','versionName',entry.design.name))
    info.append(title,date,node('div','versionDetail',summary(doc,entry.surface)))
-   if(data.parts.length)info.append(node('div','versionSize',dimensions(data.parts)))
+   if(doc.tiles.length)info.append(node('div','versionSize',dimensions(preview?.bounds??data.parts)))
   }catch{
    info.append(title,date,node('div','versionDetail','This version cannot be opened.'))
    doc=null
@@ -99,7 +104,10 @@ export function saveDialog({draft,dimensions,persist,readDesign,download,restore
    const open=node('button','openVersion','Open')
    open.type='button'
    open.setAttribute('aria-label','Open '+label(entry)+' · '+doc.name)
-   open.onclick=()=>openDesign(doc,entry)
+   open.onclick=()=>{
+    try{openDesign(entry.preview?restoreDesign(doc):doc,entry)}
+    catch{problem('This saved version cannot be opened.')}
+   }
    item.append(open)
   }
   return item
@@ -215,9 +223,10 @@ export function saveDialog({draft,dimensions,persist,readDesign,download,restore
   modal.scrollTop=0
   try{
    current=snapshot(state)
+   const data=getData?.()??resolve(doc)
+   if(useTopView(doc))current.preview=topPreview(data.parts)
    if(!opening){
-    const data=resolve(doc)
-    $('draftThumb').append(historyThumbnail(doc,data))
+    $('draftThumb').append(current.preview?topThumbnail(current.preview):historyThumbnail(doc,data))
     if(data.parts.length)$('draftSize').textContent=dimensions(data.parts)
    }
   }catch{
