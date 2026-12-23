@@ -5,6 +5,7 @@ import {sectionKey,sectionMesh,sectionMinHeight} from './section-mesh.js'
 import {sectionGuide} from './section-guide.js'
 import {sectionPlan} from './section-plan.js'
 import {buildCustom} from './section-body.js'
+import {sectionHeights} from './section-export.js'
 import {encodePixels} from './heightmap.js'
 import {imageDesign} from './image-design.js'
 import {gallery} from './gallery.js'
@@ -131,10 +132,20 @@ try{
  const {summary}=sectionPlan(doc,resolve(doc))
  const [front,back]=guideText(sectionGuide(doc,summary,true))
  assert.match(front,/section-01\.stl/)
+ assert.match(front,/Light backing/)
  assert.match(front,/keys\.stl/)
  assert.ok(front.includes(summary.sections.length+' sections'))
  assert.ok(back.includes(summary.keys.length+' keys'))
  assert.match(back,/UNDERSIDE/)
+ const square=imageDesign(gallery()[0],raster,{layout:'square',count:100,size:[135,135],sections:true})
+ const sample=sectionPlan(square,resolve(square)),one=sample.sections[0]
+ const surface=sectionHeights(square,one,sample)
+ for(const heavyBacking of [false,true]){
+  const mesh=sectionMesh({...square,heavyBacking},one,surface,build)
+  const est=sample.summary[heavyBacking?'thick':'light']
+  const sampled=build.filament(mesh,false).values[0]*.00124
+  assert.ok(Math.abs(est-sampled)<.16*sampled,'Quick PLA estimate diverged from sampled relief')
+ }
  console.log('Section sockets, labels, open ribs, relief seams and custom outlines passed.')
 }finally{
  for(const ref of refs.reverse())ref.delete()

@@ -57,7 +57,14 @@ try{
  for(const mode of ['plates','guide','kit','fit']){
   await sectionExport({id:1,d:tiny,mode,inch:true},()=>build??=kernel())
   assert.equal(result.mode,mode)
-  if(mode==='plates'){assert.equal(result.count,5);assert.equal(build,undefined);continue}
+  if(mode==='plates'){
+   assert.equal(result.count,5);assert.equal(build,undefined)
+   const {grams,thick}=result.summary
+   await sectionExport({id:2,d:{...tiny,heavyBacking:true},mode,inch:true},()=>assert.fail())
+   assert.ok(thick>grams)
+   assert.equal(result.summary.grams,thick)
+   continue
+  }
   if(mode==='guide'){assert.equal(strFromU8(result.file.slice(0,4)),'%PDF');continue}
   const files=unzipSync(result.file)
   if(mode==='kit'){

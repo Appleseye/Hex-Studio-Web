@@ -35,12 +35,13 @@ export async function sectionExport({d,id,mode,inch,stem},getCAD){
   return send(zipSync({'joint-test.stl':binary(plate),'PRINT.txt':strToU8('Print at 100% in millimeters. Keep the supplied orientation. Press the key straight into the two adjoining sockets. This coupon checks the joint only.')}))
  }
  if(!['kit','guide','plates'].includes(mode))throw Error('Use the section map in Export review.')
- const signature=JSON.stringify({...d,name:undefined})
+ const signature=JSON.stringify({...d,name:undefined,heavyBacking:undefined})
  if(lastPlan?.signature!==signature){
   lastPlan=null
-  lastPlan={signature,plan:sectionPlan(d,resolve(d))}
+  lastPlan={signature,heavy:!!d.heavyBacking,plan:sectionPlan(d,resolve(d))}
  }
- const plan=lastPlan.plan,{summary,sections,keyCols,keyCapacity}=plan
+ const plan=lastPlan.plan,{sections,keyCols,keyCapacity}=plan
+ const summary=lastPlan.heavy===!!d.heavyBacking?plan.summary:{...plan.summary,...plan.summary.alternate}
  if(mode==='plates')return postMessage({id,mode,summary,count:sections.length+summary.keyPlates,large:[]})
  const guide=sectionGuide(d,summary,inch)
  if(mode==='guide')return send(guide,(stem||'Studio')+'-Build guide.pdf')
@@ -52,6 +53,7 @@ export async function sectionExport({d,id,mode,inch,stem},getCAD){
   postMessage({mode:'progress',id,progress:'Building section '+s.id+' / '+sections.length})
   const heights=sectionHeights(d,s,plan,field)
   const mesh=sectionMesh(d,s,heights,build)
+  if(!mesh.triVerts.length)throw Error('The section mesh is empty. Check the output size and outline.')
   bytes+=84+mesh.triVerts.length/3*50
   if(bytes>150*1024*1024)throw Error('This kit exceeds the ZIP memory budget. Choose a coarser surface spacing or reduce tile count.')
   files[folder+'section-'+label(s.id)+'.stl']=binary(mesh)

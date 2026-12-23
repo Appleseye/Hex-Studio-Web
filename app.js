@@ -1523,7 +1523,7 @@ function requestDetails(){
 // Keep older fixed-size kits reproducible until the user changes the geometry.
 const legacySize=doc=>doc.printSize==='original'||doc.printSize==='compact'
 let savedDoc,savedGeometry
-const finishOnly=new Set(['wood','stain','strength','sheen','lightRig','name'])
+const finishOnly=new Set(['wood','stain','strength','sheen','lightRig','name','surfaceStep','heavyBacking'])
 function refresh(reset=false,changed,sized){
  stopPreview()
  fitNote()
@@ -1863,7 +1863,7 @@ function reviewSections(){
  $('plateNote').textContent=waiting?'Finding seams and checking the bed…':''
  if(!summary)return
  const {sections,keys,grams,limited}=summary
- $('plateNote').textContent=sections.length+(sections.length===1?' section':' sections')+' · '+keys.length+' keys · '+count+(count===1?' plate':' plates')+' including hardware'
+ $('plateNote').textContent=sections.length+(sections.length===1?' section':' sections')+(keys.length?' · '+keys.length+(keys.length===1?' key':' keys'):'')+' · '+count+(count===1?' plate':' plates')
  $('filament').hidden=false
  $('refinePLA').hidden=true
  $('plaTotal').textContent='About '+grams.toLocaleString()+' g PLA'
@@ -2090,6 +2090,7 @@ $('guide').onclick=()=>{
 }
 function guideReady(){
  guideLoading=false
+ if(data.sections)$('materialSwitch').disabled=!!pending
  if(!data.sections&&exportDialog.open&&!$('filament').hidden)requestFilament(true)
  $('guide').textContent='Download build guide PDF'
  $('guide').disabled=$('kit').disabled

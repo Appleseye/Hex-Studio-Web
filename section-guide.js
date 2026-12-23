@@ -89,7 +89,7 @@ export function sectionGuide(d,summary,inch){
   const subtitle=[size+' overall',count(qty,'section')]
   if(total)subtitle.push(count(total,'key'))
   if(!back){
-   if(step)subtitle.push('Target spacing '+len(step)+units)
+   subtitle.push(d.heavyBacking?'Thicker backing':'Light backing')
    if(grams>0)subtitle.push('Est. '+Math.round(grams)+' g PLA')
   }
   const headline=back?'Join the sections':qty>1?'Print the sections':'Print the relief'

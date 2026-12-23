@@ -42,28 +42,51 @@ function estimate(s,m,heavy){
  const reserve=Math.min(area-rim,s.sockets.length*9.6*Math.max(0,6.6-wall))
  const open=Math.max(0,area-rim-reserve)
  const span=Math.max(.001,bay*count+(count-1)*web)
- const ribs=Math.min(open*H,open*((count-1)*strip(web)*H+count*slope*slope)/span)
+ // The rib shoulders grow at 45 degrees. Each side of a web grows by
+ // one layer width per unit of height. Only the part clear of BOTH
+ // perimeters and backed by material below can use sparse infill.
+ const widthAt=z=>z<0?0:web+2*Math.max(0,z-H+slope)
+ const sample=32,dz=slope/sample
+ let webVolume=(H-slope)*strip(web)+Math.min(bottom,H-slope)*core(web)*(1-infill)
+ for(let i=0;i<sample;i++){
+  const z=H-slope+(i+.5)*dz,w=widthAt(z)
+  webVolume+=dz*(w-(1-infill)*Math.min(core(w),widthAt(z-bottom)))
+ }
+ const ribs=Math.min(open*H,open*((count-1)*webVolume+slope*slope)/span)
  const lower=rim*H*strip(wall)/wall+ribs+reserve*H*.8+(s.mark?18*14*ledgeThickness:0)
  const cap=area*roof+Math.max(0,volume-low*area)
  const outerWall=perimeter*shell*cap/area
- const closed=Math.min(cap,(bottom+top)*area+outerWall+shell*extraFace)
+ // The flat bridge covers only the remaining opening, not a second
+ // solid floor above the entire web and the rim.
+ let exposed=0
+ for(let i=0;i<sample;i++){
+  const rise=Math.max(0,slope-bottom*(i+.5)/sample)
+  exposed+=Math.max(0,bay-2*rise)/sample
+ }
+ const bridgeArea=Math.min(open,open*count*exposed/span)
+ const closed=Math.min(cap,bottom*bridgeArea+top*area+outerWall+shell*extraFace)
  return Math.max(0,lower+closed+infill*(cap-closed))
 }
 export function sectionMaterial(d,sections,keys){
  let light=0,thick=0
- const plates=[]
+ const lightPlates=[],thickPlates=[]
  for(const s of sections){
   const m=measures(s,d),a=estimate(s,m,false),b=estimate(s,m,true)
   light+=a;thick+=b
-  plates.push(Math.ceil(material(d.heavyBacking?b:a).grams))
+  lightPlates.push(Math.ceil(material(a).grams))
+  thickPlates.push(Math.ceil(material(b).grams))
  }
- const hardware=keys.length*115
- const {grams,meters}=material((d.heavyBacking?thick:light)+hardware)
- return {
+ const hardware=keys.length*128
+ function profile(heavy){
+  const plates=heavy?thickPlates:lightPlates
+  const {grams,meters}=material((heavy?thick:light)+hardware)
+  return {
   grams:Math.ceil(grams),plates,
   light:Math.ceil(material(light+hardware).grams),thick:Math.ceil(material(thick+hardware).grams),
-  materialNote:'Approx. '+Math.round(meters)+' m of 1.75 mm PLA · 2 walls, 15% infill. '+(d.heavyBacking?'Thicker backing · up to 6 mm bridges.':'Light backing · up to 8 mm bridges.'),
+  materialNote:'Approx. '+Math.round(meters)+' m of 1.75 mm PLA · 2 walls, 15% infill. '+(heavy?'Thicker backing · up to 6 mm bridges.':'Light backing · up to 8 mm bridges.'),
   breakdown:'Estimated grams per section\n'+plates.map((v,i)=>String(i+1).padStart(2,'0')+'   '+v+' g').join('\n')+
    (hardware?'\nKeys   '+Math.ceil(material(hardware).grams)+' g':'')
+  }
  }
+ return {...profile(d.heavyBacking),alternate:profile(!d.heavyBacking)}
 }

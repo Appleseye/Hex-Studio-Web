@@ -171,7 +171,7 @@ export function sectionPlan(d,data){
  if(!parts.length)throw Error('Draw at least one tile.')
  const X=d.bed_x-2*margin,Y=d.bed_y-2*margin
  if(parts.some(t=>{const box=boundsOf([t]);return box.width>X+EPS||box.height>Y+EPS}))throw Error('A tile exceeds the print area. Reduce output size or increase tile count.')
- if(b.peak>d.bed_z+EPS)throw Error('Lower the maximum height to fit your printer.')
+ if(b.peak>d.bed_z+EPS||d.curvature&&d.maximum>d.bed_z+EPS)throw Error('Lower the maximum height to fit your printer.')
  const grid=d.layout==='square'&&Math.round(b.width/d.width)*Math.round(b.height/d.width)===parts.length
  const rectangular=grid&&d.curvature===100&&!d.bevel_enabled&&!parts.some(p=>p.height!=null)
  const sections=partition(data,b,X,Y,grid)
