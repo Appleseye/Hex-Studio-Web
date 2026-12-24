@@ -31,15 +31,39 @@ export const defaultDepthShare=85
 // The original refined 1% blend is the reference for new pictures.
 // Keep a saved blend's light contribution until the user resets it.
 export const detailReference=1
-export const gainKeys=['formGain','structureGain','textureGain']
+export const newPhotoGain=175
+export const gainKeys=['photoGain','formGain','structureGain','textureGain']
+export const gainLimit=k=>k==='photoGain'?400:200
+export const gainLevel=(k,settings,mix)=>settings[k]??(k==='photoGain'?Math.round((100-mix)/.99):100)
+// Above the old slider's endpoint, preserve the full response through
+// 80% of available travel, then approach the limit smoothly. The knee
+// never reduces an already-present feature when the user adds detail.
+function extendLight(shape,detail,scale){
+ if(scale<=1||!detail)return shape+scale*detail
+ const room=detail>0?1-shape:shape
+ const amount=Math.abs(detail),knee=Math.max(amount,.8*room)
+ const target=amount*scale
+ if(target<=knee)return shape+scale*detail
+ const span=room-knee
+ if(span<=0)return shape+detail
+ return shape+Math.sign(detail)*(knee+span*(target-knee)/(span+target-knee))
+}
 export function mixValue(brightness,depth,mix=0,accent=128/255,contours=false,gains,form,broad=128/255){
  if(mix===0)return brightness
  if(mix===100)return depth
  const weight=mix/100
  if(contours){
-  const light=1-weight
+  const light=gains?.photoGain===undefined?1-weight:.99
   const base=depth+light*(accent-128/255)
-  if(!gains||form===undefined)return base
+  if(!gains)return base
+  if(form===undefined)form=depth
+  if(gains.photoGain!==undefined&&gains.photoGain!==100){
+   const shape=depth+((gains.formGain??100)-100)*.01*(form-.5)
+     +((gains.structureGain??100)-100)*.01*(depth-form)
+   const detail=light*((accent-128/255)+((gains.structureGain??100)-100)*.01*(broad-128/255)
+     +((gains.textureGain??100)-100)*.01*(accent-broad))
+   return extendLight(shape,detail,gains.photoGain/100)
+  }
   // Differences keep the reference bit-for-bit identical. With every
   // gain muted, the result is a plane at the midpoint of the height range.
   return base+((gains.formGain??100)-100)*.01*(form-.5)
@@ -88,6 +112,17 @@ export function imageSampler(image,mix=0,refine=false,gains){
 export function bandSamplers(image){
  const bands=reliefBands(image)
  return bands?[sampler(image,bands.form),sampler(image,bands.broad)]:[]
+}
+// Taper only after averaging each layer over a tile. Doing this per
+// sample would give high gains different heights in the three previews.
+export function tileSignal(image,d){
+ const read=imageSampler(image,d.depthMix,d.refinePhoto,d)
+ if(image.depthVersion!==2||!d.refinePhoto||!d.depthMix||d.depthMix===100||!(d.photoGain>100))
+  return (x,y,points,unit)=>cellValue(read,x,y,points,unit,image.depthVersion===2&&d.refinePhoto)
+ const depth=imageSampler(image,100),accent=accentSampler(image)
+ const [form,broad]=bandSamplers(image)
+ return (x,y,points,unit)=>mixValue(0,cellValue(depth,x,y,points,unit),d.depthMix,
+  accent?cellValue(accent,x,y,points,unit):undefined,true,d,cellValue(form,x,y,points,unit),cellValue(broad,x,y,points,unit))
 }
 export function accentSampler(image){
  const bytes=localLight(image)

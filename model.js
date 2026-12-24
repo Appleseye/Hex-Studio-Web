@@ -4,7 +4,7 @@ import {photoSampler} from './photo-face.js'
 import {nozzleSizes,layerSizes} from './photo-mode.js'
 import {rimID} from './rim-id.js'
 import {printMark,resolvePrintJoints} from './print-marks.js'
-import {imageOf,imageSampler,accentSampler,bandSamplers,gainKeys,mixValue,maskSampler,detailSampler,validImage,cellValue,toneValue} from './heightmap.js'
+import {imageOf,imageSampler,accentSampler,bandSamplers,gainKeys,gainLimit,tileSignal,mixValue,maskSampler,detailSampler,validImage,cellValue,toneValue} from './heightmap.js'
 import {inRange} from './free-field.js'
 import {tileBudget,isSection,sectionAddress} from './section-config.js'
 import {engravingProfile} from './engraving.js'
@@ -231,7 +231,7 @@ export function validate(d){
  check(d.heavyBacking===undefined||image&&typeof d.heavyBacking==='boolean')
  check(d.surfaceStep===undefined||image&&[1,2,4].includes(d.surfaceStep))
  check(d.refinePhoto===undefined||image&&typeof d.refinePhoto==='boolean')
- for(const k of gainKeys)check(d[k]===undefined||image?.depthVersion===2&&Number.isInteger(d[k])&&d[k]>=0&&d[k]<=200)
+ for(const k of gainKeys)check(d[k]===undefined||image?.depthVersion===2&&Number.isInteger(d[k])&&d[k]>=0&&d[k]<=gainLimit(k))
  check(d.depthMix===undefined||image&&Number.isInteger(d.depthMix)&&d.depthMix>=0&&d.depthMix<=100&&
   (d.depthMix===0||image.depth!==undefined))
  check(d.subjectLift===undefined||image?.mask&&Number.isInteger(d.subjectLift)&&d.subjectLift>=-100&&d.subjectLift<=100)
@@ -376,7 +376,7 @@ export function resolve(d){
  if(isSection(d))return resolveSections(d)
  const bands=heightLevels(d)
  const image=d.pattern==='Image'&&imageOf(d)
- const read=image&&imageSampler(image,d.depthMix,d.refinePhoto,d)
+ const read=image&&tileSignal(image,d)
  const mask=image&&maskSampler(image)
  const detail=image&&detailSampler(image)
  const surface=image&&deepPrint(d)&&d.curvature?photoSampler(d,image):null
@@ -393,7 +393,7 @@ export function resolve(d){
   const [X,Y]=coords[i],x=X-cx,y=Y-cy,p=rad(phase),u=along[i]-cx*Math.cos(rad(angle))-cy*Math.sin(rad(angle)),v=y*Math.cos(rad(angle))-x*Math.sin(rad(angle))
   const radius=Math.hypot(x,y)
   const shape=profile(d.layout,t,width,d)
-  const f=read?toneValue(d,cellValue(read,X/width,Y/width,shape.points,width,image.depthVersion===2&&d.refinePhoto),
+  const f=read?toneValue(d,read(X/width,Y/width,shape.points,width),
    mask&&cellValue(mask,X/width,Y/width,shape.points,width),
    detail&&cellValue(detail,X/width,Y/width,shape.points,width)):
    pattern==='Terrain'?terrain(t):{Spiral:radius>1e-6?.5+.5*Math.sin(k*radius-2*Math.atan2(y,x)+p):.5,

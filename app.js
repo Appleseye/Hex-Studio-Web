@@ -14,7 +14,7 @@ import {reliefReview} from './relief-review.js'
 import {imageImport,fromCrop,colorCrop,depthInput,sourceFor,depthHint,depthError,stageText} from './image-import.js'
 import {photoDepth} from './photo-depth.js'
 import {photoEditor,previewTrim} from './photo-editor.js'
-import {imageOf,defaultDepthShare,detailReference,gainKeys} from './heightmap.js'
+import {imageOf,defaultDepthShare,detailReference,gainKeys,gainLimit,gainLevel,newPhotoGain} from './heightmap.js'
 import {bandInfo,showBandBase} from './band-controls.js'
 import {isSection,tileBudget} from './section-config.js'
 import {boundsOf} from './section-bounds.js'
@@ -552,7 +552,7 @@ function renderStudies(){
  }
 }
 $('new').onclick=()=>{
- const {image,contrast,inverted,depthMix,formGain,structureGain,textureGain,subjectLift,background,refinePhoto,curvature,photoMode,bend,tilt,abstraction,sections,surfaceStep,heavyBacking,...blank}=d
+ const {image,contrast,inverted,depthMix,photoGain,formGain,structureGain,textureGain,subjectLift,background,refinePhoto,curvature,photoMode,bend,tilt,abstraction,sections,surfaceStep,heavyBacking,...blank}=d
  blank.width=Math.max(1,blank.width)
  if(d.relief)blank.relief=freeRelief(d.relief.image?'Ridge':d.relief.source,d.relief.bias,d.relief.seed,d.relief.regularity)
  if(d.pattern==='Image')blank.pattern=d.relief?'Terrain':'Ripple'
@@ -582,7 +582,7 @@ $('restore').onclick=()=>{begin();remember();commitFootprint();d.tiles.forEach(t
 function field(parent,k,label,step=1,unit='mm'){
  let [lo,hi]=k==='levels'?[2,24]:k==='contrast'?[25,250]:k==='depthMix'?[1,99]:k==='curvature'?[1,100]:k==='subjectLift'?[-100,100]:['irregularity','strength','bias','regularity','background'].includes(k)?[0,100]:limits[k]??[24,180]
  if(Object.hasOwn(sculptDefaults,k)){lo=0;hi=k==='abstraction'?100:200}
- if(gainKeys.includes(k)){lo=0;hi=200}
+ if(gainKeys.includes(k)){lo=0;hi=gainLimit(k)}
  const div=document.createElement('div')
  div.className='field'
  div.innerHTML='<div class="row"><label for="r-'+k+'">'+label+'</label><div class="num"><input aria-label="'+label+' value" type="number">'+unit+'</div></div><input type="range" id="r-'+k+'">'
@@ -850,6 +850,7 @@ function editCrop(kind){
   begin();remember()
   const owner=d.relief??d
   owner.image=next
+  if(!image.depth&&next.depthVersion===2)d.photoGain=newPhotoGain
   delete d.background;delete d.subjectLift
   Object.assign(d,settings)
   depthFailure=null
@@ -891,7 +892,7 @@ function syncSource(image){
  note.setAttribute('aria-busy',String(!!depthJob))
  note.textContent=depthJob?stageText(depthJob.stage)+' Select Brightness to cancel.':
   image===depthFailure?depthError:!image.depth?depthHint+(colorCrop(image)?'':' Uses the saved grayscale crop.'):
-  bands?'Depth sets the shape. Light brings out detail.':
+  bands?'Photo detail keeps the depth map and amplifies light variations.':
   mode==='blend'?lastMix+'% depth · '+(d.refinePhoto?'Original blend':(100-lastMix)+'% brightness'):
   mode==='depth'?(d.inverted?'Farther':'Nearer')+' surfaces rise. Depth is estimated.':
   d.inverted?'Darker areas rise.':'Lighter areas rise.'
@@ -922,6 +923,7 @@ async function selectSource(mode,upgrade=false){
   begin();remember()
   const owner=d.relief??d
   owner.image={...image,depth,depthVersion:map.depthVersion}
+  d.photoGain=newPhotoGain
   if(upgrade||d.refinePhoto===undefined)d.refinePhoto=true
   if(upgrade)lastMix=detailReference
   d.depthMix=job.mode==='depth'?100:lastMix
@@ -1485,7 +1487,7 @@ function controls(){
  fields.bevel_height.div.querySelector('label').textContent=sculpt?'Max. bevel height':'Bevel height'
  for(const [k,f] of Object.entries(fields))if(k!=='height'){
   if(k==='depthMix')f.set(lastMix)
-  else if(gainKeys.includes(k))f.set(d[k]??100)
+  else if(gainKeys.includes(k))f.set(gainLevel(k,d,lastMix))
   else if(k==='curvature')f.set(d.curvature||100)
   else if(Object.hasOwn(sculptDefaults,k))f.set(d[k]??sculptDefaults[k])
   else if(k==='subjectLift'||k==='background')f.set(d[k]??(k==='background'?100:0))

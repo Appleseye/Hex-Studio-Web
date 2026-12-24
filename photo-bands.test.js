@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {gallery} from './gallery.js'
 import {imageDesign} from './image-design.js'
 import {imagePreview} from './image-preview.js'
-import {encodePixels,gainKeys,imageOf,imageSampler,mixValue,pixelSignal,pixelTone,toneValue} from './heightmap.js'
+import {encodePixels,gainKeys,gainLimit,imageOf,imageSampler,mixValue,pixelSignal,pixelTone,toneValue} from './heightmap.js'
 import {localLight,reliefBands} from './photo-filter.js'
 import {sectionField} from './photo-face.js'
 import {resolve,validate} from './model.js'
@@ -35,8 +35,30 @@ for(const depthMix of [1,32,85,99]){
  }
 }
 for(const settings of [{depthMix:0,refinePhoto:true},{depthMix:100,refinePhoto:true},{depthMix:30,refinePhoto:false}]){
- const before=pixelTone(image,settings),after=pixelTone(image,{...settings,...zero})
+ const before=pixelTone(image,settings),after=pixelTone(image,{...settings,...zero,photoGain:350})
  for(let i=0;i<w*h;i+=37)assert.equal(after(i),before(i))
+}
+// Extend the original 1% effect in either direction. Underlying depth
+// stays unchanged and an extreme boost rolls off near the height limits.
+const baseline=pixelSignal(image,blend)
+const scales=[0,100,175,200,300,400].map(photoGain=>pixelSignal(image,{...blend,photoGain}))
+for(let i=0;i<w*h;i++){
+ const z=raw.charCodeAt(i)/255
+ assert.equal(scales[0](i),z)
+ assert.equal(scales[1](i),baseline(i))
+ let distance=0
+ for(const read of scales){
+  const v=read(i)
+  assert.ok(v>=0&&v<=1)
+  assert.ok(Math.abs(v-z)+1e-10>=distance)
+  distance=Math.abs(v-z)
+ }
+ if(z>.25&&z<.75)near(scales[2](i)-z,1.75*(baseline(i)-z))
+}
+for(const sign of [-1,1]){
+ const z=sign<0?.1:.9
+ const value=mixValue(0,z,1,128/255+sign*.05,true,{photoGain:400},z)
+ assert.ok(value>0&&value<1&&Math.abs(value-z)>.08)
 }
 
 // Each isolated layer is a signed displacement from the same midpoint.
@@ -45,7 +67,7 @@ assert.equal(reliefBands(image),bands)
 const quiet=pixelSignal(image,{...blend,...zero})
 const loud=pixelSignal(image,{...blend,...boost}),clipped=pixelTone(image,{...blend,...boost})
 const read=imageSampler(image,1,true,boost)
-const solos=gainKeys.map(k=>pixelSignal(image,{...blend,...zero,[k]:100}))
+const solos=Object.keys(zero).map(k=>pixelSignal(image,{...blend,...zero,[k]:100}))
 const peak=[0,0,0]
 let low=false,high=false
 for(let i=0;i<w*h;i+=5){
@@ -78,7 +100,7 @@ const base={...gallery()[0],method:'print',bed_x:160,bed_y:160,bed_z:160}
 const options={layout:'square',count:48,depthMix:1,photoMode:'continuous',sections:true,size:[240,180]}
 const doc=imageDesign(base,raster,options)
 for(const k of gainKeys){
- for(const v of [-1,201,1.5,'100',null,NaN])assert.throws(()=>validate({...doc,[k]:v}))
+ for(const v of [-1,gainLimit(k)+1,1.5,'100',null,NaN])assert.throws(()=>validate({...doc,[k]:v}))
  assert.throws(()=>validate({...base,[k]:100}))
  assert.throws(()=>validate({...doc,image:changed,[k]:100}))
 }
@@ -91,7 +113,7 @@ for(const layout of ['hex','square','mixed','triangle','strip','weave',...Object
  const d=validate(JSON.parse(designJSON({...initial,...boost})))
  assert.equal(faces.layers.length,2)
  for(const layer of faces.layers)assert.ok(transfer.includes(layer.buffer))
- for(const settings of [boost,zero,neutral]){
+ for(const settings of [boost,zero,neutral,{...neutral,photoGain:175},{...neutral,photoGain:400},{...boost,photoGain:400}]){
   Object.assign(d,settings)
   for(const t of resolve(d).parts){
    const {values,accents,layers}=faces,i=t.i

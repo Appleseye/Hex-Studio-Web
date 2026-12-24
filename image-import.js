@@ -1,4 +1,4 @@
-import {imageEdge,imageOf,encodePixels,toneValue,mixValue,defaultDepthShare,detailReference,gainKeys} from './heightmap.js'
+import {imageEdge,imageOf,encodePixels,toneValue,mixValue,defaultDepthShare,detailReference,gainKeys,newPhotoGain} from './heightmap.js'
 import {importBands,showBandBase} from './band-controls.js'
 import {photoDepth} from './photo-depth.js'
 import {layoutId} from './settings.js'
@@ -243,7 +243,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   $('imageMixRow').hidden=mode!=='blend'||!depth||!!task||bands
   $('imageBands').hidden=!bands
   if(bands){
-   syncGains(gains)
+   syncGains(gains,+mix.value)
    showBandBase($('imageBandBase'),$('resetImageBands'),+mix.value,gains)
   }
   const focused=!!focusId&&cropId()===focusId
@@ -254,7 +254,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   $('mixText').textContent=mix.value+'%'
   status.setAttribute('aria-busy',String(!!task))
   status.textContent=task?stageText(stage)+' Select Brightness to cancel.':failed?depthError:
-   !depth?depthHint:bands?'Depth sets the shape. Light brings out detail.':
+   !depth?depthHint:bands?'Raise Photo detail to bring out texture. Bright reflections may also rise.':
    mode==='blend'?mix.value+'% depth · Original blend':
    mode==='depth'?(invert.checked?'Farther':'Nearer')+' surfaces rise. Depth is estimated from the photo.':
    invert.checked?'Darker areas rise, including shadows.':'Lighter areas rise, including reflections and highlights.'
@@ -358,7 +358,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
    const thumb=button.firstElementChild,s=Math.min(148/(r-l),104/(t-b))
    const weight=button.dataset.source==='brightness'?0:button.dataset.source==='depth'?100:+mix.value
    const key=[revision,settings.contrast,settings.inverted,weight,
-    weight&&weight!==100?gainKeys.map(k=>settings[k]??100).join('/'):''].join('/')
+    weight&&weight!==100?gainKeys.map(k=>settings[k]??'').join('/'):''].join('/')
    if(thumb.dataset.preview===key)continue
    thumb.dataset.preview=key
    thumb.width=Math.ceil((r-l)*s);thumb.height=Math.ceil((t-b)*s)
@@ -447,7 +447,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   if(depth)depth.depthVersion=previous.depthVersion
   mode=depth?sourceFor(current().depthMix):'brightness'
   mix.value=mode==='blend'?current().depthMix:depth&&!depth.depthVersion?defaultDepthShare:detailReference
-  gains={}
+  gains=previous?.depth?{}:{photoGain:newPhotoGain}
   if(previous?.depthVersion===2)for(const k of gainKeys)if(current()[k]!=null)gains[k]=current()[k]
   source=image;crop=drag=null
   $('imageStart').hidden=true

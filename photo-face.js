@@ -8,7 +8,7 @@ import {adaptiveBevel,sculptDefaults} from './photo-mode.js'
 const filtered=new WeakMap()
 function cachedField(d,image,count,steps){
  const key=[image.w,image.h,...image.frame,image.pixels,image.depth,image.depthVersion,image.mask,image.detail,
-  d.depthMix,d.formGain,d.structureGain,d.textureGain,d.contrast,d.inverted,d.subjectLift,d.background,count,steps,d.refinePhoto,
+  d.depthMix,d.photoGain,d.formGain,d.structureGain,d.textureGain,d.contrast,d.inverted,d.subjectLift,d.background,count,steps,d.refinePhoto,
   d.sections&&d.width,d.sections&&d.surfaceStep]
  const old=filtered.get(image)
  if(old&&key.every((v,i)=>v===old.key[i]))return old.read
