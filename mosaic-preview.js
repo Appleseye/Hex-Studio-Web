@@ -6,14 +6,14 @@ import {mosaicBounds} from './grid.js'
 // The studio only needs the visible shell while editing large images.
 // Keep a single set of GPU buffers and a triangle range for each cell.
 // This is independent of the printable shells and their section boundaries.
-const bevel=(d,t)=>d.bevel_enabled&&d.bevel_width>0&&d.bevel_width<t.flat/2&&d.bevel_height<t.h
+const bevel=(d,t)=>t.face?.bevel?!!t.face.bevel.width:d.bevel_enabled&&d.bevel_width>0&&d.bevel_width<t.flat/2&&d.bevel_height<t.h
 const hollow=(sections,t)=>!sections&&t.flat>4.8&&(t.face?.low??t.h)>2.4
 const box=()=>new T.Box3()
 
 // A continuous photo is sampled in world space, including across print
 // seams. Its lighting and palette should follow the same field. Keep the
 // original vertices separate so grain, selection and cut faces stay local.
-export const continuous=(d,t)=>!!t.face&&t.height==null&&d.curvature===100&&!bevel(d,t)
+export const continuous=(d,t)=>!!t.face&&!t.face.bevel&&t.height==null&&d.curvature===100&&!bevel(d,t)
 let lastPalette,ramp
 export function faceColors(d){
  const stops=palettes[d.palette]
@@ -86,7 +86,7 @@ export function mosaicPreview(){
   region=mosaicBounds(parts)
   // A shared edge of a continuous relief has no visible wall. Keep the
   // walls at cutouts, overrides, steps, beveled seams and outside edges.
-  const seamless=sections&&d.curvature===100&&!(d.bevel_enabled&&d.bevel_width)
+  const seamless=sections&&d.photoMode!=='sculpted'&&d.curvature===100&&!(d.bevel_enabled&&d.bevel_width)
   let stepped
   if(seamless&&parts.some(t=>t.height!=null)){
    stepped=new Uint8Array(parts.length)
@@ -134,8 +134,8 @@ export function mosaicPreview(){
    const {n,face,points,h}=t
    col=base??materialColors.get(t.color)
    if(!col){col=new T.Color(t.color);materialColors.set(t.color,col)}
-   const bw=bevel(d,t)?d.bevel_width:0,k=1-2*bw/t.flat
-   const bh=bw?d.bevel_height:0,start=cursor
+   const bw=face?.bevel?.width??(bevel(d,t)?d.bevel_width:0),k=1-2*bw/t.flat
+   const bh=face?.bevel?.height??(bw?d.bevel_height:0),start=cursor
    const paint=colorAt&&continuous(d,t)
    if(face){
     for(const p of face.points)vertex(p[0],p[1],p[2],1,null,paint?colorAt(p[2]):col)

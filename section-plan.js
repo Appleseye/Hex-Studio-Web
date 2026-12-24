@@ -2,6 +2,8 @@ import {boundsOf} from './section-bounds.js'
 import {sectionMinHeight,sectionMinSpan,sectionCornerID} from './section-mesh.js'
 import {sectionMaterial} from './section-material.js'
 import {margin} from './plates.js'
+import {photoSampler,sectionField} from './photo-face.js'
+import {imageOf} from './heightmap.js'
 
 const EPS=1e-5
 const hash=([x,y])=>sectionCornerID(x,y)
@@ -155,10 +157,28 @@ function connections(sections,seams){
    link[A.id-1].push(B.id-1);link[B.id-1].push(A.id-1)
   }
  }
- const connected=new Set([0])
- for(const i of connected)for(const j of link[i])connected.add(j)
- if(connected.size!==sections.length)throw Error('A section has no room for a connecting key. Widen the narrow joins in Draw or change output size.')
- return keys
+ // A short seam can be skipped if a path of other keys already joins
+ // both pieces. Mark only the seams between disconnected groups.
+ const groups=new Int32Array(sections.length)
+ for(const s of sections)if(!groups[s.id-1]){
+  const component=new Set([s.id-1])
+  for(const i of component){
+   groups[i]=s.id
+   for(const j of link[i])component.add(j)
+  }
+ }
+ const unconnected=new Set()
+ const blocked=new Set()
+ for(const {A,B} of seams.values())if(groups[A.id-1]!==groups[B.id-1]){
+  unconnected.add(A.id);unconnected.add(B.id)
+  blocked.add(groups[A.id-1]);blocked.add(groups[B.id-1])
+ }
+ // A missing shared edge (e.g. a malformed grid) cannot be treated as a
+ // successful join just because it produced no seam to flag.
+ if(groups.some(id=>id!==groups[0]))for(const s of sections){
+  if(!blocked.has(groups[s.id-1]))unconnected.add(s.id)
+ }
+ return {keys,unconnected:[...unconnected]}
 }
 function placeMark(s,keys){
  const choices=[{x:s.x,y:s.y}]
@@ -166,22 +186,86 @@ function placeMark(s,keys){
  const p=choices.sort((a,b)=>dz(a,s)-dz(b,s)).find(p=>keys.every(k=>dz(k,p)>400)&&s.lines.every(l=>distance(p,l)>144)&&inside(s.lines,p))
  return p?{x:p.x-s.x,y:p.y-s.y}:null
 }
-export function sectionPlan(d,data){
+// Ordinary continuous squares use a plate grid independent of the cell
+// count. Review and export must check exactly the same samples, including
+// the Float32 rounding at the edges of the print.
+export function sectionGrid(d,s,step,field){
+ const nx=Math.max(1,Math.ceil(s.w/step-1e-7)),ny=Math.max(1,Math.ceil(s.h/step-1e-7))
+ const z=new Float32Array((nx+1)*(ny+1))
+ for(let j=0,k=0;j<=ny;j++){
+  const y=(s.y+s.h*(j/ny-.5))/d.width
+  for(let i=0;i<=nx;i++){
+   const x=(s.x+s.w*(i/nx-.5))/d.width
+   z[k++]=d.minimum+(d.maximum-d.minimum)*field(x,y)
+  }
+ }
+ return {nx,ny,z}
+}
+
+function heightChecks(d,sections,rectangular,steps){
+ // The vault hangs from one plane under the lowest surface on the
+ // section. Its roof must also clear the ramp at the top of each socket.
+ const roofHeight=sections.length>1?sectionMinHeight:2.5
+ let minimumHeight=roofHeight,heightLift=0
+ const lowSections=[],highSections=[],lowOverrides=[],highOverrides=[]
+ const precision=1e-6
+ let field,photo
+ for(const s of sections){
+  let low=Infinity,high=-Infinity
+  if(rectangular){
+   if(d.minimum>=roofHeight&&d.maximum<=d.bed_z)continue
+   field??=sectionField(d,imageOf(d))
+   for(const z of sectionGrid(d,s,d.surfaceStep||2,field).z){
+    low=Math.min(low,z);high=Math.max(high,z)
+   }
+  }else for(const t of s.tiles){
+   const base=t.nominal??t.h
+   let face=t.face
+   // Reserve the selected bevel even if the current wall is so short
+   // it cannot yet be cut. It will be present after the height repair.
+   const bevel=face?.bevel?.height??(d.bevel_enabled&&d.bevel_width>0&&d.bevel_width<t.flat/2?d.bevel_height:0)
+   minimumHeight=Math.max(minimumHeight,roofHeight+bevel)
+   // The selected height range can contain unused levels. If its bounds
+   // are close to a limit, check the printed face, not just the preview
+   // or the value of the slider. Pins can sit outside that range.
+   if(face&&t.height==null&&d.minimum>=roofHeight+bevel&&d.maximum<=d.bed_z)continue
+   if(face&&face.rim.length!==steps*t.n){
+    photo??=photoSampler(d,imageOf(d),steps)
+    face=photo({...t,h:base})
+   }
+   let bottom=face?face.low:base-bevel
+   if(face&&bevel)for(const i of face.rim)bottom=Math.min(bottom,face.points[i][2]-bevel)
+   const top=face?.high??base
+   if(t.height!=null){
+    if(bottom<roofHeight-precision)lowOverrides.push(t.i+1)
+    if(top>d.bed_z+EPS)highOverrides.push(t.i+1)
+   }
+   low=Math.min(low,bottom);high=Math.max(high,top)
+  }
+  if(low<roofHeight-precision){
+   heightLift=Math.max(heightLift,roofHeight-low)
+   lowSections.push(s.id)
+  }
+  if(high>d.bed_z+EPS)highSections.push(s.id)
+ }
+ return {roofHeight,minimumHeight:Math.ceil(minimumHeight*1000-EPS)/1000,
+  heightLift:heightLift?Math.ceil(heightLift*1000-EPS)/1000:0,lowSections,highSections,lowOverrides,highOverrides}
+}
+
+export function sectionPlan(d,data,{review=false}={}){
  const {parts}=data,b=boundsOf(parts)
  if(!parts.length)throw Error('Draw at least one tile.')
  const X=d.bed_x-2*margin,Y=d.bed_y-2*margin
  if(parts.some(t=>{const box=boundsOf([t]);return box.width>X+EPS||box.height>Y+EPS}))throw Error('A tile exceeds the print area. Reduce output size or increase tile count.')
- if(b.peak>d.bed_z+EPS||d.curvature&&d.maximum>d.bed_z+EPS)throw Error('Lower the maximum height to fit your printer.')
  const grid=d.layout==='square'&&Math.round(b.width/d.width)*Math.round(b.height/d.width)===parts.length
- const rectangular=grid&&d.curvature===100&&!d.bevel_enabled&&!parts.some(p=>p.height!=null)
+ const sculpted=d.photoMode==='sculpted'&&!!d.curvature
+ const rectangular=grid&&!sculpted&&d.curvature===100&&!d.bevel_enabled&&!parts.some(p=>p.height!=null)
  const sections=partition(data,b,X,Y,grid)
- const minimum=(sections.length>1?sectionMinHeight:2.5)+(d.bevel_enabled&&d.bevel_width?d.bevel_height:0)
- if(parts.some(t=>(t.face?.low??t.h)<minimum-EPS)||d.curvature&&d.minimum<minimum-EPS)
-  throw Error('Increase the minimum height to '+Math.ceil(minimum*10-EPS)/10+' mm for the section roof'+(sections.length>1?' and key pockets.':'.'))
  const seams=perimeters(sections)
- const keys=connections(sections,seams)
+ const {keys,unconnected}=connections(sections,seams)
  let longest=0,sides=0,maxSides=0
  for(const s of sections){
+  s.box=grid&&sculpted&&s.loops.length===1&&s.loops[0].length===4
   s.mark=d.numbers?placeMark(s,keys):null
   const center=s.tiles.reduce((a,b)=>dz(a,s)<dz(b,s)?a:b)
   s.label={x:center.x-s.x,y:center.y-s.y}
@@ -195,8 +279,10 @@ export function sectionPlan(d,data){
   sides+=localSides;maxSides=Math.max(maxSides,localSides)
  }
  const step=d.curvature?d.surfaceStep||2:null
- const extras=1+(d.curvature===100&&!d.bevel_enabled&&!parts.some(t=>t.height!=null)?0:d.bevel_enabled?4:2)
- const budget=Math.min(1200000/sides,300000/maxSides)
+ const extras=1+(!sculpted&&d.curvature===100&&!d.bevel_enabled&&!parts.some(t=>t.height!=null)?0:d.bevel_enabled?4:2)
+ // A rectangular shell can have its detailed top stitched straight to
+ // the backing, avoiding a solid Boolean on every sculpted face.
+ const budget=sections.every(s=>s.box)?Math.min(1800000/sides,1200000/maxSides):Math.min(1200000/sides,300000/maxSides)
  const cost=k=>k*k+(extras-1)*k+1
  let steps=step?Math.max(1,Math.min(24,Math.ceil(longest/step-EPS))):1
  while(steps>1&&cost(steps)>budget)steps--
@@ -205,8 +291,14 @@ export function sectionPlan(d,data){
   throw Error('This surface needs too many samples. Try a coarser surface spacing or reduce output size.')
  const keyCols=Math.floor(X/13),keyCapacity=keyCols*Math.floor(Y/9)
  const keyPlates=Math.ceil(keys.length/keyCapacity)
- const material=sectionMaterial(d,sections,keys)
- const summary={...b,keys,sections:sections.map(({tiles,sockets,...s})=>s),keyPlates,step,...material,
+ const heights=heightChecks(d,sections,rectangular,steps)
+ const issue=unconnected.length?'A section has no room for a connecting key. Widen the narrow joins in Draw or change output size.':
+  heights.lowSections.length?'Increase the minimum height to '+heights.minimumHeight+' mm for the section roof'+(sections.length>1?' and key pockets.':'.'):
+  heights.highSections.length?'Lower the maximum height to fit your printer.':null
+ if(issue&&!review)throw Error(issue)
+ const material=issue?null:sectionMaterial(d,sections,keys)
+ const summary={...b,keys,sections:sections.map(({tiles,sockets,...s})=>({...s,tileCount:tiles.length})),keyPlates,step,...material,
+  ...heights,unconnected,issue,
   limited:!!step&&!rectangular&&longest/steps>step+EPS}
  return {sections,summary,keyCapacity,keyCols,rectangular,steps}
 }

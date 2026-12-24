@@ -1,6 +1,7 @@
 import {buildFields} from './settings.js'
 import {imageGeometry} from './image-geometry.js'
 import {photoSampler} from './photo-face.js'
+import {nozzleSizes,layerSizes} from './photo-mode.js'
 import {rimID} from './rim-id.js'
 import {printMark,resolvePrintJoints} from './print-marks.js'
 import {imageOf,imageSampler,accentSampler,mixValue,maskSampler,detailSampler,validImage,cellValue,toneValue} from './heightmap.js'
@@ -175,7 +176,8 @@ export function miniPrint(d){
 const designFields=new Set([
  ...buildFields,...Object.keys(limits),'schema_version','name','pattern','palette','fluted','numbers',
  'bevel_enabled','bevelPaused','tiles','increment','printSize','levels','layout','image','contrast','inverted','depthMix',
- 'subjectLift','background','refinePhoto','curvature','sections','surfaceStep','heavyBacking'
+ 'subjectLift','background','refinePhoto','curvature','sections','surfaceStep','heavyBacking',
+ 'photoMode','tilt','bend','abstraction','nozzle','layerHeight'
 ])
 // Old saved files assumed a fixed 6 mm cap. Only migrate at the file/storage boundary.
 export function restoreDesign(input){
@@ -236,6 +238,10 @@ export function validate(d){
  check(d.contrast===undefined||image&&Number.isInteger(d.contrast)&&d.contrast>=25&&d.contrast<=250)
  check(d.inverted===undefined||image&&typeof d.inverted==='boolean')
  check(d.curvature===undefined||image&&Number.isInteger(d.curvature)&&d.curvature>=0&&d.curvature<=100)
+ check(d.photoMode===undefined||image&&d.photoMode==='sculpted'&&d.curvature===100)
+ for(const k of ['tilt','bend','abstraction'])check(d[k]===undefined||image&&Number.isInteger(d[k])&&d[k]>=0&&d[k]<=(k==='abstraction'?100:200))
+ check(d.nozzle===undefined||nozzleSizes.includes(d.nozzle))
+ check(d.layerHeight===undefined||layerSizes.includes(d.layerHeight))
  check(typeof d.name==='string'&&d.name.trim()&&d.name.length<=80&&(patterns.includes(d.pattern)||d.relief&&!image&&d.pattern==='Terrain'||image&&d.pattern==='Image')&&typeof d.palette==='string'&&Object.hasOwn(palettes,d.palette))
  for(const [k,[a,b]] of Object.entries(ranges(d)))check(Number.isFinite(d[k])&&d[k]>=a&&d[k]<=b)
  for(const k of ['numbers','bevel_enabled','fluted'])check(typeof d[k]==='boolean')
@@ -339,7 +345,7 @@ function resolveSections(d){
  const limit=Math.floor(Math.sqrt(65536/Math.max(1,tiles.length)))
  const steps=d.refinePhoto?Math.max(1,Math.min(24,target,limit)):
   Math.max(1,Math.min(24,Math.floor(Math.sqrt(32768/Math.max(1,tiles.length)))))
- const surface=d.curvature?photoSampler(d,image,steps):null
+ const surface=d.curvature?photoSampler(d,image,steps,cache):null
  const pal=palettes[d.palette],colors=new Array(512)
  const forms=new Map()
  const parts=cells.map(({shape,x,y,i,sides})=>{
@@ -466,7 +472,7 @@ export function resolve(d){
 export function meshKey(d,t){
  // Two crops can give a tile the same bounds but opposite curvature.
  // Topology and XY follow from the profile, bevel and sample count.
- const relief=t.face?'/rim/'+t.face.points.map(p=>Math.fround(p[2])).join(','):''
+ const relief=t.face?'/rim/'+(t.face.bevel?[t.face.bevel.width,t.face.bevel.height].join(',')+'/':'')+t.face.points.map(p=>Math.fround(p[2])).join(','):''
  const tabs=[t.tabs?'built-in:'+t.tabs.join(','):'loose',t.jointDepth,t.seamDepths,t.widePad].join(':')+relief
  const mark=!d.numbers?'':t.engraving?t.engraving.angle+'@'+t.engraving.depth:
   t.printMark===undefined?'':JSON.stringify(t.printMark)

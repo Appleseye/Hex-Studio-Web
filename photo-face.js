@@ -1,5 +1,7 @@
 import {imageSampler,maskSampler,detailSampler,toneValue,pixelTone} from './heightmap.js'
 import {soften} from './photo-filter.js'
+import {sculptPatch} from './sculpted.js'
+import {adaptiveBevel,sculptDefaults} from './photo-mode.js'
 
 // Keep one filtered raster per source. A section's physical sample spacing
 // matters, but changing its height range or palette reuses this field.
@@ -90,22 +92,32 @@ function topology(n,steps){
  return {triangles,rim}
 }
 
-export function photoSampler(d,image,subdivisions){
+export function photoSampler(d,image,subdivisions,cache){
  const count=Math.max(1,d.tiles.length)
  // Keep the large-mosaic work bounded. A 2,048-hex image uses just
  // 37 samples per face. A small study gets up to 24 per edge.
  const steps=subdivisions??Math.max(3,Math.min(24,Math.floor(Math.sqrt(24576/count))))
  const read=d.sections?sectionField(d,image):cachedField(d,image,count,steps),patterns=new Map()
  const {minimum,maximum,width}=d,amount=d.curvature/100
+ const sculpted=d.photoMode==='sculpted'
+ const tilt=(d.tilt??sculptDefaults.tilt)/100,bend=(d.bend??sculptDefaults.bend)/100
+ const simplify=(d.abstraction??sculptDefaults.abstraction)/100
+ // Reuse the fitted coefficients while editing tilt, bend, bevel or the
+ // height range. The cached cells are invalidated on any footprint edit.
+ if(sculpted&&cache&&(cache.field!==read||cache.width!==width)){
+  cache.field=read;cache.width=width;cache.patches=[]
+ }
  return t=>{
   const {n,flat,h}=t
   if(!patterns.has(n))patterns.set(n,topology(n,steps))
-  const inset=d.bevel_enabled&&d.bevel_width<flat/2&&d.bevel_height<h?d.bevel_width:0
+  const bevel=sculpted?adaptiveBevel(d,flat):null
+  const patch=sculpted&&t.height==null?(cache?(cache.patches[t.i]??=sculptPatch(t,read,width)):sculptPatch(t,read,width)):null
+  const inset=bevel?bevel.width:d.bevel_enabled&&d.bevel_width<flat/2&&d.bevel_height<h?d.bevel_width:0
   const scale=(1-2*inset/flat)/steps,points=[]
   let low=Infinity,high=-Infinity
   function add(x,y){
-   const f=read((t.x+x)/width,(t.y+y)/width)
-   const value=minimum+(maximum-minimum)*f
+   const value=patch?h+(maximum-minimum)*patch(x,y,tilt,bend,simplify):
+    minimum+(maximum-minimum)*read((t.x+x)/width,(t.y+y)/width)
    const z=t.height!=null?h:Math.max(minimum,Math.min(maximum,amount===1?value:h+amount*(value-h)))
    points.push([x,y,z])
    low=Math.min(low,z)
@@ -116,7 +128,7 @@ export function photoSampler(d,image,subdivisions){
    const [x,y]=t.points[side],[a,b]=t.points[(side+1)%n]
    for(let j=0;j<k;j++)add(scale*((k-j)*x+j*a),scale*((k-j)*y+j*b))
   }
-  return {...patterns.get(n),points,low,high}
+  return {...patterns.get(n),points,low,high,...(bevel&&{bevel})}
  }
 }
 

@@ -128,6 +128,21 @@ try{
    assert.match(pages[0],/Mark starred IDs/)
   }
  }
+ for(const layout of ['square','hex']){
+  const job=imageDesign({...gallery()[0],method:'print',bed_x:100,bed_y:100,bed_z:256},raster,
+   {layout,count:100,size:[150,150],sections:true,photoMode:'sculpted'})
+  const layoutPlan=sectionPlan(job,resolve(job))
+  assert.ok(layoutPlan.summary.keys.length>0)
+  for(const s of layoutPlan.sections){
+   const mesh=sectionMesh(job,s,sectionHeights(job,s,layoutPlan),build)
+   if(s.box)checkWalls(mesh,s.w,s.h)
+   const piece=solid(mesh)
+   for(const socket of s.sockets){
+    const rotated=keep(key.rotate([0,0,socket.angle]))
+    clear(piece,keep(rotated.translate([socket.x,socket.y,0])))
+   }
+  }
+ }
  const doc=imageDesign(gallery()[0],raster,{layout:'hex',count:144,size:[440,440],sections:true})
  const {summary}=sectionPlan(doc,resolve(doc))
  const [front,back]=guideText(sectionGuide(doc,summary,true))

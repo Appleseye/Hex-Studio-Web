@@ -279,7 +279,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   if(!lean&&d.layout==='voronoi'&&d.bevel_enabled&&d.bevel_width){
    const rows=['tile,from_x_mm,from_y_mm,to_x_mm,to_y_mm,normal_width_mm,height_mm']
    for(const t of parts)bevelWidths(d,t).forEach((width,i)=>{
-    rows.push([t.i+1,...[...t.points[i],...t.points[(i+1)%t.n],width,d.bevel_height].map(n=>+n.toFixed(5))].join(','))
+    rows.push([t.i+1,...[...t.points[i],...t.points[(i+1)%t.n],width,t.face?.bevel?.height??d.bevel_height].map(n=>+n.toFixed(5))].join(','))
    })
    files['bevels.csv']=strToU8(rows.join('\n'))
   }

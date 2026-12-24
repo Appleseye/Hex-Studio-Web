@@ -110,6 +110,8 @@
       <label for="surfaceStep">Export resolution</label>
       <select id="surfaceStep"></select>
       <small id="surfaceHelp"></small>
+     <label class="toggle" id="planSwitch">Show section joins<input type="checkbox" id="sectionOverlay" checked></label>
+     <small id="joinHint" role="status"></small>
      </div>
     </div>
     <div id="tabOption" hidden>
@@ -223,9 +225,13 @@
      <label class="toggle">Invert heights<input type="checkbox" id="invertHeights"></label>
      <div id="contrastField"></div>
      <div id="surfaceMode">
-      <label class="toggle">Curved faces<input type="checkbox" id="curveFaces" aria-controls="curveFields" aria-describedby="curveHint"></label>
+     <span class="row">Tile surface</span>
+     <div class="finishChoices" id="curveFaces" role="group" aria-label="Tile surface" aria-describedby="curveHint">
+      <button data-face="flat">Flat</button><button data-face="sculpted">Sculpted</button><button data-face="continuous">Continuous</button>
+     </div>
+     <small id="curveHint"></small>
+     <div id="sculptFields" hidden></div>
       <div id="curveFields" hidden></div>
-      <small id="curveHint"></small>
       <button id="smoothSeams" type="button" hidden>Turn off bevels</button>
      </div>
     </div>
@@ -243,7 +249,14 @@
      <div id="levelInfo"><small id="levelSummary"></small><div id="levelList"></div></div>
     </section>
     <div id="wave"></div>
-    <label class="toggle">Beveled edges<input type="checkbox" id="bevel_enabled"></label>
+    <label class="toggle"><span id="bevelLabel">Beveled edges</span><input type="checkbox" id="bevel_enabled"></label>
+    <small id="adaptiveHint" hidden></small>
+    <details id="bevelPrint" hidden>
+     <summary>Print settings for bevels</summary>
+     <label class="row" for="nozzle">Nozzle diameter</label><select id="nozzle"></select>
+     <label class="row" for="layerHeight">Layer height</label><select id="layerHeight"></select>
+     <small>Used to estimate visible edge detail. Match your slicer settings.</small>
+    </details>
     <small id="bevelHint" hidden>In Build, set Top joint to Full cap to enable bevels.</small><div id="bevel"></div>
     <button id="restore">Reset all custom heights</button>
    </div>
@@ -298,6 +311,7 @@
      </div>
      <div id="correction" role="status" hidden><b>Before export</b><div id="reason"></div><button id="fix"></button></div>
      <div class="reviewColumns">
+      <section id="sectionMap" aria-label="Print section map" hidden></section>
       <div>
        <h3>Build details</h3>
        <div id="reviewSolid" hidden><b id="solidWeight"></b><div id="solidJoint"></div></div>
@@ -330,7 +344,6 @@
       </div>
       <div>
        <h3>Preview &amp; files</h3>
-       <div id="sectionMap" hidden></div>
        <button id="showAssembly" type="button" aria-haspopup="dialog" aria-controls="assembly">Preview assembly</button>
        <button id="showWorkshop" type="button" hidden aria-haspopup="dialog" aria-controls="workshop">
         <span>Follow one wall</span><small>Board to assembly</small>
@@ -525,6 +538,7 @@
     <button id="importSculpt" aria-haspopup="dialog">Sculpt depth</button>
    </div>
    <label for="imageLayout">Layout</label><select id="imageLayout"></select>
+   <div id="imageSurfaceRow" class="imagePair"><label for="imageSurface">Tile surface</label><select id="imageSurface"><option value="flat">Flat</option><option value="sculpted" selected>Sculpted</option><option value="continuous">Continuous</option></select></div>
    <label class="toggle" id="imageSectionsRow">Print in sections<input type="checkbox" id="imageSections" aria-describedby="imageSectionTip"></label>
    <small id="imageSectionTip" hidden></small>
    <div class="imageCount"><label for="imageCount">Tiles</label><input type="number" id="imageCount" min="16" max="2048" step="1" value="256"></div>
@@ -673,7 +687,7 @@
   <details>
    <summary>Turn an image into relief</summary>
    <p>Choose <b>Shape → Import image</b>. Use <b>Brightness</b> for height maps or try <b>Depth</b> and <b>Blend</b> for photos.</p>
-   <p>For a continuous 3D print, enable <b>Curved faces</b>, set <b>Surface detail</b> to 100% and turn off bevels. Custom heights stay flat.</p>
+   <p>In <b>Shape</b>, choose <b>Sculpted</b> for individually curved tiles, <b>Continuous</b> for a single flowing surface or <b>Flat</b> for steps. Custom heights stay flat. With <b>Print in sections</b>, only the seams between printed pieces need keys.</p>
    <p><b>Isolate subject</b> separates the background. Use <b>Pick</b> to change the selection or <b>Sculpt depth</b> to adjust local heights. <b>Trim to subject</b> previews which tiles will be removed.</p>
   </details>
   <details>

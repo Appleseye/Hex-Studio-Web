@@ -308,7 +308,8 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
     if(exact?.id===id)Object.assign(raster,exact.planes)
     cachedCrop={id,depth,raster}
    }
-   const options={layout:layout.value,count:+count.value,sections:sections.checked,size:dimensions(),...adjust}
+   const options={layout:layout.value,count:+count.value,sections:sections.checked,size:dimensions(),
+    photoMode:$('imageSurfaceRow').hidden?undefined:$('imageSurface').value,...adjust}
    const resolution=Math.min(960,Math.round(Math.max(canvas.width,canvas.height)*1.2))
    const reuse=adaptive?.key===basis()?adaptive:undefined
    adaptive=null
@@ -405,6 +406,8 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   const d=current(),image=imageOf(d)
   layout.value=layoutId(d)
   $('imageSectionsRow').hidden=d.method==='cnc'||d.method==='panel'
+  $('imageSurfaceRow').hidden=$('imageSectionsRow').hidden
+  $('imageSurface').value='sculpted'
   sections.checked=isSection(d);budget()
   count.value=image&&d.tiles.length>=16?d.tiles.length:256
   amount.value=Math.sqrt(+count.value)
@@ -434,6 +437,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  $('showCrop').onclick=()=>{tiles=false;draw()}
  $('showTiles').onclick=()=>{tiles=true;draw()}
  layout.onchange=()=>{tiles=true;schedule(0)}
+ $('imageSurface').onchange=()=>schedule(0)
  sections.onchange=()=>{
   budget()
   count.value=clamp(+count.value,16,+count.max)

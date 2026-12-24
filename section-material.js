@@ -14,8 +14,9 @@ function measures(s,d){
   let a=p.points.at(-1),tile=0
   for(const b of p.points){tile+=(a[0]*b[1]-a[1]*b[0])/2;a=b}
   area+=tile
-  const bevel=d.bevel_enabled&&d.bevel_width>0&&d.bevel_width<p.flat/2?d.bevel_height:0
-  low=Math.min(low,(p.face?.low??p.h)-bevel)
+  const bevel=p.face?.bevel?.height??(d.bevel_enabled&&d.bevel_width>0&&d.bevel_width<p.flat/2?d.bevel_height:0)
+  low=Math.min(low,p.face?.low??p.h-bevel)
+  if(p.face&&bevel)for(const i of p.face.rim)low=Math.min(low,p.face.points[i][2]-bevel)
   if(!p.face){volume+=tile*p.h;continue}
   const {points,triangles}=p.face
   let sum=0,covered=0

@@ -1092,6 +1092,14 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
 #surfaceMode .toggle{margin-bottom:4px}
 #smoothSeams{margin-top:6px;color:var(--peach);font-weight:600}
 #curveHint{display:block;line-height:1.45}
+#curveFaces{grid-template-columns:.7fr 1fr 1.22fr;margin-bottom:6px}
+#curveFaces button{font-size:clamp(12px,1vw,13px);padding-inline:0}
+#sculptFields .field{margin-top:12px}
+#adaptiveHint,#joinHint{line-height:1.45}
+#bevelPrint{margin:10px 0;font-size:13px}
+#bevelPrint summary{cursor:pointer;font-weight:600}
+#bevelPrint .row{margin-top:10px}
+#planSwitch{margin-top:14px}
 #sourceNote:not(:empty){display:block;color:var(--muted);font-size:12px;line-height:1.45;margin:-4px 0 12px}
 #imageDialog #imageSources{grid-template-columns:repeat(3,minmax(0,1fr));background:#e4d4be;padding:3px;gap:2px;margin:6px 0 9px}
 #imageSources button{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;justify-items:center;gap:4px;font-size:12px;font-weight:500;padding:7px 0;background:none;color:#584034;border-radius:3px}
@@ -1236,6 +1244,29 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
 #imageSize .sizeFields span{line-height:34px;text-align:center}
 #imageSize input{min-width:0;width:100%;font:inherit;font-size:15px;font-variant-numeric:tabular-nums;color:inherit;background:#907e6f12;border:1px solid #95867588;border-radius:6px;padding:7px 9px}
 #sectionSettings{margin-top:14px}
-#sectionMap{background:#282423;padding:13px 14px;text-align:center;border-radius:8px}
-#sectionMap svg{width:100%;max-height:230px;display:block}
-#sectionMap small{display:block;color:#ffdfbd;margin:8px auto 0}
+@media(min-width:701px){
+ .reviewColumns:has(#sectionMap:not([hidden])){row-gap:16px;align-items:start}
+ #sectionMap{grid-column:2;grid-row:1}
+ #sectionMap:not([hidden])+div{grid-column:1;grid-row:1/3}
+}
+#sectionMap{background:#2a2321;color:#f8e9d8;min-width:0;padding:10px 12px;border-radius:7px;font-size:13px;overflow-wrap:anywhere}
+#sectionMap :is(.mapHeading,.mapReading){display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#sectionMap .mapHeading{justify-content:space-between;margin-bottom:10px}
+#sectionMap .mapHeading>div{padding:2px;border-radius:5px;background:#120d0b;display:flex}
+#sectionMap button{font-size:12px;color:#ffdfbf;padding:7px 9px;min-height:32px}
+#sectionMap button[aria-pressed=true]{color:#301c17;background:#ffd3ae}
+#sectionMap svg{width:100%;height:auto;max-height:clamp(165px,37dvh,330px);display:block}
+#sectionMap path{fill:#57473c;stroke:#fff1da;cursor:pointer}
+#sectionMap path.picked{fill:#277469}
+#sectionMap path.alert{fill:#9e3d31}
+#sectionMap path.alert.picked{fill:#c84b35}
+#sectionMap path:hover{filter:brightness(1.18)}
+#sectionMap text{fill:white;font-variant-numeric:tabular-nums}
+#sectionMap use{fill:#e89644;stroke:#281c15;stroke-width:.58;pointer-events:none}
+#sectionMap use.linked{fill:#ffdf75}
+#review #sectionMap small{display:block;color:#ffdfbd;margin:8px auto;text-align:center;font-size:12px}
+#sectionMap .mapReading{border-top:1px solid #ffe2be44;padding-top:9px;font-size:12px}
+#sectionMap .mapReading span{flex:1 1 135px;white-space:pre-line;line-height:1.5;font-variant-numeric:tabular-nums}
+#sectionMap select{width:auto;max-width:100%;min-height:35px;margin:0;padding:5px;color:#ffebd5;background:#3a2b27;border-color:#846553;font-size:13px}
+@media(max-width:700px){#sectionMap{margin-bottom:17px}}
+@media(pointer:coarse){#sectionMap select{font-size:16px}#sectionMap :is(select,button){min-height:39px}}

@@ -2,7 +2,7 @@
 // is on Z=0. The same boundary samples drive CAD and immediate feedback.
 export function reliefBody(t,d,base=true){
  const {points,triangles,rim}=t.face,vertices=points.slice(),indices=triangles.slice()
- const bevel=d.bevel_enabled&&d.bevel_width>0&&d.bevel_width<t.flat/2&&d.bevel_height<t.h?d.bevel_height:0
+ const bevel=t.face.bevel?.height??(d.bevel_enabled&&d.bevel_width>0&&d.bevel_width<t.flat/2&&d.bevel_height<t.h?d.bevel_height:0)
  const steps=rim.length/t.n
  const bottom=[],shoulder=[]
  for(let i=0;i<rim.length;i++){

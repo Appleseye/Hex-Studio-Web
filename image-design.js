@@ -6,6 +6,7 @@ import {gradientPalette,validate,ranges} from './model.js'
 import {validImage} from './heightmap.js'
 import {sectionLimit,sectionAddress} from './section-config.js'
 import {imageGeometry} from './image-geometry.js'
+import {chooseSurface} from './photo-mode.js'
 
 // Grow across actual shared edges, even for mixed tilings. Pick the next
 // boundary cell by rectangular distance so the visible mosaic follows the crop.
@@ -121,7 +122,7 @@ function denseFrame(relief,count,ratio){
  return [-half*ratio,half,2*half*ratio,2*half]
 }
 
-export function imageDesign(current,raster,{layout=layoutId(current),count=256,bias=100,contrast=100,inverted=false,depthMix=0,subjectLift,background,sections=false,size}={},reuse){
+export function imageDesign(current,raster,{layout=layoutId(current),count=256,bias=100,contrast=100,inverted=false,depthMix=0,subjectLift,background,sections=false,size,photoMode}={},reuse){
  if(!validImage({...raster,frame:[0,0,1,1]}))throw Error('Check the image crop and its saved edits.')
  const limit=sections?sectionLimit:tileLimit
  if(size&&(!Array.isArray(size)||size.length!==2||!size.every(n=>Number.isFinite(n)&&n>0)))throw Error('Check the print dimensions.')
@@ -135,7 +136,8 @@ export function imageDesign(current,raster,{layout=layoutId(current),count=256,b
  const d={...current,pattern:'Image',name:'Image relief',step:0,contrast,inverted,refinePhoto:true,tiles:[]}
  if(sections)Object.assign(d,{sections:true,surfaceStep:2,curvature:100,bevel_enabled:false,minimum:12.7,maximum:25.4})
  else{delete d.curvature;delete d.sections;delete d.surfaceStep}
- for(const k of ['layout','relief','image','seed','irregularity','increment','levels','printSize','subjectLift','background'])delete d[k]
+ for(const k of ['layout','relief','image','seed','irregularity','increment','levels','printSize','subjectLift','background','photoMode','bend','tilt','abstraction'])delete d[k]
+ if(photoMode)chooseSurface(d,photoMode)
  if(subjectLift!==undefined)d.subjectLift=subjectLift
  if(background!==undefined)d.background=background
  if(raster.depth!==undefined||depthMix!==0)d.depthMix=depthMix

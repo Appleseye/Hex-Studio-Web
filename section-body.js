@@ -9,7 +9,7 @@ import {sectionCornerID} from './section-mesh.js'
 export function buildCustom(d,section,tiles,steps=1){
  const photo=d.curvature&&photoSampler(d,imageOf(d),steps)
  if(!photo)steps=1
- const smooth=d.curvature===100&&!tiles.some(t=>t.height!=null)&&!(d.bevel_enabled&&d.bevel_width)
+ const smooth=d.photoMode!=='sculpted'&&d.curvature===100&&!tiles.some(t=>t.height!=null)&&!(d.bevel_enabled&&d.bevel_width)
  const byCorner=new Map(),perimeter=new Map()
  const vertices=[],indices=[]
  const push=(x,y,z)=>{
@@ -54,9 +54,9 @@ export function buildCustom(d,section,tiles,steps=1){
  }
  for(const t of tiles){
   const base=t.nominal??t.h
-  const face=photo?photo({...t,h:base}):null
+  const face=photo?(t.face?.bevel&&t.face.rim.length===steps*t.n?t.face:photo({...t,h:base})):null
   const bevel=d.bevel_enabled&&d.bevel_width>0&&d.bevel_width<t.flat/2&&d.bevel_height<base
-  const bw=bevel?d.bevel_width:0,bh=bevel?d.bevel_height:0
+  const bw=face?.bevel?.width??(bevel?d.bevel_width:0),bh=face?.bevel?.height??(bevel?d.bevel_height:0)
   const corners=t.points.map(([x,y])=>corner(t.x+x,t.y+y))
   const shared=[],bottom=push(t.x,t.y,0)
   for(let s=0;s<t.n;s++){

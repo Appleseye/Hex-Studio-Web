@@ -21,7 +21,7 @@ export function printPad(scale,t,depth=t?.jointDepth){
 // Reserve a continuous face, an uncut socket roof and the full bevel.
 // On curved, rim-down prints the roof also needs room to close inward.
 function depthLimit(d,t,id){
- const bevel=d.bevel_enabled&&d.bevel_width?d.bevel_height:0
+ const bevel=t.face?.bevel?.height??(d.bevel_enabled&&d.bevel_width?d.bevel_height:0)
  const rise=t.face?socketRise(id/16):0
  return (t.face?.low??t.h)-rise-Math.max(2.4,(id===8?2:2.4)+bevel)
 }

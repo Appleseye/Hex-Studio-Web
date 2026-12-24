@@ -120,11 +120,71 @@ function attachSurface(backing,{w,h},{nx,ny,z},base){
  return {numProp:3,vertProperties:vertices,triVerts:indices.subarray(0,at)}
 }
 
+// A rectangular bed section has the same backing whether the top has one
+// patch or thousands. Keep the dense tile geometry out of the CAD Boolean.
+// Retain the open skirt of the custom mesh, then stitch it to the flat
+// perimeter left by the backing, using a short band below the lowest face.
+function attachSculpted(backing,{w,h},{vertProperties:p,triVerts:q},base){
+ const cap=Math.fround(base),x=Math.fround(w/2),y=Math.fround(h/2)
+ const bottom=backing.vertProperties,tri=backing.triVerts
+ const v=new Float32Array(bottom.length+p.length),ids=new Uint32Array(p.length/3)
+ const lower=[[],[],[],[]],upper=[[],[],[],[]]
+ let n=bottom.length/3
+ v.set(bottom)
+ function rim(lines,i){
+  const a=v[3*i],b=v[3*i+1]
+  if(b===-y)lines[0].push(i)
+  if(a===x)lines[1].push(i)
+  if(b===y)lines[2].push(i)
+  if(a===-x)lines[3].push(i)
+ }
+ for(let i=0;i<n;i++)if(v[3*i+2]===cap)rim(lower,i)
+ // The grid can have interior bottom vertices, including points on
+ // extended grid lines. Only vertices used by an actual wall survive.
+ for(let j=0;j<q.length;j+=3){
+  if(!p[q[j]*3+2]&&!p[q[j+1]*3+2]&&!p[q[j+2]*3+2])continue
+  for(let k=j;k<j+3;k++){
+   const i=q[k]
+   if(ids[i])continue
+   ids[i]=n
+   v[3*n]=p[i*3];v[3*n+1]=p[i*3+1]
+   v[3*n+2]=p[i*3+2]||base+.3
+   if(!p[i*3+2])rim(upper,n)
+   n++
+  }
+ }
+ const count=lower.concat(upper).reduce((s,line)=>s+line.length,0)
+ const indices=new Uint32Array(tri.length+q.length+count*3)
+ let at=0
+ function emit(a,b,c){indices[at++]=a;indices[at++]=b;indices[at++]=c}
+ for(let j=0;j<tri.length;j+=3){
+  const a=tri[j],b=tri[j+1],c=tri[j+2]
+  if(v[3*a+2]!==cap||v[3*b+2]!==cap||v[3*c+2]!==cap)emit(a,b,c)
+ }
+ for(let j=0;j<q.length;j+=3){
+  if(p[q[j]*3+2]||p[q[j+1]*3+2]||p[q[j+2]*3+2])emit(ids[q[j]],ids[q[j+1]],ids[q[j+2]])
+ }
+ for(let side=0;side<4;side++){
+  const along=i=>(side<2?1:-1)*v[i*3+side%2]
+  const order=(a,b)=>along(a)-along(b)
+  const lo=lower[side].sort(order),hi=upper[side].sort(order)
+  if(lo.length<2||hi.length<2||along(lo[0])!==along(hi[0])||along(lo.at(-1))!==along(hi.at(-1)))
+   throw Error('Section perimeter does not match its printed backing.')
+  for(let i=0,j=0;i+1<lo.length||j+1<hi.length;){
+   if(j+1===hi.length||i+1<lo.length&&along(lo[i+1])<along(hi[j+1]))emit(lo[i],lo[++i],hi[j])
+   else emit(lo[i],hi[j+1],hi[j++])
+  }
+ }
+ return {numProp:3,vertProperties:v.subarray(0,3*n),triVerts:indices.subarray(0,at)}
+}
+
 export function sectionMesh(d,section,heights,build){
  const {w,h,id,sockets=[],mark={x:0,y:0}}=section
  if(!(w>0&&h>0))throw Error('Check the section dimensions.')
  const shape=heights.body?customBody(heights.body):gridBounds(heights)
  const {low,high}=shape
+ const dense=section.box&&shape.body
+ if(dense){delete shape.body;shape.base=low-.6}
  if(!Number.isFinite(low)||!Number.isFinite(high)||low<=skin||sockets.length&&low+1e-6<sectionMinHeight)
   throw Error('Section '+id+' needs more height above its open rim.')
  const a=w/2,b=h/2
@@ -136,5 +196,6 @@ export function sectionMesh(d,section,heights,build){
   joints:sockets,sides:sockets.map((_,i)=>i),widePad:true,printMark,face:{low},section:shape
  }
  const base=build({...d,...sectionKey,method:'print',bevel_enabled:false},part)
+ if(dense)return attachSculpted(base,section,dense,shape.base)
  return shape.body?base:attachSurface(base,section,heights,shape.base)
 }

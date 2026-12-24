@@ -32,11 +32,13 @@ Try all three on the same crop. Change the mix later in **Shape**, invert the he
 
 **Sculpt depth** lets you raise, lower or restore local detail. Each pass applies once, even when you move slowly. Lift and paint again to build up the effect. With a selection, the brush stays inside it unless you turn that limit off. Switch between **Selection** and **Relief** to inspect the crop. **Apply edits** shows how your actual tiles capture those details. Height steps and custom tile heights still apply.
 
-**Curved faces** is an experimental 3D print option for images. At 100% **Surface detail** with bevels off, each edge follows the same image samples as its neighbor. Lower detail brings back steps. Manual heights stay flat. The print plates put the open rims on the bed. Check one tile in your slicer and test the joint before printing a set.
+**Shape → Tile surface** offers three ways to turn a picture into a 3D print. New images start in **Sculpted** across all 13 layouts. Each tile gets its own tilt and curvature from its part of the image. **Continuous** follows a single surface across tile boundaries at 100% detail with bevels off. **Flat** uses one height per tile. Saved designs keep their original surface. Manual height overrides stay flat.
+
+**Adaptive bevels** keep Sculpted tiles distinct even when printed together. Set a target width and maximum height. The app reduces the cut on small tiles and skips bevels too fine for the selected nozzle and layer height. Defaults are 0.4 mm and 0.2 mm. These settings guide the geometry. Check the sliced result before printing.
 
 **Print in sections** fuses adjacent image tiles into hollow, bed-sized pieces. Choose it in **Import image** or **Build**. A 24 × 24 inch image can have 180 × 180 square tiles but print as nine sections on a 256 mm bed. Only the sections need keys. **Custom size** in the crop menu sets the proportions, while **Shape → Finished size** scales the whole outline without changing its heights. Whole tiles may leave one dimension slightly short.
 
-**Export to real life** shows the section map and estimated PLA before you download anything. Compare light and thicker backings there. The resolution setting in Build controls curved surface sampling independently of tile count. The 3D preview simplifies the underside. Check the exported ribs, pockets and first layer in your slicer before printing a set.
+**Build → Inspect underside** shows section outlines and gold key positions on the simplified back. **Export to real life** shows the numbered map, neighbors and estimated PLA. Red sections need attention. If a low face leaves too little roof over a pocket, use the suggested lift to raise the relief without flattening it. One-piece prints have no joining keys. Print open rims down and check the ribs, pockets and first layer in your slicer.
 
 For a silhouette, choose **Shape → Trim to subject**. Preview which tiles will remain before committing. The largest edge-connected group of tiles at least half selected stays. Trimming renumbers the tiles. Undo restores the original layout. Check joint clearance in Export before making the piece.
 

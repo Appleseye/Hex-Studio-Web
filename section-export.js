@@ -1,4 +1,4 @@
-import {sectionPlan} from './section-plan.js'
+import {sectionPlan,sectionGrid} from './section-plan.js'
 import {sectionMesh,sectionKey} from './section-mesh.js'
 import {sectionGuide} from './section-guide.js'
 import {buildCustom} from './section-body.js'
@@ -11,20 +11,10 @@ import {resolve} from './model.js'
 import {zipSync,strToU8} from 'fflate'
 
 const label=i=>String(i).padStart(2,'0')
-export function sectionHeights(d,s,plan,field=sectionField(d,imageOf(d))){
+export function sectionHeights(d,s,plan,field){
  if(!plan.rectangular)return buildCustom(d,s,s.tiles,plan.steps)
- const step=plan.summary.step
- const nx=Math.max(1,Math.ceil(s.w/step-1e-7)),ny=Math.max(1,Math.ceil(s.h/step-1e-7))
- const z=new Float32Array((nx+1)*(ny+1))
  // Sample in the original image frame so cuts do not restart the crop.
- for(let j=0,k=0;j<=ny;j++){
-  const y=(s.y+s.h*(j/ny-.5))/d.width
-  for(let i=0;i<=nx;i++){
-   const x=(s.x+s.w*(i/nx-.5))/d.width
-   z[k++]=d.minimum+(d.maximum-d.minimum)*field(x,y)
-  }
- }
- return {nx,ny,z}
+ return sectionGrid(d,s,plan.summary.step,field??sectionField(d,imageOf(d)))
 }
 let lastPlan
 export async function sectionExport({d,id,mode,inch,stem},getCAD){
@@ -38,16 +28,17 @@ export async function sectionExport({d,id,mode,inch,stem},getCAD){
  const signature=JSON.stringify({...d,name:undefined,heavyBacking:undefined})
  if(lastPlan?.signature!==signature){
   lastPlan=null
-  lastPlan={signature,heavy:!!d.heavyBacking,plan:sectionPlan(d,resolve(d))}
+  lastPlan={signature,heavy:!!d.heavyBacking,plan:sectionPlan(d,resolve(d),{review:true})}
  }
  const plan=lastPlan.plan,{sections,keyCols,keyCapacity}=plan
  const summary=lastPlan.heavy===!!d.heavyBacking?plan.summary:{...plan.summary,...plan.summary.alternate}
  if(mode==='plates')return postMessage({id,mode,summary,count:sections.length+summary.keyPlates,large:[]})
+ if(summary.issue)throw Error(summary.issue)
  const guide=sectionGuide(d,summary,inch)
  if(mode==='guide')return send(guide,(stem||'Studio')+'-Build guide.pdf')
  const files={'00 - Start here - Build guide.pdf':guide,'90 - Edit in Studio/design.hex.json':strToU8(designJSON(d))}
  const folder='01 - Print plates/'
- const build=await getCAD(),field=sectionField(d,imageOf(d))
+ const build=await getCAD(),field=plan.rectangular?sectionField(d,imageOf(d)):null
  let bytes=0
  for(const s of sections){
   postMessage({mode:'progress',id,progress:'Building section '+s.id+' / '+sections.length})

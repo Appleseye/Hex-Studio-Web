@@ -57,6 +57,18 @@ function checkSTL(bytes){
  return {high,vertices:Array.from(points.values(),v=>v.p)}
 }
 
+// Small loose tiles still use real connections, unlike fused sections.
+for(const args of [['hex',23,true],['square',44,false]]){
+ const d=validate({...make(...args),photoMode:'sculpted',bevel_enabled:true})
+ const job=resolve(d),{fit,issues}=inspectDesign(d,job)
+ assert.deepEqual(issues,[])
+ assert.equal(!!job.joint.integrated,args[2])
+ for(const t of job.parts){
+  assert.ok(t.face.bevel.width>0)
+  const {high}=checkSTL(binary(build(fit,t)))
+  assert.ok(Math.abs(high-t.face.high)<1e-4)
+ }
+}
 for(const args of [['hex',23,true],['square',44,false],['adaptive',60,true],['voronoi',58,false]]){
  const d=make(...args)
  const job=resolve(d),{fit,issues}=inspectDesign(d,job)

@@ -142,6 +142,7 @@ export function sheetFrame(t){
 export const markAngle=(frame,angle)=>Math.round((((frame.degrees-angle+540)%360)-180)*100)/100
 
 export function drawing(name,mesh,outer,qty,d={},t,copies){
+ if(t?.face?.bevel)d={...d,bevel_width:t.face.bevel.width,bevel_height:t.face.bevel.height,bevel_enabled:!!t.face.bevel.width}
  if(!t)d={...d,fitDimension:true}
  else if(t.jointDepth)d={...d,jointDepth:t.jointDepth}
  const cap=capSize(d),style=lid(d),faceJoints=[]

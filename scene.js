@@ -16,6 +16,7 @@ import {previewIssue,previewPart} from './checks.js'
 import {reliefBody} from './curved-shell.js'
 import {mosaicPreview,continuous,faceColors,photoRims} from './mosaic-preview.js'
 import {mosaicBounds} from './grid.js'
+import {sectionOverlay} from './section-map.js'
 
 // Match the CAD profile while the worker computes pockets and engravings.
 export function previewGeometry(d,h,t=profile(d.layout,{q:0},d.width)){
@@ -277,6 +278,18 @@ export function createScene(host,select,hover,onOrbit){
  renderer.shadowMap.autoUpdate=false
  const canvas=renderer.domElement
  host.append(canvas)
+ const joins=document.createElementNS('http://www.w3.org/2000/svg','svg')
+ joins.setAttribute('aria-hidden','true')
+ joins.id='sectionJoins'
+ joins.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none;filter:drop-shadow(0 1px 1px #321708)'
+ host.append(joins)
+ let plan,under=false
+ function setSectionPlan(summary){
+  if(plan===summary)return
+  plan=summary
+  joins.innerHTML=plan?sectionOverlay(plan):''
+  queue()
+ }
  const scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,1,10000)
  cam.up.set(0,0,1)
  cam.position.set(500,-700,600)
@@ -418,6 +431,20 @@ export function createScene(host,select,hover,onOrbit){
   if(!host.clientWidth)return
   cam.updateMatrixWorld()
   const elevation=cam.matrixWorld.elements[10]
+  if(under!==(elevation<-.04)){
+   under=!under
+   if(under)host.dispatchEvent(new Event('inspectsections'))
+  }
+  const show=under&&!!plan
+  joins.style.display=show?'block':'none'
+  if(show){
+   const project=(x,y)=>point.set(x,y,0).project(cam)
+   const {x,y}=project(0,0),a=(project(1,0).x-x)*width/2,b=(y-point.y)*height/2
+   const c=(project(0,1).x-x)*width/2,f=(y-point.y)*height/2
+   joins.firstChild.setAttribute('transform','matrix('+[a,b,c,f,(1+x)*width/2,(1-y)*height/2].join(' ')+')')
+   const label=plan.sections.length===1?'One section · No keys needed':plan.sections.length+' sections · '+plan.keys.length+' key positions · Simplified underside'
+   if(keyContext.textContent!==label)keyContext.textContent=label
+  }else if(status&&keyContext.textContent!==status)keyContext.textContent=status
   const fade=T.MathUtils.smoothstep(elevation,0,.1)
   floor.visible=fade>0
   floor.material.opacity=.24*fade
@@ -709,5 +736,5 @@ export function createScene(host,select,hover,onOrbit){
  })
  canvas.addEventListener('pointerdown',()=>{move=null})
  canvas.addEventListener('pointerleave',()=>{move=null;hover()})
- return {surface:value=>{surface.value=value;queue()},showKeys,keyFailure,known:()=>tiles.children.map(m=>m.userData.detail?m.userData.signature:null),plane,gridTint,gridUnits,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
+ return {setSectionPlan,under:()=>under,surface:value=>{surface.value=value;queue()},showKeys,keyFailure,known:()=>tiles.children.map(m=>m.userData.detail?m.userData.signature:null),plane,gridTint,gridUnits,fit,update,setSelected,zoom:f=>{cam.zoom=T.MathUtils.clamp(cam.zoom*f,.15,24);cam.updateProjectionMatrix();orbit.update();queue()}}
 }

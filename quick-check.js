@@ -32,6 +32,8 @@ await import('./subject-cutout.test.js')
 await import('./photo-brush.test.js')
 await import('./photo-face.test.js')
 await import('./photo-filter.test.js')
+await import('./sculpted.test.js')
+await import('./section-map.test.js')
 await import('./rim-id.test.js')
 // Exercise the actual photo-to-plate path on a tiny generated gradient.
 const raster={w:8,h:8,pixels:encodePixels(Uint8Array.from({length:64},(_,i)=>4*i))}

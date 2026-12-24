@@ -141,7 +141,7 @@ export const capSize=d=>lid(d)!=='miter'&&typeof d.capStock==='number'?d.capStoc
 export function bevelWidths(d,t){
  return t.points.map(([x,y],i)=>{
   const [u,v]=t.points[(i+1)%t.n]
-  return d.bevel_enabled?2*d.bevel_width*Math.abs(x*v-y*u)/(t.flat*Math.hypot(x-u,y-v)):0
+  return d.bevel_enabled?2*(t.face?.bevel?.width??d.bevel_width)*Math.abs(x*v-y*u)/(t.flat*Math.hypot(x-u,y-v)):0
  })
 }
 export const bevelConflict=d=>d.method==='panel'&&lid(d)==='overlay'&&d.bevel_enabled&&d.bevel_width>0&&d.bevel_height>=capSize(d)

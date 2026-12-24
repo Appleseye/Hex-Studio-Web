@@ -40,7 +40,8 @@ export async function kernel(){
   try{
    if(!t)return keep(wing.extrude(uKey(d)?fork(d).keyStock:straight(d)?6:keyDepth(d))).getMesh()
    const cap=capSize(d),style=lid(d)
-   const {h,sides}=t,a=t.flat/2,bw=style==='overlay'&&d.bevel_enabled?d.bevel_width:0,bh=bw?d.bevel_height:0
+   const {h,sides}=t,a=t.flat/2,bw=t.face?.bevel?.width??(style==='overlay'&&d.bevel_enabled?d.bevel_width:0)
+   const bh=t.face?.bevel?.height??(bw?d.bevel_height:0)
    const hex=b=>section(t.points.map(([x,y])=>[x*(1-b/a),y*(1-b/a)]))
    const shell=hex(0),body=[]
    if(t.section){

@@ -17,12 +17,13 @@ import {photoEditor,previewTrim} from './photo-editor.js'
 import {imageOf} from './heightmap.js'
 import {isSection,tileBudget} from './section-config.js'
 import {boundsOf} from './section-bounds.js'
-import {drawSectionMap} from './section-map.js'
+import {drawSectionMap,sectionLift,sectionWarning,liftSections} from './section-map.js'
 import {adaptiveField,randomCells,spacingOf,densityStroke} from './relief-design.js'
 import {freeRelief,resample,brushSteps,maxDetail,tileLimit,inRange,reuseField} from './free-field.js'
 import {cellsFor} from './relief-field.js'
 import {gallery,sample} from './gallery.js'
 import {bevelConflict,rimJoin,keySummary,inchKeys} from './fabrication.js'
+import {chooseSurface,surfaceMode,sculptDefaults,edgeSummary,nozzleSizes,layerSizes} from './photo-mode.js'
 import {surfaces as finishes,finishSample} from './surfaces.js'
 import {printers,margin,gap} from './plates.js'
 import {woods,stains,tone} from './wood.js'
@@ -417,6 +418,11 @@ $('views').onclick=e=>{
  }else view(b.dataset.view)
 }
 $('inspect').onclick=()=>view('Base')
+$('three').addEventListener('inspectsections',requestSectionPlan)
+$('sectionOverlay').onchange=()=>{
+ if($('sectionOverlay').checked){view('Base');requestSectionPlan()}
+ else showSectionPlan()
+}
 $('fit').onclick=()=>{drawing.fit();scene?.fit()}
 let activeTool='Draw',lastTool='Draw'
 const brush={radius:2,mode:'more',strength:1}
@@ -545,7 +551,7 @@ function renderStudies(){
  }
 }
 $('new').onclick=()=>{
- const {image,contrast,inverted,depthMix,subjectLift,background,refinePhoto,curvature,sections,surfaceStep,heavyBacking,...blank}=d
+ const {image,contrast,inverted,depthMix,subjectLift,background,refinePhoto,curvature,photoMode,bend,tilt,abstraction,sections,surfaceStep,heavyBacking,...blank}=d
  blank.width=Math.max(1,blank.width)
  if(d.relief)blank.relief=freeRelief(d.relief.image?'Ridge':d.relief.source,d.relief.bias,d.relief.seed,d.relief.regularity)
  if(d.pattern==='Image')blank.pattern=d.relief?'Terrain':'Ripple'
@@ -554,6 +560,7 @@ $('new').onclick=()=>{
  changeMode('Draw')
 }
 function tab(id){
+ if(id==='build')requestSectionPlan()
  for(const button of document.querySelectorAll('.tabs button')){
   const active=button.id===id
   button.classList.toggle('active',active)
@@ -573,6 +580,7 @@ $('resetTile').onclick=()=>{begin();remember();commitFootprint();chosen().forEac
 $('restore').onclick=()=>{begin();remember();commitFootprint();d.tiles.forEach(t=>t.height=null);refresh()}
 function field(parent,k,label,step=1,unit='mm'){
  let [lo,hi]=k==='levels'?[2,24]:k==='contrast'?[25,250]:k==='depthMix'?[1,99]:k==='curvature'?[1,100]:k==='subjectLift'?[-100,100]:['irregularity','strength','bias','regularity','background'].includes(k)?[0,100]:limits[k]??[24,180]
+ if(Object.hasOwn(sculptDefaults,k)){lo=0;hi=k==='abstraction'?100:200}
  const div=document.createElement('div')
  div.className='field'
  div.innerHTML='<div class="row"><label for="r-'+k+'">'+label+'</label><div class="num"><input aria-label="'+label+' value" type="number">'+unit+'</div></div><input type="range" id="r-'+k+'">'
@@ -587,7 +595,7 @@ function field(parent,k,label,step=1,unit='mm'){
   if(!history.editing)begin()
   if(!Number.isFinite(v))return
   if(k==='minimum'&&d.pattern==='Level')d.maximum=Math.max(d.maximum,clamp(v,lo,hi))
-  v=clamp(['levels','contrast','depthMix','subjectLift','background','curvature'].includes(k)?Math.round(v):v,lo,hi)
+  v=clamp(['levels','contrast','depthMix','subjectLift','background','curvature','bend','tilt','abstraction'].includes(k)?Math.round(v):v,lo,hi)
   if(k==='height'){commitFootprint();chosen().forEach(t=>t.height=v)}
   else if(k==='edge'||k==='width'){
    const factor=k==='edge'?edgeFactor(d,data.parts):1
@@ -899,7 +907,17 @@ for(const b of $('heightSources').children)b.onclick=async()=>{
 }
 field('contrastField','contrast','Contrast',1,'%')
 field('curveFields','curvature','Surface detail',1,'%')
-$('curveFaces').onchange=()=>changeDesign('curvature',$('curveFaces').checked?100:0)
+field('sculptFields','bend','Curvature',1,'%')
+field('sculptFields','tilt','Tilt',1,'%')
+field('sculptFields','abstraction','Roundness',1,'%')
+for(const b of $('curveFaces').children)b.onclick=()=>{
+ if(!deepPrint(d)||surfaceMode(d)===b.dataset.face)return
+ begin();remember();chooseSurface(d,b.dataset.face);refresh()
+}
+for(const [id,values] of [['nozzle',nozzleSizes],['layerHeight',layerSizes]]){
+ $(id).replaceChildren(...values.map(n=>new Option(n+' mm',n)))
+ $(id).onchange=()=>changeDesign(id,+$(id).value)
+}
 $('smoothSeams').onclick=()=>changeDesign('bevel_enabled',false)
 field('height','height','Tile height',.1)
 field('sizing','width','Hex width',.5)
@@ -1407,14 +1425,17 @@ function controls(){
  if(!image)photoPattern?.remove()
  $('imageTone').hidden=d.pattern!=='Image'
  const curved=!!d.curvature&&deepPrint(d)&&d.pattern==='Image'
- $('curveFaces').checked=curved
- $('curveFaces').disabled=!deepPrint(d)
- $('curveFields').hidden=!curved
- const groove=curved&&d.bevel_enabled&&d.bevel_width>0
+ const sculpt=curved&&d.photoMode==='sculpted'
+ highlight('curveFaces','face',curved?surfaceMode(d):'flat')
+ for(const b of $('curveFaces').children)b.disabled=!deepPrint(d)
+ $('curveFields').hidden=!curved||sculpt
+ $('sculptFields').hidden=!sculpt
+ const groove=curved&&!sculpt&&d.bevel_enabled&&d.bevel_width>0
  $('smoothSeams').hidden=!groove
  $('curveHint').textContent=!deepPrint(d)?'Choose 3D print in Build for curved faces.':!curved?
-  'Follow the image within each tile.':
-  'Experimental · Print open side down. '+(d.curvature<100?'Set detail to 100% to match edge heights. ':
+  'Each tile has one height and a flat top.':
+  sculpt?'Each tile follows its own patch of the image. Roundness softens ridges into domes and bowls.':
+  'Print open side down. '+(d.curvature<100?'Set detail to 100% to match edge heights. ':
   'Edges match except at custom heights. ')+(groove?'Bevels leave a groove.':'')
  syncSource(image)
  $('invertHeights').checked=!!d.inverted
@@ -1424,10 +1445,23 @@ function controls(){
   if(!terrain)$('pattern').add(new Option(label,'Terrain'),0)
   else if(terrain.text!==label)terrain.text=label
  }else terrain?.remove()
- fields.bevel_width.div.querySelector('label').textContent=d.layout==='voronoi'?'Min. bevel width':'Bevel width'
+ $('bevelLabel').textContent=sculpt?'Adaptive bevels':'Beveled edges'
+ $('bevelPrint').hidden=!sculpt||!d.bevel_enabled
+ $('adaptiveHint').hidden=!sculpt
+ if(sculpt){
+  $('nozzle').value=String(d.nozzle??.4)
+  $('layerHeight').value=String(d.layerHeight??.2)
+  const {small,omitted,reduced}=edgeSummary(d,data.parts)
+  $('adaptiveHint').textContent=[d.bevel_enabled?'Bevels shrink to fit each tile.':'The tile faces meet without a bevel.',
+   reduced?reduced.toLocaleString()+' reduced.':'',omitted?omitted.toLocaleString()+' omitted below print resolution.':'',
+   small?small.toLocaleString()+' narrow tiles may lose detail.':'',d.bevel_enabled&&(d.layerHeight??.2)>=(d.nozzle??.4)?'Check layer height against nozzle size.':''].filter(Boolean).join(' ')
+ }
+ fields.bevel_width.div.querySelector('label').textContent=sculpt?'Target bevel width':d.layout==='voronoi'?'Min. bevel width':'Bevel width'
+ fields.bevel_height.div.querySelector('label').textContent=sculpt?'Max. bevel height':'Bevel height'
  for(const [k,f] of Object.entries(fields))if(k!=='height'){
   if(k==='depthMix')f.set(lastMix)
   else if(k==='curvature')f.set(d.curvature||100)
+  else if(Object.hasOwn(sculptDefaults,k))f.set(d[k]??sculptDefaults[k])
   else if(k==='subjectLift'||k==='background')f.set(d[k]??(k==='background'?100:0))
   else if(k==='bias'){if(map)f.set(map.bias)}
   else if(k==='regularity'){if(map?.field===3)f.set(map.regularity)}
@@ -1439,7 +1473,7 @@ function controls(){
  fields.phase.div.hidden=fields.wavelength.div.hidden=!['Spiral','Dunes','Ripple','Tide'].includes(d.pattern)
  fields.angle.div.hidden=!['Dunes','Gradient','Tide'].includes(d.pattern)
  fields.maximum.div.hidden=d.pattern==='Level'
- $('distribution').hidden=d.pattern==='Level'||curved&&d.curvature===100
+ $('distribution').hidden=d.pattern==='Level'||curved&&!sculpt&&d.curvature===100
  $('incrementMode').hidden=d.method!=='panel'&&!d.increment
  highlight('heightModes','choice',heightMode())
  $('incrementBox').hidden=!d.increment
@@ -1509,6 +1543,7 @@ function showStudio(reset,meshes,keyPath){
 // Keep the actual manufacturing checks and kit geometry in the export path.
 const checks=()=>assessment??={...inspectDesign(d,data),lightPreview:!!data.sections||d.tiles.length>256}
 function requestDetails(){
+ if(!document.hidden&&mode!=='Draw'&&(scene?.under()||$('build').classList.contains('active')))requestSectionPlan()
  if(document.hidden||!scene||!d.tiles.length||mode==='Draw'||pending||checks().lightPreview)return
  if(frame){requestAnimationFrame(requestDetails);return}
  if(previewBusy){queuedRevision=rev;return}
@@ -1545,6 +1580,8 @@ function refresh(reset=false,changed,sized){
   assessment=boardPlan=heightComparison=null
  }
  rev++;controls();hover()
+ scene?.setSectionPlan(null)
+ if(data.sections)$('joinHint').textContent='Inspect the underside for section outlines and keys.'
  needFit=reset||needFit
  if(!frame)frame=requestAnimationFrame(()=>{
   drawing.update(data,selected)
@@ -1642,13 +1679,34 @@ $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('
 // Schedule packing once per revision. A slow response for a previous printer,
 // design or dialog must never enable a download for the current one.
 let plateReview,plateTimer
+function showSectionPlan(summary,error){
+ const visible=data?.sections&&$('sectionOverlay').checked
+ scene?.setSectionPlan(visible?summary:null)
+ if(!data?.sections)return
+ $('joinHint').textContent=!visible?'':error?'Check the layout in Export.':!summary?'Planning sections…':
+  summary.sections.length===1?'One piece. No joining keys needed.':
+  summary.sections.length+' sections · '+summary.keys.length+' keys. Inspect the underside for joins.'+
+   (summary.issue?' Check red sections in Export.':'')
+}
+function requestSectionPlan(){
+ if(!data?.sections||!$('sectionOverlay').checked||!d.tiles.length)return
+ const result=reviewPlates()
+ showSectionPlan(result.summary,result.error)
+}
+function edgeAdvice(){
+ if(surfaceMode(d)!=='sculpted')return ''
+ const {small,omitted,reduced}=edgeSummary(d,data.parts)
+ return [reduced?reduced.toLocaleString()+' bevels reduced to fit.':'',
+  omitted?omitted.toLocaleString()+' bevels omitted below print resolution.':'',
+  small?small.toLocaleString()+' narrow tiles may lose detail in the slicer.':''].filter(Boolean).join(' ')
+}
 function reviewPlates(){
  if(plateReview?.id===rev)return plateReview
  const id=rev
  plateReview={id,waiting:true}
  clearTimeout(plateTimer)
  plateTimer=setTimeout(()=>{
-  if(id===rev&&exportDialog.open)worker.postMessage({id,d,mode:'plates',inch})
+  if(id===rev&&(exportDialog.open||data.sections))worker.postMessage({id,d,mode:'plates',inch})
  },80)
  return plateReview
 }
@@ -1769,9 +1827,9 @@ function benchReady(){
 }
 const exportDialog=$('exportDialog')
 function closeReview(){
- clearTimeout(plateTimer)
+ if(!data.sections)clearTimeout(plateTimer)
  stopEstimate()
- if(plateReview?.waiting||plateReview?.error)plateReview=null
+ if((!data.sections&&plateReview?.waiting)||plateReview?.error)plateReview=null
  $('filament').open=false
  $('review').hidden=true
  exportDialog.close()
@@ -1843,30 +1901,52 @@ function reviewTools(list){
   list.idOnly?'To skip the ID cutter, turn off V-engrave tile IDs under Build.':'',list.check].filter(Boolean).join('\n\n')
 }
 function reviewSections(){
- const {summary,waiting,error,count}=reviewPlates()
- const disabled=!!pending||!summary
+ const {summary,waiting,error:planError,count}=reviewPlates()
+ const error=planError||summary?.issue
+ const disabled=!!pending||!summary||!!error
  requestFilament(false)
- for(const id of ['reviewNotes','heightTip','budget','tooling','aidBox','showWorkshop','showCap','enablePrintMarks','printMarks','patternFileHelp','tableFileHelp','shopFileHelp'])$(id).hidden=true
+ for(const id of ['reviewNotes','heightTip','budget','tooling','aidBox','showWorkshop','showCap','enablePrintMarks','printMarks','patternFileHelp','tableFileHelp','shopFileHelp','supportNote'])$(id).hidden=true
  $('plateFileHelp').hidden=false
  $('sectionMap').hidden=!summary
  $('fitBox').hidden=!summary?.keys.length
- $('testFit').disabled=disabled
+ $('testFit').disabled=!!pending||!summary?.keys.length
  $('testFit').textContent=pending?.fit?'Building test fit…':'Download joint test'
  $('fitNote').textContent='Two wall samples and a matching section key.'
  $('guide').disabled=guideLoading||disabled
  $('kit').disabled=disabled
  if(!pending)$('kit').textContent=waiting?'Planning sections…':'Download section kit'
  $('correction').hidden=!error
- $('reason').textContent=labelMM(error||'')
- const gaps=error?.includes('Draw'),low=error?.includes('minimum height'),high=error?.includes('maximum height')
- $('fix').textContent=gaps?'Edit outline':low||high?'Edit heights':'Edit size'
- $('fix').onclick=()=>editFromReview(gaps?'drawing':low?'r-minimum':high?'r-maximum':'outputWidth')
+ $('reason').textContent=(summary&&sectionWarning(summary,inch))||labelMM(error||'')
+ const lift=summary&&sectionLift(d,summary,inch)
+ const gaps=summary?.unconnected?.length||/Draw|islands/.test(error)
+ const low=summary?.lowSections.length,high=summary?.highSections.length
+ const pin=summary?.lowOverrides[0]??summary?.highOverrides[0]
+ $('fix').textContent=lift?'Raise all heights by '+lift.label:gaps?'Edit outline':pin?'Edit tile '+pin:low||high?'Edit heights':'Edit size'
+ $('fix').onclick=()=>{
+  if(pending)return
+  if(lift){
+   begin();remember()
+   liftSections(d,lift.lift)
+   refresh()
+   exportNotice('Raised all heights by '+lift.label+'. Undo in the studio to restore the previous heights.')
+  }else if(pin&&!gaps){
+   closeReview()
+   select(key(data.parts[pin-1]))
+   focusEditor('r-height')
+  }else editFromReview(gaps?'drawing':low?'r-minimum':high?'r-maximum':'outputWidth')
+ }
  $('kitContents').textContent='One STL per section, a PDF placement map and the editable design.'+(summary?.keys.length?' Includes a separate key plate.':'')
- $('methodHelp').textContent='Print open rim down. Check rib bridges in the slicer and test the fit first. Support each section independently.'
+ $('methodHelp').textContent=''
  $('plateNote').textContent=waiting?'Finding seams and checking the bed…':''
  if(!summary)return
  const {sections,keys,grams,limited}=summary
- $('plateNote').textContent=sections.length+(sections.length===1?' section':' sections')+(keys.length?' · '+keys.length+(keys.length===1?' key':' keys'):'')+' · '+count+(count===1?' plate':' plates')
+ drawSectionMap($('sectionMap'),summary,inch)
+ showSectionPlan(summary)
+ $('supportNote').textContent=edgeAdvice()
+ $('supportNote').hidden=!$('supportNote').textContent
+ $('plateNote').textContent=sections.length+(sections.length===1?' section':' sections')+(keys.length?' · '+keys.length+(keys.length===1?' key':' keys'):'')+(error?'':' · '+count+(count===1?' plate':' plates'))
+ if(error)return
+ $('methodHelp').textContent=(keys.length?'Each section prints as one piece. Keys align the seams from below. Support each section independently. ':'')+'Print open rim down and check rib bridges in your slicer.'
  $('filament').hidden=false
  $('refinePLA').hidden=true
  $('plaTotal').textContent='About '+grams.toLocaleString()+' g PLA'
@@ -1879,10 +1959,9 @@ function reviewSections(){
  $('plaNote').textContent=labelMM(summary.materialNote)
  $('plaDetails').textContent=summary.breakdown+'\n\nExcludes supports, brims and purge. Confirm in your slicer.'
  if(limited)$('methodHelp').textContent+=' Some long edges use wider sample spacing to limit file size.'
- const manual=sections.filter(s=>!s.mark).length
+ const manual=d.numbers?sections.filter(s=>!s.mark).length:0
  $('printMarks').hidden=!manual
  $('printMarks').textContent=manual?'Mark '+manual+' section ID'+(manual===1?'':'s')+' by hand using the PDF.':''
- drawSectionMap($('sectionMap'),summary,inch)
 }
 function review(){
  const builtIn=data.joint?.integrated
@@ -2000,6 +2079,7 @@ function review(){
  }
  if(builtIn&&edges.length)support='Assemble upright in guide order. Tabs slide apart vertically. Support every tile.'
  else if(print&&edges.length)support='Keys are for alignment only. Do not lift or hang the sculpture by them.'
+ if(print)support=[support,edgeAdvice()].filter(Boolean).join(' ')
  $('supportNote').hidden=!support
  $('supportNote').textContent=support
  if(print&&data.joint.error){
@@ -2116,9 +2196,10 @@ worker.onerror=failed
 worker.onmessage=({data:result})=>{
  if(result.mode==='localCAD'){supplyCAD(result.port);return}
  if(result.mode==='plates'){
-  if(result.id===rev&&plateReview?.id===rev&&exportDialog.open){
+  if(result.id===rev&&plateReview?.id===rev&&(exportDialog.open||data.sections)){
    plateReview=result
-   review()
+   if(exportDialog.open)review()
+   else showSectionPlan(result.summary,result.error)
   }
   return
  }
