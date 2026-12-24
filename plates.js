@@ -170,17 +170,22 @@ export function platePlan(d,{parts,edges,joint}){
   return bins.map(({items,height})=>({items,height}))
  }
  const order=[...tiles].sort((a,b)=>b.area-a.area||b.h-a.h)
- const byArea=pack(order)
- const byHeight=pack([...tiles].sort((a,b)=>b.h-a.h||b.area-a.area))
+ // On uniform tiles the height and area sorts often give the same order.
+ // Packing is deterministic, so only search each distinct order once.
+ const orders=[order]
+ function addOrder(sorted){
+  if(!orders.some(other=>sorted.every((item,i)=>item===other[i])))orders.push(sorted)
+ }
+ addOrder([...tiles].sort((a,b)=>b.h-a.h||b.area-a.area))
  const score=bins=>bins.reduce((n,b)=>n+b.height,0)
- const choices=[byArea,byHeight]
- if(!dense)choices.push(pack(order,true))
- else if(cache.size>1){
+ if(dense&&cache.size>1){
   // Long, irregular cells have fewer usable orientations near a bed edge.
   // Place those first as an alternative to sorting by height or area.
   const span=t=>Math.max(t.options[0].width,t.options[0].height)
-  choices.push(pack([...order].sort((a,b)=>span(b)-span(a))))
+  addOrder([...order].sort((a,b)=>span(b)-span(a)))
  }
+ const choices=orders.map(items=>pack(items))
+ if(!dense)choices.push(pack(order,true))
  const bins=choices.sort((a,b)=>a.length-b.length||score(a)-score(b))[0]
  return {bins,large}
 }

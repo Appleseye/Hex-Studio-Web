@@ -3,6 +3,8 @@ import {gallery} from './gallery.js'
 import {resolve,validate} from './model.js'
 import {imageDesign} from './image-design.js'
 import {sectionPlan} from './section-plan.js'
+import {sectionHeights,sectionExport,clearSectionPlan} from './section-export.js'
+import {printSignature} from './section-config.js'
 import {sectionDiagram,sectionInfo,sectionLift,sectionWarning,liftSections} from './section-map.js'
 import {encodePixels} from './heightmap.js'
 
@@ -56,6 +58,38 @@ const low=plan(sculpted)
 assert.ok(low.heightLift>multi.heightLift,'The bevel must be included in the lift')
 liftSections(sculpted,sectionLift(sculpted,low,true).lift)
 assert.ok(!plan(validate(sculpted)).issue)
+// A cached section review should release all preview faces. The printed
+// surface still needs to be byte-for-byte identical, including a pin.
+const shaded=structuredClone(sculpted)
+shaded.image.pixels=encodePixels(Uint8Array.from({length:144},(_,i)=>i*11%256))
+shaded.tiles[1].height=18
+const result=sectionPlan(shaded,resolve(shaded))
+for(const s of result.sections){
+ const expected=sectionHeights(shaded,s,result)
+ for(const t of s.tiles)t.face=undefined
+ assert.deepEqual(sectionHeights(shaded,s,result),expected)
+}
+const appearance={...shaded,name:'Recolored',palette:'Silver',heavyBacking:true}
+assert.equal(printSignature(appearance),printSignature(shaded))
+for(const change of [{minimum:10},{bed_x:175},{numbers:!shaded.numbers},{surfaceStep:4},{image:sculpted.image}]){
+ assert.notEqual(printSignature({...shaded,...change}),printSignature(shaded))
+}
+const original=globalThis.postMessage
+try{
+ let answer
+ globalThis.postMessage=msg=>{answer=msg}
+ for(const [id,d] of [shaded,appearance,{...appearance,bed_x:175}].entries()){
+  await sectionExport({d,id,mode:'plates'},()=>assert.fail())
+  const expected=plan(d)
+  assert.equal(answer.id,id)
+  assert.equal(answer.summary.grams,expected.grams)
+  assert.deepEqual(answer.summary.sections,expected.sections)
+ }
+}finally{
+ clearSectionPlan()
+ if(original===undefined)delete globalThis.postMessage
+ else globalThis.postMessage=original
+}
 const pinned={height:10}
 const adaptive={minimum:6,maximum:12,tiles:[pinned,{height:null}],relief:{base:{tiles:[pinned,{height:13}]}}}
 liftSections(adaptive,2)

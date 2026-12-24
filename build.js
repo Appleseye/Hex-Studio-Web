@@ -137,7 +137,7 @@ if(review&&process.argv.includes('--local')&&process.env.HEX_REVIEW_DESIGN){
   .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+readFileSync('site/style.css','utf8').replace('display.woff2',data('display.woff2','font/woff2'))+'</style>')
   .replaceAll('mark.svg',data('mark.svg','image/svg+xml'))
   .replace('<script type="module" src="app.js"></script>',()=>exampleData+'<script type="module">'+
-   'globalThis.hexDepth='+JSON.stringify(depth).replaceAll('<','\\u003c')+';'+
+   decode+'globalThis.hexDepth='+JSON.stringify(depth).replaceAll('<','\\u003c')+';globalThis.hexDepth.decode=decodeWasm;'+
    (portable?'':'globalThis.localStepFile='+JSON.stringify(stepFile)+';')+
    'globalThis.offlineWorker=URL.createObjectURL(new Blob(['+JSON.stringify(decode+step+worker).replaceAll("<","\\u003c")+'],{type:"text/javascript"}));globalThis.thumbs='+JSON.stringify(Object.fromEntries(['Vortex','Caldera','Drift'].map(n=>[n,data(n.toLowerCase()+'.jpg','image/jpeg')])))+';globalThis.credits="'+data('licenses.txt','text/plain')+'";'+readFileSync('dist/app.js','utf8')+'</script>')
  const prefix='globalThis.localStepData="'

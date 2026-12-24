@@ -1,4 +1,5 @@
 import {sectionPlan,sectionGrid} from './section-plan.js'
+import {printSignature} from './section-config.js'
 import {sectionMesh,sectionKey} from './section-mesh.js'
 import {sectionGuide} from './section-guide.js'
 import {buildCustom} from './section-body.js'
@@ -17,6 +18,7 @@ export function sectionHeights(d,s,plan,field){
  return sectionGrid(d,s,plan.summary.step,field??sectionField(d,imageOf(d)))
 }
 let lastPlan
+export function clearSectionPlan(){lastPlan=null}
 export async function sectionExport({d,id,mode,inch,stem},getCAD){
  const send=(file,name)=>postMessage({mode,id,file,name},[file.buffer])
  if(mode==='fit'){
@@ -25,10 +27,18 @@ export async function sectionExport({d,id,mode,inch,stem},getCAD){
   return send(zipSync({'joint-test.stl':binary(plate),'PRINT.txt':strToU8('Print at 100% in millimeters. Keep the supplied orientation. Press the key straight into the two adjoining sockets. This coupon checks the joint only.')}))
  }
  if(!['kit','guide','plates'].includes(mode))throw Error('Use the section map in Export review.')
- const signature=JSON.stringify({...d,name:undefined,heavyBacking:undefined})
+ const signature=printSignature(d)
  if(lastPlan?.signature!==signature){
-  lastPlan=null
-  lastPlan={signature,heavy:!!d.heavyBacking,plan:sectionPlan(d,resolve(d),{review:true})}
+  clearSectionPlan()
+  const plan=sectionPlan(d,resolve(d),{review:true})
+  // Release the worker's duplicate preview once the material and fit
+  // checks have run. A grid needs only its bounds. Custom meshes sample
+  // their exact faces from the photo, one section at a time on export.
+  for(const s of plan.sections){
+   if(plan.rectangular||plan.summary.issue)s.tiles=null
+   else for(const t of s.tiles)t.face=undefined
+  }
+  lastPlan={signature,heavy:!!d.heavyBacking,plan}
  }
  const plan=lastPlan.plan,{sections,keyCols,keyCapacity}=plan
  const summary=lastPlan.heavy===!!d.heavyBacking?plan.summary:{...plan.summary,...plan.summary.alternate}

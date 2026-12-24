@@ -96,8 +96,11 @@ const fields={},worker=new Worker(globalThis.offlineWorker||new URL('./worker.js
 const chosen=()=>selected.size?d.tiles.filter(t=>selected.has(key(t))):[]
 let lookup
 function tileIndex(){
- if(lookup?.parts!==data.parts)lookup={parts:data.parts,byKey:new Map(data.parts.map(t=>[key(t),t]))}
- return lookup.byKey
+ if(!lookup){
+  lookup=new Map()
+  for(const t of data.parts)lookup.set(key(t),t)
+ }
+ return lookup
 }
 function message(text){
  $('toast').textContent=text;$('toast').hidden=false
@@ -121,7 +124,7 @@ function select(k){
  showSelection()
 }
 function showSelection(){
- scene?.setSelected(selected);drawing.update(data,selected)
+ scene?.setSelected(selected);drawing.update(data,selected,mode!=='3D')
  if(selected.size){tab('shape');$('panel').scrollTop=0}
  controls()
 }
@@ -149,7 +152,7 @@ function back(reverse=false){
 $('undo').onclick=()=>back()
 $('redo').onclick=()=>back(true)
 let first=false,extend=false
-const drawing=grid($('grid'),add=>{begin();first=true;extend=add},(tool,cells)=>{
+const drawing=grid($('grid'),add=>{first=true;extend=add},(tool,cells)=>{
  if(tool==='Select'){
   if(first&&!extend)selected.clear()
   first=false
@@ -167,7 +170,7 @@ const drawing=grid($('grid'),add=>{begin();first=true;extend=add},(tool,cells)=>
   const brush=new Set(cells.map(key))
   const remaining=d.tiles.filter(v=>!brush.has(key(v)))
   if(remaining.length===d.tiles.length)return
-  if(first){remember();first=false}
+  if(first){begin();remember();first=false}
   for(const id of brush)selected.delete(id)
   d.tiles=remaining
  }else if(tool==='Draw'||tool==='Wide draw'){
@@ -176,7 +179,7 @@ const drawing=grid($('grid'),add=>{begin();first=true;extend=add},(tool,cells)=>
   const room=tileBudget(d)-d.tiles.length
   if(fresh.length>room)message('This design has reached '+tileBudget(d)+' tiles.')
   if(!room)return
-  if(first){remember();first=false}
+  if(first){begin();remember();first=false}
   for(const t of fresh.slice(0,room))d.tiles.push({...t,height:null})
  }else return
  commitFootprint()
@@ -190,7 +193,7 @@ function commitFootprint(){
 function applyField(doc){
  d.relief=doc.relief
  d.tiles=doc.tiles
- selected=new Set(d.tiles.map(key).filter(k=>selected.has(k)))
+ if(selected.size)selected=new Set(d.tiles.map(key).filter(k=>selected.has(k)))
 }
 let densityNotice
 function densityMessage(text){
@@ -401,7 +404,7 @@ function changeMode(next){
   lastDrawing.w===$('grid').clientWidth&&lastDrawing.h===$('grid').clientHeight
  if(!returning)drawing.fit()
  if(mode!=='3D')lastDrawing=null
- if(scene&&next!=='Draw'&&!frame){showStudio(true);scene.setSelected(immersive()&&next==='3D'?null:selected);requestDetails()}
+ if(scene&&next!=='Draw'&&!frame){showStudio(true);requestDetails()}
 }
 $('modes').onclick=e=>{const b=e.target.closest('button');if(b?.dataset.mode&&b.dataset.mode!==mode)changeMode(b.dataset.mode);else collapse()}
 function view(v){
@@ -579,6 +582,10 @@ for(const button of document.querySelectorAll('.tabs button'))button.onclick=()=
 $('deselect').onclick=()=>select(null)
 $('resetTile').onclick=()=>{begin();remember();commitFootprint();chosen().forEach(t=>t.height=null);refresh()}
 $('restore').onclick=()=>{begin();remember();commitFootprint();d.tiles.forEach(t=>t.height=null);refresh()}
+// During a dense slider gesture update the value, model and viewport.
+// Reconcile the rest of the inspector once on release (including touch).
+const interactiveFields=new Set([...gainKeys,...Object.keys(sculptDefaults),'contrast','depthMix','curvature','subjectLift','background',
+ 'minimum','maximum','bevel_width','bevel_height','strength','angle','phase','wavelength'])
 function field(parent,k,label,step=1,unit='mm'){
  let [lo,hi]=k==='levels'?[2,24]:k==='contrast'?[25,250]:k==='depthMix'?[1,99]:k==='curvature'?[1,100]:k==='subjectLift'?[-100,100]:['irregularity','strength','bias','regularity','background'].includes(k)?[0,100]:limits[k]??[24,180]
  if(Object.hasOwn(sculptDefaults,k)){lo=0;hi=k==='abstraction'?100:200}
@@ -605,7 +612,7 @@ function field(parent,k,label,step=1,unit='mm'){
    const stride=fromTrack?+slider.step:inch ? .00254 : .001
    if(!data.sections&&$('printGuard').checked&&deepPrint(d)&&width<d.width){
     // Holding the thumb against its stop should cost no further solves.
-    if(fromTrack&&floor?.data===data&&floor.stride===stride&&width<d.width){
+    if(fromTrack&&floor?.revision===rev&&floor.stride===stride&&width<d.width){
      slider.value=d.width*factor;fitNote(floor.note);return
     }
     const fit=fitPrintWidth(legacySize(d)?{...d,printSize:undefined}:d,width,stride/factor,data)
@@ -615,7 +622,7 @@ function field(parent,k,label,step=1,unit='mm'){
      const size=inch?inches(d.width*factor)+' in':+(d.width*factor).toFixed(3)+' mm'
      const note=fit.limit+' limit · '+div.querySelector('label').textContent+' '+size+(fromTrack?' at this snap.':'')
      fitNote(note)
-     floor={data,stride,note}
+     floor={revision:rev,stride,note}
     }
     return
    }
@@ -633,16 +640,19 @@ function field(parent,k,label,step=1,unit='mm'){
    }else d.relief=adaptiveField(map.source,bias,map.seed)
   }
   else d[k]=k==='minimum'?Math.min(v,d.maximum):k==='maximum'?Math.max(v,d.minimum):v
-  refresh(false,k)
+  const quick=fromTrack&&d.tiles.length>=256&&$('review').hidden&&
+   (interactiveFields.has(k)||data.sections&&(k==='width'||k==='edge'))
+  refresh(false,k,undefined,quick)
  }
  let scheduled=0
- function flush(){
+ function flush(inFrame=false){
   cancelAnimationFrame(scheduled);scheduled=0
   apply(+slider.value,true)
+  if(inFrame&&frame){cancelAnimationFrame(frame);drawStudio()}
  }
  slider.oninput=()=>{
-  if(!data.sections||d.tiles.length<512)return apply(+slider.value,true)
-  if(!scheduled)scheduled=requestAnimationFrame(flush)
+  if(d.tiles.length<256)return apply(+slider.value,true)
+  if(!scheduled)scheduled=requestAnimationFrame(()=>flush(true))
  }
  const finishSize=()=>{if((k==='width'||k==='edge')&&d.method!=='print'&&d.method)refresh(true)}
  slider.onchange=()=>{if(scheduled)flush();if(history.editing)remember();controls();finishSize()}
@@ -1072,6 +1082,11 @@ for(const [name,colors] of Object.entries(palettes)){
 }
 for(const id of ['bevel_enabled','numbers'])$(id).onchange=()=>{begin();remember();d[id]=$(id).checked;refresh()}
 $('name').onchange=()=>{begin();remember();d.name=$('name').value.trim()||'Untitled';refresh(false,'name')}
+function outputSize(){
+ const {width,height}=boundsOf(data.parts)
+ $('outputWidth').value=inch?display(width):+width.toFixed(3)
+ $('outputHeight').value=inch?display(height):+height.toFixed(3)
+}
 function dimensions(parts){
  const {width,height,peak}=Array.isArray(parts)?boundsOf(parts):parts,values=[width,height,peak]
  return values.map(x=>inch?display(x):+x.toFixed(1)).join(' × ')+(inch?' in':' mm')
@@ -1343,10 +1358,8 @@ function controls(){
  $('snapRow').hidden=!inch
  $('imageSize').hidden=d.pattern!=='Image'||!d.tiles.length
  if(!$('imageSize').hidden){
-  const {width,height}=boundsOf(data.parts)
   $('sizeUnits').textContent=inch?'inches':'mm'
-  $('outputWidth').value=inch?display(width):+width.toFixed(3)
-  $('outputHeight').value=inch?display(height):+height.toFixed(3)
+  outputSize()
  }
  if(data.sections){
   $('markLabel').textContent='Recess section IDs'
@@ -1565,7 +1578,7 @@ function showStudio(reset,meshes,keyPath){
  if(d.wood&&d.method==='panel'&&!check.issues.length&&data.parts.length&&!check.lightPreview){
   try{board=boards()}catch(error){$('stockInfo').textContent=error.message}
  }
- scene?.update(d,data,reset,meshes,check,board,keyPath)
+ scene?.update(d,data,reset,meshes,check,board,keyPath,immersive()&&mode==='3D'?null:selected)
 }
 // The studio never needs to build thousands of pocket meshes to paint.
 // Keep the actual manufacturing checks and kit geometry in the export path.
@@ -1590,7 +1603,13 @@ function requestDetails(){
 const legacySize=doc=>doc.printSize==='original'||doc.printSize==='compact'
 let savedDoc,savedGeometry
 const finishOnly=new Set(['wood','stain','strength','sheen','lightRig','name','heavyBacking'])
-function refresh(reset=false,changed,sized){
+function drawStudio(){
+ drawing.update(data,selected,mode!=='3D')
+ if(needFit&&mode!=='3D')drawing.fit()
+ if(scene&&mode!=='Draw')showStudio(needFit)
+ frame=0;needFit=false
+}
+function refresh(reset=false,changed,sized,quick=false){
  stopPreview()
  fitNote()
  applyJointChoice(d)
@@ -1605,23 +1624,28 @@ function refresh(reset=false,changed,sized){
   if(assessment)assessment.fit={...assessment.fit,[changed]:d[changed]}
  }else{
   data=sized??resolve(d)
+  lookup=null
   assessment=boardPlan=heightComparison=null
  }
- rev++;controls();hover()
+ rev++
+ if(quick){
+  if(changed==='width'||changed==='edge'){
+   fields.width.set(d.width)
+   fields.edge.set(d.width*edgeFactor(d,data.parts))
+   outputSize()
+  }else fields[changed].set(d[changed])
+  if(d.tiles.length)$('dimensions').textContent=dimensions(data.parts)
+ }else controls()
+ hover()
  scene?.setSectionPlan(null)
  if(data.sections)$('joinHint').textContent='Inspect the underside for section outlines and keys.'
  needFit=reset||needFit
- if(!frame)frame=requestAnimationFrame(()=>{
-  drawing.update(data,selected)
-  if(needFit)drawing.fit()
-  if(scene&&mode!=='Draw'){showStudio(needFit);scene.setSelected(immersive()&&mode==='3D'?null:selected)}
-  frame=0;needFit=false
- })
+ if(!frame)frame=requestAnimationFrame(drawStudio)
  clearTimeout(timer)
  timer=setTimeout(()=>{
   persist()
   requestDetails()
- },mode==='Split'?35:85)
+ },d.tiles.length>=512?300:mode==='Split'?35:85)
 }
 function persist(force=false){
  const warning=store.save(d,rev,force===true,localState())
@@ -1706,7 +1730,7 @@ $('stock').onchange=$('join').onchange=$('lid').onchange=$('plate').onchange=$('
 }
 // Schedule packing once per revision. A slow response for a previous printer,
 // design or dialog must never enable a download for the current one.
-let plateReview,plateTimer
+let plateReview,plateTimer,planningRevision
 function showSectionPlan(summary,error){
  const visible=data?.sections&&$('sectionOverlay').checked
  scene?.setSectionPlan(visible?summary:null)
@@ -1730,13 +1754,22 @@ function edgeAdvice(){
 }
 function reviewPlates(){
  if(plateReview?.id===rev)return plateReview
- const id=rev
- plateReview={id,waiting:true}
+ plateReview={id:rev,waiting:true}
  clearTimeout(plateTimer)
  plateTimer=setTimeout(()=>{
-  if(id===rev&&(exportDialog.open||data.sections))worker.postMessage({id,d,mode:'plates',inch})
+  plateTimer=null
+  sendPlateRequest()
  },80)
  return plateReview
+}
+// A queued plan needs only a revision, never another copy of a large
+// photo design. Send the newest request once both the timer and worker
+// are clear. Closing and reopening review can rejoin an in-flight job.
+function sendPlateRequest(){
+ if(plateTimer||planningRevision!=null||!plateReview?.waiting||plateReview.id!==rev)return
+ if(!exportDialog.open&&!data.sections)return
+ planningRevision=rev
+ worker.postMessage({id:rev,d,mode:'plates',inch})
 }
 let estimateJob=0,estimating=null,displayedFilament
 function stopEstimate(){
@@ -1855,7 +1888,7 @@ function benchReady(){
 }
 const exportDialog=$('exportDialog')
 function closeReview(){
- if(!data.sections)clearTimeout(plateTimer)
+ if(!data.sections){clearTimeout(plateTimer);plateTimer=null}
  stopEstimate()
  if((!data.sections&&plateReview?.waiting)||plateReview?.error)plateReview=null
  $('filament').open=false
@@ -2212,6 +2245,8 @@ $('kit').onclick=()=>{
  worker.postMessage({id:rev,d,mode:'kit',inch,quick:plateReview?.detailed===false,aids:$('aids').checked,references:$('references').checked,stem:pending.file.slice(0,-4)})
 }
 function failed(){
+ planningRevision=null
+ photo.fail()
  if(plateReview?.waiting)plateReview={id:rev,error:'Could not plan the print plates. Save your design and reload.'}
  scene?.keyFailure()
  workshop?.fail('Build unavailable. Save your design and reload.')
@@ -2224,11 +2259,13 @@ worker.onerror=failed
 worker.onmessage=({data:result})=>{
  if(result.mode==='localCAD'){supplyCAD(result.port);return}
  if(result.mode==='plates'){
-  if(result.id===rev&&plateReview?.id===rev&&(exportDialog.open||data.sections)){
+  planningRevision=null
+  if(result.id===rev&&plateReview?.id===rev&&plateReview.waiting&&(exportDialog.open||data.sections)){
    plateReview=result
    if(exportDialog.open)review()
    else showSectionPlan(result.summary,result.error)
   }
+  sendPlateRequest()
   return
  }
  if(result.mode==='image')return photo.receive(result)

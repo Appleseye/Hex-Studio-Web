@@ -1,8 +1,9 @@
 import {imageEdge,imageOf,encodePixels,toneValue,mixValue,defaultDepthShare,detailReference,gainKeys,newPhotoGain} from './heightmap.js'
 import {importBands,showBandBase} from './band-controls.js'
 import {photoDepth} from './photo-depth.js'
+import {imageSeed} from './image-design.js'
 import {layoutId} from './settings.js'
-import {blend,palettes,clamp} from './model.js'
+import {blend,palettes,clamp,primeSectionSamples} from './model.js'
 import {freeField,tileLimit} from './free-field.js'
 import {isSection,sectionLimit} from './section-config.js'
 import {parseInches,inches as displayInches} from './units.js'
@@ -77,7 +78,7 @@ async function decode(file){
 export function sampleCrop(source,{x,y,w,h},depth,layers={},focused=false){
  const k=imageEdge/Math.max(w,h)
  const canvas=surface(Math.max(1,Math.round(k*w)),Math.max(1,Math.round(k*h)))
- const ctx=canvas.getContext('2d')
+ const ctx=canvas.getContext('2d',{willReadFrequently:true})
  ctx.imageSmoothingQuality='high'
  ctx.drawImage(source,x,y,w,h,0,0,canvas.width,canvas.height)
  const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data
@@ -99,7 +100,7 @@ export function sampleCrop(source,{x,y,w,h},depth,layers={},focused=false){
 
 export const sourceFor=mix=>mix===100?'depth':mix?'blend':'brightness'
 export const depthHint='Try Depth for buildings and portraits. Runs locally · 42 MB on first use.'
-export const stageText=stage=>stage==='estimating'?'Estimating depth…':stage==='preparing'?'Preparing model…':'Loading depth model…'
+export const stageText=stage=>stage==='mapping'?'Finishing tile layout…':stage==='estimating'?'Estimating depth…':stage==='preparing'?'Preparing model…':'Loading depth model…'
 export const depthError='Couldn’t estimate depth. Try again or use Brightness.'
 export function imageImport(worker,current,edit,commit,inches=()=>false){
  const $=id=>document.getElementById(id)
@@ -150,22 +151,22 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  const mix=$('imageMix'),sources=$('imageSources'),status=$('depthStatus')
  let depth,task,mode='brightness',stage,failed=false
  let focusMap,focusId
- let layers={},adjust={},exact,cachedCrop,frameId,adaptive
- let gains={},gainFrame
+ let layers={},adjust={},exact,cachedCrop,frameId,layoutCache
+ let gains={},finishMapping
  const share=()=>mode==='depth'?100:mode==='blend'?+mix.value:0
  const tone=()=>({...adjust,...(activeMap()?.depthVersion===2?gains:{}),refinePhoto:true,depthMix:share(),contrast:+contrast.value,inverted:invert.checked})
  const cropId=()=>[crop.x,crop.y,crop.w,crop.h].join('/')
  const activeMap=()=>focusId&&cropId()===focusId?focusMap:depth
+ function recolor(){tiles=true;nextFrame()}
  const syncGains=importBands($('imageBandFields'),(k,value)=>{
-  gains[k]=value;tiles=true
-  if(!gainFrame)gainFrame=requestAnimationFrame(()=>{gainFrame=0;sync();draw()})
+  gains[k]=value;recolor()
  })
  $('resetImageBands').onclick=()=>{
   mix.value=detailReference;gains={};tiles=true
   sync();draw()
  }
- // Adaptive site density depends on the light crop alone. Reuse the
- // packed polygons when depth or local edits change the other planes.
+ // A new depth estimate or mask leaves the tile positions unchanged.
+ // Reuse the addresses and any packed adaptive polygons for those edits.
  // This cache lives only while the current image dialog is open.
  const basis=()=>[cropId(),layout.value,count.value,sections.checked,adjust.bias,dimensions()?.join('/')].join(':')
  // Store brush layers in the source frame, so panning/zooming never
@@ -200,17 +201,29 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   task?.abort()
   task=null
  }
- async function chooseSource(next,focus=false){
+ async function chooseSource(next,focus=false,refine=false){
   mode=next;tiles=true;failed=false
-  if(next==='brightness')stopDepth()
-  if(next==='brightness'||depth&&!focus||task){sync();draw();return}
+  if(next==='brightness'){
+   stopDepth()
+   if(queued&&!working){queued=false;dispatch()}
+  }
+  if(next==='brightness'||depth&&!focus&&!refine||task){sync();draw();return}
   const job=task=new AbortController()
   const id=focus?cropId():null
   job.crop=id
-  stage='loading';sync();draw()
-  const timeout=setTimeout(()=>job.abort(),120000)
+  stage=working?'mapping':'loading';sync();draw()
+  let timeout
   try{
-   const map=await photoDepth(focus?colorRegion(source,crop):source,job.signal,step=>{if(task===job){stage=step;sync()}})
+   // The mapping worker and the depth model both need large temporary
+   // buffers. Finish the current map, then defer newer edits until depth
+   // settles. Never wait on a worker task which is itself waiting for us.
+   if(working){
+    await working
+    if(job!==task)return
+    stage='loading';sync()
+   }
+   timeout=setTimeout(()=>job.abort(),120000)
+   const map=await photoDepth(focus?colorRegion(source,crop):source,job.signal,step=>{if(task===job){stage=step;sync()}},focus||refine)
    if(job!==task)return
    if(focus){focusId=id;focusMap=map}
    else depth=map
@@ -219,16 +232,19 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
    if(job!==task)return
    console.warn('Depth unavailable at '+stage,e.message)
    if(!depth)mode='brightness'
-   failed=true;task=null;sync();draw()
+   failed=true;task=null
+   if(queued){queued=false;dispatch()}
+   sync();draw()
   }finally{clearTimeout(timeout)}
  }
  for(const b of sources.children)b.onclick=()=>chooseSource(b.dataset.source)
+ $('refineDepth').onclick=()=>chooseSource(mode,false,true)
  $('focusDepth').onclick=()=>{
   if(focusId===cropId()){
    focusId=focusMap=null;failed=false;schedule(0)
   }else chooseSource(mode,true)
  }
- mix.oninput=()=>{tiles=true;sync();draw()}
+ mix.oninput=recolor
  function error(text=''){
   $('imageError').textContent=text
   $('imageError').hidden=!text
@@ -247,6 +263,8 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
    showBandBase($('imageBandBase'),$('resetImageBands'),+mix.value,gains)
   }
   const focused=!!focusId&&cropId()===focusId
+  $('refineDepth').hidden=mode==='brightness'||!depth?.canRefine||focused||!crop||crop.w<source.width-.01||crop.h<source.height-.01
+  $('refineDepth').disabled=!!task||loading||!result
   $('focusDepth').hidden=mode==='brightness'||!depth||!crop||!source||
    crop.w>=source.width-.01&&crop.h>=source.height-.01
   $('focusDepth').disabled=!!task||loading||!result
@@ -287,7 +305,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   return k*px
  }
  function nextFrame(){
-  if(!frameId)frameId=requestAnimationFrame(()=>{frameId=0;draw()})
+  if(!frameId)frameId=requestAnimationFrame(()=>{frameId=0;sync();draw()})
  }
  function draw(){
   if(!dialog.open||!source)return
@@ -316,16 +334,18 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
    const f=mixValue(values[j],values[j+1],weight,result.faces.accents?.[i],contours,settings,form?.[i],broad?.[i])
    return Math.round(255*toneValue(settings,f,values[j+2],values[j+3]))
   }
+  let paintedWeight
   function paint(c,scale,weight,lines){
    if(owner){
     const {pixels,width,height}=owner
     const patch=lines?result.art:c.createImageData(c.canvas.width,c.canvas.height)
     const out=lines?result.words:new Uint32Array(patch.data.buffer)
     const {colors,edge,palette,outline}=result
-    for(let i=1;i<colors.length;i++){
+    if(weight!==paintedWeight)for(let i=1;i<colors.length;i++){
      const slot=light(i-1,weight)
      colors[i]=palette[slot];edge[i]=outline[slot]
     }
+    paintedWeight=weight
     if(lines){
      for(let i=0;i<pixels.length;i++){
       const id=pixels[i]
@@ -354,7 +374,8 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
    }
   }
   paint(ctx,k,share(),true)
-  if(depth)for(const button of sources.children){
+  // The active thumbnail can use the same color table as the main view.
+  if(depth)for(const button of [sources.querySelector('[aria-pressed=true]'),...sources.querySelectorAll('[aria-pressed=false]')]){
    const thumb=button.firstElementChild,s=Math.min(148/(r-l),104/(t-b))
    const weight=button.dataset.source==='brightness'?0:button.dataset.source==='depth'?100:+mix.value
    const key=[revision,settings.contrast,settings.inverted,weight,
@@ -368,7 +389,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  // Coalesce edits while a large adaptive field is running. A result from
  // an older crop or a closed dialog must never become the accepted design.
  function dispatch(){
-  if(working){queued=true;return}
+  if(working||task){queued=true;return}
   if(!dialog.open||!source||!count.validity.valid||!count.value||dimensions()===null)return
   try{
    const id=cropId(),map=activeMap()
@@ -380,12 +401,14 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
    const options={layout:layout.value,count:+count.value,sections:sections.checked,size:dimensions(),
     photoMode:$('imageSurfaceRow').hidden?undefined:$('imageSurface').value,...adjust}
    const resolution=Math.min(960,Math.round(Math.max(canvas.width,canvas.height)*1.2))
-   const reuse=adaptive?.key===basis()?adaptive:undefined
-   adaptive=null
-   working=true
-   worker.postMessage({mode:'image',id:revision,d:{...current(),tiles:[]},photo:{raster:cachedCrop.raster,options,resolution,reuse}},
-    reuse?[reuse.geometry.buffer]:[])
-  }catch{working=false;error('Could not map this crop. Try another image.')}
+   const reuse=layoutCache?.key===basis()?layoutCache:undefined
+   layoutCache=null
+   working=new Promise(done=>{finishMapping=done})
+   const transfer=[]
+   if(reuse?.geometry)transfer.push(reuse.geometry.buffer)
+   if(reuse?.owner)transfer.push(reuse.owner.pixels.buffer)
+   worker.postMessage({mode:'image',id:revision,d:imageSeed(current()),photo:{raster:cachedCrop.raster,options,resolution,reuse}},transfer)
+  }catch{mappingDone();error('Could not map this crop. Try another image.')}
   sync()
  }
  function schedule(wait=100){
@@ -399,15 +422,20 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   }
   timer=setTimeout(dispatch,wait)
  }
- function receive(data){
+ function mappingDone(){
   working=false
+  finishMapping?.()
+  finishMapping=null
+ }
+ function receive(data){
+  mappingDone()
   if(queued){queued=false;dispatch();return}
   if(!dialog.open||data.id!==revision)return
   if(data.error){error(custom()?data.error.replace(/^Error: /,''):'Could not map this crop. Try a different tile count.');tip.textContent=''}
   else{
    result=data
-   if(result.faces.geometry)adaptive={key:basis(),frame:result.doc.relief.image.frame,
-    tiles:result.doc.tiles,geometry:result.faces.geometry}
+   if(result.faces.geometry||!result.doc.relief)layoutCache={key:basis(),frame:imageOf(result.doc).frame,
+    tiles:result.doc.tiles,geometry:result.faces.geometry,owner:result.faces.owner}
    result.lookup=Array.from({length:256},(_,i)=>blend(palettes[result.doc.palette],i/255))
    const {owner,paths}=result.faces
    if(owner){
@@ -440,7 +468,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   stopDepth();failed=false
   focusId=focusMap=null
   const previous=reuse&&imageOf(current())
-  layers={};exact=null;adjust={};cachedCrop=null;adaptive=null
+  layers={};exact=null;adjust={};cachedCrop=null;layoutCache=null
   for(const k of ['mask','detail'])if(previous?.[k])layers[k]=fromCrop({...previous,pixels:previous[k]})
   if(previous?.mask)adjust={subjectLift:current().subjectLift??0,background:current().background??100}
   depth=previous?.depth?fromCrop({...previous,pixels:previous.depth}):null
@@ -494,9 +522,8 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  function release(){
   stopDepth();depth=null
   focusId=focusMap=null
-  layers={};exact=null;adjust={};cachedCrop=null;adaptive=null
+  layers={};exact=null;adjust={};cachedCrop=null;layoutCache=null
   cancelAnimationFrame(frameId);frameId=0
-  cancelAnimationFrame(gainFrame);gainFrame=0
   revision++;readId++;queued=false
   clearTimeout(timer)
   source=crop=drag=result=null
@@ -533,7 +560,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   budget();frame();schedule()
  }
  widthInput.oninput=heightInput.oninput=()=>{frame();schedule(220)}
- contrast.oninput=invert.onchange=()=>{tiles=true;sync();draw()}
+ contrast.oninput=invert.onchange=recolor
  function shift(x,y){
   crop.x=clamp(x,0,source.width-crop.w)
   crop.y=clamp(y,0,source.height-crop.h)
@@ -569,8 +596,14 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   const image=imageOf(doc)
   if(!colorCrop(image))rememberCrop(image,source,crop)
   if(result.faces.geometry)freeField(doc.relief).hydrate(doc.tiles,result.faces.geometry)
+  primeSectionSamples(doc,result.faces)
   dialog.close()
   commit(doc)
  }
- return {open,receive}
+ function fail(){
+  if(!working)return
+  stopDepth();mappingDone();queued=false
+  if(dialog.open){error('Tile mapping stopped. Try a smaller crop or reload the page.');sync()}
+ }
+ return {open,receive,fail}
 }

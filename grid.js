@@ -639,13 +639,14 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
    cancelDensity();drag=null;tool=v;preview();hover()
    if(redraw)paint()
   },
-  update:(data,k)=>{
+  update:(data,k,visible=true)=>{
    if(reference&&settings?.relief?.image?.pixels!==data.relief?.image?.pixels)reference=null
    if(layout!==data.layout||settings?.relief!==data.relief){
     cancelDensity();drag=null;cursor=null
    }
    if(parts!==data.parts){byKey=null;miniature=null}
-   settings=data;layout=data.layout;parts=data.parts;selected=k;requestPaint()
+   settings=data;layout=data.layout;parts=data.parts;selected=k
+   if(visible)requestPaint()
   }
  }
 }

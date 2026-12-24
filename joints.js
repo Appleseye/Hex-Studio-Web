@@ -73,6 +73,21 @@ export function printProblem(d,parts,id,directed=false){
   if(id===8&&!directed&&!t.joints&&!fits(t,seatLocations(t,1),{},[id,0],pad,.1))return {tile:t.i+1,field:'r-width',message:tile+' needs more width for the butterfly sockets.'}
  }
 }
+// Projecting the four corners directly avoids allocating two new
+// arrays on each axis of every candidate socket pair.
+function separated(other,box,axes,margin){
+ for(let i=0;i<4;i++){
+  const a=axes[i],b=axes[(i+1)%4],dx=b[0]-a[0],dy=b[1]-a[1]
+  let high=-Infinity,low=Infinity
+  for(let j=0;j<4;j++){
+   const p=other[j],q=box[j]
+   high=Math.max(high,dx*p[1]-dy*p[0])
+   low=Math.min(low,dx*q[1]-dy*q[0])
+  }
+  if(high+margin*Math.hypot(dx,dy)<=low)return true
+ }
+ return false
+}
 function fits(t,seats,d,[length,depth],pad,margin=Math.max(1,length*.04)){
  if(!seats.length)return true
  if(t.h-depth-(d.bevel_enabled&&d.bevel_width?d.bevel_height:0)<margin)return false
@@ -84,17 +99,14 @@ function fits(t,seats,d,[length,depth],pad,margin=Math.max(1,length*.04)){
  for(const {x,y,angle,side} of seats){
   const a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a),h=pad?.reach??(length/2+.1),w=pad?.half??(length*.255+.1)
   const box=[[0,-w],[h,-w],[h,w],[0,w]].map(([u,v])=>[x-u*c-v*s,y-u*s+v*c])
-  if(t.points.some(([px,py],i)=>{
-   if(i===side)return false
-   const [qx,qy]=t.points[(i+1)%t.n],dx=qx-px,dy=qy-py
-   return box.some(([u,v])=>dx*(v-py)-dy*(u-px)<margin*Math.hypot(dx,dy))
-  }))return false
+  for(let i=0;i<t.n;i++){
+   if(i===side)continue
+   const [px,py]=t.points[i],[qx,qy]=t.points[(i+1)%t.n],dx=qx-px,dy=qy-py
+   const clearance=margin*Math.hypot(dx,dy)
+   for(const [u,v] of box)if(dx*(v-py)-dy*(u-px)<clearance)return false
+  }
   for(const other of rects){
-   if(![other,box].some(poly=>poly.some(([px,py],i)=>{
-    const [qx,qy]=poly[(i+1)%4],dx=qx-px,dy=qy-py
-    const proj=([u,v])=>dx*v-dy*u
-    return Math.max(...other.map(proj))+margin*Math.hypot(dx,dy)<=Math.min(...box.map(proj))
-   })))return false
+   if(!separated(other,box,other,margin)&&!separated(other,box,box,margin))return false
   }
   rects.push(box)
  }

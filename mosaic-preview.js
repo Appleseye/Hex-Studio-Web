@@ -28,22 +28,33 @@ export function faceColors(d){
 
 // Sum the area-weighted face normals incident on each rim sample. Only
 // the outer ring contributes, never walls, bevels, overrides or pockets.
-export function photoRims(d,parts){
+export function photoRims(d,parts,cache={}){
  if(d.curvature!==100||!parts.some(t=>continuous(d,t)))return
- const offsets=new Uint32Array(parts.length+1)
- for(const t of parts)offsets[t.i+1]=offsets[t.i]+(continuous(d,t)?t.face.rim.length:0)
- const ids=new Uint32Array(offsets[parts.length]),normals=new Float32Array(ids.length*3)
- const seen=new Map(),scale=1e4/d.width
+ // Height changes move samples vertically. The correspondence between
+ // rim samples remains fixed while the footprint and fan stay the same.
+ if(!cache.ids){
+  const offsets=new Uint32Array(parts.length+1)
+  for(const t of parts)offsets[t.i+1]=offsets[t.i]+(continuous(d,t)?t.face.rim.length:0)
+  const ids=new Uint32Array(offsets[parts.length])
+  const seen=new Map(),scale=1e4/d.width
+  for(const t of parts){
+   if(!continuous(d,t))continue
+   const {points,rim}=t.face,offset=offsets[t.i]
+   for(let j=0;j<rim.length;j++){
+    const p=points[rim[j]]
+    const code=Math.round((p[0]+t.x)*scale)+1e8*Math.round((p[1]+t.y)*scale)
+    let k=seen.get(code)
+    if(k===undefined){k=seen.size*3;seen.set(code,k)}
+    ids[offset+j]=k
+   }
+  }
+  Object.assign(cache,{ids,offsets,normals:new Float32Array(seen.size*3)})
+ }
+ const {ids,offsets,normals}=cache
+ normals.fill(0)
  for(const t of parts){
   if(!continuous(d,t))continue
   const {points,rim,triangles}=t.face,offset=offsets[t.i],start=rim[0]
-  for(let j=0;j<rim.length;j++){
-   const p=points[rim[j]]
-   const code=Math.round((p[0]+t.x)*scale)+1e8*Math.round((p[1]+t.y)*scale)
-   let k=seen.get(code)
-   if(k===undefined){k=seen.size*3;seen.set(code,k)}
-   ids[offset+j]=k
-  }
   // photoSampler stores rings from centre out, ending at the rim.
   for(let j=triangles.length-1;j>=0;j--){
    const f=triangles[j]
@@ -57,12 +68,37 @@ export function photoRims(d,parts){
   }
  }
  const n=new T.Vector3()
- for(let k=0;k<seen.size*3;k+=3)n.fromArray(normals,k).normalize().toArray(normals,k)
+ for(let k=0;k<normals.length;k+=3)n.fromArray(normals,k).normalize().toArray(normals,k)
  return (t,j,out)=>out.fromArray(normals,ids[offsets[t.i]+j])
+}
+
+// Same area-weighted triangle sum as BufferGeometry.computeVertexNormals.
+// The batch always has a plain, indexed float buffer. Work in place to
+// avoid fetching six vectors through attribute getters per triangle.
+function batchNormals(geometry){
+ const ids=geometry.index.array,p=geometry.attributes.position.array
+ const normal=geometry.attributes.normal,n=normal.array
+ n.fill(0)
+ for(let i=0;i<ids.length;i+=3){
+  const a=ids[i]*3,b=ids[i+1]*3,c=ids[i+2]*3
+  const x=p[c]-p[b],y=p[c+1]-p[b+1],z=p[c+2]-p[b+2]
+  const u=p[a]-p[b],v=p[a+1]-p[b+1],w=p[a+2]-p[b+2]
+  const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u
+  n[a]+=nx;n[a+1]+=ny;n[a+2]+=nz
+  n[b]+=nx;n[b+1]+=ny;n[b+2]+=nz
+  n[c]+=nx;n[c+1]+=ny;n[c+2]+=nz
+ }
+ for(let i=0;i<n.length;i+=3){
+  const x=n[i],y=n[i+1],z=n[i+2]
+  const scale=1/(Math.sqrt(x*x+y*y+z*z)||1)
+  n[i]=x*scale;n[i+1]=y*scale;n[i+2]=z*scale
+ }
+ normal.needsUpdate=true
 }
 
 export function mosaicPreview(){
  let geometry,parts,offsets,lookup,bins,region,wood,grain
+ let edges,rimCache,lastSeamless,beveled,hadGradient
  const materialColors=new Map()
  const tri=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
  function resize(count,size,wood){
@@ -78,12 +114,12 @@ export function mosaicPreview(){
   geometry.setIndex(new T.BufferAttribute(new (count>=65535?Uint32Array:Uint16Array)(size),1))
  }
  function update(d,data){
-  if(parts===data.parts&&d.wood===wood&&d.grain===grain)return geometry
+  if(parts===data.parts&&!!d.wood===wood&&(!wood||d.grain===grain))return geometry
+  const previous=parts
   parts=data.parts
-  wood=d.wood;grain=d.grain
+  wood=!!d.wood;grain=d.grain
   const sections=!!data.sections
-  const colorAt=faceColors(d),rims=photoRims(d,parts)
-  region=mosaicBounds(parts)
+  const colorAt=d.photoMode==='sculpted'?null:faceColors(d)
   // A shared edge of a continuous relief has no visible wall. Keep the
   // walls at cutouts, overrides, steps, beveled seams and outside edges.
   const seamless=sections&&d.photoMode!=='sculpted'&&d.curvature===100&&!(d.bevel_enabled&&d.bevel_width)
@@ -93,70 +129,103 @@ export function mosaicPreview(){
    for(const [i,j] of data.edges)if(parts[i].height!=null||parts[j].height!=null)stepped[i]=stepped[j]=1
   }
   const shared=t=>seamless&&!stepped?.[t.i]
+  // resolveSections shares the edge graph and XY points between edits.
+  // A moved footprint, changed subdivision count, new seam or adaptive
+  // bevel can change the index layout even at the same vertex count.
+  let fixed=sections&&edges===data.edges&&parts.length===previous?.length&&!stepped&&lastSeamless===seamless
+  let sameColors=fixed&&!colorAt&&!hadGradient
+  hadGradient=!!colorAt
+  edges=sections?data.edges:null
+  lastSeamless=stepped?null:seamless
+  if(beveled?.length!==parts.length)beveled=new Uint8Array(parts.length)
   let count=0,size=0
   for(const t of parts){
    const {n,face}=t,steps=face?face.rim.length/n:1
    const sides=shared(t)?n-t.sides.length:n
-   const quads=steps*(sides+(bevel(d,t)?n:0))+(hollow(sections,t)?n*2:0)
+   const hasBevel=bevel(d,t)?1:0
+   if(fixed){
+    const old=previous[t.i]
+    if(t.points!==old.points||t.x!==old.x||t.y!==old.y||face?.rim.length!==old.face?.rim.length||beveled[t.i]!==hasBevel)fixed=false
+    if(!wood&&t.color!==old.color)sameColors=false
+   }
+   beveled[t.i]=hasBevel
+   const quads=steps*(sides+hasBevel*n)+(hollow(sections,t)?n*2:0)
    count+=(face?.points.length??n+1)+n+1+4*quads
    size+=3*((face?.triangles.length??n)+n)+6*quads
   }
-  resize(count,size,d.wood)
+  if(!fixed){region=mosaicBounds(parts);lookup=null}
+  if(!fixed||!seamless)rimCache={}
+  const rims=photoRims(d,parts,rimCache)
+  const oldMesh=geometry
+  resize(count,size,wood)
+  const reuse=fixed&&geometry===oldMesh
+  sameColors=!!(reuse&&sameColors)
   const pos=geometry.attributes.position,colors=geometry.attributes.color
   const fiber=geometry.attributes.fiber,Z=geometry.attributes.tileZ,idx=geometry.index.array
   const {left,back,sx,sy}=region
   const cells=Math.min(32,Math.max(1,Math.ceil(Math.sqrt(parts.length/48))))
-  bins=[]
-  lookup=null
+  if(fixed){
+   for(const bin of bins){
+    let z=0
+    for(const i of bin.indices)z=Math.max(z,parts[i].h)
+    bin.bounds.max.z=z
+   }
+  }else bins=[]
   if(offsets?.length!==parts.length+1)offsets=new Uint32Array(parts.length+1)
   let cursor=0,at=0,t,col
   materialColors.clear()
   const base=d.wood?new T.Color(1,1,1):null
   function vertex(x,y,z,shade=1,s=null,tint=col){
    pos.setXYZ(cursor,x+t.x,y+t.y,z)
-   colors.setXYZ(cursor,tint.r*shade,tint.g*shade,tint.b*shade)
+   if(!sameColors)colors.setXYZ(cursor,tint.r*shade,tint.g*shade,tint.b*shade)
    if(fiber){
     const up=s!==null&&vertical(d,t.i)
     fiber.setXY(cursor,(s===null?x:up?-z:s)+t.i*89,(s===null?y:up?s:z)+t.i*37)
-   }else Z.setX(cursor,t.face?0:t.h)
+   }else if(!reuse||!t.face)Z.setX(cursor,t.face?0:t.h)
    return cursor++
   }
   function triangle(i,j,k){
    idx[at++]=i;idx[at++]=j;idx[at++]=k
   }
   function quad(){
+   if(reuse)return
    triangle(cursor-4,cursor-3,cursor-2)
    triangle(cursor-4,cursor-2,cursor-1)
   }
   for(let i=0;i<parts.length;i++){
    t=parts[i]
-   offsets[i]=at
+   if(!reuse)offsets[i]=at
    const {n,face,points,h}=t
-   col=base??materialColors.get(t.color)
-   if(!col){col=new T.Color(t.color);materialColors.set(t.color,col)}
+   if(!sameColors){
+    col=base??materialColors.get(t.color)
+    if(!col){col=new T.Color(t.color);materialColors.set(t.color,col)}
+   }
    const bw=face?.bevel?.width??(bevel(d,t)?d.bevel_width:0),k=1-2*bw/t.flat
    const bh=face?.bevel?.height??(bw?d.bevel_height:0),start=cursor
    const paint=colorAt&&continuous(d,t)
    if(face){
     for(const p of face.points)vertex(p[0],p[1],p[2],1,null,paint?colorAt(p[2]):col)
-    for(const f of face.triangles)triangle(start+f[0],start+f[1],start+f[2])
+    if(!reuse)for(const f of face.triangles)triangle(start+f[0],start+f[1],start+f[2])
    }else{
     vertex(0,0,h)
     for(let j=0;j<n;j++)vertex(points[j][0]*k,points[j][1]*k,h)
-    for(let j=0;j<n;j++)triangle(start,start+1+j,start+1+(j+1)%n)
+    if(!reuse)for(let j=0;j<n;j++)triangle(start,start+1+j,start+1+(j+1)%n)
    }
    const open=hollow(sections,t),ceiling=open?(face?.low??h)-2.4:0
    const m=open?1-4.8/t.flat:1,bottom=vertex(0,0,ceiling,.72)
-   const id=Math.min(cells-1,Math.floor((t.x-left)*cells/sx))+cells*Math.min(cells-1,Math.floor((back-t.y)*cells/sy))
-   const bin=bins[id]??={bounds:box(),indices:[]}
-   bin.indices.push(i)
+   let bin
+   if(!fixed){
+    const id=Math.min(cells-1,Math.floor((t.x-left)*cells/sx))+cells*Math.min(cells-1,Math.floor((back-t.y)*cells/sy))
+    bin=bins[id]??={bounds:box(),indices:[]}
+    bin.indices.push(i)
+    bin.bounds.min.z=0
+   }
    for(let j=0;j<n;j++){
     const [x,y]=points[j]
     vertex(x*m,y*m,ceiling,.72)
-    bin.bounds.expandByPoint(a.set(t.x+x,t.y+y,h))
+    if(bin)bin.bounds.expandByPoint(a.set(t.x+x,t.y+y,h))
    }
-   bin.bounds.min.z=0
-   for(let j=0;j<n;j++)triangle(bottom,bottom+1+(j+1)%n,bottom+1+j)
+   if(!reuse)for(let j=0;j<n;j++)triangle(bottom,bottom+1+(j+1)%n,bottom+1+j)
    let along=0
    const steps=face?face.rim.length/n:1
    for(let j=0;j<n;j++){
@@ -193,9 +262,9 @@ export function mosaicPreview(){
     along+=len
    }
   }
-  offsets[parts.length]=at
-  bins=bins.filter(Boolean)
-  geometry.computeVertexNormals()
+  if(!reuse)offsets[parts.length]=at
+  if(!fixed)bins=bins.filter(Boolean)
+  batchNormals(geometry)
   if(rims)for(const t of parts)if(continuous(d,t)){
    const start=idx[offsets[t.i]]
    for(let j=0;j<t.face.rim.length;j++){
@@ -203,8 +272,11 @@ export function mosaicPreview(){
     geometry.attributes.normal.setXYZ(start+t.face.rim[j],a.x,a.y,a.z)
    }
   }
-  for(const attribute of Object.values(geometry.attributes))attribute.needsUpdate=true
-  geometry.index.needsUpdate=true
+  pos.needsUpdate=true
+  if(fiber)fiber.needsUpdate=true
+  else if(!reuse||!parts[0]?.face)Z.needsUpdate=true
+  if(!sameColors)colors.needsUpdate=true
+  if(!reuse)geometry.index.needsUpdate=true
   geometry.boundingBox=box()
   for(const bin of bins)geometry.boundingBox.union(bin.bounds)
   geometry.boundingSphere=geometry.boundingBox.getBoundingSphere(new T.Sphere())
@@ -228,10 +300,13 @@ export function mosaicPreview(){
  }
  function selected(ids){
   if(!ids?.size)return
-  lookup??=new Map(parts.map(t=>[key(t),t]))
+  if(!lookup){
+   lookup=new Map()
+   for(const t of parts)lookup.set(key(t),t.i)
+  }
   const pts=[]
   for(const id of ids){
-   const t=lookup.get(id)
+   const t=parts[lookup.get(id)]
    if(!t)continue
    const f=t.face,rim=f?f.rim.map(i=>f.points[i]):t.points
    for(let i=0;i<rim.length;i++){

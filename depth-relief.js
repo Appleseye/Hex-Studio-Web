@@ -71,10 +71,11 @@ export function reliefDepth(values,w,h){
  return out
 }
 
-// Square photos use a full 37 × 37 patch input on desktop. A landscape
-// keeps the same approximate patch budget without stretching the image.
-export function analysisSize(w,h,compact){
- const side=compact?392:518
- const scale=Math.min((compact?448:644)/Math.max(w,h),side/Math.sqrt(w*h))
+// Attention grows quadratically in the count of 14 px patches. Start
+// with 28 × 28 instead of 37 × 37. The explicit detail pass retains the
+// original resolution. Both preserve the aspect ratio before padding.
+export function analysisSize(w,h,compact,refine=false){
+ const [side,edge]=refine&&!compact?[518,644]:compact&&!refine?[322,392]:[392,448]
+ const scale=Math.min(edge/Math.max(w,h),side/Math.sqrt(w*h))
  return [Math.max(1,Math.round(scale*w)),Math.max(1,Math.round(scale*h))]
 }

@@ -1,8 +1,8 @@
 import {makeCapReview} from './cap-process.js'
 import {requestCAD} from './local-cad.js'
 import {imagePreview} from './image-preview.js'
-import {isSection} from './section-config.js'
-import {sectionExport} from './section-export.js'
+import {isSection,printSignature} from './section-config.js'
+import {sectionExport,clearSectionPlan} from './section-export.js'
 import {workshopIndex,workshopReview} from './workshop.js'
 import {assemblyMeshes} from './assembly-meshes.js'
 import {partsList} from './parts.js'
@@ -66,10 +66,14 @@ let lastWorkshop
 // UI-local. The name can change automatically on download without editing
 // any part, so it must not invalidate a completed refinement.
 let printCache,estimateRun=0,previewRun=0
-function printPlan(design,data){
- const signature=JSON.stringify({...design,name:undefined})
+function printPlan(design,data,signature=printSignature(design)){
  if(printCache?.signature!==signature)printCache={signature,layout:platePlan(design,data),samples:[]}
  return printCache
+}
+function plateResult(id,cached){
+ const {bins,large}=cached.layout
+ return postMessage({mode:'plates',id,count:bins.length,large:large.map(({id})=>({id})),bodies:cached.bodies,
+  filament:cached.filament??cached.quick,detailed:!!cached.filament})
 }
 // The review, PDF and ZIP use the same result. Keep the quick calculation
 // separate so it can never satisfy an explicit request for mesh sampling.
@@ -89,12 +93,24 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   const preview=mode==='preview'?++previewRun:0
   if(['plates','kit','guide','assembly','fit','filament'].includes(mode))estimateRun++
   const run=estimateRun
-  d=validate(d)
   if(mode==='image'){
+   // This request holds only the inherited settings. imageDesign validates
+   // the completed design, including the new frame and all tile addresses.
+   // Drop the previous studio meshes before allocating a new image field.
+   // Keep completed filament measurements available if import is cancelled.
+   cache.clear();cachedBytes=0
+   clearSectionPlan()
    const {doc,faces,transfer=[]}=imagePreview(d,photo)
    return postMessage({mode,id,doc,faces},transfer)
   }
+  d=validate(d)
   if(isSection(d))return await sectionExport({d,id,mode,inch,stem},()=>ready??=kernel().catch(error=>{ready=null;throw error}))
+  clearSectionPlan()
+  // Reopening a completed review should not resolve every tile again.
+  // Never substitute a prior result for a geometry or printer change.
+  const signature=mode==='plates'?printSignature(d):undefined
+  if(signature&&printCache?.signature===signature&&printCache.bodies!=null&&
+   (printCache.filament||printCache.quick||!printCache.layout.bins.length))return plateResult(id,printCache)
   const data=resolve(d),{parts,edges,joint}=data
   const check=inspectDesign(d,data,{coupon:mode==='fit'})
   const problem=mode==='preview'?previewIssue(check):check.issues[0]
@@ -110,14 +126,13 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   if(style!=='overlay')d={...d,bevel_enabled:false}
   const planning=['kit','guide','plates','filament','aids','assembly','cap','workshop','paper'].includes(mode)
   if(planning&&check.layoutError)throw Error(check.layoutError)
-  const cached=planning&&!stock?printPlan(design,data):null
+  const cached=planning&&!stock?printPlan(design,data,signature):null
   const layoutPlan=cached?.layout
   if(mode==='plates'){
    if(!cached)throw Error('Select 3D print to plan plates.')
-   const {bins,large}=layoutPlan
-   const filament=bins.length?printEstimate(cached,d,data):undefined
-   const bodies=cached.bodies??=bodyGroups(parts).length
-   return postMessage({mode,id,count:bins.length,large:large.map(({id})=>({id})),bodies,filament,detailed:!!cached.filament})
+   if(layoutPlan.bins.length)printEstimate(cached,d,data)
+   cached.bodies??=bodyGroups(parts).length
+   return plateResult(id,cached)
   }
   const list=planning&&mode!=='filament'?partsList(d,data):undefined
   const job={...data,list}

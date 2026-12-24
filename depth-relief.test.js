@@ -36,9 +36,14 @@ for(const depthMix of [0,25,85,100]){
 }
 for(const [a,b] of [[184,184],[1920,1080],[200,1600],[4000,50]]){
  const [x,y]=analysisSize(a,b,false),[u,v]=analysisSize(a,b,true)
- assert.ok(Math.max(x,y)<=644&&Math.max(u,v)<=448&&x*y<=270000&&u*v<=154500)
+ assert.ok(Math.max(x,y)<=448&&Math.max(u,v)<=392&&x*y<=154500&&u*v<=104500)
+ const [fx,fy]=analysisSize(a,b,false,true)
+ assert.ok(Math.max(fx,fy)<=644&&fx*fy<=270000)
+ assert.deepEqual(analysisSize(a,b,true,true),[x,y])
  assert.ok(Math.abs(x*b-y*a)<=Math.max(a,b))
 }
+assert.deepEqual(analysisSize(2048,2048,false),[392,392])
+assert.deepEqual(analysisSize(2048,2048,false,true),[518,518])
 assert.throws(()=>reliefDepth(new Float32Array(64),8,8),/range/)
 assert.throws(()=>reliefDepth(Float32Array.of(NaN),1,1),/Invalid/)
 // Tall, distant facade. There is flat sky, a projecting face, a set-back

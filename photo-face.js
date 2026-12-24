@@ -60,16 +60,22 @@ function interpolator({frame:[left,top,width,height]},cols,rows,samples){
   const u=1-t
   return (a*u**3+b*(4-6*t*t+3*t**3)+c*(4-6*u*u+3*u**3)+d*t**3)/6
  }
+ function row(r,a,i,b,c,wa,wi,wb,wc){
+  return (samples[r+a]*wa+samples[r+i]*wi+samples[r+b]*wb+samples[r+c]*wc)/6
+ }
  return (x,y)=>{
   const u=Math.max(0,Math.min(cols-1,(x-left)*cols/width-.5))
   const v=Math.max(0,Math.min(rows-1,(top-y)*rows/height-.5))
   const i=Math.floor(u),j=Math.floor(v)
   const a=Math.max(0,i-1),b=Math.min(cols-1,i+1),c=Math.min(cols-1,i+2)
-  const row=k=>{
-   const r=k*cols
-   return spline(samples[r+a],samples[r+i],samples[r+b],samples[r+c],u-i)
-  }
-  return spline(row(Math.max(0,j-1)),row(j),row(Math.min(rows-1,j+1)),row(Math.min(rows-1,j+2)),v-j)
+  // The four adjacent rows share their horizontal weights. Keep the
+  // same evaluation order as spline so print geometry stays identical.
+  const f=u-i,g=1-f,wa=g**3,wc=f**3,wi=4-6*f*f+3*wc,wb=4-6*g*g+3*wa
+  return spline(
+   row(Math.max(0,j-1)*cols,a,i,b,c,wa,wi,wb,wc),
+   row(j*cols,a,i,b,c,wa,wi,wb,wc),
+   row(Math.min(rows-1,j+1)*cols,a,i,b,c,wa,wi,wb,wc),
+   row(Math.min(rows-1,j+2)*cols,a,i,b,c,wa,wi,wb,wc),v-j)
  }
 }
 
@@ -100,6 +106,7 @@ export function photoSampler(d,image,subdivisions,cache){
  const read=d.sections?sectionField(d,image):cachedField(d,image,count,steps),patterns=new Map()
  const {minimum,maximum,width}=d,amount=d.curvature/100
  const sculpted=d.photoMode==='sculpted'
+ const workspace=sculpted&&d.layout==='voronoi'?[]:null
  const tilt=(d.tilt??sculptDefaults.tilt)/100,bend=(d.bend??sculptDefaults.bend)/100
  const simplify=(d.abstraction??sculptDefaults.abstraction)/100
  // Reuse the fitted coefficients while editing tilt, bend, bevel or the
@@ -111,15 +118,23 @@ export function photoSampler(d,image,subdivisions,cache){
   const {n,flat,h}=t
   if(!patterns.has(n))patterns.set(n,topology(n,steps))
   const bevel=sculpted?adaptiveBevel(d,flat):null
-  const patch=sculpted&&t.height==null?(cache?(cache.patches[t.i]??=sculptPatch(t,read,width)):sculptPatch(t,read,width)):null
+  let patch
+  if(sculpted&&t.height==null){
+   patch=cache?.patches[t.i]??sculptPatch(t,read,width,workspace)
+   if(cache)cache.patches[t.i]=patch
+  }
   const inset=bevel?bevel.width:d.bevel_enabled&&d.bevel_width<flat/2&&d.bevel_height<h?d.bevel_width:0
-  const scale=(1-2*inset/flat)/steps,points=[]
+  const scale=(1-2*inset/flat)/steps,points=new Array(1+n*steps*(steps+1)/2)
+  let at=0
   let low=Infinity,high=-Infinity
   function add(x,y){
-   const value=patch?h+(maximum-minimum)*patch(x,y,tilt,bend,simplify):
-    minimum+(maximum-minimum)*read((t.x+x)/width,(t.y+y)/width)
-   const z=t.height!=null?h:Math.max(minimum,Math.min(maximum,amount===1?value:h+amount*(value-h)))
-   points.push([x,y,z])
+   let z=h
+   if(t.height==null){
+    const value=patch?h+(maximum-minimum)*patch(x,y,tilt,bend,simplify):
+     minimum+(maximum-minimum)*read((t.x+x)/width,(t.y+y)/width)
+    z=Math.max(minimum,Math.min(maximum,amount===1?value:h+amount*(value-h)))
+   }
+   points[at++]=[x,y,z]
    low=Math.min(low,z)
    high=Math.max(high,z)
   }
@@ -128,7 +143,10 @@ export function photoSampler(d,image,subdivisions,cache){
    const [x,y]=t.points[side],[a,b]=t.points[(side+1)%n]
    for(let j=0;j<k;j++)add(scale*((k-j)*x+j*a),scale*((k-j)*y+j*b))
   }
-  return {...patterns.get(n),points,low,high,...(bevel&&{bevel})}
+  const {triangles,rim}=patterns.get(n)
+  const face={triangles,rim,points,low,high}
+  if(bevel)face.bevel=bevel
+  return face
  }
 }
 

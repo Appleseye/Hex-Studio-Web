@@ -784,10 +784,19 @@ try{
    const preview=()=>el('imageCanvas').evaluate(c=>c.toDataURL())
    assert.equal(modelLoads,initialLoads)
    const light=await preview()
+   // Cancel a pending import estimate in the same event turn. A switch
+   // back to Brightness must not invalidate the mapped tiles or start a
+   // second inference when the user switches between Blend and Depth.
+   await el('imageSources').evaluate(box=>{
+    for(const mode of ['blend','depth','brightness'])box.querySelector('[data-source="'+mode+'"]').click()
+   })
+   await mapped()
+   assert.equal(await preview(),light)
    await source('imageSources','blend')
    await page.waitForFunction(()=>!document.getElementById('makeImage').disabled,undefined,{timeout:60000})
    assert.ok(await el('imageMixRow').isHidden())
    assert.ok(await el('imageBands').isVisible())
+   assert.equal(await page.evaluate(()=>sessionStorage.getItem('hexStudio:depthPending')),null)
    assert.ok(await el('imageBands').evaluate(x=>x.scrollWidth<=x.clientWidth+1))
    for(const key of ['Form','Structure','Texture'])assert.equal(await el('image'+key).inputValue(),'100')
    assert.equal(await el('imagePhotoDetail').inputValue(),'175')
@@ -1059,6 +1068,21 @@ try{
    await el('outputWidth').fill('360')
    await el('outputWidth').blur()
    assert.equal(+await el('outputHeight').inputValue(),270)
+   // One undo step per drag, with the final value applied even when
+   // the release event precedes the next animation frame.
+   const contrast=el('r-contrast'),prior=await contrast.inputValue()
+   const final=prior==='147'?'148':'147'
+   await contrast.evaluate((slider,last)=>{
+    for(const n of [50,70,108,120,last]){
+     slider.value=n
+     slider.dispatchEvent(new Event('input',{bubbles:true}))
+    }
+    slider.dispatchEvent(new Event('change',{bubbles:true}))
+   },final)
+   assert.equal(await contrast.inputValue(),final)
+   await el('undo').evaluate(button=>button.click())
+   assert.equal(await contrast.inputValue(),prior)
+   assert.equal(+await el('outputWidth').inputValue(),360)
    await tap(page.locator('[data-mode="Draw"]'))
    await tap(page.locator('[data-mode="3D"]'))
    if(!mobile){
@@ -1119,6 +1143,25 @@ try{
     assert.ok(Math.abs(doc.width-6)<1e-6)
    }
    await click('dismiss')
+   if(!mobile&&!offline){
+    // Start an estimate during an active import and edit the tile count
+    // while it's running. Verify the last edit survives both passes.
+    await tap(el('shape'))
+    await tap(el('importImage'))
+    await pick()
+    await el('imageSources').waitFor()
+    await el('imageLayout').selectOption('square')
+    await source('imageSources','blend')
+    await el('imageCount').fill('1024')
+    await el('refineDepth').waitFor({timeout:60000})
+    await mapped()
+    assert.match(await el('imageTip').innerText(),/1,024 tiles/)
+    await tap(el('refineDepth'))
+    await page.waitForFunction(()=>!document.getElementById('makeImage').disabled&&document.getElementById('refineDepth').hidden,undefined,{timeout:60000})
+    assert.match(await el('imageTip').innerText(),/1,024 tiles/)
+    assert.ok(await el('imageBands').isVisible())
+    await tap(el('imageCancel'))
+   }
   }
   await context.close()
   console.log(prefix+' browser checks passed')

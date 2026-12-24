@@ -96,19 +96,22 @@ export function woodCoordinates(g,t,d,placements,piece){
  g.setAttribute('fiber',new T.BufferAttribute(uv,2))
 }
 export function studioMaterial(t,width,neighbors,detailed,d,surface,batched=false){
- const material=new T.MeshStandardMaterial({color:d.wood?woods[d.wood][0]:batched?0xffffff:t.color,roughness:.68,flatShading:!batched&&!t?.face,vertexColors:detailed})
- if(d.wood)material.userData.finish=finishUniforms(d)
- material.customProgramCacheKey=()=>(d.wood?'timber':'plain')+(batched?'-mosaic':'')
+ // Shader callbacks outlive many edits. Capture scalars instead of
+ // retaining an old photo, tile array or face mesh for each material.
+ const {wood}=d,height=batched||wood||t?.face?0:t.h
+ const material=new T.MeshStandardMaterial({color:wood?woods[wood][0]:batched?0xffffff:t.color,roughness:.68,flatShading:!batched&&!t?.face,vertexColors:detailed})
+ if(wood)material.userData.finish=finishUniforms(d)
+ material.customProgramCacheKey=()=>(wood?'timber':'plain')+(batched?'-mosaic':'')
  material.onBeforeCompile=shader=>{
-  if(d.wood)timber(shader,d,material.userData.finish)
-  else surfaceShader(shader,surface,t.face?0:t.h,batched)
+  if(wood)timber(shader,{wood},material.userData.finish)
+  else surfaceShader(shader,surface,height,batched)
   shader.uniforms.tileWidth={value:width}
   if(batched)material.userData.tileWidth=shader.uniforms.tileWidth
   shader.uniforms.neighbors={value:neighbors}
   shader.vertexShader='varying vec3 localPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocalPoint=position;')
   if(batched){
    shader.fragmentShader='varying vec3 localPoint; uniform float tileWidth;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-    outgoingLight+=diffuseColor.rgb*${d.wood?"vec3(.34,.355,.38)":"0.36"};
+    outgoingLight+=diffuseColor.rgb*${wood?"vec3(.34,.355,.38)":"0.36"};
     #include <opaque_fragment>
    `)
    return
@@ -129,7 +132,7 @@ export function studioMaterial(t,width,neighbors,detailed,d,surface,batched=fals
     axis=mat2(.5,.8660254,-.8660254,.5)*axis;
    }
    float above=smoothstep(0.,.22,p.z);
-   outgoingLight+=diffuseColor.rgb*${d.wood?"vec3(.34,.355,.38)":"0.36"};
+   outgoingLight+=diffuseColor.rgb*${wood?"vec3(.34,.355,.38)":"0.36"};
    outgoingLight*=mix(1.,max(.45,exp(-.55*occlusion)),above);
    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
    outgoingLight*=.975+.05*grain;
@@ -509,7 +512,7 @@ export function createScene(host,select,hover,onOrbit){
   }
   queue()
  }
- let lastParts,lastRims
+ let lastParts,lastRims,lastRig
  function individualTiles(d,data,meshes,check,board){
   const rims=lastParts===parts?lastRims:photoRims(d,parts)
   lastParts=parts;lastRims=rims
@@ -550,7 +553,7 @@ export function createScene(host,select,hover,onOrbit){
    g.computeVertexNormals()
    shadeTriangles(g,t,d,rims)
    if(d.wood)woodCoordinates(g,t,d,placements)
-   const material=studioMaterial(t,d.width,neighbors[t.i],true,{...d},surface)
+   const material=studioMaterial(t,d.width,neighbors[t.i],true,d,surface)
    const m=new T.Mesh(g,material)
      if(d.method==='panel'&&t.h>capSize(d)+(openBack(d)?0:base)){
       const z0=openBack(d)?0:base,z1=t.h-capSize(d)
@@ -595,8 +598,10 @@ export function createScene(host,select,hover,onOrbit){
   }
   for(const m of previous.values())m.traverse(o=>{o.geometry.dispose();o.material.dispose()})
  }
- function update(d,data,reset,meshes,check,board,keyPath){
+ function update(d,data,reset,meshes,check,board,keyPath,newSelection=selection){
   const rig=lighting[d.lightRig||'Studio']
+  const sameModel=parts===data.parts,unchangedLight=lastRig===rig
+  lastRig=rig
   light.color.set(rig[0]);light.intensity=rig[1]
   parts=data.parts
   d=check.fit
@@ -617,12 +622,18 @@ export function createScene(host,select,hover,onOrbit){
     if(d.wood)for(const [name,u] of Object.entries(finishUniforms(d)))params.finish[name].value.copy(u.value)
     mesh.geometry=geometry
    }else{
-    const material=studioMaterial(parts[0],d.width,null,true,{...d},surface,true)
+    const material=studioMaterial(parts[0],d.width,null,true,d,surface,true)
     if(mesh){mesh.material.dispose();tiles.clear()}
     const m=new T.Mesh(geometry,material)
     m.userData.wood=d.wood
     m.castShadow=m.receiveShadow=true
     tiles.add(m)
+   }
+   // Finish-only edits reuse the resolved model. Keep the contact print,
+   // connector instances and shadow map until the light or parts move.
+   if(mesh&&sameModel&&unchangedLight&&!reset){
+    setSelected(newSelection);queue()
+    return
    }
   }else{
    batch=null
@@ -712,7 +723,7 @@ export function createScene(host,select,hover,onOrbit){
    orbit.target.add(delta);cam.position.add(delta);framing.copy(center)
    orbit.update();centerWindow()
   }
-  setSelected(selection);queue()
+  setSelected(newSelection);queue()
  }
  const ray=new T.Raycaster()
  function hit(e){

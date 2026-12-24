@@ -24,7 +24,7 @@ On your own open-back, saw-cut panels with automatic, flat or U-keys, choose **E
 | Blend | Overall form, ridges and surface detail | Start here to tune a building or portrait at three scales. |
 | Depth | Surfaces estimated to be closer to the camera | Start here for buildings. Crop around the façade to give the corners and recesses more room. Distance and shape are estimates from one view. |
 
-After zooming in or cropping, choose **Estimate depth for this crop** to analyze just that area. This helps when a nearby road or foreground object dominates a distant subject. **Use full photo depth** restores the first result. Moving the crop switches back to the aligned full photo map.
+**Depth** and **Blend** share one estimate. The first pass uses a smaller image to reduce memory use. Choose **Refine full photo depth** to run the higher-resolution pass. After zooming in or cropping, choose **Estimate depth for this crop** to analyze just that area. **Use full photo depth** restores the full view’s estimate. Moving the crop switches back to the aligned full photo map.
 
 Change the mix later in **Shape**, invert the heights or adjust contrast. The tile positions, density edits and custom heights stay in place. The most recent color crop stays in the tab for depth estimation. Older files keep their original maps. In **Shape**, select **Blend** or **Depth** and choose **Update depth from saved crop** to recalculate from the saved grayscale image. Undo restores the old result.
 

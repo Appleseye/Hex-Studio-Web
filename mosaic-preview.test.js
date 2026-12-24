@@ -73,6 +73,32 @@ for(const layout of layouts){
  }
  assert.equal(idx.length/3,data.parts.reduce((s,t)=>s+t.n+t.face.triangles.length,0)+2*walls.size*steps)
  assert.equal(preview.hit(new Ray(new Vector3(10000,10000,1),cast.direction)),undefined)
+ // Compare the updated mesh to a fresh build across height, material,
+ // subdivision and topology changes, including a flat photo.
+ const sculpt={...d,photoMode:'sculpted',bevel_enabled:true,bevel_width:.6,bevel_height:.7}
+ const raised={...sculpt,maximum:d.maximum+8}
+ let prior
+ for(const edited of [{...d,maximum:d.maximum+9},sculpt,raised,{...raised,wood:'Walnut'},
+   {...raised,wood:'Maple',grain:'horizontal'},{...raised,bevel_enabled:false},
+   {...d,surfaceStep:6},{...d,curvature:0},{...d,curvature:0,maximum:30},d]){
+  const resolved=resolve(edited),fresh=mosaicPreview()
+  const first=resolved.parts[0],unchanged=edited===raised
+  const versions=unchanged?[prior.index.version,prior.attributes.color.version,prior.attributes.tileZ.version]:null
+  const actual=preview.update(edited,resolved),expected=fresh.update(edited,resolved)
+  assert.deepEqual(actual.index.array,expected.index.array,layout)
+  for(const k in expected.attributes)assert.deepEqual(actual.attributes[k].array,expected.attributes[k].array,layout+' '+k)
+  assert.deepEqual(actual.boundingBox,expected.boundingBox)
+  cast.origin.set(first.x,first.y,250)
+  assert.equal(preview.hit(cast),key(first))
+  if(unchanged){
+   assert.deepEqual([actual.index.version,actual.attributes.color.version,actual.attributes.tileZ.version],versions)
+   // Independent reference for the in-place normal sum.
+   expected.computeVertexNormals()
+   assert.deepEqual(actual.attributes.normal.array,expected.attributes.normal.array)
+  }
+  prior=actual
+  expected.dispose()
+ }
 }
 const doc=imageDesign(base,raster,{layout:'hex',count:8,sections:true})
 const data=resolve(doc),g=preview.update(doc,data)

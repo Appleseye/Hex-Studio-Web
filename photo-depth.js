@@ -7,6 +7,7 @@ function sidecar(src,signal){
   const script=document.createElement('script')
   const finish=()=>{
    const data=script.bytes
+   script.bytes=null
    script.remove()
    signal.removeEventListener('abort',finish)
    if(data&&!signal.aborted)resolve(data)
@@ -21,21 +22,46 @@ function sidecar(src,signal){
 async function assets(signal){
  const offline=globalThis.hexDepth
  if(!offline)return
- if(offline.embedded)return offline.embedded
- const wasm=await sidecar(offline.wasm,signal)
- signal.throwIfAborted()
- const model=await sidecar(offline.model,signal)
+ // Decode one sidecar at a time. Transfer the buffers instead of copying
+ // both base64 strings into the worker and keeping four large copies alive.
+ async function read(name){
+  const data=offline.embedded?.[name]??await sidecar(offline[name],signal)
+  signal.throwIfAborted()
+  return offline.decode(data)
+ }
+ const wasm=await read('wasm')
+ const model=await read('model')
  return {model,wasm}
 }
 
-export async function photoDepth(source,signal,progress){
+// Import, the editor and subject selection share one inference slot. An
+// interrupted renderer can leave a flag in this tab, never any photo data.
+const marker='hexStudio:depthPending'
+let compactRetry=false,active
+try{compactRetry=sessionStorage.getItem(marker)==='1'}catch{}
+export async function photoDepth(source,signal,progress,refine=false){
+ while(active)await active
+ signal.throwIfAborted()
+ let release
+ active=new Promise(done=>{release=done})
+ try{
+  try{sessionStorage.setItem(marker,'1')}catch{}
+  return await infer(source,signal,progress,refine)
+ }finally{
+  try{sessionStorage.removeItem(marker)}catch{}
+  active=null
+  release()
+ }
+}
+
+async function infer(source,signal,progress,refine){
  // Infer once per source. Zooming and panning crop both aligned maps.
- const compact=matchMedia('(max-width: 700px)').matches||navigator.deviceMemory<=4
- const [width,height]=analysisSize(source.width,source.height,compact)
+ const compact=compactRetry||matchMedia('(max-width: 700px)').matches||navigator.deviceMemory<=4
+ const [width,height]=analysisSize(source.width,source.height,compact,refine)
  const canvas=document.createElement('canvas')
  canvas.width=width
  canvas.height=height
- const ctx=canvas.getContext('2d')
+ const ctx=canvas.getContext('2d',{willReadFrequently:true})
  ctx.imageSmoothingQuality='high'
  ctx.drawImage(source,0,0,canvas.width,canvas.height)
  const rgba=ctx.getImageData(0,0,canvas.width,canvas.height)
@@ -43,19 +69,22 @@ export async function photoDepth(source,signal,progress){
  signal.throwIfAborted()
  const url=local?URL.createObjectURL(new Blob([globalThis.hexDepth.worker],{type:'text/javascript'})):
   new URL('./depth-worker.js',import.meta.url)
- let worker
+ let worker,abort
  try{
   worker=new Worker(url,{type:local?'classic':'module'})
   const {bytes}=await new Promise((resolve,reject)=>{
    const fail=event=>reject(Error(event?.message||'Could not run the depth worker'))
-   signal.addEventListener('abort',fail,{once:true})
+   abort=()=>reject(signal.reason)
+   signal.addEventListener('abort',abort,{once:true})
    worker.onerror=worker.onmessageerror=fail
    worker.onmessage=({data})=>{
     if(data.stage)progress(data.stage)
     else if(data.error)fail(data)
     else resolve(data)
    }
-   worker.postMessage({rgba,local},[rgba.data.buffer])
+   const transfer=[rgba.data.buffer]
+   if(local)transfer.push(local.model.buffer,local.wasm.buffer)
+   worker.postMessage({rgba,local},transfer)
   })
   const map=ctx.createImageData(canvas.width,canvas.height)
   for(let i=0;i<bytes.length;i++){
@@ -64,8 +93,10 @@ export async function photoDepth(source,signal,progress){
   }
   ctx.putImageData(map,0,0)
   canvas.depthVersion=2
+  canvas.canRefine=!refine
   return canvas
  }finally{
+  if(abort)signal.removeEventListener('abort',abort)
   worker?.terminate()
   if(local)URL.revokeObjectURL(url)
  }

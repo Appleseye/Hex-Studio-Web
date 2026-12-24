@@ -1,4 +1,4 @@
-import {imageDesign,extent} from './image-design.js'
+import {imageLayout} from './image-design.js'
 import {imageGeometry} from './image-geometry.js'
 import {packField} from './free-field.js'
 import {imageOf,imageSampler,maskSampler,detailSampler,accentSampler,cellValue,bandSamplers} from './heightmap.js'
@@ -41,13 +41,16 @@ export function ownership({left,right,bottom,top},resolution){
 }
 
 export function imagePreview(d,{raster,options,resolution=768,reuse}){
- const doc=imageDesign(d,raster,options,reuse)
+ const {doc,bounds}=imageLayout(d,raster,options,reuse)
  const image=imageOf(doc),read=imageSampler(image)
  const depth=image.depth&&imageSampler(image,100),mask=maskSampler(image),detail=detailSampler(image)
- const {center,shape}=imageGeometry(doc),bounds=extent(doc)
+ const {center,shape}=imageGeometry(doc)
  const n=doc.tiles.length
- const dense=n>768?ownership(bounds,Math.max(384,Math.min(1024,Math.round(resolution)))):null
- const values=new Float32Array(n*4),paths=dense?null:[]
+ const size=Math.max(384,Math.min(1024,Math.round(resolution)))
+ const previous=reuse?.owner
+ const keep=previous&&Math.max(previous.width,previous.height)===size
+ const dense=n>768&&!keep?ownership(bounds,size):null
+ const values=new Float32Array(n*4),paths=dense||keep?null:[]
  const accent=accentSampler(image),accents=accent?new Float32Array(n):null
  const bands=bandSamplers(image),layers=bands.map(()=>new Float32Array(n))
  for(let i=0;i<n;i++){
@@ -60,12 +63,12 @@ export function imagePreview(d,{raster,options,resolution=768,reuse}){
   if(accent)accents[i]=cellValue(accent,x,y,points)
   for(let b=0;b<bands.length;b++)layers[b][i]=cellValue(bands[b],x,y,points)
   if(dense)dense.fill(i+1,x,y,points)
-  else paths.push(points.map(([a,b])=>[a+x,b+y]))
+  else if(paths)paths.push(points.map(([a,b])=>[a+x,b+y]))
  }
- const owner=dense?.owner,transfer=[values.buffer]
+ const owner=keep?previous:dense?.owner,transfer=[values.buffer]
  if(accents)transfer.push(accents.buffer)
  for(const layer of layers)transfer.push(layer.buffer)
- if(owner){
+ if(dense){
   // Keep the outline flag in the spare high bit. Draw subtle borders
   // without washing out small cells when zoomed out.
   const {pixels,width}=owner

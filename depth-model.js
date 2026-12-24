@@ -24,7 +24,8 @@ function inputTensor({width,height,data}){
 export async function estimateDepth(rgba,model,wasm,progress=()=>{}){
  env.wasm.numThreads=1
  env.wasm.proxy=false
- env.wasm.wasmBinary=wasm
+ if(typeof wasm==='string')env.wasm.wasmPaths={wasm}
+ else env.wasm.wasmBinary=wasm
  const session=await InferenceSession.create(model,{executionProviders:['wasm'],executionMode:'sequential'})
  try{
   progress()

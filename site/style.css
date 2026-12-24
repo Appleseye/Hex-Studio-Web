@@ -1126,7 +1126,7 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
 #bandFields .field:first-child .track:before{left:calc(25% + 3px)}
 #bandFields .field:first-child label,.imageParams #imageBandFields label:first-child{color:#883826;font-weight:650}
 #imageDialog #imagePhotoDetail{margin-bottom:14px}
-#upgradeDepth,#focusDepth{padding:8px;margin:0 0 7px;color:#6d3021;background:#f4e6d5;border:1px solid #b99480;border-radius:5px;font-weight:600;font-size:13px}
+#upgradeDepth,#focusDepth,#refineDepth{padding:8px;margin:0 0 7px;color:#6d3021;background:#f4e6d5;border:1px solid #b99480;border-radius:5px;font-weight:600;font-size:13px}
 #imageDialog{padding:0;color:#33241f;background:#f4ebde;border-radius:11px;border:1px solid #a58471;width:880px;max-width:96vw;max-height:94dvh;overflow:hidden;box-shadow:0 24px 96px #10070985;color-scheme:light}
 #imageDialog[open]{display:flex;flex-direction:column}
 #imageDialog::backdrop{background:#130c10c7}

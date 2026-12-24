@@ -8,6 +8,13 @@ import {sectionLimit,sectionAddress} from './section-config.js'
 import {imageGeometry} from './image-geometry.js'
 import {chooseSurface} from './photo-mode.js'
 
+// Only carry settings into a new import. The previous photo, brush
+// history and tile addresses can be much larger than the new crop.
+export function imageSeed({tiles,image,relief,...settings}){
+ if(relief)settings.relief={seed:relief.seed,regularity:relief.regularity}
+ return settings
+}
+
 // Grow across actual shared edges, even for mixed tilings. Pick the next
 // boundary cell by rectangular distance so the visible mosaic follows the crop.
 function grow(d,count,ratio){
@@ -122,7 +129,10 @@ function denseFrame(relief,count,ratio){
  return [-half*ratio,half,2*half*ratio,2*half]
 }
 
-export function imageDesign(current,raster,{layout=layoutId(current),count=256,bias=100,contrast=100,inverted=false,depthMix=0,subjectLift,background,sections=false,size,photoMode}={},reuse){
+export function imageDesign(current,raster,options,reuse){
+ return imageLayout(current,raster,options,reuse).doc
+}
+export function imageLayout(current,raster,{layout=layoutId(current),count=256,bias=100,contrast=100,inverted=false,depthMix=0,subjectLift,background,sections=false,size,photoMode}={},reuse){
  if(!validImage({...raster,frame:[0,0,1,1]}))throw Error('Check the image crop and its saved edits.')
  const limit=sections?sectionLimit:tileLimit
  if(size&&(!Array.isArray(size)||size.length!==2||!size.every(n=>Number.isFinite(n)&&n>0)))throw Error('Check the print dimensions.')
@@ -179,6 +189,7 @@ export function imageDesign(current,raster,{layout=layoutId(current),count=256,b
   }
  }
  if(!reuse)d.tiles=grow(d,count,aspect)
+ else if(!adaptive)d.tiles=reuse.tiles
  const bounds=extent(d)
  if(!adaptive)d.image={...raster,frame:fitFrame(d,ratio,bounds)}
  const w=bounds.right-bounds.left,h=bounds.top-bounds.bottom
@@ -187,5 +198,5 @@ export function imageDesign(current,raster,{layout=layoutId(current),count=256,b
   if(d.width<ranges(d).width[0])throw Error('Increase the print size or reduce the tile count.')
   if(d.width>ranges(d).width[1])throw Error('Reduce the print size or increase the tile count.')
  }else if(sections)d.width=609.6/Math.max(w,h)
- return validate(d)
+ return {doc:validate(d),bounds}
 }

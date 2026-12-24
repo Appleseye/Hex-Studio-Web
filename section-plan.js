@@ -256,7 +256,17 @@ export function sectionPlan(d,data,{review=false}={}){
  const {parts}=data,b=boundsOf(parts)
  if(!parts.length)throw Error('Draw at least one tile.')
  const X=d.bed_x-2*margin,Y=d.bed_y-2*margin
- if(parts.some(t=>{const box=boundsOf([t]);return box.width>X+EPS||box.height>Y+EPS}))throw Error('A tile exceeds the print area. Reduce output size or increase tile count.')
+ // One tile can never exceed the bed if the whole design fits. Otherwise
+ // check in place, without building a cached one-element array per tile.
+ if(b.width>X+EPS||b.height>Y+EPS)for(const t of parts){
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity
+  for(const [u,v] of t.points){
+   const x=t.x+u,y=t.y+v
+   x0=Math.min(x0,x);x1=Math.max(x1,x)
+   y0=Math.min(y0,y);y1=Math.max(y1,y)
+  }
+  if(x1-x0>X+EPS||y1-y0>Y+EPS)throw Error('A tile exceeds the print area. Reduce output size or increase tile count.')
+ }
  const grid=d.layout==='square'&&Math.round(b.width/d.width)*Math.round(b.height/d.width)===parts.length
  const sculpted=d.photoMode==='sculpted'&&!!d.curvature
  const rectangular=grid&&!sculpted&&d.curvature===100&&!d.bevel_enabled&&!parts.some(p=>p.height!=null)

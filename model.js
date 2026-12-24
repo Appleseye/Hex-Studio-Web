@@ -70,17 +70,25 @@ export function profile(layout,t,width,settings){
  })
  return {n,flat,start,points}
 }
-// All regular families except these two already store the common side.
+// A section's parts change on every height edit but their XY outlines
+// only change when the field or scale changes. Share the measurement
+// across those snapshots, without retaining the old part arrays.
+const edgeStats=new WeakMap()
 export function edgeFactor(d,parts){
  if(!d.layout)return 1/Math.sqrt(3)
  if(d.layout==='mixed')return ratio
  if(d.layout!=='voronoi')return 1
+ const stats=edgeStats.get(parts)
+ if(stats?.mean!=null)return stats.mean/d.width
  let sum=0,count=0
- for(const {points} of parts)for(const [i,[x,y]] of points.entries()){
-  const [a,b]=points[(i+1)%points.length]
-  sum+=Math.hypot(x-a,y-b);count++
+ for(const {points} of parts)for(let i=0;i<points.length;i++){
+  const point=points[i],next=points[(i+1)%points.length]
+  sum+=Math.hypot(point[0]-next[0],point[1]-next[1]);count++
  }
- return count?sum/count/d.width:0
+ if(!count)return 0
+ const mean=sum/count
+ if(stats)stats.mean=mean
+ return mean/d.width
 }
 
 // A cap, printed roof and pocketed base have different marking surfaces.
@@ -244,7 +252,8 @@ export function validate(d){
  check(d.nozzle===undefined||nozzleSizes.includes(d.nozzle))
  check(d.layerHeight===undefined||layerSizes.includes(d.layerHeight))
  check(typeof d.name==='string'&&d.name.trim()&&d.name.length<=80&&(patterns.includes(d.pattern)||d.relief&&!image&&d.pattern==='Terrain'||image&&d.pattern==='Image')&&typeof d.palette==='string'&&Object.hasOwn(palettes,d.palette))
- for(const [k,[a,b]] of Object.entries(ranges(d)))check(Number.isFinite(d[k])&&d[k]>=a&&d[k]<=b)
+ const bounds=ranges(d)
+ for(const [k,[a,b]] of Object.entries(bounds))check(Number.isFinite(d[k])&&d[k]>=a&&d[k]<=b)
  for(const k of ['numbers','bevel_enabled','fluted'])check(typeof d[k]==='boolean')
  check(d.width>=minWidth(d.layout,d))
  check(d.minimum<=d.maximum&&Array.isArray(d.tiles)&&d.tiles.length<=tileBudget(d))
@@ -252,12 +261,13 @@ export function validate(d){
  const field=d.relief?.field?periodic(d.layout,d):null
  for(const t of d.tiles){
   check(t&&Object.keys(t).every(k=>['q','r','height'].includes(k))&&[t.q,t.r].every(v=>Number.isFinite(v)&&Number.isInteger(v*(d.layout==='mixed'?2:1)))&&(d.sections?sectionAddress(t,d.relief?.field,d.layout):inRange(t,d.relief?.field)))
-  check(t.height==null||Number.isFinite(t.height)&&t.height>=ranges(d).minimum[0]&&t.height<=ranges(d).maximum[1])
+  check(t.height==null||Number.isFinite(t.height)&&t.height>=bounds.minimum[0]&&t.height<=bounds.maximum[1])
   check(Number.isInteger(t.q-t.r))
   if(field)check(field.enabled(t))
   if(d.layout==='strip')check(t.r%2!==0||stripDown(t))
   if(d.layout==='weave')check((t.q-t.r)%2===0)
-  check(!used.has(key(t)));used.add(key(t))
+  const id=key(t)
+  check(!used.has(id));used.add(id)
  }
  if(d.method==='panel'&&d.capStock===undefined)d={...d,capStock:'wall'}
  if(d.method==='panel'&&d.thickness===undefined)d={...d,thickness:3}
@@ -268,7 +278,7 @@ export function validate(d){
  return d.fluted?{...d,fluted:false}:d
 }
 export const dirs=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]]
-export const key=t=>[t.q,t.r].join(',')
+export const key=t=>t.q+','+t.r
 export const xy=({q,r},w,layout,settings)=>periodic(layout,settings)?periodic(layout,settings).position({q,r}).map(x=>x*w):layout==='strip'?stripXY({q,r},w):layout==='weave'?[q*w,-r*w/Math.sqrt(3)]:layout==='triangle'?[q*w/2,-(r+((q+r)%2?1:2)/3)*w*Math.sqrt(3)/2]:layout?[q*w,-r*w]:[q*w*Math.sqrt(3)/2,-(r+q/2)*w]
 export const rad=a=>a*Math.PI/180
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
@@ -298,7 +308,7 @@ export function heightLevels({minimum,maximum,levels,increment}){
 // layout units so scaling and height edits don't rebuild the graph or
 // integrate every photograph channel over every cell on every frame.
 const fieldsByTiles=new WeakMap()
-function sectionCells(d,image){
+function sectionCells(d){
  const {tiles,layout,seed,irregularity,relief}=d
  const old=fieldsByTiles.get(tiles)
  const params=[layout,seed,irregularity,relief,tiles.length]
@@ -329,17 +339,73 @@ function sectionCells(d,image){
  return result
 }
 
-function resolveSections(d){
- const image=imageOf(d),cache=sectionCells(d,image),{cells,edges}=cache
- const {width,minimum,maximum,tiles}=d
- const planes=[...image.frame,image.w,image.h,image.pixels,image.depth,image.depthVersion,image.mask,image.detail,d.refinePhoto]
- if(!cache.planes||planes.some((v,i)=>v!==cache.planes[i])){
-  const readers=[imageSampler(image),image.depth&&imageSampler(image,100),maskSampler(image),detailSampler(image),d.refinePhoto?accentSampler(image):null]
-  if(d.refinePhoto)readers.push(...bandSamplers(image))
-  cache.values=readers.map(read=>read&&Float32Array.from(cells,p=>cellValue(read,p.x,p.y,p.shape.points)))
-  cache.planes=planes
+// On import these samples were already integrated over the same polygons
+// by the preview worker. Keep only the populated channels. In particular
+// its placeholder for untouched detail is rounded to Float32, while an
+// absent channel in the model has an exact neutral value of 128/255.
+export function primeSectionSamples(d,{values,accents,layers}){
+ if(!isSection(d)||values.length!==4*d.tiles.length)return
+ const image=imageOf(d),refine=d.refinePhoto
+ const channel=offset=>{
+  const out=new Float32Array(d.tiles.length)
+  for(let i=0;i<out.length;i++)out[i]=values[4*i+offset]
+  return out
  }
- const [bright,depth,mask,detail,accent,form,broad]=cache.values
+ const cache=sectionCells(d)
+ cache.samples={
+  frame:[...image.frame,image.w,image.h],refine,version:image.depthVersion,
+  pixels:image.pixels,depthSource:image.depth,maskSource:image.mask,detailSource:image.detail,
+  bright:channel(0),depth:image.depth&&channel(1),mask:image.mask&&channel(2),detail:image.detail&&channel(3),
+  accent:refine?accents:undefined,form:refine?layers[0]:undefined,broad:refine?layers[1]:undefined
+ }
+}
+
+// Subject and brush edits change a single plane. Sampling all seven
+// again would also recalculate the expensive depth bands unnecessarily.
+function sectionSamples(cache,image,refine){
+ const {cells}=cache
+ const frame=[...image.frame,image.w,image.h]
+ const last=cache.samples
+ const sample=read=>{
+  if(!read)return
+  const values=new Float32Array(cells.length)
+  for(const p of cells)values[p.i]=cellValue(read,p.x,p.y,p.shape.points)
+  return values
+ }
+ const planes=last&&frame.every((v,i)=>v===last.frame[i])?last:{frame}
+ const lightChanged=planes.pixels!==image.pixels,depthChanged=planes.depthSource!==image.depth
+ if(lightChanged){
+  planes.bright=sample(imageSampler(image))
+  planes.pixels=image.pixels
+ }
+ if(depthChanged){
+  planes.depth=sample(image.depth&&imageSampler(image,100))
+  planes.depthSource=image.depth
+ }
+ if(lightChanged||depthChanged||planes.version!==image.depthVersion||planes.refine!==refine){
+  planes.accent=refine?sample(accentSampler(image)):undefined
+  const bands=refine?bandSamplers(image):[]
+  planes.form=sample(bands[0])
+  planes.broad=sample(bands[1])
+  planes.version=image.depthVersion
+  planes.refine=refine
+ }
+ if(planes.maskSource!==image.mask){
+  planes.mask=sample(maskSampler(image))
+  planes.maskSource=image.mask
+ }
+ if(planes.detailSource!==image.detail){
+  planes.detail=sample(detailSampler(image))
+  planes.detailSource=image.detail
+ }
+ cache.samples=planes
+ return planes
+}
+
+function resolveSections(d){
+ const image=imageOf(d),cache=sectionCells(d),{cells,edges}=cache
+ const {width,minimum,maximum,tiles}=d
+ const {bright,depth,mask,detail,accent,form,broad}=sectionSamples(cache,image,d.refinePhoto)
  const bands=heightLevels(d),amount=(d.depthMix||0)/100,contours=image.depthVersion===2&&d.refinePhoto
  // Respect the requested print pitch up to a bounded preview mesh. A
  // shared fan has four triangles per square per subdivision squared.
@@ -349,8 +415,21 @@ function resolveSections(d){
   Math.max(1,Math.min(24,Math.floor(Math.sqrt(32768/Math.max(1,tiles.length)))))
  const surface=d.curvature?photoSampler(d,image,steps,cache):null
  const pal=palettes[d.palette],colors=new Array(512)
- const forms=new Map()
- const parts=cells.map(({shape,x,y,i,sides})=>{
+ if(cache.scale!==width){
+  const forms=new Map()
+  for(const cell of cells){
+   const {shape}=cell
+   let points=forms.get(shape)
+   if(!points){
+    points=shape.points.map(([a,b])=>[a*width,b*width])
+    forms.set(shape,points)
+   }
+   cell.points=points
+  }
+  cache.scale=width
+  cache.edgeStats={}
+ }
+ const parts=cells.map(({shape,x,y,i,sides,points})=>{
   const tile=tiles[i]
   const signal=accent||contours?mixValue(bright[i],depth[i],d.depthMix,accent?.[i],contours,d,form?.[i],broad?.[i]):
    amount?bright[i]*(1-amount)+depth[i]*amount:bright[i]
@@ -362,14 +441,54 @@ function resolveSections(d){
   h=tile.height??+clamp(h,minimum,maximum).toFixed(4)
   const f=tile.height==null?tone:clamp(.5+(h-(minimum+maximum)/2)/Math.max(12,maximum-minimum),0,1)
   const bin=Math.round(f*511),color=pal.length===1?pal[0]:colors[bin]??=blend(pal,bin/511)
-  let points=forms.get(shape)
-  if(!points){points=shape.points.map(([a,b])=>[a*width,b*width]);forms.set(shape,points)}
   const t={...tile,x:x*width,y:y*width,n:shape.n,start:shape.start,flat:shape.flat*width,points,h,sides,i,color}
   if(surface){t.nominal=h;t.face=surface(t);t.h=t.face.high}
   return t
  })
+ if(d.layout==='voronoi')edgeStats.set(parts,cache.edgeStats)
  return {parts,edges,width,sections:true,joint:{id:8,depth:6},layout:d.layout,seed:d.seed,irregularity:d.irregularity,
   ...(d.relief&&{relief:d.relief}),...(d.image&&{image:d.image})}
+}
+
+const sculptLevels=[1,2/3,5/12,19/24,1/8,7/24,0]
+// Pick the height function once. Photo edits, for example, need no
+// angular projections, radii or trigonometry from the wave patterns.
+function patternSignal(d,coords){
+ const {pattern,tiles,angle,wavelength,phase}=d
+ const n=tiles.length
+ if(pattern==='Level')return ()=>0
+ if(pattern==='Staircase')return i=>1-i/Math.max(1,n-1)
+ if(pattern==='Sculpted')return i=>sculptLevels[i%sculptLevels.length]
+ if(pattern==='Terrain'){
+  const read=d.relief?.field?periodic(d.layout,d).elevation:t=>d.relief.heights[reliefIndex(t)]
+  return i=>read(tiles[i])
+ }
+ if(pattern==='Crown'){
+  const grid=periodic(d.layout,d)
+  const rr=tiles.map(({q,r},i)=>grid?Math.hypot(...coords[i]):d.layout?Math.hypot(q-d.crown_q,r-d.crown_r):
+   Math.max(Math.abs(q-d.crown_q),Math.abs(r-d.crown_r),Math.abs(q+r-d.crown_q-d.crown_r)))
+  const maxRadius=Math.max(1,...rr)
+  return i=>1-rr[i]/maxRadius
+ }
+ const k=2*Math.PI/wavelength,p=rad(phase),c=Math.cos(rad(angle)),s=Math.sin(rad(angle))
+ const along=i=>coords[i][0]*c+coords[i][1]*s
+ if(pattern==='Tide')return i=>.5+.5*Math.sin(p+k*along(i))
+ if(pattern==='Gradient'){
+  const projected=coords.map((_,i)=>along(i))
+  const lo=Math.min(...projected),span=Math.max(...projected)-lo
+  return i=>span>1e-9?(projected[i]-lo)/span:.5
+ }
+ const mean=i=>coords.reduce((a,p)=>a+p[i],0)/n
+ const cx=mean(0),cy=mean(1)
+ if(pattern==='Dunes')return i=>{
+  const u=along(i)-cx*c-cy*s,v=(coords[i][1]-cy)*c-(coords[i][0]-cx)*s
+  return .5+.5*Math.cos(k*u+p+1.45*Math.sin(k*v*.67))
+ }
+ return i=>{
+  const x=coords[i][0]-cx,y=coords[i][1]-cy,radius=Math.hypot(x,y)
+  if(pattern==='Ripple')return .5+.5*Math.cos(k*radius+p)
+  return radius>1e-6?.5+.5*Math.sin(k*radius-2*Math.atan2(y,x)+p):.5
+ }
 }
 
 export function resolve(d){
@@ -380,26 +499,16 @@ export function resolve(d){
  const mask=image&&maskSampler(image)
  const detail=image&&detailSampler(image)
  const surface=image&&deepPrint(d)&&d.curvature?photoSampler(d,image):null
- const terrain=d.relief?.field?periodic(d.layout,d).elevation:t=>d.relief.heights[reliefIndex(t)]
- const {tiles,width,minimum,maximum,phase,angle,wavelength,pattern,step}=d
+ const {tiles,width,minimum,maximum,pattern,step}=d
  const ids=new Map(tiles.map((t,i)=>[key(t),i])),edges=[]
- const coords=tiles.map(t=>xy(t,width,d.layout,d)),n=tiles.length
- const mean=i=>coords.reduce((a,p)=>a+p[i],0)/n
- const cx=mean(0),cy=mean(1),along=coords.map(([x,y])=>x*Math.cos(rad(angle))+y*Math.sin(rad(angle)))
- const rr=tiles.map(({q,r},i)=>periodic(d.layout)?Math.hypot(...coords[i]):d.layout?Math.hypot(q-d.crown_q,r-d.crown_r):Math.max(Math.abs(q-d.crown_q),Math.abs(r-d.crown_r),Math.abs(q+r-d.crown_q-d.crown_r)))
- const maxRadius=Math.max(1,...rr)
- const lo=Math.min(...along),span=Math.max(...along)-lo,k=2*Math.PI/wavelength
+ const coords=tiles.map(t=>xy(t,width,d.layout,d))
+ const signal=!image&&patternSignal(d,coords)
  const parts=tiles.map((t,i)=>{
-  const [X,Y]=coords[i],x=X-cx,y=Y-cy,p=rad(phase),u=along[i]-cx*Math.cos(rad(angle))-cy*Math.sin(rad(angle)),v=y*Math.cos(rad(angle))-x*Math.sin(rad(angle))
-  const radius=Math.hypot(x,y)
+  const [X,Y]=coords[i]
   const shape=profile(d.layout,t,width,d)
   const f=read?toneValue(d,read(X/width,Y/width,shape.points,width),
    mask&&cellValue(mask,X/width,Y/width,shape.points,width),
-   detail&&cellValue(detail,X/width,Y/width,shape.points,width)):
-   pattern==='Terrain'?terrain(t):{Spiral:radius>1e-6?.5+.5*Math.sin(k*radius-2*Math.atan2(y,x)+p):.5,
-   Dunes:.5+.5*Math.cos(k*u+p+1.45*Math.sin(k*v*.67)),Ripple:.5+.5*Math.cos(k*radius+p),
-   Tide:.5+.5*Math.sin(p+k*along[i]),Gradient:span>1e-9?(along[i]-lo)/span:.5,
-   Crown:1-rr[i]/maxRadius,Level:0,Staircase:1-i/Math.max(1,n-1),Sculpted:[1,2/3,5/12,19/24,1/8,7/24,0][i%7]}[pattern]
+   detail&&cellValue(detail,X/width,Y/width,shape.points,width)):signal(i)
   let h=minimum+(maximum-minimum)*f
   if(d.increment)h=bands[clamp(Math.round((h-minimum)/d.increment+1e-10),0,bands.length-1)]
   else if(bands.length)h=bands[Math.round(clamp(f,0,1)*(bands.length-1))]
@@ -408,7 +517,7 @@ export function resolve(d){
   const sides=[]
   // Voronoi connection selection below uses the actual edge indices.
   if(d.layout!=='voronoi')neighborOffsets(d,t,shape).forEach(([q,r],s)=>{
-   const j=ids.get([t.q+q,t.r+r].join(','))
+   const j=ids.get((t.q+q)+','+(t.r+r))
    if(j!=null){sides.push(s);if(j>i)edges.push([i,j,s])}
   })
   // Use the continuous pattern before height quantization. Moving either

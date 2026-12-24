@@ -4,7 +4,9 @@ import {photoSampler} from './photo-face.js'
 import {gallery} from './gallery.js'
 import {families} from './periodic.js'
 import {imageDesign} from './image-design.js'
-import {resolve} from './model.js'
+import {imagePreview} from './image-preview.js'
+import {freeField} from './free-field.js'
+import {resolve,primeSectionSamples,edgeFactor} from './model.js'
 
 const base={...gallery()[0],minimum:10,maximum:50,bevel_enabled:false}
 const square={points:[[-5,-5],[5,-5],[5,5],[-5,5]],x:0,y:0,flat:10,h:30,n:4}
@@ -88,4 +90,45 @@ for(const layout of layouts){
   assert.equal(edges.size,rim.length)
   for(let j=0;j<rim.length;j++)assert.ok(edges.has(rim[j]*n+rim[(j+1)%rim.length]))
  }
+}
+
+// Imported section samples must match reopening the file and integrating
+// from scratch, even after the user edits a single channel or moves a tile.
+for(const [layout,photoMode,source] of [
+ ['hex','flat',{w:raster.w,h:raster.h,pixels:raster.pixels}],
+ ['square','continuous',raster],
+ ['voronoi','sculpted',{...raster,depthVersion:2}],
+ ['adaptive','sculpted',{...raster,depthVersion:2,mask:plane(x=>128+x),detail:plane((x,y)=>128+x+y)}]
+]){
+ const {doc,faces}=imagePreview(base,{raster:source,options:{layout,photoMode,
+  sections:true,count:layout==='adaptive'?400:24,depthMix:source.depth?1:0}})
+ const d=structuredClone(doc)
+ d.width=3
+ d.surfaceStep=4
+ if(faces.geometry)freeField(d.relief).hydrate(d.tiles,faces.geometry)
+ primeSectionSamples(d,faces)
+ function compare(){
+  const {parts}=resolve(d)
+  const fresh=resolve(structuredClone(d)).parts
+  assert.deepEqual(parts,fresh)
+  assert.equal(edgeFactor(d,parts),edgeFactor(d,fresh))
+  return parts
+ }
+ const first=compare()
+ d.maximum+=3
+ assert.equal(compare()[0].points,first[0].points)
+ d.width+=1
+ assert.notEqual(compare()[0].points,first[0].points)
+ if(layout==='adaptive')continue
+ d.image.mask=plane((x,y)=>128+x-y)
+ d.background=25
+ compare()
+ d.image.detail=plane(x=>128+3*x)
+ compare()
+ delete d.image.mask
+ delete d.image.detail
+ d.refinePhoto=false
+ compare()
+ d.tiles.pop()
+ compare()
 }

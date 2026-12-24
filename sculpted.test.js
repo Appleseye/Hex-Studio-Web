@@ -52,6 +52,17 @@ const left=sculptPatch({...square,x:-1},x=>.2+.15*Math.max(0,x),1)
 const right=sculptPatch({...square,x:1},x=>.2+.15*Math.max(0,x),1)
 near(left(1,0),0)
 near(right(-1,0),-.15)
+// An arbitrary Voronoi cell can follow a different cell with the same
+// side count. Reusing temporary fit matrices must not change either fit.
+const workspace=[]
+const shifted={...square,points:[[-1,-1],[.8,-1],[1.2,.6],[-.7,1.1]]}
+const first=sculptPatch(square,plane,1,workspace)
+const second=sculptPatch(shifted,bowl,1,workspace)
+const independent=sculptPatch(shifted,bowl,1)
+for(const [x,y] of shifted.points){
+ assert.equal(first(x,y),ramp(x,y))
+ assert.equal(second(x,y),independent(x,y))
+}
 // High frequency image detail yields a finite, independent, zero-mean patch.
 const ripple=sculptPatch(square,(x,y)=>.5+.4*Math.sin(6*x+1.5*y+1),1)
 for(const settings of [[2,1,0],[1,2,.5],[0,1,1]]){

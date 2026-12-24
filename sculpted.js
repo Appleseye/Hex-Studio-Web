@@ -8,7 +8,7 @@ const terms=5,stride=3+terms
 // Each triangle in the centroid fan has three equal-weight interior
 // samples. This rule integrates every quadratic exactly, including the
 // first and second moments needed to keep the tile mean unchanged.
-function stencil(points){
+function stencil(points,scratch={}){
  let area=0,cx=0,cy=0
  let a=points.at(-1)
  for(const b of points){
@@ -21,7 +21,7 @@ function stencil(points){
  if(!area)return
  cx/=3*area
  cy/=3*area
- const rows=new Float64Array(points.length*3*stride)
+ const rows=scratch.rows??=new Float64Array(points.length*3*stride)
  let k=0,xx=0,xy=0,yy=0
  for(const b of points){
   const x=a[0]-cx,y=a[1]-cy,u=b[0]-cx,v=b[1]-cy
@@ -40,7 +40,8 @@ function stencil(points){
  // are 1 and the mean of the cross term is 0.
  const sx=Math.sqrt(xx),shear=xy/sx,sy=Math.sqrt(yy-shear*shear)
  if(!(sx>0&&sy>0))return
- const gram=new Float64Array(terms*terms)
+ const gram=scratch.gram??=new Float64Array(terms*terms)
+ gram.fill(0)
  for(let i=0;i<rows.length;i+=stride){
   const x=rows[i]/sx,y=(rows[i+1]-shear*x)/sy
   const j=i+3
@@ -65,19 +66,22 @@ function stencil(points){
  return {rows,cx,cy,sx,sy,shear,gram}
 }
 
-export function sculptPatch(t,read,width){
- // Section meshes reuse the same point arrays for recurring shapes.
- // Bound the cache even when every Voronoi cell has a unique footprint.
- let fit=motifs.get(t.points)
+export function sculptPatch(t,read,width,workspace){
+ // Regular tilings share point arrays. Voronoi polygons are usually
+ // unique, so reuse only the temporary arrays, by polygon side count.
+ const scratch=workspace?(workspace[t.points.length]??={}):undefined
+ let fit=!workspace&&motifs.get(t.points)
  if(!fit){
-  fit=stencil(t.points)
+  fit=stencil(t.points,scratch)
   if(!fit)return flat
-  if(motifs.size===8)motifs.delete(motifs.keys().next().value)
-  motifs.set(t.points,fit)
+  if(!workspace){
+   if(motifs.size===8)motifs.delete(motifs.keys().next().value)
+   motifs.set(t.points,fit)
+  }
  }
  const {rows,cx,cy,sx,sy,shear,gram}=fit
  const x0=t.x+cx,y0=t.y+cy
- const p=new Float64Array(terms)
+ const p=scratch?(scratch.p??=new Float64Array(terms)).fill(0):new Float64Array(terms)
  let origin=0,mean=0,energy=0
  for(let i=0;i<rows.length;i+=stride){
   const z=read((x0+rows[i])/width,(y0+rows[i+1])/width)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {gallery} from './gallery.js'
 import {layoutId,designJSON} from './settings.js'
-import {imageDesign,extent} from './image-design.js'
+import {imageDesign,extent,imageSeed} from './image-design.js'
 import {imagePreview} from './image-preview.js'
 import {sectionLimit} from './section-config.js'
 import {imageSampler,imageOf,encodePixels,validImage} from './heightmap.js'
@@ -22,6 +22,12 @@ const signature=d=>resolve(d).parts.map(t=>[key(t),t.h,t.color])
 const layouts=['hex','triangle','square','mixed','weave','strip',...Object.keys(families),'voronoi','adaptive']
 for(const layout of layouts){
  const d=imageDesign(current,ramp,{layout,count:144})
+ if(layout!=='adaptive'){
+  const withDepth={...ramp,depth:ramp.pixels}
+  const options={layout,count:144,depthMix:50}
+  const cached=imageDesign(current,withDepth,options,{tiles:d.tiles})
+  assert.deepEqual(cached,imageDesign(current,withDepth,options))
+ }
  assert.equal(layoutId(d),layout)
  assert.equal(d.tiles.length,144)
  const data=resolve(d),check=inspectDesign(d,data)
@@ -70,6 +76,18 @@ assert.equal(large.doc.bevel_enabled,false)
 assert.ok(large.faces.owner.pixels.every(id=>id>0&&(id&32767)<=sectionLimit))
 assert.equal(new Set(large.faces.owner.pixels.map(id=>id&32767)).size,sectionLimit)
 assert.equal(restore(large.doc).tiles.length,sectionLimit)
+const seed=imageSeed(large.doc)
+assert.ok(!('tiles' in seed)&&!('image' in seed))
+const denseEdit={raster:{...bands,depth:bands.pixels},options:{...options,count:784,depthMix:60},resolution:400}
+const dense=imagePreview(current,denseEdit)
+for(const resolution of [400,512]){
+ const input={...denseEdit,resolution}
+ const repeated=imagePreview(seed,{...input,reuse:{tiles:dense.doc.tiles,owner:dense.faces.owner}})
+ const fresh=imagePreview(large.doc,input)
+ assert.deepEqual(repeated.doc,fresh.doc)
+ assert.deepEqual(repeated.faces,fresh.faces)
+ assert.equal(repeated.faces.owner===dense.faces.owner,resolution===400)
+}
 assert.throws(()=>imageDesign(current,ramp,{...options,count:sectionLimit+1}))
 assert.throws(()=>imageDesign({...current,method:'cnc'},ramp,options))
 for(const layout of layouts){
@@ -88,6 +106,7 @@ for(const size of [[609.6,457.2],[450,600],[600,450]]){
 }
 for(const size of [[0,24],[24,1],[200,NaN],[-2,-4]])assert.throws(()=>imageDesign(current,ramp,{...options,size}))
 const adaptive={layout:'adaptive',count:400},preview=imagePreview(current,{raster:bands,options:adaptive})
+assert.deepEqual(imageDesign(imageSeed(preview.doc),bands,adaptive),imageDesign(preview.doc,bands,adaptive))
 const reuse=structuredClone({geometry:preview.faces.geometry,tiles:preview.doc.tiles,frame:imageOf(preview.doc).frame},{transfer:preview.transfer})
 const edit={raster:{...bands,depth:bands.pixels},options:{...adaptive,depthMix:50}}
 const revisited=imagePreview(current,{...edit,reuse}),uncached=imagePreview(current,edit)
