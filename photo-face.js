@@ -7,7 +7,7 @@ import {adaptiveBevel,sculptDefaults} from './photo-mode.js'
 // matters, but changing its height range or palette reuses this field.
 const filtered=new WeakMap()
 function cachedField(d,image,count,steps){
- const key=[image.w,image.h,...image.frame,image.pixels,image.depth,image.mask,image.detail,
+ const key=[image.w,image.h,...image.frame,image.pixels,image.depth,image.depthVersion,image.mask,image.detail,
   d.depthMix,d.contrast,d.inverted,d.subjectLift,d.background,count,steps,d.refinePhoto,
   d.sections&&d.width,d.sections&&d.surfaceStep]
  const old=filtered.get(image)

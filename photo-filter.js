@@ -33,12 +33,12 @@ const accents=new WeakMap()
 // detail the depth map already contains, and attenuate the correction
 // along silhouettes so bright backgrounds don't emboss an outline.
 export function localLight(image){
- const {w,h,pixels,depth}=image
+ const {w,h,pixels,depth,depthVersion}=image
  if(!depth||Math.max(w,h)<8)return
  const old=accents.get(image)
- if(old&&old.w===w&&old.h===h&&old.pixels===pixels&&old.depth===depth)return old.bytes
+ if(old&&old.w===w&&old.h===h&&old.pixels===pixels&&old.depth===depth&&old.depthVersion===depthVersion)return old.bytes
  const light=atob(pixels),near=atob(depth)
- const radius=Math.max(1,Math.max(w,h)/40)
+ const radius=Math.max(1,Math.max(w,h)/(depthVersion===2?90:40))
  const base=plane=>soften(Float32Array.from(plane,c=>c.charCodeAt(0)),w,h,radius)
  const broadLight=base(light),broadDepth=base(near)
  let bytes=''
@@ -46,7 +46,10 @@ export function localLight(image){
  for(let i=0;i<light.length;i++){
   const dz=near.charCodeAt(i)-broadDepth[i],dl=light.charCodeAt(i)-broadLight[i]
   const missing=dl>0?Math.max(0,dl-Math.max(0,dz)):Math.min(0,dl-Math.min(0,dz))
-  const signal=52*Math.tanh(missing/52)/(1+(dz/30)**2)
+  // A shadow or reflection can be much stronger than the geometry.
+  // Suppress large brightness jumps and avoid outlining depth steps.
+  const signal=depthVersion===2?missing/(1+(dl/36)**2)/(1+(dz/10)**2):
+    52*Math.tanh(missing/52)/(1+(dz/30)**2)
   // The maximum extra weight is twice the depth contribution.
   // Bound each correction before resampling to avoid clipped highlights.
   const z=near.charCodeAt(i)
@@ -55,6 +58,6 @@ export function localLight(image){
   chunk[j]=128+offset
   if(j===chunk.length-1||i===light.length-1)bytes+=String.fromCharCode(...chunk.subarray(0,j+1))
  }
- accents.set(image,{w,h,pixels,depth,bytes})
+ accents.set(image,{w,h,pixels,depth,depthVersion,bytes})
  return bytes
 }

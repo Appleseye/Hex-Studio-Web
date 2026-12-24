@@ -11,7 +11,8 @@ export function encodePixels(bytes){
 }
 export function validImage(value){
  if(!value||typeof value!=='object')return false
- const {w,h,pixels,depth,mask,detail,frame,...extra}=value
+ const {w,h,pixels,depth,depthVersion,mask,detail,frame,...extra}=value
+ if(depthVersion!==undefined&&(depthVersion!==2||!depth))return false
  if(Object.keys(extra).length||![w,h].every(n=>Number.isInteger(n)&&n>0&&n<=imageEdge)||
     !Array.isArray(frame)||frame.length!==4||!frame.every(n=>Number.isFinite(n)&&Math.abs(n)<=10000)||
     frame[2]<.001||frame[3]<.001)return false
@@ -26,10 +27,14 @@ export function validImage(value){
 }
 // Blend before contrast, inversion and height quantization. This also works
 // on the mean of each plane for the same tile footprint in the import dialog.
-export function mixValue(brightness,depth,mix=0,accent=128/255){
+export const defaultDepthShare=85
+export function mixValue(brightness,depth,mix=0,accent=128/255,contours=false){
  if(mix===0)return brightness
  if(mix===100)return depth
  const weight=mix/100
+ // New refined blends interpolate between depth and a detail-enhanced
+ // copy of that same surface. Never add broad lighting a second time.
+ if(contours)return depth+(1-weight)*(accent-128/255)
  return brightness+(depth-brightness)*mix/100+2*weight*(1-weight)*(accent-128/255)
 }
 
@@ -40,7 +45,8 @@ export function pixelTone(image,d){
  const depth=d.depthMix&&decoded(image,'depth')
  const accent=d.refinePhoto&&depth&&d.depthMix!==100?localLight(image):null
  const mask=image.mask&&decoded(image,'mask'),detail=image.detail&&decoded(image,'detail')
- return i=>toneValue(d,mixValue(light.charCodeAt(i)/255,depth?depth.charCodeAt(i)/255:0,d.depthMix,accent?accent.charCodeAt(i)/255:undefined),
+ const contours=image.depthVersion===2&&d.refinePhoto
+ return i=>toneValue(d,mixValue(light.charCodeAt(i)/255,depth?depth.charCodeAt(i)/255:0,d.depthMix,accent?accent.charCodeAt(i)/255:undefined,contours),
   mask?mask.charCodeAt(i)/255:0,detail?detail.charCodeAt(i)/255:128/255)
 }
 
@@ -58,7 +64,7 @@ function decoded(image,name){
 }
 export function imageSampler(image,mix=0,refine=false){
  const accent=refine&&mix>0&&mix<100?localLight(image):null
- return sampler(image,decoded(image,'pixels'),mix&&decoded(image,'depth'),mix,accent)
+ return sampler(image,decoded(image,'pixels'),mix&&decoded(image,'depth'),mix,accent,refine&&image.depthVersion===2)
 }
 export function accentSampler(image){
  const bytes=localLight(image)
@@ -70,7 +76,7 @@ export function maskSampler(image){
 export function detailSampler(image){
  if(image?.detail)return sampler(image,decoded(image,'detail'))
 }
-function sampler(image,light,depth,mix=0,accent){
+function sampler(image,light,depth,mix=0,accent,contours=false){
  const {w,h,frame:[left,top,width,height]}=image
  return (x,y)=>{
   const u=Math.max(0,Math.min(w-1,(x-left)*w/width-.5))
@@ -81,7 +87,7 @@ function sampler(image,light,depth,mix=0,accent){
    (bytes.charCodeAt(bottomRow+i)*(1-a)+bytes.charCodeAt(bottomRow+next)*a)*b)/255
   if(mix===0)return sample(light)
   if(mix===100)return sample(depth)
-  return mixValue(sample(light),sample(depth),mix,accent?sample(accent):undefined)
+  return mixValue(sample(light),sample(depth),mix,accent?sample(accent):undefined,contours)
  }
 }
 // Integrate over a fan of triangles with three weighted sample positions

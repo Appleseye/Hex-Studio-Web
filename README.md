@@ -21,12 +21,14 @@ On your own open-back, saw-cut panels with automatic, flat or U-keys, choose **E
 | Height source | What rises | When to use it |
 | --- | --- | --- |
 | Brightness | Lighter pixels | Height maps, drawings and high-contrast photos |
-| Blend | Depth shapes the relief and brightness adds fine detail | Start at 60% depth for a portrait. Raise **Depth share** to soften shadows. |
-| Depth | Surfaces estimated to be closer to the camera | Emphasize the form of a subject against a busy background. Distances are estimates with no physical scale. |
+| Blend | Depth shapes the relief and brightness adds fine detail | Start at 85% depth for a portrait. Raise **Depth share** to soften texture. |
+| Depth | Surfaces estimated to be closer to the camera | Start here for buildings. Crop around the façade to give the corners and recesses more room. Distance and shape are estimates from one view. |
 
-Try all three on the same crop. Change the mix later in **Shape**, invert the heights or adjust contrast. The tile positions, density edits and custom heights stay in place. Older designs can estimate depth from the saved grayscale crop. Import the original photo again for the full color input.
+After zooming in or cropping, choose **Estimate depth for this crop** to analyze just that area. This helps when a nearby road or foreground object dominates a distant subject. **Use full photo depth** restores the first result. Moving the crop switches back to the aligned full photo map.
 
-**Shape → Refine relief** is on for new pictures. It preserves local contrast in Blend and filters small spikes on curved faces before the preview and STL are made. Older files keep their original heights until you turn it on. For a measured height map, use Brightness and turn refinement off if you need the original samples. Large previews may use fewer triangles than the STL.
+Change the mix later in **Shape**, invert the heights or adjust contrast. The tile positions, density edits and custom heights stay in place. The most recent color crop stays in the tab for depth estimation. Older files keep their original maps. In **Shape**, select **Blend** or **Depth** and choose **Update depth from saved crop** to recalculate from the saved grayscale image. Undo restores the old result.
+
+**Shape → Refine relief** is on for new pictures. Blend uses only fine lighting variation over the depth surface, reducing the influence of sunlight and shadows. Turn it off for a direct mix of brightness and depth. It also filters small spikes on curved faces. For a measured height map, use Brightness and turn refinement off if you need the original samples. Large previews may use fewer triangles than the STL.
 
 **Isolate subject** is available while importing and later in **Shape**. The mint overlay marks the selection. It uses estimated depth, or brightness if depth is unavailable. **Pick** a different area, then **Add** or **Remove** with the brush. **Subject lift** shifts the selected heights by a percentage of the height range. **Background depth** starts at zero for a flat base. Set it to 100% to restore the surrounding relief.
 

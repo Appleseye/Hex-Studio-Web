@@ -1,4 +1,4 @@
-import {imageEdge,imageOf,encodePixels,toneValue,mixValue} from './heightmap.js'
+import {imageEdge,imageOf,encodePixels,toneValue,mixValue,defaultDepthShare} from './heightmap.js'
 import {photoDepth} from './photo-depth.js'
 import {layoutId} from './settings.js'
 import {blend,palettes,clamp} from './model.js'
@@ -10,6 +10,35 @@ function surface(w,h){
  const canvas=document.createElement('canvas')
  canvas.width=w;canvas.height=h
  return canvas
+}
+// Retain only the last committed colour crop in this tab. It never
+// enters a saved design or worker message for geometry or exports.
+let recent
+function colorRegion(source,crop){
+ const {w,h,x,y}=crop
+ const scale=Math.min(1,768/Math.max(w,h))
+ const canvas=surface(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)))
+ const ctx=canvas.getContext('2d')
+ ctx.imageSmoothingQuality='high'
+ ctx.drawImage(source,x,y,w,h,0,0,canvas.width,canvas.height)
+ return canvas
+}
+function rememberCrop(image,source,crop){
+ const canvas=colorRegion(source,crop)
+ recent={canvas,pixels:image.pixels,w:image.w,h:image.h}
+}
+export function colorCrop(image){
+ if(recent&&image.w===recent.w&&image.h===recent.h&&image.pixels===recent.pixels)return recent.canvas
+}
+export function depthInput(image){
+ const source=colorCrop(image)??fromCrop(image)
+ return {source,plane:map=>{
+  const ctx=surface(image.w,image.h).getContext('2d')
+  ctx.imageSmoothingQuality='high'
+  ctx.drawImage(map,0,0,image.w,image.h)
+  const pixels=ctx.getImageData(0,0,image.w,image.h).data
+  return encodePixels(Uint8Array.from({length:image.w*image.h},(_,i)=>pixels[i*4]))
+ }}
 }
 export function fromCrop({w,h,pixels}){
  const canvas=surface(w,h),ctx=canvas.getContext('2d')
@@ -44,7 +73,7 @@ async function decode(file){
  finally{URL.revokeObjectURL(url)}
 }
 
-export function sampleCrop(source,{x,y,w,h},depth,layers={}){
+export function sampleCrop(source,{x,y,w,h},depth,layers={},focused=false){
  const k=imageEdge/Math.max(w,h)
  const canvas=surface(Math.max(1,Math.round(k*w)),Math.max(1,Math.round(k*h)))
  const ctx=canvas.getContext('2d')
@@ -54,10 +83,12 @@ export function sampleCrop(source,{x,y,w,h},depth,layers={}){
  const bytes=new Uint8Array(rgba.length/4)
  for(let i=0,j=0;i<bytes.length;i++,j+=4)bytes[i]=Math.round(.2126*rgba[j]+.7152*rgba[j+1]+.0722*rgba[j+2])
  const raster={w:canvas.width,h:canvas.height,pixels:encodePixels(bytes)}
+ if(depth?.depthVersion)raster.depthVersion=depth.depthVersion
  for(const [key,plane] of Object.entries({depth,...layers})){
   if(!plane)continue
   const u=plane.width/source.width,v=plane.height/source.height
-  ctx.drawImage(plane,x*u,y*v,w*u,h*v,0,0,canvas.width,canvas.height)
+  if(focused&&key==='depth')ctx.drawImage(plane,0,0,canvas.width,canvas.height)
+  else ctx.drawImage(plane,x*u,y*v,w*u,h*v,0,0,canvas.width,canvas.height)
   const map=ctx.getImageData(0,0,canvas.width,canvas.height).data
   for(let i=0;i<bytes.length;i++)bytes[i]=map[4*i]
   raster[key]=encodePixels(bytes)
@@ -66,7 +97,7 @@ export function sampleCrop(source,{x,y,w,h},depth,layers={}){
 }
 
 export const sourceFor=mix=>mix===100?'depth':mix?'blend':'brightness'
-export const depthHint='Depth runs on this device. First use loads about 42 MB.'
+export const depthHint='Try Depth for buildings and portraits. Runs locally · 42 MB on first use.'
 export const stageText=stage=>stage==='estimating'?'Estimating depth…':stage==='preparing'?'Preparing model…':'Loading depth model…'
 export const depthError='Couldn’t estimate depth. Try again or use Brightness.'
 export function imageImport(worker,current,edit,commit,inches=()=>false){
@@ -117,10 +148,12 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  let source,crop,drag,result,tiles=true,timer,revision=0,readId=0,working=false,queued=false,loading=false
  const mix=$('imageMix'),sources=$('imageSources'),status=$('depthStatus')
  let depth,task,mode='brightness',stage,failed=false
+ let focusMap,focusId
  let layers={},adjust={},exact,cachedCrop,frameId,adaptive
  const share=()=>mode==='depth'?100:mode==='blend'?+mix.value:0
  const tone=()=>({...adjust,refinePhoto:true,depthMix:share(),contrast:+contrast.value,inverted:invert.checked})
  const cropId=()=>[crop.x,crop.y,crop.w,crop.h].join('/')
+ const activeMap=()=>focusId&&cropId()===focusId?focusMap:depth
  // Adaptive site density depends on the light crop alone. Reuse the
  // packed polygons when depth or local edits change the other planes.
  // This cache lives only while the current image dialog is open.
@@ -157,24 +190,34 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   task?.abort()
   task=null
  }
- async function chooseSource(next){
+ async function chooseSource(next,focus=false){
   mode=next;tiles=true;failed=false
   if(next==='brightness')stopDepth()
-  if(next==='brightness'||depth||task){sync();draw();return}
+  if(next==='brightness'||depth&&!focus||task){sync();draw();return}
   const job=task=new AbortController()
+  const id=focus?cropId():null
+  job.crop=id
   stage='loading';sync();draw()
   const timeout=setTimeout(()=>job.abort(),120000)
   try{
-   const map=await photoDepth(source,job.signal,step=>{if(task===job){stage=step;sync()}})
+   const map=await photoDepth(focus?colorRegion(source,crop):source,job.signal,step=>{if(task===job){stage=step;sync()}})
    if(job!==task)return
-   depth=map;task=null;schedule(0)
+   if(focus){focusId=id;focusMap=map}
+   else depth=map
+   task=null;schedule(0)
   }catch(e){
    if(job!==task)return
    console.warn('Depth unavailable at '+stage,e.message)
-   mode='brightness';failed=true;task=null;sync();draw()
+   if(!depth)mode='brightness'
+   failed=true;task=null;sync();draw()
   }finally{clearTimeout(timeout)}
  }
  for(const b of sources.children)b.onclick=()=>chooseSource(b.dataset.source)
+ $('focusDepth').onclick=()=>{
+  if(focusId===cropId()){
+   focusId=focusMap=null;failed=false;schedule(0)
+  }else chooseSource(mode,true)
+ }
  mix.oninput=()=>{tiles=true;sync();draw()}
  function error(text=''){
   $('imageError').textContent=text
@@ -187,10 +230,15 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   create.textContent=loading?'Reading…':task?'Estimating depth…':!result&&working?'Mapping…':'Create new relief'
   for(const b of sources.children)b.setAttribute('aria-pressed',String(b.dataset.source===mode))
   $('imageMixRow').hidden=mode!=='blend'
+  const focused=!!focusId&&cropId()===focusId
+  $('focusDepth').hidden=mode==='brightness'||!depth||!crop||!source||
+   crop.w>=source.width-.01&&crop.h>=source.height-.01
+  $('focusDepth').disabled=!!task||loading||!result
+  $('focusDepth').textContent=focused?'Use full photo depth':'Estimate depth for this crop'
   $('mixText').textContent=mix.value+'%'
   status.setAttribute('aria-busy',String(!!task))
   status.textContent=task?stageText(stage)+' Select Brightness to cancel.':failed?depthError:
-   !depth?depthHint:mode==='blend'?mix.value+'% depth · Fine detail from brightness':
+   !depth?depthHint:mode==='blend'?mix.value+'% depth · '+(activeMap().depthVersion===2?'Light adds surface detail':'Original blend'):
    mode==='depth'?(invert.checked?'Farther':'Nearer')+' surfaces rise. Depth is estimated from the photo.':
    invert.checked?'Darker areas rise, including shadows.':'Lighter areas rise, including reflections and highlights.'
   $('imageAdaptive').hidden=layout.value!=='adaptive'
@@ -198,7 +246,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   amount.setAttribute('aria-valuetext',count.value+' tiles')
   $('zoomText').textContent=zoom.value+'%'
   $('contrastText').textContent=contrast.value+'%'
-  const labels=mode==='depth'?['Near rises · Far recedes','Far rises · Near recedes']:mode==='blend'?['Near and light rise','Far and dark rise']:['White rises · Black recedes','Black rises · White recedes']
+  const labels=mode==='depth'||mode==='blend'&&activeMap()?.depthVersion===2?['Near rises · Far recedes','Far rises · Near recedes']:mode==='blend'?['Near and light rise','Far and dark rise']:['White rises · Black recedes','Black rises · White recedes']
   $('imagePolarity').textContent=labels[+invert.checked]
  }
  function frame(){
@@ -243,10 +291,11 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   const {bounds:{left:l,bottom:b,right:r,top:t},owner,values,paths}=result.faces
   const k=size(r-l,t-b,owner)
   const settings=tone()
+  const contours=activeMap()?.depthVersion===2
   const lookup=result.lookup
   function light(i,weight){
    const j=4*i
-   return Math.round(255*toneValue(settings,mixValue(values[j],values[j+1],weight,result.faces.accents?.[i]),values[j+2],values[j+3]))
+   return Math.round(255*toneValue(settings,mixValue(values[j],values[j+1],weight,result.faces.accents?.[i],contours),values[j+2],values[j+3]))
   }
   function paint(c,scale,weight,lines){
    if(owner){
@@ -302,11 +351,11 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   if(working){queued=true;return}
   if(!dialog.open||!source||!count.validity.valid||!count.value||dimensions()===null)return
   try{
-   const id=cropId()
-   if(cachedCrop?.id!==id||cachedCrop.depth!==depth){
-    const raster=sampleCrop(source,crop,depth,layers)
+   const id=cropId(),map=activeMap()
+   if(cachedCrop?.id!==id||cachedCrop.depth!==map){
+    const raster=sampleCrop(source,crop,map,layers,id===focusId)
     if(exact?.id===id)Object.assign(raster,exact.planes)
-    cachedCrop={id,depth,raster}
+    cachedCrop={id,depth:map,raster}
    }
    const options={layout:layout.value,count:+count.value,sections:sections.checked,size:dimensions(),
     photoMode:$('imageSurfaceRow').hidden?undefined:$('imageSurface').value,...adjust}
@@ -320,6 +369,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   sync()
  }
  function schedule(wait=100){
+  if(task?.crop&&task.crop!==cropId())stopDepth()
   revision++;queued=false;clearTimeout(timer);result=null;error()
   describeSize();sync();draw()
   if(dimensions()===null){tip.textContent='Check dimensions';return}
@@ -368,13 +418,15 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  }
  function load(image,reuse=false){
   stopDepth();failed=false
+  focusId=focusMap=null
   const previous=reuse&&imageOf(current())
   layers={};exact=null;adjust={};cachedCrop=null;adaptive=null
   for(const k of ['mask','detail'])if(previous?.[k])layers[k]=fromCrop({...previous,pixels:previous[k]})
   if(previous?.mask)adjust={subjectLift:current().subjectLift??0,background:current().background??100}
   depth=previous?.depth?fromCrop({...previous,pixels:previous.depth}):null
+  if(depth)depth.depthVersion=previous.depthVersion
   mode=depth?sourceFor(current().depthMix):'brightness'
-  mix.value=mode==='blend'?current().depthMix:60
+  mix.value=mode==='blend'?current().depthMix:defaultDepthShare
   source=image;crop=drag=null
   $('imageStart').hidden=true
   editor.hidden=create.hidden=false
@@ -419,6 +471,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  }
  function release(){
   stopDepth();depth=null
+  focusId=focusMap=null
   layers={};exact=null;adjust={};cachedCrop=null;adaptive=null
   cancelAnimationFrame(frameId);frameId=0
   revision++;readId++;queued=false
@@ -429,7 +482,11 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  dialog.onclose=release
  $('imageClose').onclick=$('imageCancel').onclick=()=>dialog.close()
  $('imageChoose').onclick=$('imageReplace').onclick=()=>input.click()
- $('imageReuse').onclick=()=>{readId++;loading=false;load(fromCrop(imageOf(current())),true)}
+ $('imageReuse').onclick=()=>{
+  readId++;loading=false
+  const image=imageOf(current())
+  load(colorCrop(image)??fromCrop(image),true)
+ }
  input.onchange=()=>{choose(input.files[0]);input.value=''}
  dialog.ondragover=e=>{e.preventDefault();dialog.classList.add('over')}
  dialog.ondragleave=e=>{if(!dialog.contains(e.relatedTarget))dialog.classList.remove('over')}
@@ -486,6 +543,8 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   if(!result||create.disabled)return
   const doc={...result.doc,...tone()}
   if(!depth)delete doc.depthMix
+  const image=imageOf(doc)
+  if(!colorCrop(image))rememberCrop(image,source,crop)
   if(result.faces.geometry)freeField(doc.relief).hydrate(doc.tiles,result.faces.geometry)
   dialog.close()
   commit(doc)

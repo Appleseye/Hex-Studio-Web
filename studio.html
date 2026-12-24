@@ -211,9 +211,10 @@
       <button data-source="brightness">Brightness</button><button data-source="blend">Blend</button><button data-source="depth">Depth</button>
      </div>
      <small id="sourceNote" role="status"></small>
+     <button type="button" id="upgradeDepth" hidden>Update depth from saved crop</button>
      <div id="mixField" hidden></div>
      <label class="toggle" id="refineRow">Refine relief<input type="checkbox" id="refinePhoto" aria-describedby="refineHint"></label>
-     <small id="refineHint">Keep fine detail in Blend and soften spikes on curved faces.</small>
+     <small id="refineHint">Soften spikes on curved faces.</small>
      <div class="photoTools">
       <button id="editSubject" aria-haspopup="dialog">Isolate subject</button>
       <button id="sculptPhoto" aria-haspopup="dialog">Sculpt depth</button>
@@ -510,7 +511,7 @@
    <strong>Choose an image</strong><span>or drop a JPG, PNG or WebP here</span>
   </button>
   <button id="imageReuse" hidden>Reuse this design’s crop</button>
-  <p>Use brightness for artwork and height maps. For photos, try estimated depth or blend both to bring out detail.</p>
+  <p>Start with Depth for buildings, Blend for portraits or Brightness for height maps and artwork.</p>
  </div>
  <div id="imageEditor" hidden>
   <div class="imageStage">
@@ -530,9 +531,10 @@
    </div>
    <div id="imageMixRow" hidden>
     <label for="imageMix">Depth share <output id="mixText" for="imageMix"></output></label>
-    <input type="range" id="imageMix" min="1" max="99" value="60">
+    <input type="range" id="imageMix" min="1" max="99" value="85">
    </div>
    <small id="depthStatus" role="status"></small>
+   <button type="button" id="focusDepth" hidden>Estimate depth for this crop</button>
    <div class="photoTools">
     <button id="importSubject" aria-haspopup="dialog">Isolate subject</button>
     <button id="importSculpt" aria-haspopup="dialog">Sculpt depth</button>

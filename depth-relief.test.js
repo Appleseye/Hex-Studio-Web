@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import {analysisSize,reliefCurve,reliefDepth} from './depth-relief.js'
+import {gallery} from './gallery.js'
+import {imagePreview} from './image-preview.js'
+import {sectionField} from './photo-face.js'
+import {imageSampler,validImage,defaultDepthShare,imageOf,encodePixels,pixelTone,mixValue} from './heightmap.js'
+import {resolve,validate} from './model.js'
+import {families} from './periodic.js'
+import {designJSON} from './settings.js'
+import {sectionPlan} from './section-plan.js'
+import {sectionHeights} from './section-export.js'
+
+const w=64,h=64
+const plane=f=>encodePixels(Uint8Array.from({length:w*h},(_,i)=>f(i%w,i>>6)))
+const pixels=plane(x=>x<32?40:215)
+const depth=plane(x=>x<32?146:108)
+const version={w,h,depth,pixels,depthVersion:2}
+const image={...version,frame:[0,h,w,h]},old={...image}
+delete old.depthVersion
+assert.equal(validImage(image),true)
+assert.equal(validImage({...image,depthVersion:1}),false)
+assert.equal(validImage({...image,depth:undefined}),false)
+const mix={depthMix:defaultDepthShare,refinePhoto:true}
+const wall=(m,s)=>{const read=pixelTone(m,s);return 12.7*(read(31)-read(32))}
+assert.ok(wall(old,{...mix,depthMix:60})<0)
+assert.ok(wall(image,mix)>1.55)
+assert.ok(Math.abs(wall({...image,depth:plane(()=>128)},mix))<.28)
+assert.ok(Math.abs(wall({...image,depth:plane(()=>128)},{...mix,depthMix:100}))<1e-8)
+for(const depthMix of [0,25,85,100]){
+ const read=imageSampler(image,depthMix,true)
+ const tone=pixelTone(image,{...mix,depthMix})
+ for(let i=0;i<w*h;i+=13){
+  assert.ok(Math.abs(read(i%w+.5,h-(i>>6)-.5)-tone(i))<1e-8)
+  assert.ok(tone(i)>=0&&tone(i)<=1)
+ }
+}
+for(const [a,b] of [[184,184],[1920,1080],[200,1600],[4000,50]]){
+ const [x,y]=analysisSize(a,b,false),[u,v]=analysisSize(a,b,true)
+ assert.ok(Math.max(x,y)<=644&&Math.max(u,v)<=448&&x*y<=270000&&u*v<=154500)
+ assert.ok(Math.abs(x*b-y*a)<=Math.max(a,b))
+}
+assert.throws(()=>reliefDepth(new Float32Array(64),8,8),/range/)
+assert.throws(()=>reliefDepth(Float32Array.of(NaN),1,1),/Invalid/)
+// Tall, distant facade. There is flat sky, a projecting face, a set-back
+// wall, and much nearer pavement. Height order must remain unchanged.
+const levels=Float32Array.from({length:w*h},(_,i)=>i<640?0:i>3200?1:i%w<32?.07:.1)
+const remap=reliefCurve(levels,w,h)
+for(let i=1;i<=512;i++)assert.ok(remap(i/512)>remap((i-1)/512))
+const z=reliefDepth(levels,w,h)
+assert.ok(z[1130]-z[1100]>12)
+assert.equal(z[0],0);assert.equal(z.at(-1),255)
+const first={...gallery()[0],method:'print'}
+for(const layout of ['square','hex','triangle','mixed','weave','strip',...Object.keys(families),'voronoi','adaptive']){
+ for(const sections of [false,true]){
+  const {doc,faces}=imagePreview(first,{raster:version,options:{layout,count:36,photoMode:'sculpted',sections,...mix}})
+  const restored=validate(JSON.parse(designJSON(doc)))
+  assert.equal(imageOf(restored).depthVersion,2)
+  const model=resolve(restored)
+  for(const t of model.parts){
+   const j=4*t.i
+   const f=mixValue(faces.values[j],faces.values[j+1],defaultDepthShare,faces.accents[t.i],true)
+   assert.ok(Math.abs(t.nominal-(restored.minimum+f*(restored.maximum-restored.minimum)))<.0002,layout)
+  }
+ }
+}
+const doc=imagePreview(first,{raster:version,options:{layout:'square',count:256,sections:true,photoMode:'continuous',...mix}}).doc
+const plan=sectionPlan(doc,resolve(doc)),field=sectionField(doc,imageOf(doc))
+for(const s of plan.sections){
+ const {nx,ny,z}=sectionHeights(doc,s,plan)
+ for(let i=0;i<z.length;i+=17){
+  const x=s.x+s.w*((i%(nx+1))/nx-.5),y=s.y+s.h*(Math.floor(i/(nx+1))/ny-.5)
+  assert.ok(Math.abs(z[i]-doc.minimum-field(x/doc.width,y/doc.width)*(doc.maximum-doc.minimum))<.00001)
+ }
+}
+console.log('Depth ordering, shadow suppression, preserved crops and relief consistency passed on every layout.')

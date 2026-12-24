@@ -66,7 +66,7 @@ export function photoEditor(){
     out[p+1]=v*(1-.27*a)+74*a+5
     out[p+2]=v*(1-.27*a)+56*a+9
    }else{
-    const f=mixValue(light[i]/255,depth?depth[i]/255:0,options.depthMix,accent?accent.charCodeAt(i)/255:undefined)
+    const f=mixValue(light[i]/255,depth?depth[i]/255:0,options.depthMix,accent?accent.charCodeAt(i)/255:undefined,image.depthVersion===2&&options.refinePhoto)
     heights[i]=toneValue(options,f,a,detail?detail[i]/255:undefined)
    }
    out[p+3]=255
@@ -159,7 +159,7 @@ export function photoEditor(){
     })
     if(job!==action)return
     const plane=estimate.plane(map)
-    image={...image,depth:plane}
+    image={...image,depth:plane,depthVersion:map.depthVersion}
     depth=decode(plane)
     estimate.map=map
    }catch{

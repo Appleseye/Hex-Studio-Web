@@ -1,6 +1,7 @@
 // Depth Anything V2 Small, ONNX Community's 8-bit weights. Use one CPU
 // thread and a bounded input to keep the model off the rendering pipeline.
 import {env,InferenceSession,Tensor} from 'onnxruntime-web/wasm'
+import {reliefDepth} from './depth-relief.js'
 
 const mean=[.485,.456,.406],sigma=[.229,.224,.225]
 
@@ -37,13 +38,7 @@ export async function estimateDepth(rgba,model,wasm,progress=()=>{}){
    const start=(y+top)*W+left
    field.set(data.subarray(start,start+width),y*width)
   }
-  // Inverse relative depth. Trim isolated extremes, without flattening
-  // the tonal range of every other tile for the sake of one outlier.
-  if(!field.every(Number.isFinite))throw Error('Invalid depth values')
-  const sorted=field.slice().sort(),tail=Math.floor(.01*field.length)
-  const lo=sorted[tail],span=sorted[sorted.length-1-tail]-lo
-  if(span<1e-6)throw Error('No depth range')
-  const bytes=Uint8ClampedArray.from(field,x=>255*(x-lo)/span)
+  const bytes=reliefDepth(field,width,height)
   return {width,height,bytes}
  }finally{await session.release()}
 }

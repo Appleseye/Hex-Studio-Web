@@ -11,10 +11,10 @@ import {designStorage,readDesign} from './storage.js'
 import {newProject} from './versions.js'
 import {saveDialog} from './save-dialog.js'
 import {reliefReview} from './relief-review.js'
-import {imageImport,fromCrop,sampleCrop,sourceFor,depthHint,depthError,stageText} from './image-import.js'
+import {imageImport,fromCrop,colorCrop,depthInput,sourceFor,depthHint,depthError,stageText} from './image-import.js'
 import {photoDepth} from './photo-depth.js'
 import {photoEditor,previewTrim} from './photo-editor.js'
-import {imageOf} from './heightmap.js'
+import {imageOf,defaultDepthShare} from './heightmap.js'
 import {isSection,tileBudget} from './section-config.js'
 import {boundsOf} from './section-bounds.js'
 import {drawSectionMap,sectionLift,sectionWarning,liftSections} from './section-map.js'
@@ -830,8 +830,7 @@ field('subjectSliders','background','Background depth',1,'%')
 function editCrop(kind){
  const image=imageOf(d)
  if(!image||depthJob)return
- const source=fromCrop(image)
- editImage(image,d,kind,{source,plane:map=>sampleCrop(source,{x:0,y:0,w:image.w,h:image.h},map).depth},(next,settings)=>{
+ editImage(image,d,kind,depthInput(image),(next,settings)=>{
   if(image!==imageOf(d))return
   begin();remember()
   const owner=d.relief??d
@@ -849,7 +848,7 @@ $('trimSubject').onclick=()=>previewTrim(d,data,next=>{
  d=next;selected.clear();refresh(true)
  message('Trimmed to '+d.tiles.length+' tiles. Undo to restore the outline.')
 })
-let depthJob,depthFailure,lastMix=60
+let depthJob,depthFailure,lastMix=defaultDepthShare,lastPhoto
 function cancelDepth(){
  depthJob?.controller.abort()
  depthJob=null
@@ -858,6 +857,10 @@ function syncSource(image){
  if(depthJob&&(image!==depthJob.image||d.pattern!=='Image'))cancelDepth()
  if(!image)return
  const mode=depthJob?.mode??sourceFor(d.depthMix)
+ if(lastPhoto!==image.pixels){lastMix=defaultDepthShare;lastPhoto=image.pixels}
+ const upgraded=image.depthVersion===2
+ $('upgradeDepth').hidden=!image.depth||upgraded||!!depthJob||mode==='brightness'
+ $('refineHint').textContent=mode==='blend'&&upgraded?'Keep the contours and limit shadows. Turn off for a direct brightness mix.':'Soften spikes on curved faces.'
  $('editSubject').disabled=$('sculptPhoto').disabled=$('trimSubject').disabled=!!depthJob
  $('editSubject').textContent=image.mask?'Edit subject':'Isolate subject'
  $('subjectFields').hidden=!image.mask
@@ -869,16 +872,18 @@ function syncSource(image){
  const note=$('sourceNote')
  note.setAttribute('aria-busy',String(!!depthJob))
  note.textContent=depthJob?stageText(depthJob.stage)+' Select Brightness to cancel.':
-  image===depthFailure?depthError:!image.depth?depthHint+' Uses the saved grayscale crop.':
-  mode==='blend'?lastMix+'% depth · '+(d.refinePhoto?'Fine detail from brightness':(100-lastMix)+'% brightness'):
+  image===depthFailure?depthError:!image.depth?depthHint+(colorCrop(image)?'':' Uses the saved grayscale crop.'):
+  mode==='blend'?lastMix+'% depth · '+(d.refinePhoto?upgraded?'Fine detail from brightness':'Original blend':(100-lastMix)+'% brightness'):
   mode==='depth'?(d.inverted?'Farther':'Nearer')+' surfaces rise. Depth is estimated.':
   d.inverted?'Darker areas rise.':'Lighter areas rise.'
 }
-for(const b of $('heightSources').children)b.onclick=async()=>{
- const mode=b.dataset.source,image=imageOf(d)
+for(const b of $('heightSources').children)b.onclick=()=>selectSource(b.dataset.source)
+$('upgradeDepth').onclick=()=>selectSource(sourceFor(d.depthMix),true)
+async function selectSource(mode,upgrade=false){
+ const image=imageOf(d)
  if(!image)return
  depthFailure=null
- if(mode==='brightness'||image.depth){
+ if(mode==='brightness'||image.depth&&!upgrade){
   cancelDepth()
   const mix=mode==='brightness'?0:mode==='depth'?100:lastMix
   if((d.depthMix??0)!==mix)changeDesign('depthMix',mix)
@@ -886,20 +891,20 @@ for(const b of $('heightSources').children)b.onclick=async()=>{
   return
  }
  if(depthJob){depthJob.mode=mode;syncSource(image);return}
- // Old designs and brightness-only imports have just the saved crop.
- // Adding a depth map here preserves every cell, override and painted mark.
+ // A saved design keeps its previous map until explicitly upgraded.
  const job=depthJob={controller:new AbortController(),image,mode}
  const timeout=setTimeout(()=>job.controller.abort(),120000)
  syncSource(image)
  try{
-  const source=fromCrop(image)
+  const {source,plane}=depthInput(image)
   const map=await photoDepth(source,job.controller.signal,stage=>{if(depthJob===job){job.stage=stage;syncSource(image)}})
   if(job!==depthJob||image!==imageOf(d))return
-  const {depth}=sampleCrop(source,{x:0,y:0,w:image.w,h:image.h},map)
+  const depth=plane(map)
   begin();remember()
   const owner=d.relief??d
-  owner.image={...image,depth}
-  d.depthMix=job.mode==='depth'?100:lastMix
+  owner.image={...image,depth,depthVersion:map.depthVersion}
+  if(upgrade||d.refinePhoto===undefined)d.refinePhoto=true
+  d.depthMix=job.mode==='depth'?100:upgrade?defaultDepthShare:lastMix
   depthJob=null;refresh()
  }catch{
   if(job===depthJob){depthJob=null;depthFailure=image;syncSource(image)}

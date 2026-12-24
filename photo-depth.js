@@ -1,3 +1,5 @@
+import {analysisSize} from './depth-relief.js'
+
 // Only one photo is ever in flight. A new photo, cancellation or a closed
 // dialog releases the worker and its WASM heap, even during inference.
 function sidecar(src,signal){
@@ -28,11 +30,11 @@ async function assets(signal){
 
 export async function photoDepth(source,signal,progress){
  // Infer once per source. Zooming and panning crop both aligned maps.
- const size=matchMedia('(max-width: 700px)').matches||navigator.deviceMemory<=4?252:322
- const k=size/Math.max(source.width,source.height)
+ const compact=matchMedia('(max-width: 700px)').matches||navigator.deviceMemory<=4
+ const [width,height]=analysisSize(source.width,source.height,compact)
  const canvas=document.createElement('canvas')
- canvas.width=Math.max(1,Math.round(k*source.width))
- canvas.height=Math.max(1,Math.round(k*source.height))
+ canvas.width=width
+ canvas.height=height
  const ctx=canvas.getContext('2d')
  ctx.imageSmoothingQuality='high'
  ctx.drawImage(source,0,0,canvas.width,canvas.height)
@@ -61,6 +63,7 @@ export async function photoDepth(source,signal,progress){
    map.data[4*i+3]=255
   }
   ctx.putImageData(map,0,0)
+  canvas.depthVersion=2
   return canvas
  }finally{
   worker?.terminate()

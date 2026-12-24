@@ -331,14 +331,14 @@ function sectionCells(d,image){
 function resolveSections(d){
  const image=imageOf(d),cache=sectionCells(d,image),{cells,edges}=cache
  const {width,minimum,maximum,tiles}=d
- const planes=[...image.frame,image.w,image.h,image.pixels,image.depth,image.mask,image.detail,d.refinePhoto]
+ const planes=[...image.frame,image.w,image.h,image.pixels,image.depth,image.depthVersion,image.mask,image.detail,d.refinePhoto]
  if(!cache.planes||planes.some((v,i)=>v!==cache.planes[i])){
   const readers=[imageSampler(image),image.depth&&imageSampler(image,100),maskSampler(image),detailSampler(image),d.refinePhoto?accentSampler(image):null]
   cache.values=readers.map(read=>read&&Float32Array.from(cells,p=>cellValue(read,p.x,p.y,p.shape.points)))
   cache.planes=planes
  }
  const [bright,depth,mask,detail,accent]=cache.values
- const bands=heightLevels(d),amount=(d.depthMix||0)/100
+ const bands=heightLevels(d),amount=(d.depthMix||0)/100,contours=image.depthVersion===2&&d.refinePhoto
  // Respect the requested print pitch up to a bounded preview mesh. A
  // shared fan has four triangles per square per subdivision squared.
  const target=Math.ceil(cache.longest*width/(d.surfaceStep||2)-1e-5)
@@ -350,7 +350,7 @@ function resolveSections(d){
  const forms=new Map()
  const parts=cells.map(({shape,x,y,i,sides})=>{
   const tile=tiles[i]
-  const signal=accent?mixValue(bright[i],depth[i],d.depthMix,accent[i]):
+  const signal=accent||contours?mixValue(bright[i],depth[i],d.depthMix,accent?.[i],contours):
    amount?bright[i]*(1-amount)+depth[i]*amount:bright[i]
   const tone=toneValue(d,signal,mask?.[i],detail?.[i])
   let h=minimum+(maximum-minimum)*tone
