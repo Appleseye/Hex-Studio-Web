@@ -1,6 +1,6 @@
 // Brightness, relative depth (near = high), subject coverage (white =
 // selected) and local sculpting share a frame in layout units, with +Y up.
-import {localLight} from './photo-filter.js'
+import {localLight,reliefBands} from './photo-filter.js'
 export const imageEdge=384
 export const imageOf=d=>d.image??d.relief?.image
 const fields=new WeakMap()
@@ -28,25 +28,43 @@ export function validImage(value){
 // Blend before contrast, inversion and height quantization. This also works
 // on the mean of each plane for the same tile footprint in the import dialog.
 export const defaultDepthShare=85
-export function mixValue(brightness,depth,mix=0,accent=128/255,contours=false){
+// The original refined 1% blend is the reference for new pictures.
+// Keep a saved blend's light contribution until the user resets it.
+export const detailReference=1
+export const gainKeys=['formGain','structureGain','textureGain']
+export function mixValue(brightness,depth,mix=0,accent=128/255,contours=false,gains,form,broad=128/255){
  if(mix===0)return brightness
  if(mix===100)return depth
  const weight=mix/100
- // New refined blends interpolate between depth and a detail-enhanced
- // copy of that same surface. Never add broad lighting a second time.
- if(contours)return depth+(1-weight)*(accent-128/255)
+ if(contours){
+  const light=1-weight
+  const base=depth+light*(accent-128/255)
+  if(!gains||form===undefined)return base
+  // Differences keep the reference bit-for-bit identical. With every
+  // gain muted, the result is a plane at the midpoint of the height range.
+  return base+((gains.formGain??100)-100)*.01*(form-.5)
+    +((gains.structureGain??100)-100)*.01*(depth-form+light*(broad-128/255))
+    +((gains.textureGain??100)-100)*.01*light*(accent-broad)
+ }
  return brightness+(depth-brightness)*mix/100+2*weight*(1-weight)*(accent-128/255)
 }
 
 // Access an existing pixel directly. Filtering a crop one pixel at a
 // time needs no coordinate conversion or neighboring pixel lookups.
-export function pixelTone(image,d){
+export function pixelSignal(image,d){
  const light=decoded(image,'pixels')
  const depth=d.depthMix&&decoded(image,'depth')
- const accent=d.refinePhoto&&depth&&d.depthMix!==100?localLight(image):null
- const mask=image.mask&&decoded(image,'mask'),detail=image.detail&&decoded(image,'detail')
+ const blend=d.refinePhoto&&depth&&d.depthMix!==100
+ const accent=blend?localLight(image):null
  const contours=image.depthVersion===2&&d.refinePhoto
- return i=>toneValue(d,mixValue(light.charCodeAt(i)/255,depth?depth.charCodeAt(i)/255:0,d.depthMix,accent?accent.charCodeAt(i)/255:undefined,contours),
+ const bands=blend&&contours&&reliefBands(image)
+ return i=>mixValue(light.charCodeAt(i)/255,depth?depth.charCodeAt(i)/255:0,d.depthMix,accent?accent.charCodeAt(i)/255:undefined,contours,
+  d,bands?bands.form.charCodeAt(i)/255:undefined,bands?bands.broad.charCodeAt(i)/255:undefined)
+}
+export function pixelTone(image,d){
+ const signal=pixelSignal(image,d)
+ const mask=image.mask&&decoded(image,'mask'),detail=image.detail&&decoded(image,'detail')
+ return i=>toneValue(d,signal(i),
   mask?mask.charCodeAt(i)/255:0,detail?detail.charCodeAt(i)/255:128/255)
 }
 
@@ -62,9 +80,14 @@ function decoded(image,name){
  }
  return planes[name].bytes
 }
-export function imageSampler(image,mix=0,refine=false){
+export function imageSampler(image,mix=0,refine=false,gains){
  const accent=refine&&mix>0&&mix<100?localLight(image):null
- return sampler(image,decoded(image,'pixels'),mix&&decoded(image,'depth'),mix,accent,refine&&image.depthVersion===2)
+ const bands=gains&&refine&&mix>0&&mix<100&&reliefBands(image)
+ return sampler(image,decoded(image,'pixels'),mix&&decoded(image,'depth'),mix,accent,refine&&image.depthVersion===2,gains,bands)
+}
+export function bandSamplers(image){
+ const bands=reliefBands(image)
+ return bands?[sampler(image,bands.form),sampler(image,bands.broad)]:[]
 }
 export function accentSampler(image){
  const bytes=localLight(image)
@@ -76,7 +99,7 @@ export function maskSampler(image){
 export function detailSampler(image){
  if(image?.detail)return sampler(image,decoded(image,'detail'))
 }
-function sampler(image,light,depth,mix=0,accent,contours=false){
+function sampler(image,light,depth,mix=0,accent,contours=false,gains,bands){
  const {w,h,frame:[left,top,width,height]}=image
  return (x,y)=>{
   const u=Math.max(0,Math.min(w-1,(x-left)*w/width-.5))
@@ -87,12 +110,13 @@ function sampler(image,light,depth,mix=0,accent,contours=false){
    (bytes.charCodeAt(bottomRow+i)*(1-a)+bytes.charCodeAt(bottomRow+next)*a)*b)/255
   if(mix===0)return sample(light)
   if(mix===100)return sample(depth)
-  return mixValue(sample(light),sample(depth),mix,accent?sample(accent):undefined,contours)
+  return mixValue(sample(light),sample(depth),mix,accent?sample(accent):undefined,contours,gains,
+   bands?sample(bands.form):undefined,bands?sample(bands.broad):undefined)
  }
 }
 // Integrate over a fan of triangles with three weighted sample positions
 // per triangle. Long sides on irregular cells contribute their actual area.
-export function cellValue(read,x,y,points,unit=1){
+export function cellValue(read,x,y,points,unit=1,unbounded=false){
  let sum=0,area=0
  for(let i=0;i<points.length;i++){
   const [a,b]=points[i],[u,v]=points[(i+1)%points.length],weight=a*v-b*u
@@ -100,7 +124,9 @@ export function cellValue(read,x,y,points,unit=1){
   sum+=weight*(sample(4,1)+sample(1,4)+sample(1,1))
   area+=3*weight
  }
- return Math.max(0,Math.min(1,sum/area))
+ // A boosted band can exceed the range. Let toneValue apply contrast
+ // and clamp after averaging, just as the cached section sampler does.
+ return unbounded?sum/area:Math.max(0,Math.min(1,sum/area))
 }
 // Tonal edits affect heights only. Density always follows the source so
 // adjusting contrast or reversing the relief cannot invalidate cell IDs.

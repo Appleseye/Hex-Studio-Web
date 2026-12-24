@@ -61,3 +61,54 @@ export function localLight(image){
  accents.set(image,{w,h,pixels,depth,depthVersion,bytes})
  return bytes
 }
+
+// Separate broad depth and the coarser part of localLight once per crop.
+// The mixer takes differences against the original planes, so the bands
+// sum back to the original signal without rounding each residual to bytes.
+const bands=new WeakMap()
+export function reliefBands(image){
+ const {w,h,pixels,depth,depthVersion}=image
+ if(depthVersion!==2||!depth)return
+ const old=bands.get(image)
+ if(old&&old.w===w&&old.h===h&&old.pixels===pixels&&old.depth===depth&&old.depthVersion===depthVersion)return old.value
+ const near=atob(depth),light=localLight(image),n=w*h,side=Math.max(w,h)
+ const mean=new Float32Array(n),square=new Float32Array(n)
+ for(let i=0;i<n;i++){
+  const z=near.charCodeAt(i)
+  mean[i]=z;square[i]=z*z
+ }
+ const radius=Math.max(1,side/32)
+ soften(mean,w,h,radius)
+ soften(square,w,h,radius)
+ const out=new Uint8ClampedArray(n)
+ for(let i=0;i<n;i++){
+  // Local variance E[z²] − E[z]² controls how far to move toward
+  // the mean. Strong depth edges stay with the large-scale form.
+  const variance=Math.max(0,square[i]-mean[i]*mean[i]),z=near.charCodeAt(i)
+  out[i]=z+(mean[i]-z)/(1+variance/(18*18))**2
+ }
+ function bytes(){
+  let s=''
+  for(let i=0;i<n;i+=8192)s+=String.fromCharCode(...out.subarray(i,i+8192))
+  return s
+ }
+ const form=bytes()
+ if(light){
+  // Reuse both work buffers at a smaller scale. Fade the smoothed
+  // light back to neutral at silhouettes to avoid borrowing an outline.
+  for(let i=0;i<n;i++){
+   mean[i]=near.charCodeAt(i)
+   square[i]=light.charCodeAt(i)-128
+  }
+  const fine=Math.max(.5,side/240)
+  soften(mean,w,h,fine)
+  soften(square,w,h,fine)
+  for(let i=0;i<n;i++){
+   const delta=(mean[i]-near.charCodeAt(i))/10
+   out[i]=128+square[i]/(1+delta*delta)**2
+  }
+ }else out.fill(128)
+ const value={form,broad:bytes()}
+ bands.set(image,{w,h,pixels,depth,depthVersion,value})
+ return value
+}

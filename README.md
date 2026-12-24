@@ -21,14 +21,18 @@ On your own open-back, saw-cut panels with automatic, flat or U-keys, choose **E
 | Height source | What rises | When to use it |
 | --- | --- | --- |
 | Brightness | Lighter pixels | Height maps, drawings and high-contrast photos |
-| Blend | Depth shapes the relief and brightness adds fine detail | Start at 85% depth for a portrait. Raise **Depth share** to soften texture. |
+| Blend | Overall form, ridges and surface detail | Start here to tune a building or portrait at three scales. |
 | Depth | Surfaces estimated to be closer to the camera | Start here for buildings. Crop around the façade to give the corners and recesses more room. Distance and shape are estimates from one view. |
 
 After zooming in or cropping, choose **Estimate depth for this crop** to analyze just that area. This helps when a nearby road or foreground object dominates a distant subject. **Use full photo depth** restores the first result. Moving the crop switches back to the aligned full photo map.
 
 Change the mix later in **Shape**, invert the heights or adjust contrast. The tile positions, density edits and custom heights stay in place. The most recent color crop stays in the tab for depth estimation. Older files keep their original maps. In **Shape**, select **Blend** or **Depth** and choose **Update depth from saved crop** to recalculate from the saved grayscale image. Undo restores the old result.
 
-**Shape → Refine relief** is on for new pictures. Blend uses only fine lighting variation over the depth surface, reducing the influence of sunlight and shadows. Turn it off for a direct mix of brightness and depth. It also filters small spikes on curved faces. For a measured height map, use Brightness and turn refinement off if you need the original samples. Large previews may use fewer triangles than the STL.
+**Blend** has three independent controls during import and in **Shape**. **Form** adjusts broad depth, **Structure** brings out features like window recesses or cheekbones, and **Texture** emphasizes fine light variations such as masonry or hair. Each runs from 0% to 200%. **Reset** brings all three back to 100%, the previous refined 1% Blend look. Earlier blends keep their saved balance until you choose **Use 1% look**. Undo restores your prior adjustments in Shape.
+
+Fine lighting can emboss reflections and shadows. Try reducing Texture first. All three controls affect exported heights within your height limits. High settings can flatten peaks and valleys against those limits. Tile size, surface spacing and printer resolution can soften fine detail.
+
+**Shape → Refine relief** is on for new pictures. Turn it off for a direct mix of brightness and depth. It also filters small spikes on curved faces. For a measured height map, use Brightness and turn refinement off if you need the original samples. Large previews may use fewer triangles than the STL.
 
 **Isolate subject** is available while importing and later in **Shape**. The mint overlay marks the selection. It uses estimated depth, or brightness if depth is unavailable. **Pick** a different area, then **Add** or **Remove** with the brush. **Subject lift** shifts the selected heights by a percentage of the height range. **Background depth** starts at zero for a flat base. Set it to 100% to restore the surrounding relief.
 

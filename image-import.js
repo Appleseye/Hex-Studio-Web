@@ -1,4 +1,5 @@
-import {imageEdge,imageOf,encodePixels,toneValue,mixValue,defaultDepthShare} from './heightmap.js'
+import {imageEdge,imageOf,encodePixels,toneValue,mixValue,defaultDepthShare,detailReference,gainKeys} from './heightmap.js'
+import {importBands,showBandBase} from './band-controls.js'
 import {photoDepth} from './photo-depth.js'
 import {layoutId} from './settings.js'
 import {blend,palettes,clamp} from './model.js'
@@ -150,10 +151,19 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  let depth,task,mode='brightness',stage,failed=false
  let focusMap,focusId
  let layers={},adjust={},exact,cachedCrop,frameId,adaptive
+ let gains={},gainFrame
  const share=()=>mode==='depth'?100:mode==='blend'?+mix.value:0
- const tone=()=>({...adjust,refinePhoto:true,depthMix:share(),contrast:+contrast.value,inverted:invert.checked})
+ const tone=()=>({...adjust,...(activeMap()?.depthVersion===2?gains:{}),refinePhoto:true,depthMix:share(),contrast:+contrast.value,inverted:invert.checked})
  const cropId=()=>[crop.x,crop.y,crop.w,crop.h].join('/')
  const activeMap=()=>focusId&&cropId()===focusId?focusMap:depth
+ const syncGains=importBands($('imageBandFields'),(k,value)=>{
+  gains[k]=value;tiles=true
+  if(!gainFrame)gainFrame=requestAnimationFrame(()=>{gainFrame=0;sync();draw()})
+ })
+ $('resetImageBands').onclick=()=>{
+  mix.value=detailReference;gains={};tiles=true
+  sync();draw()
+ }
  // Adaptive site density depends on the light crop alone. Reuse the
  // packed polygons when depth or local edits change the other planes.
  // This cache lives only while the current image dialog is open.
@@ -229,7 +239,13 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   $('importSubject').textContent=layers.mask?'Edit subject':'Isolate subject'
   create.textContent=loading?'Reading…':task?'Estimating depth…':!result&&working?'Mapping…':'Create new relief'
   for(const b of sources.children)b.setAttribute('aria-pressed',String(b.dataset.source===mode))
-  $('imageMixRow').hidden=mode!=='blend'
+  const bands=mode==='blend'&&activeMap()?.depthVersion===2&&!task
+  $('imageMixRow').hidden=mode!=='blend'||!depth||!!task||bands
+  $('imageBands').hidden=!bands
+  if(bands){
+   syncGains(gains)
+   showBandBase($('imageBandBase'),$('resetImageBands'),+mix.value,gains)
+  }
   const focused=!!focusId&&cropId()===focusId
   $('focusDepth').hidden=mode==='brightness'||!depth||!crop||!source||
    crop.w>=source.width-.01&&crop.h>=source.height-.01
@@ -238,7 +254,8 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   $('mixText').textContent=mix.value+'%'
   status.setAttribute('aria-busy',String(!!task))
   status.textContent=task?stageText(stage)+' Select Brightness to cancel.':failed?depthError:
-   !depth?depthHint:mode==='blend'?mix.value+'% depth · '+(activeMap().depthVersion===2?'Light adds surface detail':'Original blend'):
+   !depth?depthHint:bands?'Depth sets the shape. Light brings out detail.':
+   mode==='blend'?mix.value+'% depth · Original blend':
    mode==='depth'?(invert.checked?'Farther':'Nearer')+' surfaces rise. Depth is estimated from the photo.':
    invert.checked?'Darker areas rise, including shadows.':'Lighter areas rise, including reflections and highlights.'
   $('imageAdaptive').hidden=layout.value!=='adaptive'
@@ -292,10 +309,12 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   const k=size(r-l,t-b,owner)
   const settings=tone()
   const contours=activeMap()?.depthVersion===2
+  const [form,broad]=result.faces.layers
   const lookup=result.lookup
   function light(i,weight){
    const j=4*i
-   return Math.round(255*toneValue(settings,mixValue(values[j],values[j+1],weight,result.faces.accents?.[i],contours),values[j+2],values[j+3]))
+   const f=mixValue(values[j],values[j+1],weight,result.faces.accents?.[i],contours,settings,form?.[i],broad?.[i])
+   return Math.round(255*toneValue(settings,f,values[j+2],values[j+3]))
   }
   function paint(c,scale,weight,lines){
    if(owner){
@@ -338,7 +357,8 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   if(depth)for(const button of sources.children){
    const thumb=button.firstElementChild,s=Math.min(148/(r-l),104/(t-b))
    const weight=button.dataset.source==='brightness'?0:button.dataset.source==='depth'?100:+mix.value
-   const key=[revision,settings.contrast,settings.inverted,weight].join('/')
+   const key=[revision,settings.contrast,settings.inverted,weight,
+    weight&&weight!==100?gainKeys.map(k=>settings[k]??100).join('/'):''].join('/')
    if(thumb.dataset.preview===key)continue
    thumb.dataset.preview=key
    thumb.width=Math.ceil((r-l)*s);thumb.height=Math.ceil((t-b)*s)
@@ -426,7 +446,9 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   depth=previous?.depth?fromCrop({...previous,pixels:previous.depth}):null
   if(depth)depth.depthVersion=previous.depthVersion
   mode=depth?sourceFor(current().depthMix):'brightness'
-  mix.value=mode==='blend'?current().depthMix:defaultDepthShare
+  mix.value=mode==='blend'?current().depthMix:depth&&!depth.depthVersion?defaultDepthShare:detailReference
+  gains={}
+  if(previous?.depthVersion===2)for(const k of gainKeys)if(current()[k]!=null)gains[k]=current()[k]
   source=image;crop=drag=null
   $('imageStart').hidden=true
   editor.hidden=create.hidden=false
@@ -474,6 +496,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   focusId=focusMap=null
   layers={};exact=null;adjust={};cachedCrop=null;adaptive=null
   cancelAnimationFrame(frameId);frameId=0
+  cancelAnimationFrame(gainFrame);gainFrame=0
   revision++;readId++;queued=false
   clearTimeout(timer)
   source=crop=drag=result=null

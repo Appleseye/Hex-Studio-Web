@@ -213,6 +213,10 @@
      <small id="sourceNote" role="status"></small>
      <button type="button" id="upgradeDepth" hidden>Update depth from saved crop</button>
      <div id="mixField" hidden></div>
+     <div id="reliefBands" class="reliefBands" role="group" aria-label="Blend detail" hidden>
+      <div class="bandHead"><span id="bandBase"></span><button type="button" id="resetBands">Reset</button></div>
+      <div id="bandFields"></div>
+     </div>
      <label class="toggle" id="refineRow">Refine relief<input type="checkbox" id="refinePhoto" aria-describedby="refineHint"></label>
      <small id="refineHint">Soften spikes on curved faces.</small>
      <div class="photoTools">
@@ -532,6 +536,10 @@
    <div id="imageMixRow" hidden>
     <label for="imageMix">Depth share <output id="mixText" for="imageMix"></output></label>
     <input type="range" id="imageMix" min="1" max="99" value="85">
+   </div>
+   <div id="imageBands" class="reliefBands" role="group" aria-label="Blend detail" hidden>
+    <div class="bandHead"><span id="imageBandBase"></span><button type="button" id="resetImageBands">Reset</button></div>
+    <div id="imageBandFields"></div>
    </div>
    <small id="depthStatus" role="status"></small>
    <button type="button" id="focusDepth" hidden>Estimate depth for this crop</button>

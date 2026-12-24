@@ -1111,6 +1111,17 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
 #depthStatus[aria-busy=true],#sourceNote[aria-busy=true]{color:#813314}
 #imageDialog #imageMix{margin-bottom:5px}
 #imageDialog #imageMixRow output{font-variant-numeric:tabular-nums}
+.reliefBands{border-block:1px solid #c9bba9;margin:4px 0 10px;padding:4px 0;color:#402e28}
+.bandHead{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;color:#745644;margin-bottom:5px}
+.bandHead button,#imageDialog .bandHead button{background:transparent;border:0;color:#863b20;font-size:12px;text-decoration:underline;text-underline-offset:3px;padding:7px 3px;min-height:30px}
+.bandHead button:disabled{color:#795f52;text-decoration:none;opacity:.74}
+.reliefBands .field{margin:0 0 5px}
+.reliefBands .num{padding-block:3px}
+.reliefBands label span{display:block;color:#71594d;font-size:11px;font-weight:400;line-height:1.45}
+.reliefBands output{font-variant-numeric:tabular-nums;flex-shrink:0}
+#imageDialog .reliefBands input[type=range]{margin:2px 0 8px}
+.reliefBands .track,.reliefBands input[type=range]{position:relative}
+.reliefBands .track:before{content:"";position:absolute;left:50%;height:10px;width:1px;top:calc(50% - 5px);background:#967660;pointer-events:none}
 #upgradeDepth,#focusDepth{padding:8px;margin:0 0 7px;color:#6d3021;background:#f4e6d5;border:1px solid #b99480;border-radius:5px;font-weight:600;font-size:13px}
 #imageDialog{padding:0;color:#33241f;background:#f4ebde;border-radius:11px;border:1px solid #a58471;width:880px;max-width:96vw;max-height:94dvh;overflow:hidden;box-shadow:0 24px 96px #10070985;color-scheme:light}
 #imageDialog[open]{display:flex;flex-direction:column}

@@ -4,7 +4,7 @@ import {photoSampler} from './photo-face.js'
 import {nozzleSizes,layerSizes} from './photo-mode.js'
 import {rimID} from './rim-id.js'
 import {printMark,resolvePrintJoints} from './print-marks.js'
-import {imageOf,imageSampler,accentSampler,mixValue,maskSampler,detailSampler,validImage,cellValue,toneValue} from './heightmap.js'
+import {imageOf,imageSampler,accentSampler,bandSamplers,gainKeys,mixValue,maskSampler,detailSampler,validImage,cellValue,toneValue} from './heightmap.js'
 import {inRange} from './free-field.js'
 import {tileBudget,isSection,sectionAddress} from './section-config.js'
 import {engravingProfile} from './engraving.js'
@@ -174,7 +174,7 @@ export function miniPrint(d){
 }
 // File schema is shared by custom designs and presets. Never infer it from a study.
 const designFields=new Set([
- ...buildFields,...Object.keys(limits),'schema_version','name','pattern','palette','fluted','numbers',
+ ...buildFields,...gainKeys,...Object.keys(limits),'schema_version','name','pattern','palette','fluted','numbers',
  'bevel_enabled','bevelPaused','tiles','increment','printSize','levels','layout','image','contrast','inverted','depthMix',
  'subjectLift','background','refinePhoto','curvature','sections','surfaceStep','heavyBacking',
  'photoMode','tilt','bend','abstraction','nozzle','layerHeight'
@@ -231,6 +231,7 @@ export function validate(d){
  check(d.heavyBacking===undefined||image&&typeof d.heavyBacking==='boolean')
  check(d.surfaceStep===undefined||image&&[1,2,4].includes(d.surfaceStep))
  check(d.refinePhoto===undefined||image&&typeof d.refinePhoto==='boolean')
+ for(const k of gainKeys)check(d[k]===undefined||image?.depthVersion===2&&Number.isInteger(d[k])&&d[k]>=0&&d[k]<=200)
  check(d.depthMix===undefined||image&&Number.isInteger(d.depthMix)&&d.depthMix>=0&&d.depthMix<=100&&
   (d.depthMix===0||image.depth!==undefined))
  check(d.subjectLift===undefined||image?.mask&&Number.isInteger(d.subjectLift)&&d.subjectLift>=-100&&d.subjectLift<=100)
@@ -334,10 +335,11 @@ function resolveSections(d){
  const planes=[...image.frame,image.w,image.h,image.pixels,image.depth,image.depthVersion,image.mask,image.detail,d.refinePhoto]
  if(!cache.planes||planes.some((v,i)=>v!==cache.planes[i])){
   const readers=[imageSampler(image),image.depth&&imageSampler(image,100),maskSampler(image),detailSampler(image),d.refinePhoto?accentSampler(image):null]
+  if(d.refinePhoto)readers.push(...bandSamplers(image))
   cache.values=readers.map(read=>read&&Float32Array.from(cells,p=>cellValue(read,p.x,p.y,p.shape.points)))
   cache.planes=planes
  }
- const [bright,depth,mask,detail,accent]=cache.values
+ const [bright,depth,mask,detail,accent,form,broad]=cache.values
  const bands=heightLevels(d),amount=(d.depthMix||0)/100,contours=image.depthVersion===2&&d.refinePhoto
  // Respect the requested print pitch up to a bounded preview mesh. A
  // shared fan has four triangles per square per subdivision squared.
@@ -350,7 +352,7 @@ function resolveSections(d){
  const forms=new Map()
  const parts=cells.map(({shape,x,y,i,sides})=>{
   const tile=tiles[i]
-  const signal=accent||contours?mixValue(bright[i],depth[i],d.depthMix,accent?.[i],contours):
+  const signal=accent||contours?mixValue(bright[i],depth[i],d.depthMix,accent?.[i],contours,d,form?.[i],broad?.[i]):
    amount?bright[i]*(1-amount)+depth[i]*amount:bright[i]
   const tone=toneValue(d,signal,mask?.[i],detail?.[i])
   let h=minimum+(maximum-minimum)*tone
@@ -374,7 +376,7 @@ export function resolve(d){
  if(isSection(d))return resolveSections(d)
  const bands=heightLevels(d)
  const image=d.pattern==='Image'&&imageOf(d)
- const read=image&&imageSampler(image,d.depthMix,d.refinePhoto)
+ const read=image&&imageSampler(image,d.depthMix,d.refinePhoto,d)
  const mask=image&&maskSampler(image)
  const detail=image&&detailSampler(image)
  const surface=image&&deepPrint(d)&&d.curvature?photoSampler(d,image):null
@@ -391,7 +393,7 @@ export function resolve(d){
   const [X,Y]=coords[i],x=X-cx,y=Y-cy,p=rad(phase),u=along[i]-cx*Math.cos(rad(angle))-cy*Math.sin(rad(angle)),v=y*Math.cos(rad(angle))-x*Math.sin(rad(angle))
   const radius=Math.hypot(x,y)
   const shape=profile(d.layout,t,width,d)
-  const f=read?toneValue(d,cellValue(read,X/width,Y/width,shape.points,width),
+  const f=read?toneValue(d,cellValue(read,X/width,Y/width,shape.points,width,image.depthVersion===2&&d.refinePhoto),
    mask&&cellValue(mask,X/width,Y/width,shape.points,width),
    detail&&cellValue(detail,X/width,Y/width,shape.points,width)):
    pattern==='Terrain'?terrain(t):{Spiral:radius>1e-6?.5+.5*Math.sin(k*radius-2*Math.atan2(y,x)+p):.5,

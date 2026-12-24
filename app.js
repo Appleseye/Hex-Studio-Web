@@ -14,7 +14,8 @@ import {reliefReview} from './relief-review.js'
 import {imageImport,fromCrop,colorCrop,depthInput,sourceFor,depthHint,depthError,stageText} from './image-import.js'
 import {photoDepth} from './photo-depth.js'
 import {photoEditor,previewTrim} from './photo-editor.js'
-import {imageOf,defaultDepthShare} from './heightmap.js'
+import {imageOf,defaultDepthShare,detailReference,gainKeys} from './heightmap.js'
+import {bandInfo,showBandBase} from './band-controls.js'
 import {isSection,tileBudget} from './section-config.js'
 import {boundsOf} from './section-bounds.js'
 import {drawSectionMap,sectionLift,sectionWarning,liftSections} from './section-map.js'
@@ -551,7 +552,7 @@ function renderStudies(){
  }
 }
 $('new').onclick=()=>{
- const {image,contrast,inverted,depthMix,subjectLift,background,refinePhoto,curvature,photoMode,bend,tilt,abstraction,sections,surfaceStep,heavyBacking,...blank}=d
+ const {image,contrast,inverted,depthMix,formGain,structureGain,textureGain,subjectLift,background,refinePhoto,curvature,photoMode,bend,tilt,abstraction,sections,surfaceStep,heavyBacking,...blank}=d
  blank.width=Math.max(1,blank.width)
  if(d.relief)blank.relief=freeRelief(d.relief.image?'Ridge':d.relief.source,d.relief.bias,d.relief.seed,d.relief.regularity)
  if(d.pattern==='Image')blank.pattern=d.relief?'Terrain':'Ripple'
@@ -581,6 +582,7 @@ $('restore').onclick=()=>{begin();remember();commitFootprint();d.tiles.forEach(t
 function field(parent,k,label,step=1,unit='mm'){
  let [lo,hi]=k==='levels'?[2,24]:k==='contrast'?[25,250]:k==='depthMix'?[1,99]:k==='curvature'?[1,100]:k==='subjectLift'?[-100,100]:['irregularity','strength','bias','regularity','background'].includes(k)?[0,100]:limits[k]??[24,180]
  if(Object.hasOwn(sculptDefaults,k)){lo=0;hi=k==='abstraction'?100:200}
+ if(gainKeys.includes(k)){lo=0;hi=200}
  const div=document.createElement('div')
  div.className='field'
  div.innerHTML='<div class="row"><label for="r-'+k+'">'+label+'</label><div class="num"><input aria-label="'+label+' value" type="number">'+unit+'</div></div><input type="range" id="r-'+k+'">'
@@ -595,7 +597,7 @@ function field(parent,k,label,step=1,unit='mm'){
   if(!history.editing)begin()
   if(!Number.isFinite(v))return
   if(k==='minimum'&&d.pattern==='Level')d.maximum=Math.max(d.maximum,clamp(v,lo,hi))
-  v=clamp(['levels','contrast','depthMix','subjectLift','background','curvature','bend','tilt','abstraction'].includes(k)?Math.round(v):v,lo,hi)
+  v=clamp(gainKeys.includes(k)||['levels','contrast','depthMix','subjectLift','background','curvature','bend','tilt','abstraction'].includes(k)?Math.round(v):v,lo,hi)
   if(k==='height'){commitFootprint();chosen().forEach(t=>t.height=v)}
   else if(k==='edge'||k==='width'){
    const factor=k==='edge'?edgeFactor(d,data.parts):1
@@ -824,6 +826,19 @@ $('importImage').onclick=()=>{cancelDepth();syncSource(imageOf(d));photo.open()}
 $('openImage').onclick=()=>{$('saveDialog').close();$('importImage').click()}
 $('invertHeights').onchange=()=>changeDesign('inverted',$('invertHeights').checked)
 field('mixField','depthMix','Depth share',1,'%')
+for(const k of gainKeys){
+ const [title,description]=bandInfo[k]
+ field('bandFields',k,title,1,'%')
+ const caption=document.createElement('span')
+ caption.textContent=description
+ fields[k].div.querySelector('label').append(caption)
+}
+$('resetBands').onclick=()=>{
+ begin();remember()
+ d.depthMix=detailReference
+ for(const k of gainKeys)delete d[k]
+ refresh()
+}
 $('refinePhoto').onchange=e=>changeDesign('refinePhoto',e.target.checked)
 field('subjectSliders','subjectLift','Subject lift',1,'%')
 field('subjectSliders','background','Background depth',1,'%')
@@ -848,7 +863,7 @@ $('trimSubject').onclick=()=>previewTrim(d,data,next=>{
  d=next;selected.clear();refresh(true)
  message('Trimmed to '+d.tiles.length+' tiles. Undo to restore the outline.')
 })
-let depthJob,depthFailure,lastMix=defaultDepthShare,lastPhoto
+let depthJob,depthFailure,lastMix=detailReference,lastPhoto
 function cancelDepth(){
  depthJob?.controller.abort()
  depthJob=null
@@ -857,23 +872,27 @@ function syncSource(image){
  if(depthJob&&(image!==depthJob.image||d.pattern!=='Image'))cancelDepth()
  if(!image)return
  const mode=depthJob?.mode??sourceFor(d.depthMix)
- if(lastPhoto!==image.pixels){lastMix=defaultDepthShare;lastPhoto=image.pixels}
+ if(lastPhoto!==image.pixels){lastMix=image.depth&&!image.depthVersion?defaultDepthShare:detailReference;lastPhoto=image.pixels}
  const upgraded=image.depthVersion===2
+ const bands=mode==='blend'&&upgraded&&d.refinePhoto&&!depthJob
  $('upgradeDepth').hidden=!image.depth||upgraded||!!depthJob||mode==='brightness'
- $('refineHint').textContent=mode==='blend'&&upgraded?'Keep the contours and limit shadows. Turn off for a direct brightness mix.':'Soften spikes on curved faces.'
+ $('refineHint').textContent=mode==='blend'&&upgraded?(bands?'Turn off for a direct brightness and depth mix.':'Turn on to shape form, structure and texture.'):'Soften spikes on curved faces.'
  $('editSubject').disabled=$('sculptPhoto').disabled=$('trimSubject').disabled=!!depthJob
  $('editSubject').textContent=image.mask?'Edit subject':'Isolate subject'
  $('subjectFields').hidden=!image.mask
  if(mode==='blend'&&d.depthMix>0&&d.depthMix<100)lastMix=d.depthMix
  highlight('heightSources','source',mode)
- $('mixField').hidden=mode!=='blend'||!!depthJob
+ $('mixField').hidden=mode!=='blend'||!!depthJob||bands
+ $('reliefBands').hidden=!bands
+ if(bands)showBandBase($('bandBase'),$('resetBands'),lastMix,d)
  $('refinePhoto').checked=!!d.refinePhoto
  $('refineRow').hidden=$('refineHint').hidden=mode!=='blend'&&!(deepPrint(d)&&d.curvature)
  const note=$('sourceNote')
  note.setAttribute('aria-busy',String(!!depthJob))
  note.textContent=depthJob?stageText(depthJob.stage)+' Select Brightness to cancel.':
   image===depthFailure?depthError:!image.depth?depthHint+(colorCrop(image)?'':' Uses the saved grayscale crop.'):
-  mode==='blend'?lastMix+'% depth · '+(d.refinePhoto?upgraded?'Fine detail from brightness':'Original blend':(100-lastMix)+'% brightness'):
+  bands?'Depth sets the shape. Light brings out detail.':
+  mode==='blend'?lastMix+'% depth · '+(d.refinePhoto?'Original blend':(100-lastMix)+'% brightness'):
   mode==='depth'?(d.inverted?'Farther':'Nearer')+' surfaces rise. Depth is estimated.':
   d.inverted?'Darker areas rise.':'Lighter areas rise.'
 }
@@ -904,7 +923,8 @@ async function selectSource(mode,upgrade=false){
   const owner=d.relief??d
   owner.image={...image,depth,depthVersion:map.depthVersion}
   if(upgrade||d.refinePhoto===undefined)d.refinePhoto=true
-  d.depthMix=job.mode==='depth'?100:upgrade?defaultDepthShare:lastMix
+  if(upgrade)lastMix=detailReference
+  d.depthMix=job.mode==='depth'?100:lastMix
   depthJob=null;refresh()
  }catch{
   if(job===depthJob){depthJob=null;depthFailure=image;syncSource(image)}
@@ -1465,6 +1485,7 @@ function controls(){
  fields.bevel_height.div.querySelector('label').textContent=sculpt?'Max. bevel height':'Bevel height'
  for(const [k,f] of Object.entries(fields))if(k!=='height'){
   if(k==='depthMix')f.set(lastMix)
+  else if(gainKeys.includes(k))f.set(d[k]??100)
   else if(k==='curvature')f.set(d.curvature||100)
   else if(Object.hasOwn(sculptDefaults,k))f.set(d[k]??sculptDefaults[k])
   else if(k==='subjectLift'||k==='background')f.set(d[k]??(k==='background'?100:0))

@@ -3,7 +3,7 @@ import {screenCell} from './grid.js'
 import {freeRelief,freeField,inRange,tileLimit} from './free-field.js'
 import {scatterExtent} from './scatter.js'
 import {gradientPalette,validate,ranges} from './model.js'
-import {validImage} from './heightmap.js'
+import {validImage,gainKeys} from './heightmap.js'
 import {sectionLimit,sectionAddress} from './section-config.js'
 import {imageGeometry} from './image-geometry.js'
 import {chooseSurface} from './photo-mode.js'
@@ -134,6 +134,7 @@ export function imageDesign(current,raster,{layout=layoutId(current),count=256,b
  // Keep build settings and compatible palettes without importing study
  // overrides, legacy sizing or a previous image's points.
  const d={...current,pattern:'Image',name:'Image relief',step:0,contrast,inverted,refinePhoto:true,tiles:[]}
+ for(const k of gainKeys)delete d[k]
  if(sections)Object.assign(d,{sections:true,surfaceStep:2,curvature:100,bevel_enabled:false,minimum:12.7,maximum:25.4})
  else{delete d.curvature;delete d.sections;delete d.surfaceStep}
  for(const k of ['layout','relief','image','seed','irregularity','increment','levels','printSize','subjectLift','background','photoMode','bend','tilt','abstraction'])delete d[k]
