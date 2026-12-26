@@ -1,4 +1,4 @@
-import {imageOf,encodePixels,toneValue,pixelSignal} from './heightmap.js'
+import {imageOf,encodePixels,toneValue,pixelSignal,levelTerrain} from './heightmap.js'
 import {clamp,key} from './model.js'
 import {brushStroke} from './photo-brush.js'
 import {subjectMask} from './subject-mask.js'
@@ -157,9 +157,8 @@ export function photoEditor(){
      if(job===action&&step==='estimating')status('Finding depth in the photo…')
     })
     if(job!==action)return
-    const plane=estimate.plane(map)
-    image={...image,depth:plane,depthVersion:map.depthVersion}
-    depth=decode(plane)
+    image={...image,...estimate.planes(map)}
+    depth=decode(image.depth)
     estimate.map=map
    }catch{
     if(job!==action)return
@@ -167,7 +166,8 @@ export function photoEditor(){
    }finally{clearTimeout(timeout)}
    job=null
   }
-  const mask=subjectMask(image,seed)
+  // Foreground selection follows the camera, even on a leveled landscape.
+  const mask=subjectMask(levelTerrain(image,false),seed)
   if(mask.every(x=>x>=128))note+='The full image is selected. Use Remove to refine it.'
   status(note)
   view='selection';tool='add'

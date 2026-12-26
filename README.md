@@ -26,7 +26,9 @@ On your own open-back, saw-cut panels with automatic, flat or U-keys, choose **E
 
 **Depth** and **Blend** share one estimate. The first pass uses a smaller image to reduce memory use. Choose **Refine full photo depth** to run the higher-resolution pass. After zooming in or cropping, choose **Estimate depth for this crop** to analyze just that area. **Use full photo depth** restores the full view’s estimate. Moving the crop switches back to the aligned full photo map.
 
-Change the mix later in **Shape**, invert the heights or adjust contrast. The tile positions, density edits and custom heights stay in place. The most recent color crop stays in the tab for depth estimation. Older files keep their original maps. In **Shape**, select **Blend** or **Depth** and choose **Update depth from saved crop** to recalculate from the saved grayscale image. Undo restores the old result.
+For landscapes seen at an angle, try **Level terrain** under **Depth** or **Blend**. It subtracts the overall slope of the estimated inverse depth before mapping heights. Compare the rim and floor in **Depth map** before switching to **Tiles**. This is an artistic estimate. Leveling can flatten a real hillside and cannot recover surveyed elevations.
+
+Change the mix or toggle leveling later in **Shape**. Tile positions, painted density and custom heights stay in place. New estimates save both views so switching back needs no second model run. Existing designs keep their saved map. **Estimate terrain from saved crop** adds the leveled view to earlier V2 estimates. For older depth formats, choose **Update depth from saved crop** first. The last color crop stays in this tab. Otherwise the estimator uses the saved grayscale crop.
 
 **Blend** starts with **Photo detail** at 175% for new photos. With the other controls at 100%, slide from pure depth at 0% through the old refined 1% Blend at 100% and up to 400%. Extra detail tapers near the height limits to preserve highlights and recesses. **Reset to 100%** restores the old 1% look. Existing blends retain their saved balance.
 

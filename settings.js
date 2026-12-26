@@ -18,7 +18,7 @@ export function savedDesign(d){
  return {...doc,bevel_enabled:true}
 }
 
-// Allow four 384² maps alongside the painted field, its undoable base
+// Allow five 384² maps alongside the painted field, its undoable base
 // and the tile overrides. The original photograph stays outside the file.
 export const designLimitMiB=6
 export const designJSON=d=>JSON.stringify(savedDesign(d),null,d.relief?.field||d.sections?0:2)

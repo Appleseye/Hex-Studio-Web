@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import {analysisSize,reliefCurve,reliefDepth} from './depth-relief.js'
+import {analysisSize,reliefCurve,reliefDepth,terrainDepth} from './depth-relief.js'
 import {gallery} from './gallery.js'
 import {imagePreview} from './image-preview.js'
 import {sectionField} from './photo-face.js'
-import {imageSampler,validImage,defaultDepthShare,imageOf,encodePixels,pixelTone,mixValue} from './heightmap.js'
+import {imageSampler,validImage,defaultDepthShare,imageOf,encodePixels,pixelTone,mixValue,levelTerrain} from './heightmap.js'
 import {resolve,validate} from './model.js'
 import {families} from './periodic.js'
 import {designJSON} from './settings.js'
@@ -55,11 +55,23 @@ const z=reliefDepth(levels,w,h)
 assert.ok(z[1130]-z[1100]>12)
 assert.equal(z[0],0);assert.equal(z.at(-1),255)
 const first={...gallery()[0],method:'print'}
+const pair={...version,alternateDepth:plane((x,y)=>y<32?30:220)}
+const leveledCrop=levelTerrain(pair,true)
+assert.equal(leveledCrop.depth,pair.alternateDepth)
+assert.equal(levelTerrain(leveledCrop,true),leveledCrop)
+assert.deepEqual(levelTerrain(leveledCrop,false),pair)
+assert.equal(levelTerrain(image,true),image)
+for(const bad of [{leveled:true},{alternateDepth:'X'},{...pair,leveled:'yes'},{...pair,depthVersion:undefined}]){
+ assert.equal(validImage({...image,...bad}),false)
+}
 for(const layout of ['square','hex','triangle','mixed','weave','strip',...Object.keys(families),'voronoi','adaptive']){
  for(const sections of [false,true]){
-  const {doc,faces}=imagePreview(first,{raster:version,options:{layout,count:36,photoMode:'sculpted',sections,...mix}})
+  const raster=sections?leveledCrop:version
+  const {doc,faces}=imagePreview(first,{raster,options:{layout,count:36,photoMode:'sculpted',sections,...mix}})
   const restored=validate(JSON.parse(designJSON(doc)))
   assert.equal(imageOf(restored).depthVersion,2)
+  assert.equal(imageOf(restored).depth,raster.depth)
+  assert.equal(levelTerrain(imageOf(restored),false).depth,version.depth)
   const model=resolve(restored)
   for(const t of model.parts){
    const j=4*t.i
@@ -68,7 +80,7 @@ for(const layout of ['square','hex','triangle','mixed','weave','strip',...Object
   }
  }
 }
-const doc=imagePreview(first,{raster:version,options:{layout:'square',count:256,sections:true,photoMode:'continuous',...mix}}).doc
+const doc=imagePreview(first,{raster:leveledCrop,options:{layout:'square',count:256,sections:true,photoMode:'continuous',...mix}}).doc
 const plan=sectionPlan(doc,resolve(doc)),field=sectionField(doc,imageOf(doc))
 for(const s of plan.sections){
  const {nx,ny,z}=sectionHeights(doc,s,plan)
@@ -78,3 +90,40 @@ for(const s of plan.sections){
  }
 }
 console.log('Depth ordering, shadow suppression, preserved crops and relief consistency passed on every layout.')
+
+// An oblique view of level ground has a sloping inverse-depth map.
+// Removing it must not turn float rounding or small errors into relief.
+const tw=147,th=81
+const terrain=(f=()=>0)=>Float32Array.from({length:tw*th},(_,i)=>{
+ const x=i%tw,y=Math.floor(i/tw)
+ return 3+.48*x/tw+1.2*y/th+f(x,y)
+})
+const slope=terrain(),original=slope.slice()
+const even=terrainDepth(slope,tw,th)
+assert.ok(even instanceof Uint8ClampedArray)
+assert.equal(even.length,slope.length)
+assert.deepEqual(slope,original)
+assert.ok(even.every(v=>Math.abs(v-128)<=1))
+assert.ok(terrainDepth(terrain((x,y)=>.002*Math.sin(x+.3*y)),tw,th).every(v=>Math.abs(v-128)<=4))
+for(const [w,h] of [[1,43],[43,1]]){
+ const line=Float32Array.from({length:w*h},(_,i)=>7-i/64)
+ assert.ok(terrainDepth(line,w,h).every(v=>Math.abs(v-128)<=1))
+}
+// Off-center, terraced pit. A raised strip along one border should
+// not make the ground above and below the pit slope toward one edge.
+const pit=terrain((x,y)=>{
+ const r=Math.hypot((x-89)/32,(y-34)/22)
+ return y<3?.18:r<.55?-.25:r<1?-.13:0
+})
+const leveled=terrainDepth(pit,tw,th)
+const at=(x,y)=>leveled[y*tw+x]
+assert.ok(at(89,34)+45<at(115,34))
+assert.ok(at(115,34)+45<at(132,34))
+assert.ok(at(132,34)+45<at(132,1))
+assert.ok(Math.abs(at(12,8)-at(132,74))<15)
+// Relative inverse depth can have any offset and positive scale.
+const scaled=terrainDepth(pit.map(v=>v*1.7+4),tw,th)
+assert.ok(leveled.every((v,i)=>Math.abs(v-scaled[i])<=1))
+assert.throws(()=>terrainDepth(new Float32Array(64),8,8),/range/)
+assert.throws(()=>terrainDepth(Float32Array.of(NaN),1,1),/Invalid/)
+console.log('Terrain leveling passed for tilted planes, noise, terraces and border outliers.')

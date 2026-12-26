@@ -1,4 +1,4 @@
-import {imageEdge,imageOf,encodePixels,toneValue,mixValue,defaultDepthShare,detailReference,gainKeys,newPhotoGain} from './heightmap.js'
+import {imageEdge,imageOf,encodePixels,levelTerrain,toneValue,mixValue,defaultDepthShare,detailReference,gainKeys,newPhotoGain} from './heightmap.js'
 import {importBands,showBandBase} from './band-controls.js'
 import {photoDepth} from './photo-depth.js'
 import {imageSeed} from './image-design.js'
@@ -34,12 +34,15 @@ export function colorCrop(image){
 }
 export function depthInput(image){
  const source=colorCrop(image)??fromCrop(image)
- return {source,plane:map=>{
+ return {source,planes:map=>{
   const ctx=surface(image.w,image.h).getContext('2d')
   ctx.imageSmoothingQuality='high'
-  ctx.drawImage(map,0,0,image.w,image.h)
-  const pixels=ctx.getImageData(0,0,image.w,image.h).data
-  return encodePixels(Uint8Array.from({length:image.w*image.h},(_,i)=>pixels[i*4]))
+  function plane(canvas){
+   ctx.drawImage(canvas,0,0,image.w,image.h)
+   const pixels=ctx.getImageData(0,0,image.w,image.h).data
+   return encodePixels(Uint8Array.from({length:image.w*image.h},(_,i)=>pixels[i*4]))
+  }
+  return {depth:plane(map),alternateDepth:plane(map.terrain),depthVersion:map.depthVersion}
  }}
 }
 export function fromCrop({w,h,pixels}){
@@ -86,10 +89,10 @@ export function sampleCrop(source,{x,y,w,h},depth,layers={},focused=false){
  for(let i=0,j=0;i<bytes.length;i++,j+=4)bytes[i]=Math.round(.2126*rgba[j]+.7152*rgba[j+1]+.0722*rgba[j+2])
  const raster={w:canvas.width,h:canvas.height,pixels:encodePixels(bytes)}
  if(depth?.depthVersion)raster.depthVersion=depth.depthVersion
- for(const [key,plane] of Object.entries({depth,...layers})){
+ for(const [key,plane] of Object.entries({depth,alternateDepth:depth?.terrain,...layers})){
   if(!plane)continue
   const u=plane.width/source.width,v=plane.height/source.height
-  if(focused&&key==='depth')ctx.drawImage(plane,0,0,canvas.width,canvas.height)
+  if(focused&&(key==='depth'||key==='alternateDepth'))ctx.drawImage(plane,0,0,canvas.width,canvas.height)
   else ctx.drawImage(plane,x*u,y*v,w*u,h*v,0,0,canvas.width,canvas.height)
   const map=ctx.getImageData(0,0,canvas.width,canvas.height).data
   for(let i=0;i<bytes.length;i++)bytes[i]=map[4*i]
@@ -100,6 +103,7 @@ export function sampleCrop(source,{x,y,w,h},depth,layers={},focused=false){
 
 export const sourceFor=mix=>mix===100?'depth':mix?'blend':'brightness'
 export const depthHint='Try Depth for buildings and portraits. Runs locally · 42 MB on first use.'
+export const terrainHint='Removes the overall slope to reveal hills and pits. Real slopes can flatten too.'
 export const stageText=stage=>stage==='mapping'?'Finishing tile layout…':stage==='estimating'?'Estimating depth…':stage==='preparing'?'Preparing model…':'Loading depth model…'
 export const depthError='Couldn’t estimate depth. Try again or use Brightness.'
 export function imageImport(worker,current,edit,commit,inches=()=>false){
@@ -147,7 +151,8 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   sectionHint.textContent=(custom()?'':'Starts at '+(inches()?'24 in':'609.6 mm')+' on the long side. ')+'Up to 32,400 tiles.'
   $('imageAdaptive').textContent='Detail attracts more tiles. Leave room below '+(sections.checked?'32,400':'2,048')+' to add density in Draw.'
  }
- let source,crop,drag,result,tiles=true,timer,revision=0,readId=0,working=false,queued=false,loading=false
+ let source,crop,drag,result,view='tiles',timer,revision=0,readId=0,working=false,queued=false,loading=false
+ const level=$('imageLevel')
  const mix=$('imageMix'),sources=$('imageSources'),status=$('depthStatus')
  let depth,task,mode='brightness',stage,failed=false
  let focusMap,focusId
@@ -157,12 +162,12 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  const tone=()=>({...adjust,...(activeMap()?.depthVersion===2?gains:{}),refinePhoto:true,depthMix:share(),contrast:+contrast.value,inverted:invert.checked})
  const cropId=()=>[crop.x,crop.y,crop.w,crop.h].join('/')
  const activeMap=()=>focusId&&cropId()===focusId?focusMap:depth
- function recolor(){tiles=true;nextFrame()}
+ function recolor(){view='tiles';nextFrame()}
  const syncGains=importBands($('imageBandFields'),(k,value)=>{
   gains[k]=value;recolor()
  })
  $('resetImageBands').onclick=()=>{
-  mix.value=detailReference;gains={};tiles=true
+  mix.value=detailReference;gains={};view='tiles'
   sync();draw()
  }
  // A new depth estimate or mask leaves the tile positions unchanged.
@@ -174,7 +179,10 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  function refine(kind){
   if(!result||task||loading)return
   const image=imageOf(result.doc)
-  edit(image,tone(),kind,{source,plane:map=>sampleCrop(source,crop,map).depth},(next,params,map)=>{
+  edit(image,tone(),kind,{source,planes:map=>{
+   const {depth,alternateDepth,depthVersion}=sampleCrop(source,crop,map)
+   return {depth,alternateDepth,depthVersion}
+  }},(next,params,map)=>{
    if(map)depth=map
    adjust=params;cachedCrop=null
    exact={id:cropId(),planes:{}}
@@ -192,7 +200,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
     const layer=layers[k],u=layer.width/source.width,v=layer.height/source.height
     layer.getContext('2d').drawImage(fromCrop({...next,pixels:next[k]}),crop.x*u,crop.y*v,crop.w*u,crop.h*v)
    }
-   tiles=true;schedule(0)
+   view='tiles';schedule(0)
   })
  }
  $('importSubject').onclick=()=>refine('subject')
@@ -202,7 +210,8 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   task=null
  }
  async function chooseSource(next,focus=false,refine=false){
-  mode=next;tiles=true;failed=false
+  mode=next;failed=false
+  if(!focus&&!refine)view='tiles'
   if(next==='brightness'){
    stopDepth()
    if(queued&&!working){queued=false;dispatch()}
@@ -245,6 +254,10 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   }else chooseSource(mode,true)
  }
  mix.oninput=recolor
+ level.onchange=()=>{
+  if(view==='crop')view='tiles'
+  schedule(0)
+ }
  function error(text=''){
   $('imageError').textContent=text
   $('imageError').hidden=!text
@@ -263,6 +276,9 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
    showBandBase($('imageBandBase'),$('resetImageBands'),+mix.value,gains)
   }
   const focused=!!focusId&&cropId()===focusId
+  $('imageLevelRow').hidden=mode==='brightness'||!activeMap()?.terrain
+  level.disabled=!!task||loading
+  $('showDepthMap').hidden=mode==='brightness'||!depth
   $('refineDepth').hidden=mode==='brightness'||!depth?.canRefine||focused||!crop||crop.w<source.width-.01||crop.h<source.height-.01
   $('refineDepth').disabled=!!task||loading||!result
   $('focusDepth').hidden=mode==='brightness'||!depth||!crop||!source||
@@ -272,7 +288,8 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   $('mixText').textContent=mix.value+'%'
   status.setAttribute('aria-busy',String(!!task))
   status.textContent=task?stageText(stage)+' Select Brightness to cancel.':failed?depthError:
-   !depth?depthHint:bands?'Raise Photo detail to bring out texture. Bright reflections may also rise.':
+   !depth?depthHint:mode!=='brightness'&&level.checked&&activeMap()?.terrain?terrainHint:
+   bands?'Raise Photo detail to bring out texture. Bright reflections may also rise.':
    mode==='blend'?mix.value+'% depth · Original blend':
    mode==='depth'?(invert.checked?'Farther':'Nearer')+' surfaces rise. Depth is estimated from the photo.':
    invert.checked?'Darker areas rise, including shadows.':'Lighter areas rise, including reflections and highlights.'
@@ -281,7 +298,10 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   amount.setAttribute('aria-valuetext',count.value+' tiles')
   $('zoomText').textContent=zoom.value+'%'
   $('contrastText').textContent=contrast.value+'%'
-  const labels=mode==='depth'||mode==='blend'&&activeMap()?.depthVersion===2?['Near rises · Far recedes','Far rises · Near recedes']:mode==='blend'?['Near and light rise','Far and dark rise']:['White rises · Black recedes','Black rises · White recedes']
+  const labels=mode==='brightness'?['White rises · Black recedes','Black rises · White recedes']:
+   level.checked&&activeMap()?.terrain?['High ground rises','Low ground rises']:
+   mode==='blend'&&activeMap()?.depthVersion!==2?['Near and light rise','Far and dark rise']:
+   ['Near rises · Far recedes','Far rises · Near recedes']
   $('imagePolarity').textContent=labels[+invert.checked]
  }
  function frame(){
@@ -309,18 +329,25 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  }
  function draw(){
   if(!dialog.open||!source)return
-  const show=tiles&&result&&!drag&&!task
+  const show=view==='tiles'&&result&&!drag&&!task
   for(const thumb of sources.querySelectorAll('canvas'))thumb.hidden=!depth
-  $('showCrop').setAttribute('aria-pressed',String(!tiles))
-  $('showTiles').setAttribute('aria-pressed',String(tiles))
+  $('showCrop').setAttribute('aria-pressed',String(view==='crop'))
+  $('showTiles').setAttribute('aria-pressed',String(view==='tiles'))
+  $('showDepthMap').setAttribute('aria-pressed',String(view==='depth'))
   canvas.classList.toggle('mosaic',!!show)
-  tip.textContent=show?result.doc.tiles.length.toLocaleString('en-US')+' tiles · Top view':task?'Estimating depth…':drag?'Release to update':tiles?'Mapping tiles…':+zoom.value>100?'Drag to position':'Zoom or crop to reposition'
+  tip.textContent=show?result.doc.tiles.length.toLocaleString('en-US')+' tiles · Top view':task?'Estimating depth…':drag?'Release to update':view==='tiles'?'Mapping tiles…':+zoom.value>100?'Drag to position':'Zoom or crop to reposition'
   if(show&&result.doc.tiles.length!==+count.value)tip.textContent=result.doc.tiles.length.toLocaleString('en-US')+
    (layout.value==='square'?' tiles · Whole rows':' tiles · Maximum for this crop')
   if(!show){
    const {x,y,w,h}=crop
    size(w,h)
-   ctx.drawImage(source,x,y,w,h,0,0,canvas.width,canvas.height)
+   if(view==='depth'&&activeMap()){
+    const map=activeMap(),leveled=level.checked&&map.terrain
+    const plane=leveled||map,u=plane.width/source.width,v=plane.height/source.height
+    if(focusId===cropId())ctx.drawImage(plane,0,0,canvas.width,canvas.height)
+    else ctx.drawImage(plane,x*u,y*v,w*u,h*v,0,0,canvas.width,canvas.height)
+    if(!task&&!drag)tip.textContent=leveled?'Lighter = higher · Before edits':'Lighter = closer · Before edits'
+   }else ctx.drawImage(source,x,y,w,h,0,0,canvas.width,canvas.height)
    return
   }
   const {bounds:{left:l,bottom:b,right:r,top:t},owner,values,paths}=result.faces
@@ -407,7 +434,8 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
    const transfer=[]
    if(reuse?.geometry)transfer.push(reuse.geometry.buffer)
    if(reuse?.owner)transfer.push(reuse.owner.pixels.buffer)
-   worker.postMessage({mode:'image',id:revision,d:imageSeed(current()),photo:{raster:cachedCrop.raster,options,resolution,reuse}},transfer)
+   const raster=levelTerrain(cachedCrop.raster,level.checked)
+   worker.postMessage({mode:'image',id:revision,d:imageSeed(current()),photo:{raster,options,resolution,reuse}},transfer)
   }catch{mappingDone();error('Could not map this crop. Try another image.')}
   sync()
  }
@@ -471,8 +499,13 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   layers={};exact=null;adjust={};cachedCrop=null;layoutCache=null
   for(const k of ['mask','detail'])if(previous?.[k])layers[k]=fromCrop({...previous,pixels:previous[k]})
   if(previous?.mask)adjust={subjectLift:current().subjectLift??0,background:current().background??100}
-  depth=previous?.depth?fromCrop({...previous,pixels:previous.depth}):null
-  if(depth)depth.depthVersion=previous.depthVersion
+  level.checked=!!previous?.leveled
+  const original=previous?.depth&&levelTerrain(previous,false)
+  depth=original?fromCrop({...original,pixels:original.depth}):null
+  if(depth){
+   depth.depthVersion=original.depthVersion
+   if(original.alternateDepth)depth.terrain=fromCrop({...original,pixels:original.alternateDepth})
+  }
   mode=depth?sourceFor(current().depthMix):'brightness'
   mix.value=mode==='blend'?current().depthMix:depth&&!depth.depthVersion?defaultDepthShare:detailReference
   gains=previous?.depth?{}:{photoGain:newPhotoGain}
@@ -489,7 +522,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   else ratio.options[0].textContent='Original'
   contrast.value=reuse?current().contrast??100:100
   invert.checked=reuse&&!!current().inverted
-  tiles=true
+  view='tiles'
   frame();schedule(0)
   editor.querySelector('.imageParams').scrollTop=0
   $('showTiles').focus({preventScroll:true})
@@ -541,18 +574,19 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  dialog.ondragover=e=>{e.preventDefault();dialog.classList.add('over')}
  dialog.ondragleave=e=>{if(!dialog.contains(e.relatedTarget))dialog.classList.remove('over')}
  dialog.ondrop=e=>{e.preventDefault();dialog.classList.remove('over');choose(e.dataTransfer.files[0])}
- $('showCrop').onclick=()=>{tiles=false;draw()}
- $('showTiles').onclick=()=>{tiles=true;draw()}
- layout.onchange=()=>{tiles=true;schedule(0)}
+ $('showCrop').onclick=()=>{view='crop';draw()}
+ $('showTiles').onclick=()=>{view='tiles';draw()}
+ $('showDepthMap').onclick=()=>{view='depth';draw()}
+ layout.onchange=()=>{view='tiles';schedule(0)}
  $('imageSurface').onchange=()=>schedule(0)
  sections.onchange=()=>{
   budget()
   count.value=clamp(+count.value,16,+count.max)
   amount.value=Math.sqrt(+count.value)
-  tiles=true;schedule(0)
+  view='tiles';schedule(0)
  }
- amount.oninput=()=>{count.value=Math.min(+count.max,Math.round((+amount.value)**2));tiles=true;schedule()}
- count.oninput=()=>{amount.value=Math.sqrt(+count.value);tiles=true;schedule(180)}
+ amount.oninput=()=>{count.value=Math.min(+count.max,Math.round((+amount.value)**2));view='tiles';schedule()}
+ count.oninput=()=>{amount.value=Math.sqrt(+count.value);view='tiles';schedule(180)}
  count.onchange=()=>{if(!count.value||!count.validity.valid){count.value=clamp(Math.round(+count.value),16,+count.max);count.oninput()}}
  zoom.oninput=()=>{frame();schedule()}
  ratio.onchange=()=>{

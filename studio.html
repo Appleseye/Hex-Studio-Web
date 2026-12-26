@@ -210,6 +210,7 @@
      <div class="finishChoices" id="heightSources" role="group" aria-label="Height source">
       <button data-source="brightness">Brightness</button><button data-source="blend">Blend</button><button data-source="depth">Depth</button>
      </div>
+     <label class="toggle" id="levelRow" hidden>Level terrain<input type="checkbox" id="levelTerrain" aria-describedby="sourceNote"></label>
      <small id="sourceNote" role="status"></small>
      <button type="button" id="upgradeDepth" hidden>Update depth from saved crop</button>
      <div id="mixField" hidden></div>
@@ -521,6 +522,7 @@
   <div class="imageStage">
    <div class="imageModes" role="group" aria-label="Preview">
     <button id="showCrop" aria-pressed="true">Crop</button>
+    <button id="showDepthMap" aria-pressed="false" hidden>Depth map</button>
     <button id="showTiles" aria-pressed="false">Tiles</button>
    </div>
    <div class="imageViewport"><canvas id="imageCanvas" tabindex="0" aria-label="Image crop. Drag or use arrow keys to reposition."></canvas></div>
@@ -533,6 +535,7 @@
     <button data-source="blend" aria-pressed="false"><canvas hidden aria-hidden="true"></canvas>Blend</button>
     <button data-source="depth" aria-pressed="false"><canvas hidden aria-hidden="true"></canvas>Depth</button>
    </div>
+   <label class="toggle" id="imageLevelRow" hidden>Level terrain<input type="checkbox" id="imageLevel" aria-describedby="depthStatus"></label>
    <div id="imageMixRow" hidden>
     <label for="imageMix">Depth share <output id="mixText" for="imageMix"></output></label>
     <input type="range" id="imageMix" min="1" max="99" value="85">

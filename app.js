@@ -11,10 +11,10 @@ import {designStorage,readDesign} from './storage.js'
 import {newProject} from './versions.js'
 import {saveDialog} from './save-dialog.js'
 import {reliefReview} from './relief-review.js'
-import {imageImport,fromCrop,colorCrop,depthInput,sourceFor,depthHint,depthError,stageText} from './image-import.js'
+import {imageImport,fromCrop,colorCrop,depthInput,sourceFor,depthHint,terrainHint,depthError,stageText} from './image-import.js'
 import {photoDepth} from './photo-depth.js'
 import {photoEditor,previewTrim} from './photo-editor.js'
-import {imageOf,defaultDepthShare,detailReference,gainKeys,gainLimit,gainLevel,newPhotoGain} from './heightmap.js'
+import {imageOf,levelTerrain,defaultDepthShare,detailReference,gainKeys,gainLimit,gainLevel,newPhotoGain} from './heightmap.js'
 import {bandInfo,showBandBase} from './band-controls.js'
 import {isSection,tileBudget} from './section-config.js'
 import {boundsOf} from './section-bounds.js'
@@ -886,7 +886,10 @@ function syncSource(image){
  if(lastPhoto!==image.pixels){lastMix=image.depth&&!image.depthVersion?defaultDepthShare:detailReference;lastPhoto=image.pixels}
  const upgraded=image.depthVersion===2
  const bands=mode==='blend'&&upgraded&&d.refinePhoto&&!depthJob
- $('upgradeDepth').hidden=!image.depth||upgraded||!!depthJob||mode==='brightness'
+ $('upgradeDepth').hidden=!image.depth||!!image.alternateDepth||!!depthJob||mode==='brightness'
+ $('upgradeDepth').textContent=upgraded?'Estimate terrain from saved crop':'Update depth from saved crop'
+ $('levelRow').hidden=!image.alternateDepth||mode==='brightness'||!!depthJob
+ $('levelTerrain').checked=!!image.leveled
  $('refineHint').textContent=mode==='blend'&&upgraded?(bands?'Turn off for a direct brightness and depth mix.':'Turn on to shape form, structure and texture.'):'Soften spikes on curved faces.'
  $('editSubject').disabled=$('sculptPhoto').disabled=$('trimSubject').disabled=!!depthJob
  $('editSubject').textContent=image.mask?'Edit subject':'Isolate subject'
@@ -902,6 +905,7 @@ function syncSource(image){
  note.setAttribute('aria-busy',String(!!depthJob))
  note.textContent=depthJob?stageText(depthJob.stage)+' Select Brightness to cancel.':
   image===depthFailure?depthError:!image.depth?depthHint+(colorCrop(image)?'':' Uses the saved grayscale crop.'):
+  image.leveled&&mode!=='brightness'&&(mode==='depth'||bands)?terrainHint:
   bands?'Photo detail keeps the depth map and amplifies light variations.':
   mode==='blend'?lastMix+'% depth · '+(d.refinePhoto?'Original blend':(100-lastMix)+'% brightness'):
   mode==='depth'?(d.inverted?'Farther':'Nearer')+' surfaces rise. Depth is estimated.':
@@ -909,6 +913,14 @@ function syncSource(image){
 }
 for(const b of $('heightSources').children)b.onclick=()=>selectSource(b.dataset.source)
 $('upgradeDepth').onclick=()=>selectSource(sourceFor(d.depthMix),true)
+$('levelTerrain').onchange=()=>{
+ const image=imageOf(d)
+ if(!image?.alternateDepth||depthJob)return
+ begin();remember()
+ const owner=d.relief??d
+ owner.image=levelTerrain(image,$('levelTerrain').checked)
+ refresh()
+}
 async function selectSource(mode,upgrade=false){
  const image=imageOf(d)
  if(!image)return
@@ -926,16 +938,21 @@ async function selectSource(mode,upgrade=false){
  const timeout=setTimeout(()=>job.controller.abort(),120000)
  syncSource(image)
  try{
-  const {source,plane}=depthInput(image)
+  const {source,planes}=depthInput(image)
   const map=await photoDepth(source,job.controller.signal,stage=>{if(depthJob===job){job.stage=stage;syncSource(image)}})
   if(job!==depthJob||image!==imageOf(d))return
-  const depth=plane(map)
+  const maps=planes(map)
   begin();remember()
   const owner=d.relief??d
-  owner.image={...image,depth,depthVersion:map.depthVersion}
-  d.photoGain=newPhotoGain
-  if(upgrade||d.refinePhoto===undefined)d.refinePhoto=true
-  if(upgrade)lastMix=detailReference
+  if(image.depthVersion===2&&image.depth){
+   // For an existing V2 file retain its exact camera map and gain settings.
+   owner.image={...image,depth:maps.alternateDepth,alternateDepth:image.depth,leveled:true}
+  }else{
+   owner.image={...image,...maps}
+   d.photoGain=newPhotoGain
+   if(upgrade||d.refinePhoto===undefined)d.refinePhoto=true
+   if(upgrade)lastMix=detailReference
+  }
   d.depthMix=job.mode==='depth'?100:lastMix
   depthJob=null;refresh()
  }catch{

@@ -11,8 +11,10 @@ export function encodePixels(bytes){
 }
 export function validImage(value){
  if(!value||typeof value!=='object')return false
- const {w,h,pixels,depth,depthVersion,mask,detail,frame,...extra}=value
+ const {w,h,pixels,depth,depthVersion,alternateDepth,leveled,mask,detail,frame,...extra}=value
  if(depthVersion!==undefined&&(depthVersion!==2||!depth))return false
+ if(alternateDepth!==undefined&&depthVersion!==2)return false
+ if(leveled!==undefined&&(leveled!==true||!alternateDepth))return false
  if(Object.keys(extra).length||![w,h].every(n=>Number.isInteger(n)&&n>0&&n<=imageEdge)||
     !Array.isArray(frame)||frame.length!==4||!frame.every(n=>Number.isFinite(n)&&Math.abs(n)<=10000)||
     frame[2]<.001||frame[3]<.001)return false
@@ -23,7 +25,16 @@ export function validImage(value){
    return bytes.length===w*h&&btoa(bytes)===encoded
   }catch{return false}
  }
- return validPlane(pixels)&&[depth,mask,detail].every(p=>p===undefined||validPlane(p))
+ return validPlane(pixels)&&[depth,alternateDepth,mask,detail].every(p=>p===undefined||validPlane(p))
+}
+// Keep the active plane in depth. Every consumer, from the brush to the
+// section mesher, uses the same data. Switching back is byte-for-byte exact.
+export function levelTerrain(image,enabled){
+ if(!image.alternateDepth||!!image.leveled===enabled)return image
+ const next={...image,depth:image.alternateDepth,alternateDepth:image.depth}
+ if(enabled)next.leveled=true
+ else delete next.leveled
+ return next
 }
 // Blend before contrast, inversion and height quantization. This also works
 // on the mean of each plane for the same tile footprint in the import dialog.

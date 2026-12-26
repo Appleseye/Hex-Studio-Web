@@ -72,7 +72,7 @@ async function infer(source,signal,progress,refine){
  let worker,abort
  try{
   worker=new Worker(url,{type:local?'classic':'module'})
-  const {bytes}=await new Promise((resolve,reject)=>{
+  const {bytes,terrain}=await new Promise((resolve,reject)=>{
    const fail=event=>reject(Error(event?.message||'Could not run the depth worker'))
    abort=()=>reject(signal.reason)
    signal.addEventListener('abort',abort,{once:true})
@@ -87,11 +87,19 @@ async function infer(source,signal,progress,refine){
    worker.postMessage({rgba,local},transfer)
   })
   const map=ctx.createImageData(canvas.width,canvas.height)
-  for(let i=0;i<bytes.length;i++){
-   map.data.fill(bytes[i],4*i,4*i+3)
-   map.data[4*i+3]=255
+  function write(target,values){
+   const pixels=map.data
+   for(let i=0,j=0;i<values.length;i++,j+=4){
+    pixels[j]=pixels[j+1]=pixels[j+2]=values[i]
+    pixels[j+3]=255
+   }
+   target.putImageData(map,0,0)
   }
-  ctx.putImageData(map,0,0)
+  write(ctx,bytes)
+  canvas.terrain=document.createElement('canvas')
+  canvas.terrain.width=width
+  canvas.terrain.height=height
+  write(canvas.terrain.getContext('2d'),terrain)
   canvas.depthVersion=2
   canvas.canRefine=!refine
   return canvas

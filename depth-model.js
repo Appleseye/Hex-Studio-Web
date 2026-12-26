@@ -1,7 +1,7 @@
 // Depth Anything V2 Small, ONNX Community's 8-bit weights. Use one CPU
 // thread and a bounded input to keep the model off the rendering pipeline.
 import {env,InferenceSession,Tensor} from 'onnxruntime-web/wasm'
-import {reliefDepth} from './depth-relief.js'
+import {reliefDepth,terrainDepth} from './depth-relief.js'
 
 const mean=[.485,.456,.406],sigma=[.229,.224,.225]
 
@@ -40,6 +40,8 @@ export async function estimateDepth(rgba,model,wasm,progress=()=>{}){
    field.set(data.subarray(start,start+width),y*width)
   }
   const bytes=reliefDepth(field,width,height)
-  return {width,height,bytes}
+  // Both maps come from the same prediction. Estimate slope before the
+  // original nonlinear relief curve compresses the disparity range.
+  return {width,height,bytes,terrain:terrainDepth(field,width,height)}
  }finally{await session.release()}
 }

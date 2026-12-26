@@ -15,7 +15,7 @@ onmessage=async({data:{rgba,local}})=>{
   const wasm=local?.wasm??new URL('./depth-runtime.wasm',import.meta.url).href
   postMessage({stage:'preparing'})
   const result=await estimateDepth(rgba,model,wasm,()=>postMessage({stage:'estimating'}))
-  postMessage(result,[result.bytes.buffer])
+  postMessage(result,[result.bytes.buffer,result.terrain.buffer])
  }catch(e){
   postMessage({error:true,message:String(e.message||e).slice(0,320)})
  }
