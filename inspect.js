@@ -44,7 +44,10 @@ window.addEventListener('pagehide',e=>{
  renderer.dispose();renderer.forceContextLoss()
 })
 function wood(j,explode,marked=false){
- if(j.bevelGauge){
+ if(j.type==='bench-stop'){
+  mesh(new T.BoxGeometry(56,52,4),0xb89574).position.set(0,5,-2)
+  mesh(new T.BoxGeometry(38,5,27),0xe7a465).position.set(0,-2.5,13.5)
+ }else if(j.bevelGauge){
   // Short wall sample in section. Both contact planes follow the cut,
   // even when a small stock size changes the length of the sloped leg.
   const t=j.stock,b=-j.leg-9
@@ -181,7 +184,9 @@ function view(next,hold=false){
  }else{
  if(context){
   if(j.rotate)geo.rotateZ(-Math.PI/2)
-  if(j.bevelGauge){
+  if(j.type==='bench-stop'){
+   if(mode==='apart')geo.translate(0,9,5)
+  }else if(j.bevelGauge){
    geo.rotateX(Math.PI/2)
    if(mode==='apart')geo.translate(-9,0,12)
   }else if(!j.angle){geo.rotateY(Math.PI);geo.translate(0,0,j.height+(mode==='apart'?Math.max(11,j.dims[0]*.23):0))}
@@ -218,6 +223,10 @@ function choose(i){
  $('legend').textContent=j.legend||''
  $('note').textContent=j.note
  $('tip').textContent=j.local?'Assumes standard slicer scale.':j.rock?'Each piece pivots separately. Check stability before committing to a set.':j.angle?'PLA+ prototype. Print upright. Dry-test on scrap through the full glue time. Use light hand tension only. No ratchets.':j.bevelGauge?'The rounded opening clears the sharp tip. Check the two flat faces. This is a bench gauge only.':j.ends?'Use on the bench. Check one complete dry assembly for cumulative error.':j.guide?'For setup only. Use a sled stop, never the rip fence as a crosscut stop.':'Print lips up. Flip onto the left and near edges. Use Marks to see the layout after lifting the jig. Check on scrap.'
+ if(j.type==='bench-stop'){
+  $('count').textContent='Print two · reuse for each dry fit'
+  $('tip').textContent='Flat base down. Both stops stay on the board as the ring lifts out. No cutting or clamping loads.'
+ }
  $('notice').textContent=''
  view(j.local?'part':(mode==='ring'&&!j.angle&&!j.rock||mode==='marks'&&(!j.wood||!j.targets.length))?'use':mode)
 }

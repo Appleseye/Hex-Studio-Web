@@ -28,7 +28,16 @@ for(const layout of layouts){
    assert.equal(depth,16)
    profile=rest
   }
-  refs.layouts[(layout||'hex')+'-'+method]=[parts.length,edges.length,connectionGroups(data),stamp([parts.map(t=>[t.x,t.y,t.points,t.h,t.sides,t.tabs]),edges,profile]),stamp(plan?.bins.map(b=>b.items.map(i=>[i.id,i.x,i.y,i.w,i.h,i.shape]))||null)]
+  const placement=plan?.bins.map(b=>b.items.map(i=>{
+   // The plate snapshot also stores key Z. Check the new depth on
+   // every key, then compare just that field at the historical Z.
+   if(method==='print'&&i.id===0){
+    assert.equal(i.h,joint.depth)
+    return [i.id,i.x,i.y,i.w,11.6,i.shape]
+   }
+   return [i.id,i.x,i.y,i.w,i.h,i.shape]
+  }))
+  refs.layouts[(layout||'hex')+'-'+method]=[parts.length,edges.length,connectionGroups(data),stamp([parts.map(t=>[t.x,t.y,t.points,t.h,t.sides,t.tabs]),edges,profile]),stamp(placement||null)]
  }
 }
 globalThis.onmessage=null
@@ -56,6 +65,9 @@ else{
  expected.kits.mini.shapes='13a23115a4b9ecd16703'
  expected.kits.mill.pages[0]=7
  expected.kits.router.pages[0]=11
+ // Fixture setup and face-down assembly supports in each multi-tile stock kit.
+ for(const method of ['manual','mill','saw','router','blocks'])expected.kits[method].pages[0]+=2
+ for(const method of ['saw','router','blocks'])expected.kits[method].pages[0]++ // ring and cap fixture
  expected.kits.mill.shapes='70fadfc75061d90a17ae'
  expected.kits.router.shapes='7db20b89732492601180'
  assert.deepEqual(refs,expected)

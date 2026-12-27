@@ -105,6 +105,8 @@ In **Export to real life**, choose **Preview assembly** to step through the buil
 
 Choose a method in **Build**, then select **Export to real life → Download build guide PDF**. Each kit includes the illustrated guide and an editable design. Extract the ZIP and open the **00 - Start here** PDF. Match the IDs to the assembly diagrams. See [how to open a saved design or import tables into Google Sheets](docs/workshop.md#opening-your-files).
 
+For panels and solid stock, the guide illustrates [workholding and assembly supports](docs/workshop.md#workholding-and-assembly-supports). The **Pack** column tells you how much to raise each face-down tile so its back lines up with its neighbors. Panel kits can include a pair of printable stops to register the taped wall ring during dry fitting.
+
 | Method | What you get |
 | --- | --- |
 | [3D print](docs/workshop.md#3d-printing) | Ready-to-slice plate STLs, maps and PLA estimates. Add individual STLs for reprints if needed. **Download test fit** gives you two short wall sections with the same separate key or built-in tab as your design. |

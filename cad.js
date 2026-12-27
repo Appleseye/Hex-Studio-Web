@@ -349,7 +349,7 @@ export async function kernel(){
       body=keep(body.subtract(keep(end.translate([u*Math.cos(a),u*Math.sin(a),0]))))
      }
     }
-   }else if(!spec.rock&&!spec.bevelGauge){
+   }else if(!spec.rock&&!spec.bevelGauge&&type!=='bench-stop'){
     const [w,h]=spec.guide?[spec.guide[0][0]-1,spec.guide.at(-1)[1]-1]:path[2]
     const fences=spec.fences||[[-3,2,3,h-2],[2,-3,w-2,3]]
     body=keep(M.union([body,...fences.map(f=>box(...f))]))

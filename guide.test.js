@@ -8,6 +8,10 @@ import {patternsFor} from './templates.js'
 import {sizes} from './joints.js'
 import {views} from './drawings.js'
 import {drawingPDF} from './pdf.js'
+import {shopPlan} from './aids.js'
+import {benchStops,stopHeight} from './bench-stops.js'
+import {sheetPlan} from './sheets.js'
+import {setupFor} from './machining.js'
 
 // Rounding to hundredths of a millimeter first loses exact inch fractions.
 const print=validate({...gallery('square')[0],method:'print',integrated:'builtin',minimum:10,maximum:40,
@@ -51,4 +55,51 @@ assert.deepEqual(view.sectionBounds,[[0,2],[0,1.5]])
 assert.equal(view.section.length,3)
 assert.equal(view.base.length,4)
 assert.throws(()=>views({...mesh,numProp:0}),/stride/)
-console.log('Guide heights, automatic key templates, PDF punctuation and drawing sections passed.')
+// The workholding pages follow the same faces and IDs as the actual kit.
+assert(!guidePages(print,job,platePlan(print,job)).some(p=>p.title.startsWith('Workholding')))
+const hold={...gallery()[0],width:127,thickness:6.35,plate:false,lid:'miter',join:'auto',
+ method:'panel',minimum:50.8,maximum:114.3,tiles:[{q:0,r:0,height:63.5},{q:1,r:0,height:114.3},{q:0,r:1,height:88.9}]}
+for(const opt of [{sheetMode:'saw'},{sheetMode:'cnc'},{sheetMode:'cnc',lid:'overlay',bevel_enabled:true,bevel_width:2,bevel_height:2},
+ {method:'cnc',solidMode:'manual'},{method:'cnc',solidMode:'cnc'}]){
+ const d=validate({...hold,...opt}),data=resolve(d),panel=d.method==='panel',cnc=d.sheetMode==='cnc'
+ const plan=panel?sheetPlan(d,data):null
+ for(const inch of [false,true]){
+  const pages=guidePages({...d,inch,includeAids:true},data,plan)
+  const setup=pages.filter(p=>p.title.startsWith('Workholding'))
+  assert.equal(setup.length,panel?3:2)
+  const text=setup.map(p=>p.svg).join('')
+  assert(!/NaN|undefined|Infinity/.test(text))
+  assert(!new RegExp(inch?'[0-9] mm\\b':'[0-9] in\\b').test(text))
+  const map=pages.filter(p=>p.title.startsWith('Layout')).map(p=>p.svg).join('')
+  for(const v of ['Base',inch?'1 in':'25.4 mm',inch?'2 in':'50.8 mm'])assert(map.includes('>'+v+'<'),v)
+  if(panel){
+   const stop=shopPlan({...d,inch},data,patternsFor(d,data,inch),plan).list.find(j=>j.type==='bench-stop')
+   assert.equal(stop.count,2)
+   assert(text.includes(stop.id+'   /   Print two stops'))
+   const plain=guidePages({...d,inch},data,plan).map(p=>p.svg).join('')
+   assert(plain.includes('Two square scrap stops')&&!plain.includes('Print two stops'))
+   if(cnc){
+    assert.equal(text.includes('Bevel A first'),plan.bins.some(b=>setupFor(b).flip))
+    assert(!text.includes('P001'))
+   }else assert(text.includes('U-key')&&text.includes('Hand tools only'))
+  }else assert(text.includes(d.solidMode==='manual'?'VIEW 02':'SOFT JAW'))
+ }
+}
+{
+ const data=resolve(single),pages=guidePages(single,data,sheetPlan(single,data))
+ assert(!pages.some(p=>p.title.includes('Level the backs')))
+ assert(pages.some(p=>p.svg.includes('TRANSFER THE END LINES')))
+ const t=data.parts[0],pair=benchStops(t,60,single)
+ assert.equal(benchStops(t,stopHeight,single),null)
+ assert.equal(benchStops({...t,sides:[0]},12,hold),null)
+ assert.equal(benchStops({...t,points:t.points.map(p=>p.map(x=>x*.05))},60,single),null)
+ assert(Math.abs(pair[0].dx*pair[1].dy-pair[1].dx*pair[0].dy)>.5)
+ for(const s of pair){
+  const [x,y]=t.points[s.i]
+  for(const [j,[u,v]] of s.shape.entries()){
+   const inward=(v-y)*s.dx-(u-x)*s.dy
+   assert(j<2?Math.abs(inward)<1e-6:inward<0)
+  }
+ }
+}
+console.log('Guide heights, key templates, PDF punctuation, drawing sections and workholding passed.')

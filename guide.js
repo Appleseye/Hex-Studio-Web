@@ -21,6 +21,7 @@ import {paperInches,sawInches,roughMark,inches,tapeMark} from './units.js'
 import {butterfly,keyScale,samplePath,keyDepth,keySize} from './joints.js'
 import {cncCheck} from './cnc-space.js'
 import {tooling} from './tooling.js'
+import {benchHolding,cncHolding,solidHolding,supportPlan,capHolding} from './workholding.js'
 
 const geoKey=values=>JSON.stringify(values,(_,v)=>typeof v==="number"?+v.toFixed(7):v)
 const round=x=>+x.toFixed(3)
@@ -221,6 +222,7 @@ function bench(d,...dims){
 }
 const roughSize=(d,...dims)=>dims.map(v=>roughMark(v,d.inch)).join(' × ')+' '+unit(d)
 const precise=(d,...dims)=>measure(d,dims,true)
+const fixtureArt={...guideArt,bench,precise,fit,bounds}
 const plural=(n,s)=>n+' '+s+(n===1?'':'s')
 const code=i=>'P'+String(i+1).padStart(3,'0')
 const go=(x,y,w=35)=>line([x,y],[x+w-2,y],accent,2)+poly([[x+w-9,y-5],[x+w,y],[x+w-9,y+5]],accent,accent)
@@ -824,7 +826,7 @@ function mapArt(d,parts,seams,step,area,front=false){
  return out
 }
 
-function placement(d,parts,seams,step,all=parts){
+function placement(d,parts,seams,step,all=parts,pack){
  if(parts[0].tabs)return mapArt(d,parts,seams,step,[333,399,545,407])+line([625,195],[625,610])+
   label(658,204,'Lower in this order',20,navy,true)+step.added.map((i,j)=>{
    const t=all[i],y=251+42*j
@@ -836,13 +838,15 @@ function placement(d,parts,seams,step,all=parts){
  for(const [j,{i,anchor,keys}] of step.placements.entries()){
   const y=250+j*46
   rows+=label(658,y,tileID(i),17,navy,true)+label(728,y,anchor===undefined?'Start':tileID(anchor),16,grey)
+  if(pack)rows+=label(867,y,pack(i),14,ink,true,87)
   if(keys.length){
-   rows+=label(820,y,plural(keys.length,'key'),15,navy)
+   rows+=label(pack?807:820,y,pack?keys.length:plural(keys.length,'key'),15,navy)
    if(d.method==='panel')rows+=label(658,y+17,placementKeys(seams,keys),14,grey,false,295)
   }
  }
  return mapArt(d,parts,seams,step,[333,399,545,407])+line([625,195],[625,610])+
-  label(658,210,'Add',16,accent,true)+label(728,210,'Beside',16,accent,true)+label(820,210,'Fit',16,accent,true)+rows+
+  label(658,210,'Add',16,accent,true)+label(728,210,'Beside',16,accent,true)+
+  (pack?label(807,210,'Keys',16,accent,true)+label(867,210,'Pack',16,accent,true):label(820,210,'Fit',16,accent,true))+rows+
   label(658,546,'Underside up',18,accent,true)+label(658,570,"Fit each row's keys before the next tile.",15,grey,false,297)+
   label(658,594,'Amber = new. Tan = in place.'+(d.method==='panel'&&!parts[0].joints?' Tick = S01.':''),14,grey,false,297)+
   (step.keys.some(k=>seams[k].flat)?label(658,615,'* Flat key (outlined).',14,grey):'')
@@ -1497,18 +1501,18 @@ function wallBatch(d,rows,gauge){
  }
  return art
 }
-function pairedLayout(d,parts,seams,pair,start){
+function pairedLayout(d,parts,seams,pair,start,pack){
  let art=line([500,161],[500,614])
  for(const [i,step] of pair.entries()){
   const x=45+i*470
   art+=mono(x,178,'STEP '+pad(start+i+1),15,accent)+
    label(x+92,178,plural(step.added.length,'tile')+'   /   '+plural(step.keys.length,'key'),16,navy,true)+
    mapArt(d,parts,seams,step,[x+213,319,416,254])+
-   label(x,469,'ADD',13,accent,true)+label(x+63,469,'BESIDE',13,accent,true)+label(x+145,469,'FIT KEYS',13,accent,true)
+   label(x,469,'ADD',13,accent,true)+label(x+63,469,'BESIDE',13,accent,true)+label(x+135,469,'PACK',13,accent,true)+label(x+235,469,'FIT KEYS',13,accent,true)
   for(const [j,{i,anchor,keys}] of step.placements.entries()){
    const y=492+j*21
    art+=label(x,y,tileID(i),15,navy,true)+label(x+63,y,anchor===undefined?'Start':tileID(anchor),15,grey)+
-    label(x+145,y,placementKeys(seams,keys),15,navy,false,275)
+    label(x+135,y,pack(i),14,ink,true,94)+label(x+235,y,placementKeys(seams,keys),15,navy,false,196)
   }
  }
  return art+label(45,625,'Amber = new tiles. Tan = in place.'+(parts[0].joints?'':' Dark tick = S01.')+(seams.some(k=>k.flat)?' * Flat key (outlined).':'')+' Align the bottom edges.',15,grey)
@@ -1609,12 +1613,14 @@ function solidHandoff(d,data,patterns,add){
    const [[l,r],[b,u]]=bounds(g.outline)
    return {...g,code:code(i),w:r-l,h:u-b}
   })
+  solidHolding(fixtureArt,d,rows,true,add)
   for(const group of batch(rows,3))add('Stock','Solid stock   /   Profiles','Underside up. Match each pattern to its tile IDs in the Letter index.',profileRows(d,group))
   return
  }
- toolingPage(d,data,null,add)
  const items=parts.map(t=>({...partsForCAM({...d,numbers:false},t)[0],name:'tile-'+String(t.i+1).padStart(3,'0')+'.step',qty:1,id:tileID(t.i)}))
  if(n)items.push({path:samplePath(keyPart(d).path),h:keyDepth(d),name:'butterfly-key.step',qty:n,id:'Key'})
+ solidHolding(fixtureArt,d,items,false,add)
+ toolingPage(d,data,null,add)
  const pages=batch(items,7)
  pages.forEach((group,i)=>{
   let art=['TOP VIEW','FILE ENDING','QTY','FINISHED X × Y × Z','POCKETS BELOW'].map((s,j)=>mono([46,182,420,490,830][j],170,s,13)).join('')
@@ -1695,6 +1701,7 @@ export function guidePages(d,data,plan,patterns){
   const keyPatterns=rows.filter(g=>g.kind.includes('key'))
   if(plan.cnc){
    cncHandoff(d,plan,add)
+   cncHolding(fixtureArt,d,plan,add)
    const surface=toolingPage(d,data,plan,add)
    add('CAM setup','Finish the edges',surface?
     'Use the STEP faces for 3D finishing. Section angles are off square. Check each part in edge-operations.csv.':
@@ -1703,6 +1710,7 @@ export function guidePages(d,data,plan,patterns){
    for(const bin of plan.bins)cncBoard(d,bin,add)
   }else{
    sawHandoff(d,data,plan,add)
+   benchHolding(fixtureArt,d,rows,jigs,add)
    const runs=keyRuns(plan,groups)
    const jobs=[]
    for(const bin of sheets){
@@ -1755,6 +1763,7 @@ export function guidePages(d,data,plan,patterns){
   const check=jigs.find(j=>j.bevelGauge)
   if(check)add(plan.cnc?'Tile assembly':'Profiles','Top miter   /   Wall and cap',check.id+'   /   One printed gauge for both 45° bevels. Check the first pair before cutting the batch.',miterPage(d,check,jigs.filter(j=>j.ends)))
   const families=parts[0].joints?[[{tile:parts[0]}]]:panelFamilies(parts)
+  capHolding(fixtureArt,d,parts,jigs,add)
   for(const family of families){
    const t=family[0].tile
    if(!t.joints){
@@ -1782,14 +1791,15 @@ export function guidePages(d,data,plan,patterns){
  }else if(print)printHandoff(d,data,plan,add)
  else solidHandoff(d,data,patterns,add)
  if(edges.length){
+  const pack=print?null:supportPlan(fixtureArt,d,parts,seams,add)
   if(builtIn)add('Assembly','Built-in butterfly tabs','Assemble on a flat surface with the finished faces up. Start with the first tile in the following layout.',tabSection(d,data.joint))
   else if(!panel)add('Assembly','Key placement','Underside view of adjacent tiles. One key per shared pocket.',seamSection(d,edges.length))
   const scale=fit(parts.flatMap(t=>move(t.points,t.x,t.y)),0,0,416,254).k
   const pairable=panel&&parts.length<100&&edges.length<1000&&steps.length>1&&parts.every(t=>t.flat*scale>=36)&&steps.every(s=>s.placements.every(p=>p.keys.length<=6))
   if(pairable)batch(steps,2).forEach((pair,i)=>{
    const first=2*i
-   if(pair.length===1)add('Assembly','Layout   /   '+(first+1)+' of '+steps.length,'Underside view. Align the bottom edges.',placement(d,parts,seams,pair[0]))
-   else add('Assembly','Layout   /   '+(first+1)+' and '+(first+2)+' of '+steps.length,'Underside up. Fit the keys in each row before adding the next tile. '+(d.numbers?'IDs correspond to the underside numbers.':'IDs are for placement only.'),pairedLayout(d,parts,seams,pair,first))
+   if(pair.length===1)add('Assembly','Layout   /   '+(first+1)+' of '+steps.length,'Underside view. Align the bottom edges.',placement(d,parts,seams,pair[0],parts,pack))
+   else add('Assembly','Layout   /   '+(first+1)+' and '+(first+2)+' of '+steps.length,'Underside up. Fit the keys in each row before adding the next tile. '+(d.numbers?'IDs correspond to the underside numbers.':'IDs are for placement only.'),pairedLayout(d,parts,seams,pair,first,pack))
   })
   else{
    // A full mosaic repeated every six tiles can take hundreds of MB and
@@ -1801,7 +1811,7 @@ export function guidePages(d,data,plan,patterns){
     const local=nearby?[...new Set(step.added.flatMap(k=>[k,...nearby[k]]))].map(k=>parts[k]):parts
     add('Assembly','Layout   /   '+(i+1)+' of '+steps.length,
      (builtIn?'Top view. ':'Underside view. ')+ids+(nearby?'Detail of this step and its neighbors.':'All bottom edges share one plane.'),
-     placement(d,local,seams,step,parts))
+     placement(d,local,seams,step,parts,pack))
    })
   }
  }

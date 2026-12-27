@@ -59,6 +59,8 @@ for(const shape of layouts){
   if(grain==='vertical'&&thickness===6.35)for(const inch of [false,true]){
    const pages=guidePages({...design,inch,includeAids:true},data,plan)
    for(const page of pages)assert(!/NaN|Infinity|undefined/.test(page.svg),shape+' '+page.title)
+   assert.equal(pages.filter(p=>p.title.startsWith('Workholding')).length,3)
+   assert(pages.filter(p=>p.title.startsWith('Layout')).every(p=>/>PACK<|>Pack</.test(p.svg)))
    assert.equal(pages.filter(p=>p.title.startsWith('Top miter')).length,1)
    for(const p of pages.filter(p=>p.title.includes('Tall corner'))){
     assert(p.svg.includes('G1 + G2')&&p.svg.includes('from the bench'))

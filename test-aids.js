@@ -56,6 +56,11 @@ function testBench(build){
   assert.equal(runs[0].blanks.length,3)
   assert(!keyRuns({...plan,cnc:true},groups,inch).length)
   const kit=aidFiles(build,d,data,groups,'',plan)
+  const locator=kit.items.find(j=>j.type==='bench-stop')
+  assert.deepEqual(locator.dims,[10,20,8])
+  assert.equal(locator.count,2)
+  assert.equal(locator.refs.length,data.parts.length)
+  assert(kit.files[locator.file])
   const strip=kit.items.find(j=>j.type==='strip')
   assert.equal(strip.targets.length,9)
   const r=runs[0]

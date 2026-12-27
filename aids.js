@@ -6,6 +6,7 @@ import {cutFrame,panelFamilies} from './groups.js'
 import {margin} from './plates.js'
 import {capSize,lid,wallSet,uKey,fork,fitFork} from './fabrication.js'
 import {binary} from './cad.js'
+import {benchStops,stopHeight,stopPath} from './bench-stops.js'
 import {strToU8} from 'fflate'
 
 const span=(points,k)=>Math.max(...points.map(p=>p[k]))-Math.min(...points.map(p=>p[k]))
@@ -31,7 +32,8 @@ const down=(v,tick)=>Math.floor(v/tick+1e-7)*tick
 export function shopPlan(d,data,groups,plan){
  const inch=!!d.inch,mm=measure(inch),pitch=inch?25.4/16:1,lift=inch?25.4/8:4
  const list=[],skips=[],seen=new Map()
- const slotWidth=uKey(d)?fork(fitFork(d,data.parts,data.edges)).slot:0
+ const fitted=uKey(d)?fitFork(d,data.parts,data.edges):d
+ const slotWidth=uKey(d)?fork(fitted).slot:0
  const bed=[d.bed_x,d.bed_y].map(v=>v-2*margin)
  function add(spec){
   const signature=JSON.stringify([spec.type,spec.type==='strip'&&spec.wood,spec.path,spec.targets,spec.lip,spec.height,spec.feet,spec.mark,spec.fences,spec.belt,spec.centers,spec.rock?.n,spec.rock?.edge],(_,v)=>typeof v==='number'?round(v):v)
@@ -237,6 +239,16 @@ export function shopPlan(d,data,groups,plan){
   else if(refs.length)add({...bevelGauge(t),refs,uses,legend:'45° along the wall top and every cap edge. Outside to inside drop '+mm(t)+'. Print flat as supplied. Check against an independent 45° reference first.'})
  }
  if(data.parts[0]?.joints)skips.push('Irregular corners use the numbered drawings.')
+ if(groups.length&&data.parts.length){
+  const references=[]
+  for(const t of data.parts){
+   const pair=benchStops(t,wallHeight(t),fitted)
+   if(pair)references.push('T'+String(t.i+1).padStart(2,'0')+' / '+pair.map(s=>'S'+String(s.i+1).padStart(2,'0')).join(' + '))
+  }
+  if(references.length)add({type:'bench-stop',name:'Wall ring / Bench stop',path:stopPath,targets:[],height:stopHeight,
+   refs:references,count:2,uses:references.length,legend:'Print two. Square ends against the wall faces. Reuse the pair.',
+   note:'Dry fit only. Stand the taped ring top down on a flat board. Center one square end on each listed wall, away from seams and tape. Fix the soles to the board with removable tape. Mark the outline and S01. Check the ring returns to its marks without force. Remove before glue or clamping. Keep clear of cutting tools.'})
+ }
  return {list,skips,bed,inch}
 }
 
@@ -266,7 +278,7 @@ export function aidFiles(build,d,data,groups,prefix='',plan){
   const legend=spec.legend||(spec.angle?'H = shoe height '+mm(spec.height)+' · E = minimum outside edge '+mm(spec.minEdge)+' · '+spec.count+'X = one ring.'+
    (spec.feet?' At E, centered slots up to '+mm(spec.minEdge-2*(spec.stop+1))+'.':'')+belting:'')
   items.push({...spec,dims,file,legend})
-  head.push(file+'   /   '+spec.name,'Applies to '+spec.refs.join(', ')+(spec.upperRefs?.length?'\nTwo bands on '+spec.upperRefs.join(', '):''),dims.map(mm).join(' × '),spec.upperRefs?.length?'Print '+spec.count+' total. Allow the length below for each band.\n'+spec.levels.map(v=>mm(v.wall)+' / '+v.refs.join(', ')+' / '+(v.channel>1?'grooves 1 and '+v.channel:'bottom groove only'+(v.overHeight?' / independent upper support required':''))).join('\n'):spec.angle||spec.rock?'Print '+spec.count+' for a complete set.':spec.bevelGauge?'Print one flat. Use the same gauge for the walls and cap.':'Print one. Flip it lips down.',legend,spec.note,'')
+  head.push(file+'   /   '+spec.name,'Applies to '+spec.refs.join(', ')+(spec.upperRefs?.length?'\nTwo bands on '+spec.upperRefs.join(', '):''),dims.map(mm).join(' × '),spec.upperRefs?.length?'Print '+spec.count+' total. Allow the length below for each band.\n'+spec.levels.map(v=>mm(v.wall)+' / '+v.refs.join(', ')+' / '+(v.channel>1?'grooves 1 and '+v.channel:'bottom groove only'+(v.overHeight?' / independent upper support required':''))).join('\n'):spec.angle||spec.rock||spec.type==='bench-stop'?'Print '+spec.count+' for a complete set.':spec.bevelGauge?'Print one flat. Use the same gauge for the walls and cap.':'Print one. Flip it lips down.',legend,spec.note,'')
  }
  if(!items.length)head.push('No reusable jigs fit this job. Use the drawings.')
  files[prefix+'Read first.txt']=strToU8([...head,...skips].join('\n'))
