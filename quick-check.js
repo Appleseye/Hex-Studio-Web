@@ -25,6 +25,13 @@ for(const id of ['save','open','export','exportDialog','file','kit','plateNote',
  assert.ok(ids.includes(id),'Missing studio control '+id)
 
 await import('./versions.test.js')
+await import('./model-samples.test.js')
+await import('./orbit.test.js')
+await import('./editor.test.js')
+await import('./guide.test.js')
+await import('./cad.test.js')
+await import('./jig-scene.test.js')
+await import('./grid.test.js')
 await import('./print-marks.test.js')
 await import('./depth-data.test.js')
 await import('./subject-mask.test.js')

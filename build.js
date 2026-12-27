@@ -38,7 +38,10 @@ if(!studioOnly)cpSync(stepPath,'dist/replicad_single.wasm')
 await build({entryPoints:['step.js'],outdir:'dist',format:'esm',bundle:true,minify:true,external:['node:*']})
 const bench=await build({entryPoints:['inspect.js'],bundle:true,format:'esm',write:false,minify:true})
 const define={JIG_SOURCE:JSON.stringify('/*\n'+readFileSync('node_modules/three/LICENSE','utf8')+'\n*/\n'+bench.outputFiles[0].text)}
-await build({define,entryPoints:['app.js','worker.js'],outdir:'dist',format:'esm',bundle:true,minify:true,external:['node:*','./step.js']})
+// The jig bench contains another copy of Three. Only embed it in offline
+// workers. Hosted exports fetch this module when they include a jig viewer.
+writeFileSync('dist/jig-viewer.js','export default '+define.JIG_SOURCE)
+await build({define:{JIG_URL:JSON.stringify('./jig-viewer.js')},entryPoints:['app.js','worker.js'],outdir:'dist',format:'esm',bundle:true,minify:true,external:['node:*','./step.js','./jig-viewer.js']})
 // Static hosting caches each URL independently, including dynamic imports.
 function publish(file){
  const step=file==='replicad_single.wasm'
@@ -59,14 +62,15 @@ function versionDependency(entry,file){
 versionDependency('step.js','replicad_single.wasm')
 versionDependency('worker.js','manifold.wasm')
 versionDependency('worker.js','./step.js')
+versionDependency('worker.js','./jig-viewer.js')
 versionDependency('app.js','./worker.js')
 versionDependency('app.js','./depth-worker.js')
 versionDependency('style.css','display.woff2')
 const template=readFileSync('studio.html','utf8')
-const label='V6.5 · 09d'
+const label=template.match(/<span class="version">(V[0-9.]+)<\/span>/)[1]
 function localReview(html,version){
- return html.replace('<title>Hex Studio · V6.5</title>','<title>Local review '+version+' · Hex Studio</title>')
-  .replace('<span class="version">V6.5</span>','<span class="localReview">Local review<b>'+version+'</b></span>')
+ return html.replace('<title>Hex Studio · '+label+'</title>','<title>Local review '+version+' · Hex Studio</title>')
+  .replace('<span class="version">'+label+'</span>','<span class="localReview">Local review<b>'+version+'</b></span>')
 }
 let html=template
 for(const file of ['style.css','app.js']){
@@ -95,19 +99,19 @@ if(review&&process.argv.includes('--local')&&process.env.HEX_REVIEW_DESIGN){
 // Keep one stable file URL for Chrome's local draft and history. Never ship it in dist.
 {
  const offline=process.argv.indexOf('--offline')
- let path=offline===-1?null:process.argv[offline+1]||'../V6/Hex Studio V6.html',version
+ let path=offline===-1?null:process.argv[offline+1]||'../'+label+'/Hex Studio '+label+'.html',version
  if(review){
-  const dir=process.env.HEX_REVIEW_DIR||'../V6/Local reviews'
+  const dir=process.env.HEX_REVIEW_DIR||'../'+label+'/Local reviews'
   mkdirSync(dir,{recursive:true})
   const revision=process.argv.find(arg=>arg.startsWith('--revision='))
   if(revision){
    if(!process.argv.includes('--local')||!/^--revision=\d{2,3}[a-z]?$/.test(revision))throw Error('Expected a local review number such as 07 or 04a.')
-   version='V6.5 - '+revision.split('=')[1]
+   version=label+' - '+revision.split('=')[1]
    path=dir+'/Hex Studio - Local review '+version+'.html'
   }else{
    let n=0
    do{
-    version=process.argv.includes('--local')?'V6.5 - '+String(++n).padStart(2,'0'):'V6.'+String(++n).padStart(3,'0')
+    version=label+' - '+String(++n).padStart(2,'0')
     path=dir+'/Hex Studio - Local review '+version+'.html'
    }while(existsSync(path))
   }
@@ -117,38 +121,41 @@ if(review&&process.argv.includes('--local')&&process.env.HEX_REVIEW_DESIGN){
  const decode='const decodeWasm=s=>{if(Uint8Array.fromBase64)return Uint8Array.fromBase64(s);const v=atob(s),a=new Uint8Array(v.length);for(let i=0;i<a.length;i++)a[i]=v.charCodeAt(i);return a};'
  const inline=await build({define,entryPoints:['worker.js'],format:'esm',bundle:true,minify:true,external:['node:*'],write:false})
  const worker='globalThis.embeddedWasm='+embed('manifold.wasm')+';'+inline.outputFiles[0].text.replaceAll('import.meta.url','self.location.href')
- // Keep the stable Chrome URL for drafts. The local copy reads its CNC engine
- // only for the first STEP export. Portable HTML files still embed everything.
- const portable=!!path
- // Chrome file URLs cannot fetch adjacent weights. Load the two classic
- // scripts only when requested, or embed them for single-file copies.
- // Use the same self-contained classic blob as the offline geometry worker.
- // file:// origins cannot rely on module loading or a relative import base.
- const depth={worker:depthWorker.replaceAll('import.meta.url','self.location.href'),...depthFiles}
- mkdirSync('local',{recursive:true})
- if(portable)depth.embedded={wasm:depthRuntime.toString('base64'),model:depthModel.toString('base64')}
- else for(const [key,bytes] of [['model',depthModel],['wasm',depthRuntime]]){
-  const dest='local/'+depthFiles[key],prefix='document.currentScript.bytes="'
-  if(statSync(dest,{throwIfNoEntry:false})?.size!==prefix.length+4*Math.ceil(bytes.length/3)+2)
-   writeFileSync(dest,prefix+bytes.toString('base64')+'";')
- }
- const step=portable?'globalThis.stepWasm=()=>decodeWasm("'+readFileSync(stepPath,'base64')+'");':'globalThis.localCAD=decodeWasm;'
- const page=template
-  .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+readFileSync('site/style.css','utf8').replace('display.woff2',data('display.woff2','font/woff2'))+'</style>')
-  .replaceAll('mark.svg',data('mark.svg','image/svg+xml'))
-  .replace('<script type="module" src="app.js"></script>',()=>exampleData+'<script type="module">'+
-   decode+'globalThis.hexDepth='+JSON.stringify(depth).replaceAll('<','\\u003c')+';globalThis.hexDepth.decode=decodeWasm;'+
-   (portable?'':'globalThis.localStepFile='+JSON.stringify(stepFile)+';')+
-   'globalThis.offlineWorker=URL.createObjectURL(new Blob(['+JSON.stringify(decode+step+worker).replaceAll("<","\\u003c")+'],{type:"text/javascript"}));globalThis.thumbs='+JSON.stringify(Object.fromEntries(['Vortex','Caldera','Drift'].map(n=>[n,data(n.toLowerCase()+'.jpg','image/jpeg')])))+';globalThis.credits="'+data('licenses.txt','text/plain')+'";'+readFileSync('dist/app.js','utf8')+'</script>')
- const prefix='globalThis.localStepData="'
- if(!portable&&statSync('local/'+stepFile,{throwIfNoEntry:false})?.size!==prefix.length+4*Math.ceil(statSync(stepPath).size/3)+2){
-  writeFileSync('local/'+stepFile,prefix+readFileSync(stepPath,'base64')+'";')
- }
- writeFileSync('local/index.html',localReview(page,version||label))
- // Classic scripts can load from disk. Only redirect once the local copy exists.
+ // Portable exports may include large engines and example designs.
+ // Keep them separate from the stable Chrome URL that stores local drafts.
+ writeStudio(false)
+ if(path)writeStudio(true)
+ // Only redirect once the local copy exists.
  writeFileSync('local/open.js','location.replace(new URL("index.html",document.currentScript.src).href+location.search+location.hash)\n')
- if(path){
-  writeFileSync(path,review?localReview(page,version):page,review?{flag:'wx'}:{})
-  console.log(path)
+ function writeStudio(portable){
+  // Chrome file URLs cannot fetch adjacent weights. Load the two classic
+  // scripts only when requested, or embed them for single-file copies.
+  // Use the same self-contained classic blob as the offline geometry worker.
+  // file:// origins cannot rely on module loading or a relative import base.
+  const depth={worker:depthWorker.replaceAll('import.meta.url','self.location.href'),...depthFiles}
+  mkdirSync('local',{recursive:true})
+  if(portable)depth.embedded={wasm:depthRuntime.toString('base64'),model:depthModel.toString('base64')}
+  else for(const [key,bytes] of [['model',depthModel],['wasm',depthRuntime]]){
+   const dest='local/'+depthFiles[key],prefix='document.currentScript.bytes="'
+   if(statSync(dest,{throwIfNoEntry:false})?.size!==prefix.length+4*Math.ceil(bytes.length/3)+2)
+    writeFileSync(dest,prefix+bytes.toString('base64')+'";')
+  }
+  const step=portable?'globalThis.stepWasm=()=>decodeWasm("'+readFileSync(stepPath,'base64')+'");':'globalThis.localCAD=decodeWasm;'
+  const page=template
+   .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+readFileSync('site/style.css','utf8').replace('display.woff2',data('display.woff2','font/woff2'))+'</style>')
+   .replaceAll('mark.svg',data('mark.svg','image/svg+xml'))
+   .replace('<script type="module" src="app.js"></script>',()=>(portable?exampleData:'')+'<script type="module">'+
+    decode+'globalThis.hexDepth='+JSON.stringify(depth).replaceAll('<','\\u003c')+';globalThis.hexDepth.decode=decodeWasm;'+
+    (portable?'':'globalThis.localStepFile='+JSON.stringify(stepFile)+';')+
+    'globalThis.offlineWorker=URL.createObjectURL(new Blob(['+JSON.stringify(decode+step+worker).replaceAll("<","\\u003c")+'],{type:"text/javascript"}));globalThis.thumbs='+JSON.stringify(Object.fromEntries(['Vortex','Caldera','Drift'].map(n=>[n,data(n.toLowerCase()+'.jpg','image/jpeg')])))+';globalThis.credits="'+data('licenses.txt','text/plain')+'";'+readFileSync('dist/app.js','utf8')+'</script>')
+  const prefix='globalThis.localStepData="'
+  if(!portable&&statSync('local/'+stepFile,{throwIfNoEntry:false})?.size!==prefix.length+4*Math.ceil(statSync(stepPath).size/3)+2){
+   writeFileSync('local/'+stepFile,prefix+readFileSync(stepPath,'base64')+'";')
+  }
+  if(portable){
+   mkdirSync(dirname(path),{recursive:true})
+   writeFileSync(path,review?localReview(page,version):page,review?{flag:'wx'}:{})
+   console.log(path)
+  }else writeFileSync('local/index.html',localReview(page,label))
  }
 }

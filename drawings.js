@@ -16,20 +16,30 @@ const lines=edges=>edges.map(([a,b])=>'M'+a+'L'+b).join('')
 // Cancel interior triangle edges on each horizontal face. Coordinates
 // remain in assembled model space, with Z up and the underside at Z=0.
 export function views({vertProperties:p,triVerts:idx,numProp},baseZ=0,markZ=baseZ+.6,face){
- const v=Array.from({length:p.length/numProp},(_,i)=>Array.from(p.slice(i*numProp,i*numProp+3)))
- const bounds=[0,1,2].map(k=>span(v.map(a=>a[k])))
+ if(!Number.isInteger(numProp)||numProp<3||p.length%numProp)throw Error('Invalid drawing mesh stride')
+ // Dense relief meshes can exceed the argument limit of Math.min(...v).
+ // Collect their extents while reading XYZ, without copying other properties.
+ const v=[],bounds=[[Infinity,-Infinity],[Infinity,-Infinity],[Infinity,-Infinity]]
+ for(let i=0;i<p.length;i+=numProp){
+  v.push([p[i],p[i+1],p[i+2]])
+  for(let k=0;k<3;k++){
+   bounds[k][0]=Math.min(bounds[k][0],p[i+k])
+   bounds[k][1]=Math.max(bounds[k][1],p[i+k])
+  }
+ }
  const zMax=bounds[2][1],section=[],planes=new Map()
  const cut=(bounds[1][0]+bounds[1][1])/2
  for(let i=0;i<idx.length;i+=3){
-  const ids=idx.slice(i,i+3),pts=Array.from(ids,j=>v[j]),hits=[]
+  const a=v[idx[i]],b=v[idx[i+1]],c=v[idx[i+2]]
   // Level patches of a sculpted roof are neither a boundary nor visible
   // from below. Keep only downward horizontal facets on those parts.
-  const [a,b,c]=pts
   const flat=b[2]===a[2]&&c[2]===a[2]&&(!face||(b[0]-a[0])*(c[1]-a[1])<(b[1]-a[1])*(c[0]-a[0]))
+  if(!flat&&(a[1]>cut)===(b[1]>cut)&&(a[1]>cut)===(c[1]>cut))continue
+  const hits=[]
   for(let j=0;j<3;j++){
-   const k=(j+1)%3,a=pts[j],b=pts[k]
+   const u=idx[i+j],w=idx[i+(j+1)%3],a=v[u],b=v[w]
    if(flat){
-    const id=Math.min(ids[j],ids[k])+':'+Math.max(ids[j],ids[k])
+    const id=Math.min(u,w)+':'+Math.max(u,w)
     if(!planes.delete(id))planes.set(id,[a,b])
    }
    if((a[1]>cut)!==(b[1]>cut)){

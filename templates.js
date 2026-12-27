@@ -21,8 +21,10 @@ const shape=(p,c=ink)=>'<polygon points="'+p.map(([x,y])=>[round(x),round(y)].jo
 
 // Outside face up, cap edge up. A wall's flat template and saw setup
 // must both match before two instances can share a pattern.
-export function patternsFor(d,{parts,edges,list},inch=false){
- d=fitFork(d,parts,edges)
+export function patternsFor(d,{parts,edges,list,joint},inch=false){
+ // Standalone templates may receive the original design before the
+ // worker has applied the selected size for an automatic solid-stock key.
+ d=fitFork(d.method==='cnc'&&joint?.id?{...d,resolvedKey:joint.id}:d,parts,edges)
  const groups=new Map()
  function add(id,kind,stock,outline,note,detail=[],setup=[],view={}){
   const signature=JSON.stringify([kind,stock,outline,detail,setup],(_,v)=>typeof v==='number'?round(v):v)
@@ -66,7 +68,7 @@ export function patternsFor(d,{parts,edges,list},inch=false){
     add('C'+id,'Cap',p.h,p.path.map(rotate),lid(d)==='miter'?'Outside up / 45 deg all around / keep outside long':p.face?'Outside up / green shows bevel limit':'Outside up / '+lid(d)+' / square edges',p.face?[p.face.map(rotate)]:[],[],{back:p.bottom?.map(rotate),bevel:p.bevel})
    }else if(p.name==='base'){
     const flip=poly=>poly.map(rotate).map(([x,y])=>[x,-y])
-    add('B'+id,'Base',p.h,flip(p.path),'Underside up / green pockets '+stockSize(keyDepth(d),inch)+' deep',p.pockets.map(q=>flip(samplePath(q.path))))
+    add('B'+id,'Base',p.h,flip(p.path),'Underside up / '+(p.pockets.length?'green pockets '+stockSize(keyDepth(d),inch)+' deep':'no pockets'),p.pockets.map(q=>flip(samplePath(q.path))))
    }else{
     add('P'+id+'-'+(p.pockets[0].seat.side+1),'Backing block',blockDepth(d.thickness),rect(backing.width,backing.height),stockSize(backing.width,inch)+' across rim / bond flush inside before cutting pocket')
    }

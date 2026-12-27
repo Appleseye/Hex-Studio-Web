@@ -25,6 +25,12 @@ const fresh=create()
 assert.deepEqual(fresh.load({}),doc)
 assert.deepEqual(fresh.context,b)
 assert.deepEqual(fresh.previousLayout('voronoi'),{doc,...a})
+// An explicit save restores this tab's draft even when another tab wrote
+// to the shared slot after our last autosave.
+first.save(doc,2,true,a)
+fresh.save(doc,2,true,b)
+first.save(doc,2,true,a)
+assert.equal(JSON.parse(db.get('hexstudio:design:v6')).project,a.project)
 // A Review 08 field can still be in the old shared Voronoi slot. Saving
 // a regular draft first must not replace the other layout or its history.
 const legacy=studyModel(studyField(1),355.6,true).doc
@@ -47,6 +53,8 @@ assert.deepEqual(resolve(restored).parts.map(t=>t.points),resolve(doc).parts.map
 assert.equal(nextEntry([saved],snapshot({doc:restored,...a}),false,101).changed,false)
 assert.equal(matchingVersion([saved],{...one,design:Object.fromEntries(Object.entries(one.design).reverse())}),saved)
 assert.equal(matchingVersion([saved],{...one,surface:'Matte'}),undefined)
+assert.equal(matchingVersion([{design:{}},saved],one),saved)
+assert.equal(matchingVersion([saved],{...one,design:{...one.design,tiles:[...one.design.tiles].reverse()}}),undefined)
 const two=nextEntry([saved],snapshot({doc:{...doc,name:'Study 2'},...a}),false,102).entry
 assert.equal(two.version,2)
 const edited={...one,surface:'Smooth PEI'}
@@ -72,5 +80,19 @@ assert.equal(one.design.tiles[0].height,53)
  const draft=snapshot({doc:mosaic,...a}),entry=nextEntry([],{...draft,preview},false,123).entry
  assert.equal(matchingVersion([entry],draft),entry)
  assert.equal(entry.design.preview,undefined)
+ const changed={...mosaic,image:{...mosaic.image,pixels:encodePixels(Uint8Array.of(0,255,0,254))}}
+ assert.equal(matchingVersion([entry],snapshot({doc:changed,...a})),undefined)
+ // Existing large kit counters carry forward without a second localStorage
+ // copy of the complete design. A one-pixel change still advances the ZIP.
+ const kit=(design=mosaic,options={})=>create().revision(design,'Mosaic',options)
+ const {key}=kit()
+ db.set(key,JSON.stringify({snapshot:'kit-11/'+JSON.stringify(mosaic)+'mm',version:7}))
+ const repeated=kit()
+ assert.equal(repeated.file,'Mosaic-v007.zip')
+ create().complete(repeated)
+ assert.ok(db.get(key).length<128)
+ assert.equal(kit().record.version,7)
+ assert.equal(kit(changed).record.version,8)
+ assert.equal(kit(mosaic,{inch:true}).record.version,8)
 }
 console.log('Local project IDs, draft migration, snapshots, numbered saves, shape restoration and recovery passed')

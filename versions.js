@@ -10,33 +10,74 @@ export function snapshot({doc,project,surface}){
  const design=JSON.parse(JSON.stringify(savedDesign(clean)))
  return {project,design,surface}
 }
-function sorted(_key,v){
- if(v&&typeof v==='object'&&!Array.isArray(v))
-  return Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]]))
- return v
+// Archive entries and snapshots are plain JSON. Compare in place so one
+// changed tile doesn't require sorting and serializing every map and cell.
+function sameJSON(a,b){
+ if(a===b)return true
+ if(!a||!b||typeof a!=='object'||typeof b!=='object')return false
+ if(Array.isArray(a)){
+  if(!Array.isArray(b)||a.length!==b.length)return false
+  for(let i=0;i<a.length;i++)if(!sameJSON(a[i],b[i]))return false
+  return true
+ }
+ if(Array.isArray(b))return false
+ const keys=Object.keys(a)
+ if(keys.length!==Object.keys(b).length)return false
+ for(const k of keys)if(!Object.hasOwn(b,k)||!sameJSON(a[k],b[k]))return false
+ return true
 }
-export const signature=({design,surface})=>JSON.stringify([design,surface],sorted)
 export function matchingVersion(entries,current){
- let key
- // Avoid sorting tens of thousands of tile records just to rule out an
- // obviously different version. Preserve exact equality for candidates.
  return entries.find(e=>{
-  if(e.surface!==current.surface)return false
+  if(e.surface!==current.surface||!Array.isArray(e.design?.tiles))return false
   for(const name of ['name','layout','pattern','width','minimum','maximum','palette','method','curvature']){
    if(e.design[name]!==current.design[name])return false
   }
   if(e.design.tiles.length!==current.design.tiles.length)return false
-  return signature(e)===(key??=signature(current))
+  return sameJSON(e.design,current.design)
  })
 }
 export function nextEntry(entries,current,recovery,time){
  const match=matchingVersion(entries,current)
- if(match&&(match.version||recovery))return {entry:match,changed:false}
  const last=entries.reduce((n,e)=>Math.max(n,e.version),0)
+ return planEntry(match,last,current,recovery,time)
+}
+function planEntry(match,last,current,recovery,time){
+ if(match&&(match.version||recovery))return {entry:match,changed:false}
  // A recovered edit only becomes numbered if the maker explicitly saves it.
  const entry={...current,time,version:recovery?0:last+1}
  if(match)entry.id=match.id
  return {entry,changed:true}
+}
+
+// A single saved photo can be several MiB. Stream older entries through
+// the existing project index rather than retaining every raster in memory.
+// The callback runs in the same transaction as the cursor, so a concurrent
+// save cannot claim the same version number.
+const newest=(a,b)=>b.time-a.time||b.id-a.id
+const pageSize=6
+function scan(store,project,current,listing,done){
+ const request=store.index('byProject').openCursor(project,'prev')
+ const entries=[]
+ let latest,match
+ request.onsuccess=()=>{
+  const cursor=request.result
+  if(!cursor){
+   if(listing)entries.sort(newest)
+   done({entries,latest,match})
+   return
+  }
+  const row=cursor.value
+  if(!latest||row.version>latest.version)latest={version:row.version,name:row.design?.name}
+  if(current&&!match&&matchingVersion([row],current))match=row
+  if(listing)entries.push({id:row.id,time:row.time,version:row.version})
+  cursor.continue()
+ }
+}
+function pageRequests(store,entries){
+ return entries.slice(0,pageSize).map(({id})=>store.get(id))
+}
+function pageResult(requests,entries){
+ return {entries:requests.map(r=>r.result).filter(Boolean),remaining:entries.slice(pageSize)}
 }
 
 // Keep the small project index separate. Viewing the current design never
@@ -67,14 +108,28 @@ export function versionArchive(){
   }).catch(error=>{connection=null;throw error})
   return connection
  }
- async function read(project){
+ async function read(project,current){
   const db=await open()
   return new Promise((resolve,reject)=>{
    const tx=db.transaction(['entries','projects'])
    const projects=tx.objectStore('projects').getAll()
-   const rows=tx.objectStore('entries').index('byProject').getAll(project)
+   const store=tx.objectStore('entries')
+   let rows,page
+   scan(store,project,current,true,summary=>{
+    rows=summary
+    page=pageRequests(store,rows.entries)
+   })
    tx.oncomplete=()=>resolve({projects:projects.result.sort((a,b)=>b.time-a.time),
-    entries:rows.result.sort((a,b)=>b.time-a.time||b.id-a.id)})
+    match:rows.match,numbered:!!rows.latest?.version,...pageResult(page,rows.entries)})
+   tx.onabort=()=>reject(tx.error)
+  })
+ }
+ async function older(entries){
+  const db=await open()
+  return new Promise((resolve,reject)=>{
+   const tx=db.transaction('entries')
+   const page=pageRequests(tx.objectStore('entries'),entries)
+   tx.oncomplete=()=>resolve(pageResult(page,entries))
    tx.onabort=()=>reject(tx.error)
   })
  }
@@ -84,21 +139,19 @@ export function versionArchive(){
    // Concurrent tabs allocate the next number inside one write transaction.
    const tx=db.transaction(['entries','projects'],'readwrite')
    const rows=tx.objectStore('entries')
-   const read=rows.index('byProject').getAll(current.project)
    let result
-   read.onsuccess=()=>{
-    result=nextEntry(read.result,current,recovery,Date.now())
+   scan(rows,current.project,current,false,({match,latest})=>{
+    result=planEntry(match,latest?.version||0,current,recovery,Date.now())
     if(!result.changed)return
     const {entry}=result
     rows.put(entry)
-    const latest=read.result.reduce((a,b)=>!a||b.version>a.version?b:a,null)
-    const title=recovery&&latest?.version?latest.design.name:entry.design.name
+    const title=recovery&&latest?.version?latest.name:entry.design.name
     tx.objectStore('projects').put({project:entry.project,name:title,time:entry.time,
      count:entry.version||latest?.version||0})
-   }
+   })
    tx.oncomplete=()=>resolve(result)
    tx.onabort=()=>reject(tx.error)
   })
  }
- return {read,save}
+ return {read,older,save}
 }

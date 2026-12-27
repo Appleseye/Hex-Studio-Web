@@ -35,7 +35,16 @@ const poly=(p,c,stroke=ink,w=1.1)=>'<polygon points="'+p.map(xy).join(' ')+'" fi
 const move=(p,x,y)=>p.map(([u,v])=>[u+x,v+y])
 const scale=(pts,k)=>pts.map(([x,y])=>[x*k,y*k])
 const batch=(a,n)=>Array.from({length:Math.ceil(a.length/n)},(_,k)=>a.slice(k*n,k*n+n))
-const bounds=pts=>[0,1].map(i=>{const a=pts.map(p=>p[i]);return [Math.min(...a),Math.max(...a)]})
+// A dense plate can contain thousands of sampled key outlines. Measure
+// the points directly instead of passing an entire axis as arguments.
+function bounds(pts){
+ let l=Infinity,r=-Infinity,b=Infinity,u=-Infinity
+ for(const [x,y] of pts){
+  l=Math.min(l,x);r=Math.max(r,x)
+  b=Math.min(b,y);u=Math.max(u,y)
+ }
+ return [[l,r],[b,u]]
+}
 function fit(points,cx,cy,w,h){
  const [[l,r],[b,u]]=bounds(points),k=Math.min(w/Math.max(.001,r-l),h/Math.max(.001,u-b))
  const f=([x,y])=>[cx+(x-(l+r)/2)*k,cy+(y-(u+b)/2)*k]
@@ -819,7 +828,7 @@ function placement(d,parts,seams,step,all=parts){
  if(parts[0].tabs)return mapArt(d,parts,seams,step,[333,399,545,407])+line([625,195],[625,610])+
   label(658,204,'Lower in this order',20,navy,true)+step.added.map((i,j)=>{
    const t=all[i],y=251+42*j
-   return mono(658,y,pad(t.install),15,grey)+label(701,y,tileID(i),19,accent,true)+label(776,y,size(d,+t.h.toFixed(2))+' tall',16,grey,false,170)
+   return mono(658,y,pad(t.install),15,grey)+label(701,y,tileID(i),19,accent,true)+label(776,y,size(d,t.h)+' tall',16,grey,false,170)
   }).join('')+label(658,523,'Finished face up',18,navy,true)+
   label(658,551,'Amber tiles go in now.',15,grey)+label(658,575,'Pale tan tiles stay in place.',15,grey)+
   label(658,599,'Lift in reverse order to disassemble.',15,grey)
@@ -1538,13 +1547,14 @@ function printHandoff(d,{parts,edges,filament},{bins},add){
  // still has a unique position and number here, even on tiny parts.
  const wide=handLabel||bins.some(b=>b.items.filter(p=>p.id).length>24)
  const perPage=wide?2:4,span=wide?344:190
+ const keyOutline=loose?samplePath(butterfly(keyScale(d),.05)):null
  const pages=batch(bins,perPage)
  pages.forEach((group,n)=>{
   let art=''
   for(const [j,bin] of group.entries()){
    const i=n*perPage+j,x=45+j%2*467,y=191+Math.floor(j/2)*229
    const poses=bin.items.map(({id,c,s,x,y})=>{
-    const outline=id?plateOutline(parts[id-1]):samplePath(butterfly(keyScale(d),.05))
+    const outline=id?plateOutline(parts[id-1]):keyOutline
     return {id,center:[x,-y],p: outline.map(([a,b])=>[x+c*a-s*b,-(y+s*a+c*b)])}
    })
    const [[l,r],[b,u]]=bounds(poses.flatMap(q=>q.p))

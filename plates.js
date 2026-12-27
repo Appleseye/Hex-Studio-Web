@@ -11,13 +11,18 @@ const pad=gap/2
 const round=n=>Math.round(n*1e6)/1e6
 function pose(points,angle,W=Infinity,H=Infinity){
  const c=Math.cos(angle),s=Math.sin(angle)
- const poly=points.map(([x,y])=>[x*c-y*s,x*s+y*c])
- const left=Math.min(...poly.map(p=>p[0])),bottom=Math.min(...poly.map(p=>p[1]))
- const width=Math.max(...poly.map(p=>p[0]))-left,height=Math.max(...poly.map(p=>p[1]))-bottom
- if(width+gap>W+1e-6||height+gap>H+1e-6)return null
+ // Reject out-of-bounds rotations before allocating any strip data.
+ let left=Infinity,bottom=Infinity,right=-Infinity,top=-Infinity
+ for(const [x,y] of points){
+  const u=x*c-y*s,v=x*s+y*c
+  left=Math.min(left,u);bottom=Math.min(bottom,v)
+  right=Math.max(right,u);top=Math.max(top,v)
+  if(right-left+gap>W+1e-6||top-bottom+gap>H+1e-6)return null
+ }
+ const width=right-left,height=top-bottom
  const offsetX=pad-left,offsetY=pad-bottom
- const shape=poly.map(([x,y])=>[x+offsetX,y+offsetY])
- const rows=Math.ceil(round(height+gap))
+ const shape=points.map(([x,y])=>[x*c-y*s+offsetX,x*s+y*c+offsetY])
+ const rows=Math.min(Math.ceil(H),Math.ceil(round(height+gap)))
  const loX=new Float64Array(rows).fill(Infinity),hiX=new Float64Array(rows).fill(-Infinity)
  // Only visit strips intersecting this edge, including both ends.
  for(let i=0;i<shape.length;i++){
@@ -34,6 +39,20 @@ function pose(points,angle,W=Infinity,H=Infinity){
  }
  return {c,s,width,height,offsetX,offsetY,rows,loX,hiX}
 }
+// If the usual rotations miss a narrow diagonal fit, its limiting angle
+// must put two vertices on opposite bed edges. Test those angles exactly.
+function* contactAngles(points,W,H){
+ for(let i=1;i<points.length;i++)for(let j=0;j<i;j++){
+  const x=points[i][0]-points[j][0],y=points[i][1]-points[j][1]
+  const length=Math.hypot(x,y),direction=Math.atan2(y,x)
+  // Quarter turns below also test the other axis and both signs.
+  for(const span of W===H?[W-gap]:[W-gap,H-gap])if(length>=span){
+   const offset=Math.acos(span/length)
+   yield offset-direction
+   yield -offset-direction
+  }
+ }
+}
 function poses(points,W,H){
  // No rotation can fit an outline longer than the bed diagonal.
  const diagonal=Math.hypot(W-gap,H-gap)+1e-6
@@ -45,7 +64,13 @@ function poses(points,W,H){
  const options=[],seen=new Set()
  // Try the original pose and an edge-aligned one first. For oversized
  // shapes try diagonal orientations as well.
- for(const a of [0,edge,...Array.from({length:17},(_,i)=>(i+1)*Math.PI/36)]){
+ function* angles(){
+  yield 0
+  yield edge
+  for(let i=1;i<=17;i++)yield i*Math.PI/36
+  yield* contactAngles(points,W,H)
+ }
+ for(const a of angles()){
   if(options.length&&a!==edge)break
   for(let i=0;i<4;i++){
    const p=pose(points,a+i*Math.PI/2,W,H)
@@ -65,7 +90,7 @@ function place(bin,item,W,H,grid){
  for(const p of item.options){
   const maxX=W-p.width-gap
   const stride=grid&&item.id?p.rows:1
-  for(let y=0;y+p.rows<=H&&(!best||y+p.height<=best.top+1e-6);y+=stride){
+  for(let y=0;y+p.height+gap<=H+1e-6&&(!best||y+p.height<=best.top+1e-6);y+=stride){
    let x=0
    // Jump over each conflicting interval. Later jumps can intersect
    // earlier rows, so confirm the entire silhouette at the final X.
@@ -113,7 +138,8 @@ function placeDense(bin,item,W,H){
  let best,limit=W+1e-6
  for(const p of item.options){
   const width=p.width+gap
-  for(let y=0;y+p.rows<=H;y++){
+  const last=Math.min(right.length-p.rows,Math.floor(H-p.height-gap+1e-6))
+  for(let y=0;y<=last;y++){
    let x=0
    const bound=limit-width
    if(bound<0)break
@@ -137,7 +163,9 @@ function placeDense(bin,item,W,H){
  return commit(bin,item,x,y,p)
 }
 export function platePlan(d,{parts,edges,joint}){
- const W=Math.floor(d.bed_x-2*margin+gap),H=Math.floor(d.bed_y-2*margin+gap)
+ // Only the strip index is integral. The last strip can be partly usable
+ // when the printer dimensions have been entered in inches.
+ const W=d.bed_x-2*margin+gap,H=d.bed_y-2*margin+gap
  const dense=parts.length>64
  const cache=new Map(),tiles=parts.map(t=>{
   const points=plateOutline(t)
@@ -162,7 +190,7 @@ export function platePlan(d,{parts,edges,joint}){
    while(i<bins.length&&!tryPlace(bins[i],item,W,H,grid))i++
    if(!item.id)keyStart=i
    if(i===bins.length){
-    const bin={rows:dense?new Float64Array(H):[],items:[],height:0,minX:0}
+    const bin={rows:dense?new Float64Array(Math.ceil(H)):[],items:[],height:0,minX:0}
     if(!tryPlace(bin,item,W,H,grid))throw Error('Cannot fit a part on this bed.')
     bins.push(bin)
    }

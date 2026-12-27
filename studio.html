@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hex Studio · V6.5</title><link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hex Studio · V7</title><link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg"></head>
 <body>
 <header>
- <div class="brand"><img src="mark.svg" width="36" alt="">Hex Studio <span class="version">V6.5</span></div>
+ <div class="brand"><img src="mark.svg" width="36" alt="">Hex Studio <span class="version">V7</span></div>
  <div class="history"><button id="undo" title="Undo (Ctrl Z)" aria-label="Undo"><i data-lucide="undo-2"></i></button><button id="redo" title="Redo (Ctrl Shift Z)" aria-label="Redo"><i data-lucide="redo-2"></i></button></div>
  <div class="spacer"></div>
  <button id="help" title="Quick guide (F1)" aria-label="Quick guide" aria-haspopup="dialog" aria-controls="modal"><i data-lucide="circle-help"></i></button>
@@ -58,7 +58,7 @@
     <button id="expand" title="Full screen" aria-label="Full screen" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/></svg></button>
    </div>
    <div class="bottom">
-    <div class="glass views" id="views">
+    <div class="glass views" id="views" role="group" aria-label="Camera views">
      <button id="fit" title="Fit to view (F)" aria-label="Fit to view"><i data-lucide="scan"></i>Fit</button>
      <button id="resetView">Reset angle</button>
      <button data-view="Angle" class="active">Angle</button><button data-view="Top">Top</button><button data-view="Front">Front</button><button data-view="Base" title="Inspect pockets and recessed tile numbers">Underside</button>
@@ -79,7 +79,7 @@
    <div id="tip" hidden></div>
   </div>
   <div class="tray">
-   <button id="browse" aria-haspopup="dialog"><strong>Browse layouts</strong><span id="activeLayout"></span><i data-lucide="chevron-down"></i></button>
+   <button id="browse" aria-haspopup="dialog" aria-controls="library"><strong>Browse layouts</strong><span id="activeLayout"></span><i data-lucide="chevron-down"></i></button>
    <div class="trayTitle">Studies</div>
    <div id="studies"></div>
    <button id="new"><i data-lucide="plus"></i>Blank</button>
@@ -92,7 +92,7 @@
      <div id="units" role="group" aria-label="Measurement units"><button id="metric" title="Millimeters">mm</button><button id="imperial" title="Inches">in</button></div>
    </div>
   </div>
-  <div class="tabs">
+  <div class="tabs" role="group" aria-label="Design settings">
    <button class="active" id="shape" aria-controls="shapePanel" aria-pressed="true">Shape</button>
    <button id="finish" aria-controls="finishPanel" aria-pressed="false">Finish</button>
    <button id="build" aria-controls="buildBox" aria-pressed="false">Build</button>
@@ -221,12 +221,12 @@
      <label class="toggle" id="refineRow">Refine relief<input type="checkbox" id="refinePhoto" aria-describedby="refineHint"></label>
      <small id="refineHint">Soften spikes on curved faces.</small>
      <div class="photoTools">
-      <button id="editSubject" aria-haspopup="dialog">Isolate subject</button>
-      <button id="sculptPhoto" aria-haspopup="dialog">Sculpt depth</button>
+      <button id="editSubject" aria-haspopup="dialog" aria-controls="photoEditor">Isolate subject</button>
+      <button id="sculptPhoto" aria-haspopup="dialog" aria-controls="photoEditor">Sculpt depth</button>
      </div>
      <div id="subjectFields" hidden>
       <div id="subjectSliders"></div>
-      <button id="trimSubject" aria-haspopup="dialog">Trim to subject…</button>
+      <button id="trimSubject" aria-haspopup="dialog" aria-controls="trimDialog">Trim to subject…</button>
      </div>
      <label class="toggle">Invert heights<input type="checkbox" id="invertHeights"></label>
      <div id="contrastField"></div>
@@ -363,7 +363,7 @@
        <div id="aidBox" hidden>
         <label class="toggle">Include printable jigs<input type="checkbox" id="aids" autocomplete="off"></label>
         <small>Preview corner shoes, marking jigs and miter checks. Test on scrap with light hand tension. Rockers are for dry fitting only.</small>
-        <button id="seeJigs">Inspect jigs in 3D</button>
+        <button id="seeJigs" aria-haspopup="dialog" aria-controls="bench">Inspect jigs in 3D</button>
        </div>
        <label class="toggle"><span id="referenceLabel">Include extra reference files</span><input type="checkbox" id="references" autocomplete="off"></label>
        <details id="fileHelp">
@@ -548,8 +548,8 @@
    <button type="button" id="refineDepth" hidden title="Runs a larger depth estimate on this device">Refine full photo depth</button>
    <button type="button" id="focusDepth" hidden>Estimate depth for this crop</button>
    <div class="photoTools">
-    <button id="importSubject" aria-haspopup="dialog">Isolate subject</button>
-    <button id="importSculpt" aria-haspopup="dialog">Sculpt depth</button>
+    <button id="importSubject" aria-haspopup="dialog" aria-controls="photoEditor">Isolate subject</button>
+    <button id="importSculpt" aria-haspopup="dialog" aria-controls="photoEditor">Sculpt depth</button>
    </div>
    <label for="imageLayout">Layout</label><select id="imageLayout"></select>
    <div id="imageSurfaceRow" class="imagePair"><label for="imageSurface">Tile surface</label><select id="imageSurface"><option value="flat">Flat</option><option value="sculpted" selected>Sculpted</option><option value="continuous">Continuous</option></select></div>
@@ -678,15 +678,15 @@
   <h3>Version history</h3>
   <select id="saveProject" aria-label="Browse saved sculptures"></select>
  </div>
- <div id="saveList" aria-label="Saved versions"></div>
+ <div id="saveList" role="region" aria-label="Saved versions"></div>
  <div class="saveFoot" id="saveFoot">Versions stay in this browser. <b>Download design</b> saves a <b>.hex.json</b> file you can share.</div>
- <div class="saveFoot" id="openFoot" hidden>Use <b>Browse files</b> for a <b>.hex.json</b> design. <button id="openImage">Import an image instead</button></div>
+ <div class="saveFoot" id="openFoot" hidden>Use <b>Browse files</b> for a <b>.hex.json</b> design. <button id="openImage" aria-haspopup="dialog" aria-controls="imageDialog">Import an image instead</button></div>
 </dialog>
 <dialog id="library" aria-labelledby="libTitle">
  <div class="libHead"><h2 id="libTitle">Choose a layout</h2><button id="libClose" aria-label="Close layouts"><i data-lucide="x"></i></button></div>
  <div id="layouts"><small class="legend">The numbers describe the tiles at each corner. <b>4 · 8 · 8</b> means a square and two octagons.</small></div>
 </dialog>
-<dialog id="bench"><button id="exitBench">Back to Studio</button><iframe title="Jig bench" sandbox="allow-scripts allow-downloads"></iframe></dialog>
+<dialog id="bench" aria-label="Jig bench"><button id="exitBench">Back to Studio</button><iframe title="Jig bench" sandbox="allow-scripts allow-downloads"></iframe></dialog>
 <dialog id="modal" aria-labelledby="helpTitle">
  <button id="close" aria-label="Close quick guide" title="Close (Esc)" autofocus><i data-lucide="x"></i></button>
  <div id="content">
@@ -723,7 +723,7 @@
   <p>Drag in 3D to orbit. Pan with two fingers and pinch to zoom. With a mouse, Shift-drag to pan and scroll to zoom.</p>
   <p>On a touchpad, Shift and two fingers orbit in 3D. Press <b>F</b> to fit or <b>Ctrl/Cmd + Z</b> to undo.</p>
   <button id="helpWorkshop">Build three walnut hexagons</button>
-  <button id="helpCompare">Compare Voronoi spacing · 100 tiles each</button>
+  <button id="helpCompare" aria-haspopup="dialog" aria-controls="reliefReview">Compare Voronoi spacing · 100 tiles each</button>
   <div class="helpLinks">
    <a href="https://appleseye.github.io/Hex-Studio-Web/triptych/" target="_blank" rel="noopener">Watch Triptych (3:24)</a>
    <a id="helpCredits" href="licenses.txt" target="_blank" rel="noopener">Software credits</a>

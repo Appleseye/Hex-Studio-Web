@@ -1,6 +1,15 @@
 // Vector output for the closed set of primitives generated in drawings.js.
 // Only trusted sheet templates are accepted. Text is encoded as hex strings.
 import {strToU8,zlibSync} from 'fflate'
+// The standard fonts use WinAnsi. Its punctuation is outside Latin-1
+// in Unicode, including the en dash between two socket depths.
+const winAnsi='€\0‚ƒ„…†‡ˆ‰Š‹Œ\0Ž\0\0‘’“”•–—˜™š›œ\0žŸ'
+function hexChar(c){
+ const n=c.codePointAt(0)
+ if(n>=32&&n<=126||n>=160&&n<=255)return n.toString(16)
+ const i=n>255?winAnsi.indexOf(c):-1
+ return i<0?'3f':(128+i).toString(16)
+}
 const num=x=>+Number(x).toFixed(5)
 const rgb=c=>c==='white'||c==='#fff'?'1 1 1':c.slice(1).match(/../g).map(v=>num(parseInt(v,16)/255)).join(' ')
 function linework(d){
@@ -50,7 +59,7 @@ function content(sheet,letter){
    if(!Number.isFinite(+a['font-size']))throw Error('Invalid PDF text size')
    const font=a['font-family']==='Helvetica'?(a['font-weight']==='bold'?'B':'R'):'F'
    const size=num(a['font-size']),offset=({middle:.5,end:1}[a['text-anchor']]||0)*size*.6*chars.length
-   const hex=chars.map(c=>{const n=c.codePointAt(0);return (n>=32&&n<=255?n:63).toString(16)}).join('')
+   const hex=chars.map(hexChar).join('')
    out.push('BT /'+font,size,'Tf 1 0 0 -1',num(+a.x-offset),num(a.y),'Tm <'+hex+'> Tj ET Q')
    continue
   }

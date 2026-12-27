@@ -14,6 +14,16 @@ import {slotProfile,keyProfile} from './fabrication.js'
 export const radius=1.8
 export const outline=samplePath(butterfly())
 export const keyShape=d=>uKey(d)?samplePath(keyProfile(fork(d)),Math.PI/80):straight(d)?samplePath(stripKey(d),Math.PI/80):(d?.method==='cnc'||d?.method==='panel')?samplePath(butterfly(keyScale(d)),Math.PI/80):deepPrint(d)&&keyScale(d)!==1?samplePath(butterfly(keyScale(d))):outline
+// Copy triples directly into the kernel's buffers. A flattened JS array
+// would hold a second copy of every coordinate and index during export.
+function triples(rows,Type){
+ const data=new Type(3*rows.length)
+ for(let i=0;i<rows.length;i++){
+  const p=rows[i]
+  data[3*i]=p[0];data[3*i+1]=p[1];data[3*i+2]=p[2]
+ }
+ return data
+}
 export async function kernel(){
  const m=await init(globalThis.embeddedWasm?{wasmBinary:globalThis.embeddedWasm,locateFile:name=>name}:{});m.setup()
  const {Manifold:M,CrossSection:C}=m
@@ -36,9 +46,11 @@ export async function kernel(){
   const rot=(solid,angle)=>keep(solid.rotate([0,0,angle]))
   const add=a=>keep(M.union(a))
   const hull=a=>keep(M.hull(a))
-  const wing=section(!t&&deepPrint(d)?snugPath(d):keyShape(d))
   try{
-   if(!t)return keep(wing.extrude(uKey(d)?fork(d).keyStock:straight(d)?6:keyDepth(d))).getMesh()
+   if(!t){
+    const key=section(deepPrint(d)?snugPath(d):keyShape(d))
+    return keep(key.extrude(uKey(d)?fork(d).keyStock:straight(d)?6:keyDepth(d))).getMesh()
+   }
    const cap=capSize(d),style=lid(d)
    const {h,sides}=t,a=t.flat/2,bw=t.face?.bevel?.width??(style==='overlay'&&d.bevel_enabled?d.bevel_width:0)
    const bh=t.face?.bevel?.height??(bw?d.bevel_height:0)
@@ -52,12 +64,13 @@ export async function kernel(){
     body.push(mesh?keep(new M(new m.Mesh64(mesh))):keep(shell.extrude(base)))
    }else if(t.face){
     const {vertices,indices}=reliefBody(t,d)
-    body.push(keep(new M(new m.Mesh64({numProp:3,vertProperties:new Float64Array(vertices.flat()),triVerts:new Uint32Array(indices.flat())}))))
+    body.push(keep(new M(new m.Mesh64({numProp:3,vertProperties:triples(vertices,Float64Array),triVerts:triples(indices,Uint32Array)}))))
    }else{
     body.push(keep(shell.extrude(h-bh)))
     if(bh)body.push(move(keep(shell.extrude(bh,0,0,(a-bw)/a)),h-bh))
    }
    const stock=d.method==='cnc'||d.method==='panel'
+   const wing=!stock&&sides.length?section(keyShape(d)):null
    const union=[],cuts=[]
    if(stock){
     union.push(add(body))
@@ -354,6 +367,9 @@ export async function kernel(){
 }
 export function binary(mesh,h){
  const {triVerts:idx,vertProperties:p,numProp}=mesh
+ // The top of a Manifold mesh is already rounded to Float32. Reflect
+ // around that same height so decimal dimensions land exactly on Z=0.
+ if(h&&p instanceof Float32Array)h=Math.fround(h)
  const buf=new Uint8Array(84+50*idx.length/3),view=new DataView(buf.buffer)
  view.setUint32(80,idx.length/3,true)
  let pos=84

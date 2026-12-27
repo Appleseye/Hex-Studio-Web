@@ -6,6 +6,7 @@ import {rimID} from './rim-id.js'
 import {printMark,resolvePrintJoints} from './print-marks.js'
 import {imageOf,imageSampler,accentSampler,bandSamplers,gainKeys,gainLimit,tileSignal,mixValue,maskSampler,detailSampler,validImage,cellValue,toneValue} from './heightmap.js'
 import {inRange} from './free-field.js'
+import {reuseFootprint} from './section-bounds.js'
 import {tileBudget,isSection,sectionAddress} from './section-config.js'
 import {engravingProfile} from './engraving.js'
 import {machines} from './cnc-space.js'
@@ -353,7 +354,7 @@ export function primeSectionSamples(d,{values,accents,layers}){
  }
  const cache=sectionCells(d)
  cache.samples={
-  frame:[...image.frame,image.w,image.h],refine,version:image.depthVersion,
+  frame:[...image.frame,image.w,image.h],version:image.depthVersion,
   pixels:image.pixels,depthSource:image.depth,maskSource:image.mask,detailSource:image.detail,
   bright:channel(0),depth:image.depth&&channel(1),mask:image.mask&&channel(2),detail:image.detail&&channel(3),
   accent:refine?accents:undefined,form:refine?layers[0]:undefined,broad:refine?layers[1]:undefined
@@ -362,8 +363,10 @@ export function primeSectionSamples(d,{values,accents,layers}){
 
 // Subject and brush edits change a single plane. Sampling all seven
 // again would also recalculate the expensive depth bands unnecessarily.
-function sectionSamples(cache,image,refine){
+function sectionSamples(cache,image,d){
  const {cells}=cache
+ const {refinePhoto:refine,depthMix:mix=0,formGain=100,structureGain=100,textureGain=100}=d
+ const blend=refine&&mix>0&&mix<100,contours=blend&&image.depthVersion===2
  const frame=[...image.frame,image.w,image.h]
  const last=cache.samples
  const sample=read=>{
@@ -375,20 +378,29 @@ function sectionSamples(cache,image,refine){
  const planes=last&&frame.every((v,i)=>v===last.frame[i])?last:{frame}
  const lightChanged=planes.pixels!==image.pixels,depthChanged=planes.depthSource!==image.depth
  if(lightChanged){
-  planes.bright=sample(imageSampler(image))
+  planes.bright=undefined
   planes.pixels=image.pixels
  }
  if(depthChanged){
-  planes.depth=sample(image.depth&&imageSampler(image,100))
+  planes.depth=undefined
   planes.depthSource=image.depth
  }
- if(lightChanged||depthChanged||planes.version!==image.depthVersion||planes.refine!==refine){
-  planes.accent=refine?sample(accentSampler(image)):undefined
-  const bands=refine?bandSamplers(image):[]
-  planes.form=sample(bands[0])
-  planes.broad=sample(bands[1])
+ if(lightChanged||depthChanged||planes.version!==image.depthVersion){
+  planes.accent=planes.form=planes.broad=undefined
   planes.version=image.depthVersion
-  planes.refine=refine
+ }
+ // Integrate only layers that can affect the current mix. V2 uses local
+ // light instead of absolute brightness. Its form and broad-light terms
+ // cancel at neutral gain, so defer them until a band is adjusted.
+ if(mix<100&&!contours)planes.bright??=sample(imageSampler(image))
+ if(mix)planes.depth??=sample(imageSampler(image,100))
+ if(blend&&planes.accent===undefined)planes.accent=sample(accentSampler(image))??null
+ const form=contours&&!planes.form&&(formGain!==100||structureGain!==100)
+ const broad=contours&&!planes.broad&&(structureGain!==100||textureGain!==100)
+ if(form||broad){
+  const bands=bandSamplers(image)
+  if(form)planes.form=sample(bands[0])
+  if(broad)planes.broad=sample(bands[1])
  }
  if(planes.maskSource!==image.mask){
   planes.mask=sample(maskSampler(image))
@@ -402,10 +414,14 @@ function sectionSamples(cache,image,refine){
  return planes
 }
 
+function steppedHeight(value,minimum,step){
+ const count=(value-minimum)/step
+ return Number.isFinite(count)?minimum+Math.round(count)*step:value
+}
 function resolveSections(d){
  const image=imageOf(d),cache=sectionCells(d),{cells,edges}=cache
  const {width,minimum,maximum,tiles}=d
- const {bright,depth,mask,detail,accent,form,broad}=sectionSamples(cache,image,d.refinePhoto)
+ const {bright,depth,mask,detail,accent,form,broad}=sectionSamples(cache,image,d)
  const bands=heightLevels(d),amount=(d.depthMix||0)/100,contours=image.depthVersion===2&&d.refinePhoto
  // Respect the requested print pitch up to a bounded preview mesh. A
  // shared fan has four triangles per square per subdivision squared.
@@ -428,16 +444,18 @@ function resolveSections(d){
   }
   cache.scale=width
   cache.edgeStats={}
+  cache.footprint={}
  }
  const parts=cells.map(({shape,x,y,i,sides,points})=>{
   const tile=tiles[i]
-  const signal=accent||contours?mixValue(bright[i],depth[i],d.depthMix,accent?.[i],contours,d,form?.[i],broad?.[i]):
-   amount?bright[i]*(1-amount)+depth[i]*amount:bright[i]
+  const signal=!amount?bright[i]:amount===1?depth[i]:
+   contours||d.refinePhoto&&accent?mixValue(bright?.[i],depth[i],d.depthMix,accent?.[i],contours,d,form?.[i],broad?.[i]):
+   bright[i]*(1-amount)+depth[i]*amount
   const tone=toneValue(d,signal,mask?.[i],detail?.[i])
   let h=minimum+(maximum-minimum)*tone
   if(d.increment)h=bands[clamp(Math.round((h-minimum)/d.increment+1e-10),0,bands.length-1)]
   else if(bands.length)h=bands[Math.round(tone*(bands.length-1))]
-  else if(d.step)h=minimum+Math.round((h-minimum)/d.step)*d.step
+  else if(d.step)h=steppedHeight(h,minimum,d.step)
   h=tile.height??+clamp(h,minimum,maximum).toFixed(4)
   const f=tile.height==null?tone:clamp(.5+(h-(minimum+maximum)/2)/Math.max(12,maximum-minimum),0,1)
   const bin=Math.round(f*511),color=pal.length===1?pal[0]:colors[bin]??=blend(pal,bin/511)
@@ -445,6 +463,7 @@ function resolveSections(d){
   if(surface){t.nominal=h;t.face=surface(t);t.h=t.face.high}
   return t
  })
+ reuseFootprint(parts,cache.footprint)
  if(d.layout==='voronoi')edgeStats.set(parts,cache.edgeStats)
  return {parts,edges,width,sections:true,joint:{id:8,depth:6},layout:d.layout,seed:d.seed,irregularity:d.irregularity,
   ...(d.relief&&{relief:d.relief}),...(d.image&&{image:d.image})}
@@ -512,7 +531,7 @@ export function resolve(d){
   let h=minimum+(maximum-minimum)*f
   if(d.increment)h=bands[clamp(Math.round((h-minimum)/d.increment+1e-10),0,bands.length-1)]
   else if(bands.length)h=bands[Math.round(clamp(f,0,1)*(bands.length-1))]
-  else if(step)h=minimum+Math.round((h-minimum)/step)*step
+  else if(step)h=steppedHeight(h,minimum,step)
   h=t.height??+clamp(h,minimum,maximum).toFixed(4)
   const sides=[]
   // Voronoi connection selection below uses the actual edge indices.

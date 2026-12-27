@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
-import {analysisSize,reliefCurve,reliefDepth,terrainDepth} from './depth-relief.js'
+import {analysisSize,reliefCurve,reliefDepth,terrainDepth,depthMaps} from './depth-relief.js'
 import {gallery} from './gallery.js'
 import {imagePreview} from './image-preview.js'
+import {savedCropRaster} from './image-import.js'
 import {sectionField} from './photo-face.js'
 import {imageSampler,validImage,defaultDepthShare,imageOf,encodePixels,pixelTone,mixValue,levelTerrain} from './heightmap.js'
 import {resolve,validate} from './model.js'
@@ -61,6 +62,18 @@ assert.equal(leveledCrop.depth,pair.alternateDepth)
 assert.equal(levelTerrain(leveledCrop,true),leveledCrop)
 assert.deepEqual(levelTerrain(leveledCrop,false),pair)
 assert.equal(levelTerrain(image,true),image)
+{
+ const bytes=encodePixels(new Uint8Array(384*48).fill(64))
+ const saved={w:384,h:48,pixels:bytes,depth:bytes,alternateDepth:encodePixels(new Uint8Array(384*48)),mask:bytes,depthVersion:2}
+ const image={...levelTerrain(saved,true),frame:[0,1,8,1]},source={width:768,height:96}
+ const raster=savedCropRaster(image,source,{w:768,h:96})
+ assert.deepEqual(raster,saved)
+ assert.deepEqual(levelTerrain(raster,true),levelTerrain(saved,true))
+ assert.equal(savedCropRaster(image,source,{w:384,h:48}),undefined)
+ assert.equal(savedCropRaster(image,{width:768,height:100},{w:768,h:100}),undefined)
+ const rounded={...image,h:255}
+ assert.equal(savedCropRaster(rounded,{width:768,height:511},{w:768,h:511}).h,255)
+}
 for(const bad of [{leveled:true},{alternateDepth:'X'},{...pair,leveled:'yes'},{...pair,depthVersion:undefined}]){
  assert.equal(validImage({...image,...bad}),false)
 }
@@ -116,6 +129,7 @@ const pit=terrain((x,y)=>{
  return y<3?.18:r<.55?-.25:r<1?-.13:0
 })
 const leveled=terrainDepth(pit,tw,th)
+assert.deepEqual(depthMaps(pit,tw,th),{bytes:reliefDepth(pit,tw,th),terrain:leveled})
 const at=(x,y)=>leveled[y*tw+x]
 assert.ok(at(89,34)+45<at(115,34))
 assert.ok(at(115,34)+45<at(132,34))

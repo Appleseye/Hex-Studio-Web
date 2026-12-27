@@ -31,25 +31,25 @@ export function panelFamilies(parts){
 // All members share one design's bevel and shell settings. Compare in-plane
 // rotations only. Reflections would move the finished face to the wrong side.
 export function bodyGroups(parts){
- const groups=[]
+ const groups=[],buckets=new Map()
  for(const t of parts){
   // Peak height alone does not describe a sculpted surface.
   if(t.face){groups.push({part:t,copies:[{id:t.i+1,angle:0}]});continue}
+  // Most image heights or irregular outlines are unique. Index their
+  // exact dimensions once and reserve the rotation search for candidates.
+  const key=[t.n,t.h,t.flat,t.sides.length,t.tabs?.length,t.jointDepth,t.widePad,t.resolvedKey,
+   !!t.seamDepths,t.joints&&JSON.stringify([t.points,t.joints,t.tabs,t.seamDepths])].join('/')
+  if(!buckets.has(key))buckets.set(key,[])
+  const candidates=buckets.get(key)
   let found=false
-  for(const {part:a,copies} of groups){
-   // Integrated joints need the same tab/socket handedness after rotation.
-   if(!!a.tabs!==!!t.tabs||a.tabs?.length!==t.tabs?.length)continue
-   if(a.widePad!==t.widePad||a.jointDepth!==t.jointDepth)continue
-   if(t.n!==a.n||t.h!==a.h||t.flat!==a.flat||t.sides.length!==a.sides.length)continue
-   // Irregular footprints may have offset pockets. Only identical local
-   // polygons AND pocket transforms can share a sheet.
-   if(t.joints||a.joints){
-    const shape=p=>JSON.stringify([p.points,p.joints,p.tabs,p.seamDepths])
-    if(shape(t)!==shape(a))continue
+  for(const {part:a,copies} of candidates){
+   // The bucket already matches the local polygon and offset pockets.
+   if(t.joints){
     copies.push({id:t.i+1,angle:0})
     found=true
     break
    }
+   // Integrated joints need the same tab/socket handedness after rotation.
    let best=Infinity
    for(let k=0;k<t.n;k++){
     if(!a.sides.every(i=>t.sides.includes((i+k)%t.n)))continue
@@ -69,7 +69,11 @@ export function bodyGroups(parts){
    found=true
    break
   }
-  if(!found)groups.push({part:t,copies:[{id:t.i+1,angle:0}]})
+  if(!found){
+   const group={part:t,copies:[{id:t.i+1,angle:0}]}
+   groups.push(group)
+   candidates.push(group)
+  }
  }
  return groups
 }

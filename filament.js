@@ -18,8 +18,11 @@ export function usage(volume){
  return format(grams)+' g · '+format(meters)+' m'
 }
 export function filamentModel({Manifold,Mesh,CrossSection}){
- const cache=new WeakMap()
+ // The two orientations have different top and bottom thicknesses and
+ // can place different regions of the same mesh into sparse infill.
+ const upright=new WeakMap(),inverted=new WeakMap()
  return function model(mesh,faceDown=true){
+  const cache=faceDown?inverted:upright
   if(cache.has(mesh))return cache.get(mesh)
   const solid=new Manifold(new Mesh(mesh))
   const sections=new Map()

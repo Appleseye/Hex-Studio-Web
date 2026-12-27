@@ -96,11 +96,41 @@ function batchNormals(geometry){
  normal.needsUpdate=true
 }
 
+// When an edit moves a sculpted surface vertically, all the XY data,
+// colors and indices are already in place. Mirror the full writer's order
+// for the fan, underside, vertical sides and optional bevel quads.
+function updateReliefZ(parts,pos){
+ const xyz=pos.array
+ let i=2
+ for(const {face,n} of parts){
+  const {points,rim,bevel}=face
+  for(const point of points){xyz[i]=point[2];i+=3}
+  i+=3*(n+1)
+  const drop=bevel.height
+  let z0=points[rim[0]][2]
+  for(let j=0;j<rim.length;j++){
+   const z1=points[rim[(j+1)%rim.length]][2]
+   xyz[i+6]=z1-drop
+   xyz[i+9]=z0-drop
+   i+=12
+   if(bevel.width){
+    xyz[i]=z0-drop
+    xyz[i+3]=z1-drop
+    xyz[i+6]=z1
+    xyz[i+9]=z0
+    i+=12
+   }
+   z0=z1
+  }
+ }
+}
+
 export function mosaicPreview(){
- let geometry,parts,offsets,lookup,bins,region,wood,grain
+ let geometry,parts,offsets,lookup,bins,footprints,region,wood,grain
  let edges,rimCache,lastSeamless,beveled,hadGradient
  const materialColors=new Map()
  const tri=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
+ const tileBox=box()
  function resize(count,size,wood){
   if(geometry&&geometry.attributes.position.count===count&&geometry.index.count===size&&
      !!geometry.attributes.fiber===!!wood)return
@@ -134,6 +164,7 @@ export function mosaicPreview(){
   // bevel can change the index layout even at the same vertex count.
   let fixed=sections&&edges===data.edges&&parts.length===previous?.length&&!stepped&&lastSeamless===seamless
   let sameColors=fixed&&!colorAt&&!hadGradient
+  let onlyZ=sameColors&&!wood&&d.photoMode==='sculpted'
   hadGradient=!!colorAt
   edges=sections?data.edges:null
   lastSeamless=stepped?null:seamless
@@ -147,6 +178,7 @@ export function mosaicPreview(){
     const old=previous[t.i]
     if(t.points!==old.points||t.x!==old.x||t.y!==old.y||face?.rim.length!==old.face?.rim.length||beveled[t.i]!==hasBevel)fixed=false
     if(!wood&&t.color!==old.color)sameColors=false
+    if(!face?.bevel||face.bevel.width!==old.face?.bevel?.width)onlyZ=false
    }
    beveled[t.i]=hasBevel
    const quads=steps*(sides+hasBevel*n)+(hollow(sections,t)?n*2:0)
@@ -170,7 +202,10 @@ export function mosaicPreview(){
     for(const i of bin.indices)z=Math.max(z,parts[i].h)
     bin.bounds.max.z=z
    }
-  }else bins=[]
+  }else{
+   bins=[]
+   if(footprints?.length!==4*parts.length)footprints=new Float32Array(4*parts.length)
+  }
   if(offsets?.length!==parts.length+1)offsets=new Uint32Array(parts.length+1)
   let cursor=0,at=0,t,col
   materialColors.clear()
@@ -192,7 +227,8 @@ export function mosaicPreview(){
    triangle(cursor-4,cursor-3,cursor-2)
    triangle(cursor-4,cursor-2,cursor-1)
   }
-  for(let i=0;i<parts.length;i++){
+  if(onlyZ&&sameColors)updateReliefZ(parts,pos)
+  else for(let i=0;i<parts.length;i++){
    t=parts[i]
    if(!reuse)offsets[i]=at
    const {n,face,points,h}=t
@@ -218,12 +254,18 @@ export function mosaicPreview(){
     const id=Math.min(cells-1,Math.floor((t.x-left)*cells/sx))+cells*Math.min(cells-1,Math.floor((back-t.y)*cells/sy))
     bin=bins[id]??={bounds:box(),indices:[]}
     bin.indices.push(i)
-    bin.bounds.min.z=0
+    tileBox.makeEmpty()
+    tileBox.min.z=0
    }
    for(let j=0;j<n;j++){
     const [x,y]=points[j]
     vertex(x*m,y*m,ceiling,.72)
-    if(bin)bin.bounds.expandByPoint(a.set(t.x+x,t.y+y,h))
+    if(bin)tileBox.expandByPoint(a.set(t.x+x,t.y+y,h))
+   }
+   if(bin){
+    bin.bounds.union(tileBox)
+    footprints[4*i]=tileBox.min.x;footprints[4*i+1]=tileBox.min.y
+    footprints[4*i+2]=tileBox.max.x;footprints[4*i+3]=tileBox.max.y
    }
    if(!reuse)for(let j=0;j<n;j++)triangle(bottom,bottom+1+(j+1)%n,bottom+1+j)
    let along=0
@@ -283,17 +325,22 @@ export function mosaicPreview(){
   return geometry
  }
  function hit(ray){
-  // Narrow to intersected bins before testing the actual visible
-  // triangles. This also works at grazing angles and from below.
+  // One bin can contain tens of thousands of face triangles. Cull by
+  // tile too, reusing its footprint and reading the current height.
   const pos=geometry.attributes.position,index=geometry.index.array
   let best=Infinity,tile
   for(const bin of bins){
    if(!ray.intersectsBox(bin.bounds))continue
-   for(const i of bin.indices)for(let k=offsets[i];k<offsets[i+1];k+=3){
-    a.fromBufferAttribute(pos,index[k]);b.fromBufferAttribute(pos,index[k+1]);c.fromBufferAttribute(pos,index[k+2])
-    if(!ray.intersectTriangle(a,b,c,true,tri))continue
-    const distance=ray.origin.distanceToSquared(tri)
-    if(distance<best){best=distance;tile=parts[i]}
+   for(const i of bin.indices){
+    tileBox.min.set(footprints[4*i],footprints[4*i+1],0)
+    tileBox.max.set(footprints[4*i+2],footprints[4*i+3],Math.fround(parts[i].h))
+    if(!ray.intersectsBox(tileBox))continue
+    for(let k=offsets[i];k<offsets[i+1];k+=3){
+     a.fromBufferAttribute(pos,index[k]);b.fromBufferAttribute(pos,index[k+1]);c.fromBufferAttribute(pos,index[k+2])
+     if(!ray.intersectTriangle(a,b,c,true,tri))continue
+     const distance=ray.origin.distanceToSquared(tri)
+     if(distance<best){best=distance;tile=parts[i]}
+    }
    }
   }
   return tile&&key(tile)

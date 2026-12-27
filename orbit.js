@@ -32,11 +32,18 @@ export function studioOrbit(cam,canvas){
   if(pick)orbit.dispatchEvent({type:'pick',pointer:e})
  },{signal})
 
- // Keep the touchpad and Safari pinch support alongside native mouse zoom.
- navigation(canvas,(dx,dy)=>orbit.pan(dx,dy),(dx,dy)=>{
+ // Programmatic OrbitControls methods skip the input locks and gesture
+ // events. Respect fixed views and pause playback just as a mouse does.
+ const gesture=(flag,action)=>(x,y)=>{
+  if(!orbit.enabled||!orbit[flag]||!canvas.clientWidth||!canvas.clientHeight)return
+  orbit.dispatchEvent({type:'start'})
+  action(x,y)
+  orbit.dispatchEvent({type:'end'})
+ }
+ navigation(canvas,gesture('enablePan',(dx,dy)=>orbit.pan(dx,dy)),gesture('enableRotate',(dx,dy)=>{
   const speed=2*Math.PI*orbit.rotateSpeed/canvas.clientHeight
   orbit.rotateLeft(-dx*speed);orbit.rotateUp(-dy*speed)
- },(factor,e)=>{
+ }),gesture('enableZoom',(factor,e)=>{
   const rect=canvas.getBoundingClientRect()
   const anchor=new Vector3((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2,0)
   cam.updateMatrixWorld()
@@ -47,6 +54,6 @@ export function studioOrbit(cam,canvas){
   cam.position.add(delta);orbit.target.add(delta)
   // A pinch exactly at the center changes zoom alone.
   if(!orbit.update())orbit.dispatchEvent({type:'change'})
- },signal)
+ }),signal)
  return orbit
 }

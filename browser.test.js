@@ -12,11 +12,12 @@ import {maxDetail} from './free-field.js'
 import {validate} from './model.js'
 
 const types={'.html':'text/html','.js':'text/javascript','.wasm':'application/wasm','.onnx':'application/octet-stream','.css':'text/css','.woff2':'font/woff2','.jpg':'image/jpeg','.svg':'image/svg+xml'}
-let modelLoads=0
+let modelLoads=0,jigLoads=0
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname
  const file=path==='/'?'index.html':path.slice(1)
  if(file.endsWith('.onnx'))modelLoads++
+ if(/^jig-viewer\.[a-f0-9]{12}\.js$/.test(file))jigLoads++
  if(!/^[\w.-]+$/.test(file)||!types[extname(file)])return res.writeHead(404).end()
  try{
   const bytes=await readFile(resolve('dist',file))
@@ -36,6 +37,7 @@ try{
  browser=await chromium.launch({channel:process.platform==='win32'?'chrome':undefined,args:['--enable-unsafe-swiftshader','--renderer-process-limit=2']})
  const check=async mobile=>{
   const initialLoads=modelLoads
+  const initialJigLoads=jigLoads
   const context=await browser.newContext(mobile?{isMobile:true,hasTouch:true,viewport:{width:390,height:844}}:{viewport:{width:1280,height:820}})
   page=await context.newPage()
   page.setDefaultTimeout(10000)
@@ -164,10 +166,10 @@ try{
   assert.equal(await el('fallback').isVisible(),false)
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
   const local=await page.locator('.localReview').count()
-  if(offline)assert.equal(local,1)
+  if(!local)assert.equal(await page.locator('.brand .version').textContent(),'V7')
   assert.equal(await page.locator('#studies button').count()>0,true)
   if(!offline)assert.equal(await el('imperial').getAttribute('aria-pressed'),'true')
-  if(offline&&mobile){
+  if(offline&&local&&mobile){
    assert.ok(await el('exportDialog').isVisible())
    await click('dismiss')
   }
@@ -201,7 +203,7 @@ try{
    }
   }
   await click('metric')
-  if(local)assert.match(await page.title(),/V6.5/)
+  assert.match(await page.title(),/\bV7\b/)
   await el('file').setInputFiles({name:'Workshop.hex.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))})
   await page.waitForFunction(()=>document.querySelector('#name').value==='Workshop')
   if(!mobile){
@@ -307,6 +309,13 @@ try{
   assert.equal(await el('shape').getAttribute('aria-pressed'),'true')
   await click('export')
   await capCheck(prefix,!mobile)
+  assert.equal(jigLoads,initialJigLoads,'The optional jig viewer should load on demand')
+  if(!mobile){
+   await click('seeJigs')
+   await page.frameLocator('#bench iframe').locator('#part option').first().waitFor({state:'attached',timeout:20000})
+   assert.equal(jigLoads,initialJigLoads+(offline?0:1))
+   await click('exitBench')
+  }
   const view=async()=>{
    await page.waitForFunction(()=>document.getElementById('printerBox').hidden||!document.getElementById('plateNote').textContent.startsWith('Arranging'))
    if(await el('showAssembly').isDisabled())throw Error(await el('checks').textContent())
@@ -568,6 +577,21 @@ try{
   assert.match(await el('saveStatus').innerText(),/Choose a Hex Studio design/)
   assert.equal(await page.locator('.versionCard').count(),3)
   await click('saveClose')
+  if(!mobile){
+   for(let i=4;i<=7;i++){
+    await rename('Edition '+i)
+    await browseVersions();await newVersion()
+    await click('saveClose')
+   }
+   await rename('Working draft')
+   await browseVersions()
+   assert.equal(await page.locator('.versionCard').count(),6)
+   assert.match(await el('saveVersion').innerText(),/3 saved/)
+   await page.locator('.moreVersions').click()
+   await page.locator('.versionCard').nth(6).waitFor({state:'attached'})
+   assert.equal(await page.locator('.moreVersions').count(),0)
+   await click('saveClose')
+  }
   if(!mobile){
    await click('help')
    assert.ok(await el('navigation').isVisible())
@@ -1236,6 +1260,13 @@ try{
   await page.locator('#counts').waitFor()
   // The local launcher should only read the large offline engine on a STEP
   // export, and reuse the initialized engine for the next kit.
+  await page.locator('#file').setInputFiles({name:'Workshop.hex.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))})
+  await page.waitForFunction(()=>document.querySelector('#name').value==='Workshop')
+  await page.locator('#export').click()
+  await page.locator('#seeJigs').click()
+  await page.frameLocator('#bench iframe').locator('#part option').first().waitFor({state:'attached',timeout:20000})
+  await page.locator('#exitBench').click()
+  await page.locator('#dismiss').click()
   const single=validate({...gallery()[0],name:'Engine check',method:'cnc',solidMode:'cnc',width:76,
    minimum:25,maximum:30,numbers:false,tiles:[{q:0,r:0}]})
   await page.locator('#file').setInputFiles({name:'Single.hex.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(single))})

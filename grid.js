@@ -41,7 +41,10 @@ export function tileBrush(settings,tool,cells){
 }
 // Canvas Y increases downwards. Painting already flips the model's Y.
 export function screenCell(dx,dy,unit,layout,settings){
- if(periodic(layout,settings))return periodic(layout,settings).hit(dx/unit,-dy/unit)
+ return pick(dx,dy,unit,layout,periodic(layout,settings))
+}
+function pick(dx,dy,unit,layout,motif){
+ if(motif)return motif.hit(dx/unit,-dy/unit)
  if(layout==='strip'){
   const x=2*dx/unit,y=dy/unit,band=Math.floor((y+.5)/stripHeight)
   const q=band+2*Math.round((x-band)/2),h=y-band*stripHeight-.5
@@ -151,7 +154,7 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
   ink.hide()
  }
  const w=()=>canvas.clientWidth,h=()=>canvas.clientHeight
- let minSectionUnit=1,byKey,miniature,scheduled
+ let minFitUnit=minGridUnit,byKey,miniature,scheduled
  function index(){
   if(!byKey)byKey=new Map(parts.map(t=>[key(t),t]))
   return byKey
@@ -163,25 +166,26 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
  // At extreme zoom on large displays keep the visible area inside the
  // scatter and the working set small enough to reuse the same faces.
  function minZoom(){
-  if(settings?.sections)return minSectionUnit
+  if(settings?.sections)return minFitUnit
   // Let large imports fit on a phone without drawing an unbounded grid.
   // Keep the original zoom floor for ordinary sketches.
   const floor=settings?.image||settings?.relief?.image?Math.max(3,Math.sqrt(w()*h()/18000)):minGridUnit
-  if(settings?.relief?.field!==3)return floor
-  return Math.max(floor,Math.max(w(),h())/(2*scatterExtent-8),Math.sqrt(w()*h()/17000))
+  const normal=settings?.relief?.field!==3?floor:
+   Math.max(floor,Math.max(w(),h())/(2*scatterExtent-8),Math.sqrt(w()*h()/17000))
+  return minFitUnit<minGridUnit?Math.min(normal,minFitUnit):normal
  }
  function fit(){
   cancelDensity()
   if(!w()||!h())return
-  if(!parts.length){framed=null;unit=48;x=y=0;return paint()}
+  if(!parts.length){framed=null;minFitUnit=minGridUnit;unit=48;x=y=0;return paint()}
   const full=settings.sections||!!periodic(layout,settings)||layout==='weave'
   const {left,back,sx,sy}=mosaicBounds(parts,full),scale=settings.width
   const compact=getComputedStyle(canvas.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
   const extra=settings?.relief?.image?35:0
   const margin=settings?.relief?.field?(compact?192:224)+extra:(compact?98:155)
-  const fitted=Math.min(85,Math.max(1,w()-(compact?24:115))/(sx/scale+1.2),
-   Math.max(settings.sections?h()*.28:0,h()-margin)/(sy/scale+1.2))
-  minSectionUnit=Math.min(minGridUnit,fitted*.8)
+  const fitted=Math.min(85,Math.max(w()*.28,w()-(compact?24:115))/(sx/scale+1.2),
+   Math.max(h()*.28,h()-margin)/(sy/scale+1.2))
+  minFitUnit=Math.min(minGridUnit,fitted*.8)
   unit=Math.max(minZoom(),fitted)
   x=-(left+sx/2)*unit/scale;y=(back-sy/2)*unit/scale
   if(settings?.relief?.field)y+=(compact?58:64)+extra/2
@@ -200,7 +204,8 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
   if(scheduled!=null){cancelAnimationFrame(scheduled);scheduled=null}
   if(settings?.relief?.field===3){
    const scale=Math.max(unit,minZoom())
-   const bound=length=>Math.max(0,(scatterExtent+2)*scale-(settings.sections?0:length/2))
+   const overview=settings.sections||minFitUnit<minGridUnit
+   const bound=length=>Math.max(0,(scatterExtent+2)*scale-(overview?0:length/2))
    x=clamp(x*scale/unit,-bound(w()),bound(w()))
    y=clamp(y*scale/unit,-bound(h()),bound(h()))
    unit=scale
@@ -246,8 +251,8 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
   const cacheGrid=settings?.relief?.field===3&&unit<32&&width*height<=9000000
   if(!cacheGrid)backdrop=null
   // At overview scale the empty field would often require calculating
-  // hundreds of thousands of invisible cells outside the photograph.
-  const dense=!!settings?.sections&&w()*h()>(motif?.dynamic?3600:18000)*unit*unit
+  // hundreds of thousands of invisible cells outside the drawing.
+  const dense=(settings?.sections||unit<minGridUnit)&&w()*h()>(motif?.dynamic?3600:18000)*unit*unit
   if(motif){
    // A continuous grid computes faces on demand. Reuse paths while their
    // faces are cached without pinning old geometry after a local edit.
@@ -452,8 +457,15 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
    }
   }
  }
+ // A pointer move can request the same expensive Voronoi hit for the
+ // preview, its repaint, and the tooltip. Cache just that single sample.
+ let lastPick
  function cell(u,v){
-  return screenCell(u-w()/2-x,v-h()/2-y,unit,layout,settings)
+  const dx=u-w()/2-x,dy=v-h()/2-y
+  if(lastPick&&lastPick.dx===dx&&lastPick.dy===dy&&lastPick.unit===unit)return lastPick.t
+  const t=screenCell(dx,dy,unit,layout,settings)
+  lastPick={dx,dy,unit,t}
+  return t
  }
  // Snapshot coordinates during dispatch. Cached event offsets can change
  // after dispatch or pointer capture, especially during multi-touch.
@@ -503,12 +515,14 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
   const dx=u-drag.x,dy=v-drag.y
   if(drag.tool==='Pan'){x+=dx;y+=dy;requestPaint()}
   else{
-   const cells=[]
-   const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)*(settings?.relief?.field===3&&periodic(layout,settings).detailCount?24:3)/unit))
-   for(let i=drag.seen.size?1:0;i<=steps;i++){
-    const t=cell(drag.x+i*dx/steps,drag.y+i*dy/steps)
-    if(t&&!drag.seen.has(key(t))&&allowed(t,settings)){
-     drag.seen.add(key(t));cells.push(t)
+   const cells=[],motif=periodic(layout,settings)
+   const halfW=w()/2,halfH=h()/2
+   const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)*(motif?.detailCount?24:3)/unit))
+   for(let i=drag.seen.size||(!dx&&!dy)?1:0;i<=steps;i++){
+    const t=pick(drag.x+i*dx/steps-halfW-x,drag.y+i*dy/steps-halfH-y,unit,layout,motif)
+    if(t&&allowed(t,settings)){
+     const id=key(t)
+     if(!drag.seen.has(id)){drag.seen.add(id);cells.push(t)}
     }
    }
    if(cells.length)apply(drag.tool,tileBrush(settings,drag.tool,cells))
@@ -621,7 +635,7 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
  // A manual pan or zoom should keep its position when the tool palette opens.
  new ResizeObserver(()=>{
   if(w()&&h()&&framed&&framed.x===x&&framed.y===y&&framed.unit===unit&&
-     (framed.w!==w()||framed.h!==h())&&(settings?.relief?.field||settings?.sections))return fit()
+     (framed.w!==w()||framed.h!==h())&&(settings?.relief?.field||settings?.sections||minFitUnit<minGridUnit))return fit()
   cancelDensity();paint()
  }).observe(canvas)
  return {
@@ -640,6 +654,7 @@ export function grid(canvas,stroke,apply,hover,commitDensity){
    if(redraw)paint()
   },
   update:(data,k,visible=true)=>{
+   if(settings!==data)lastPick=null
    if(reference&&settings?.relief?.image?.pixels!==data.relief?.image?.pixels)reference=null
    if(layout!==data.layout||settings?.relief!==data.relief){
     cancelDensity();drag=null;cursor=null

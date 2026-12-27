@@ -5,6 +5,7 @@ import {shopLayout} from './keyRuns.js'
 import {guidePages} from './guide.js'
 import {sheetPlan,sheetFiles} from './sheets.js'
 import assert from 'node:assert/strict'
+import './cnc-planning.test.js'
 
 const layouts=[undefined,'square','triangle','mixed','strip','weave',...Object.keys(families),'voronoi']
 let count=0

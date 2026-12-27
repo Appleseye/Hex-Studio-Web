@@ -265,11 +265,13 @@ export function capPlayer(dialog,r,d,inch,save,startCorners=false){
    $('Legend').textContent=cut&&!step.station?(compare?'Gold · Cut line':'Orange · Kerf'+(states[step.state].offcut?(kind==='separate'?'     /     Remaining stock':'     /     Offcut'):'') ):legend
    $('Detail').textContent=text
   }
+  const viewport=new T.Vector2()
   let bounds
   function fit(){
    const W=stage.clientWidth,H=stage.clientHeight
    if(!W||!H||!bounds)return
-   renderer.setSize(W,H,false)
+   renderer.getSize(viewport)
+   if(viewport.x!==W||viewport.y!==H)renderer.setSize(W,H,false)
    const center=bounds.getCenter(new T.Vector3()),radius=bounds.getSize(new T.Vector3()).length()/2
    const vectors={Face:[0,-.00001,1],Angle:[.43,-1,.98],Back:[.35,-1,-1.28],Board:[0,-1,2.65],Match:[0,-1,3.6],Seat:[-.55,-1,.83]}
    const dir=pose?new T.Vector3(...vectors[pose]):camera.position.clone().sub(orbit.target)
@@ -447,6 +449,8 @@ export function capPlayer(dialog,r,d,inch,save,startCorners=false){
    },steps[index].kind==='profile'||steps[index].sloped?1700:3600)
   }
   slider.max=steps.length
+  stop()
+  listen(document,'visibilitychange',stop)
   listen($('Board'),'change',()=>{
    stop();stockBoard=r.boards.find(b=>b.number===Number($('Board').value))||board;show(true)
   })

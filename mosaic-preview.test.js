@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {Color,Ray,Vector3} from 'three'
+import {Color,Ray,Vector3,Mesh,Raycaster} from 'three'
 import {gallery} from './gallery.js'
 import {resolve,key,blend,palettes} from './model.js'
 import {families} from './periodic.js'
@@ -7,11 +7,53 @@ import {imageDesign} from './image-design.js'
 import {encodePixels} from './heightmap.js'
 import {tileBrush} from './grid.js'
 import {mosaicPreview,photoRims} from './mosaic-preview.js'
-import {previewGeometry,shadeTriangles} from './scene.js'
+import {previewGeometry,shadeTriangles,studioMaterial} from './scene.js'
 
 const raster={w:18,h:18,pixels:encodePixels(Uint8Array.from({length:324},(_,i)=>i%211))}
 const preview=mosaicPreview(),cast=new Ray(new Vector3(),new Vector3(0,0,-1))
 const base={...gallery()[0],method:'print'}
+// The material can be resized before the first frame or recompiled
+// later. All wood shaders must still use the latest physical scale.
+{
+ const material=studioMaterial(null,36,null,true,{wood:'Walnut'},null,true)
+ const compile=()=>{
+  const shader={uniforms:{},vertexShader:'',fragmentShader:''}
+  material.onBeforeCompile(shader)
+  return shader.uniforms.tileWidth
+ }
+ material.userData.tileWidth.value=48
+ const first=compile()
+ assert.equal(first.value,48)
+ material.userData.tileWidth.value=60
+ assert.equal(compile(),first)
+ assert.equal(first.value,60)
+ material.dispose()
+}
+// A small study has one bin but thousands of triangles per tile. A
+// straight pick should skip the unrelated cells before testing triangles.
+{
+ const d=imageDesign(base,raster,{layout:'square',count:36,sections:true})
+ const batch=mosaicPreview(),ray=new Ray(new Vector3(),new Vector3(0,0,-1))
+ let tests=0
+ ray.intersectTriangle=function(...args){tests++;return Ray.prototype.intersectTriangle.call(this,...args)}
+ for(const doc of [d,{...d,maximum:d.maximum+12},{...d,width:d.width*1.4}]){
+  const data=resolve(doc),g=batch.update(doc,data),t=data.parts[0]
+  ray.origin.set(t.x,t.y,250)
+  tests=0
+  assert.equal(batch.hit(ray),key(t))
+  assert.ok(tests<g.index.count/3/4,'Pick should reject unrelated tiles')
+  // Check an underside and a grazing ray against the full mesh.
+  const mesh=new Mesh(g)
+  for(const dir of [new Vector3(0,0,1),new Vector3(1,.1,-.15).normalize()]){
+   const origin=new Vector3(t.x,t.y,t.h*.5).addScaledVector(dir,-500)
+   const cast=new Raycaster(origin,dir),hit=cast.intersectObject(mesh)[0]
+   assert.ok(hit)
+   const tile=data.parts.find(p=>Math.abs(p.x-hit.point.x)<=doc.width/2+.0001&&Math.abs(p.y-hit.point.y)<=doc.width/2+.0001)
+   assert.equal(batch.hit(cast.ray),key(tile))
+  }
+  mesh.material.dispose()
+ }
+}
 const layouts=['square','mixed','strip','weave','triangle','hex',...Object.keys(families),'voronoi','adaptive']
 for(const layout of layouts){
  const d=imageDesign(base,raster,{layout,count:4,sections:true})
@@ -78,7 +120,10 @@ for(const layout of layouts){
  const sculpt={...d,photoMode:'sculpted',bevel_enabled:true,bevel_width:.6,bevel_height:.7}
  const raised={...sculpt,maximum:d.maximum+8}
  let prior
- for(const edited of [{...d,maximum:d.maximum+9},sculpt,raised,{...raised,wood:'Walnut'},
+ for(const edited of [{...d,maximum:d.maximum+9},sculpt,raised,
+   {...raised,bevel_height:.4},{...raised,bevel_width:.45},
+   {...raised,bevel_enabled:false},{...raised,bevel_enabled:false,tilt:75},
+   {...raised,wood:'Walnut'},
    {...raised,wood:'Maple',grain:'horizontal'},{...raised,bevel_enabled:false},
    {...d,surfaceStep:6},{...d,curvature:0},{...d,curvature:0,maximum:30},d]){
   const resolved=resolve(edited),fresh=mosaicPreview()

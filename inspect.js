@@ -1,5 +1,5 @@
 import {markerLines} from './markerLines.js'
-import {roll} from './belt.js'
+import {jigScene} from './jig-scene.js'
 import {inches} from './units.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -16,6 +16,7 @@ orbit.screenSpacePanning=true
 const render=()=>renderer.render(scene,camera)
 orbit.addEventListener('change',render)
 const root=new T.Group()
+const {mesh,rocker,tilt,clear}=jigScene(root)
 scene.add(root,new T.HemisphereLight(0xfff6ef,0xc1ccd4,1.75))
 for(const [x,y,z,k] of [[-2,-3,6,2.1],[1,3,1,1.05],[2,0,-3,.62]]){
  const light=new T.DirectionalLight(0xffffff,k)
@@ -31,16 +32,17 @@ function home(){
  camera.position.set(...(current?.angle?[2,-.14,1.87]:current?.bevelGauge?[.87,-2.7,1.12]:[.72,-1.48,1.31])).setLength(distance)
  camera.updateProjectionMatrix();orbit.update();render()
 }
-new ResizeObserver(()=>{
+const observer=new ResizeObserver(()=>{
  const {clientWidth:w,clientHeight:h}=stage
  if(!w||!h)return
  renderer.setSize(w,h);camera.aspect=w/h;home()
-}).observe(stage)
-function mesh(geo,color,edges=true){
- const obj=new T.Mesh(geo,new T.MeshStandardMaterial({color,roughness:.63,metalness:.04,side:T.DoubleSide}))
- if(edges)obj.add(new T.LineSegments(new T.EdgesGeometry(geo,32),new T.LineBasicMaterial({color:0x31232a,transparent:true,opacity:.58})))
- root.add(obj);return obj
-}
+})
+observer.observe(stage)
+window.addEventListener('pagehide',e=>{
+ if(e.persisted)return
+ observer.disconnect();orbit.dispose();clear()
+ renderer.dispose();renderer.forceContextLoss()
+})
 function wood(j,explode,marked=false){
  if(j.bevelGauge){
   // Short wall sample in section. Both contact planes follow the cut,
@@ -97,14 +99,14 @@ function assembly(j,geo,all,apart){
  const staged=j.upperRefs?.length&&all
  const rows=level?.channel>1&&stageIndex===3?[centers[0],centers[level.channel-1]]:centers.slice(0,1)
  const strip=[]
+ const body=new T.ExtrudeGeometry(board,{depth:height,bevelEnabled:false})
+ if(j.miter){
+  const pos=body.attributes.position
+  for(let k=0;k<pos.count;k++)if(pos.getZ(k)>0)pos.setZ(k,height-pos.getY(k))
+  body.computeVertexNormals()
+ }
  for(let i=0;i<(all?n:1);i++){
   const a=theta*2*i,u=Math.cos(a),v=Math.sin(a)
-  const body=new T.ExtrudeGeometry(board,{depth:height,bevelEnabled:false})
-  if(j.miter){
-   const pos=body.attributes.position
-   for(let k=0;k<pos.count;k++)if(pos.getZ(k)>0)pos.setZ(k,height-pos.getY(k))
-   body.computeVertexNormals()
-  }
   const wall=mesh(body,i%2?0xd69557:0xeaba80)
   const b=a+theta
   wall.rotation.z=b+Math.PI/2
@@ -119,22 +121,17 @@ function assembly(j,geo,all,apart){
     strip.push([R*u+(j.belt.radius+.06)*Math.cos(f),R*v+(j.belt.radius+.06)*Math.sin(f)])
    }
   }else{
-   const r=j.rock,{a:tilt,x,z}=roll(r,+$('tilt').value)
-   const group=new T.Group()
-   root.add(group)
+   const r=j.rock
    const cradle=mesh(geo,0x78bfb6)
    // Printed end down. Map (X,Y,Z) to (outward, -tangent, up).
    cradle.rotation.x=Math.PI/2
    cradle.position.y=r.span/2
    wall.rotation.z=Math.PI/2
    wall.position.set(0,0,r.base+(apart?18:0))
-   group.add(cradle,wall)
-   group.rotation.order='ZYX'
-   group.rotation.z=b;group.rotation.y=tilt
-   const rr=all?A+x:x
-   group.position.set(rr*Math.cos(b),rr*Math.sin(b),z)
+   rocker(cradle,wall,b,all?A:0)
   }
  }
+ if(j.rock)tilt(j.rock,+$('tilt').value)
  if(staged&&!stageIndex)geo.dispose()
  if(strip.length&&(!staged||stageIndex>=2)){
   const outer=strip.map(([x,y],k)=>{
@@ -147,8 +144,10 @@ function assembly(j,geo,all,apart){
  }
 }
 $('tilt').oninput=()=>{
+ if(!current?.rock||mode==='part')return
  $('degrees').textContent=$('tilt').value+'°'
- view(mode,true)
+ tilt(current.rock,+$('tilt').value)
+ render()
 }
 $('wallChoice').onchange=()=>{stageIndex=3;view('ring')}
 for(const button of document.querySelectorAll('[data-step]'))button.onclick=()=>{
@@ -158,8 +157,7 @@ for(const button of document.querySelectorAll('[data-step]'))button.onclick=()=>
 function view(next,hold=false){
  const saved=root.position.clone()
  mode=next
- root.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})
- root.clear();root.position.set(0,0,0)
+ clear();root.position.set(0,0,0)
  const j=current,context=mode!=='part'
  const geo=loader.parse(source)
  $('heights').hidden=!(mode==='ring'&&j.levels)
@@ -192,7 +190,6 @@ function view(next,hold=false){
  if(mode==='marks')geo.dispose()
  else mesh(geo,j.type==='raised'?0x65baa8:0x62a4be,geo.attributes.position.count<120000)
  }
- if(hold&&j.rock){root.position.copy(saved);render();return}
  const bounds=new T.Box3().setFromObject(root)
  root.position.copy(bounds.getCenter(new T.Vector3())).negate()
  if(!hold)radius=Math.max(.1,bounds.getSize(new T.Vector3()).length()/2)
@@ -257,8 +254,8 @@ $('skips').textContent=skips.join(' ')
 list()
 if(items.length){
  const first=items.find(j=>j.upperRefs?.length)||items.find(j=>j.type==='corner')||items[0]
+ if(first.angle)mode='ring'
  choose(items.indexOf(first))
- if(current.angle)view('ring')
 }
 else{
  $('title').textContent='No matching jigs'

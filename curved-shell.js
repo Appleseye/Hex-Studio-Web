@@ -1,16 +1,21 @@
+const bevelHeight=(t,d)=>t.face.bevel?.height??(d.bevel_enabled&&d.bevel_width>0&&d.bevel_width<t.flat/2&&d.bevel_height<t.h?d.bevel_height:0)
+function outerPoint(t,i,steps,bevel){
+ const j=Math.floor(i/steps),f=(i%steps)/steps
+ const [x,y]=t.points[j],[u,v]=t.points[(j+1)%t.n]
+ return [x+(u-x)*f,y+(v-y)*f,bevel?t.face.points[t.face.rim[i]][2]-bevel:0]
+}
+
 // Tile coordinates are the print coordinates for an image relief. The rim
 // is on Z=0. The same boundary samples drive CAD and immediate feedback.
 export function reliefBody(t,d,base=true){
  const {points,triangles,rim}=t.face,vertices=points.slice(),indices=triangles.slice()
- const bevel=t.face.bevel?.height??(d.bevel_enabled&&d.bevel_width>0&&d.bevel_width<t.flat/2&&d.bevel_height<t.h?d.bevel_height:0)
+ const bevel=bevelHeight(t,d)
  const steps=rim.length/t.n
  const bottom=[],shoulder=[]
  for(let i=0;i<rim.length;i++){
-  const j=Math.floor(i/steps),f=(i%steps)/steps
-  const [x,y]=t.points[j],[u,v]=t.points[(j+1)%t.n]
-  const a=x+(u-x)*f,b=y+(v-y)*f
-  shoulder.push(bevel?vertices.push([a,b,points[rim[i]][2]-bevel])-1:rim[i])
-  bottom.push(vertices.push([a,b,0])-1)
+  const p=outerPoint(t,i,steps,bevel)
+  shoulder.push(bevel?vertices.push(p)-1:rim[i])
+  bottom.push(vertices.push(bevel?[p[0],p[1],0]:p)-1)
  }
  const center=base?vertices.push([0,0,0])-1:null
  for(let i=0;i<rim.length;i++){
@@ -52,13 +57,25 @@ export function vault(t,d){
  return {H,axis,count,web:rib,bay,slope,left,front:a-2,run:b-a+4,bridge:bay-2*slope}
 }
 
-// Signed tetrahedra give the true external volume even for local valleys.
+// Integrate each triangle's mean height over its signed XY area. Vertical
+// walls and the bed contribute zero, so the quick estimate can skip them.
+function prism(a,b,c){
+ return ((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))*(a[2]+b[2]+c[2])/6
+}
 export function reliefVolume(t,d){
- const {vertices,indices}=reliefBody(t,d)
+ const {points,triangles,rim}=t.face
  let total=0
- for(const [i,j,k] of indices){
-  const [x,y,z]=vertices[i],[a,b,c]=vertices[j],[u,v,w]=vertices[k]
-  total+=(x*(b*w-c*v)+y*(c*u-a*w)+z*(a*v-b*u))/6
+ for(const tri of triangles)total+=prism(points[tri[0]],points[tri[1]],points[tri[2]])
+ const bevel=bevelHeight(t,d)
+ if(bevel){
+  // Match the exact diagonal used by the bevel band in reliefBody.
+  const steps=rim.length/t.n
+  let a=outerPoint(t,0,steps,bevel)
+  for(let i=0;i<rim.length;i++){
+   const j=(i+1)%rim.length,b=outerPoint(t,j,steps,bevel)
+   total+=prism(a,b,points[rim[j]])+prism(a,points[rim[j]],points[rim[i]])
+   a=b
+  }
  }
  return total
 }

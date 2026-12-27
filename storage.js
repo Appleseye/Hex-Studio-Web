@@ -13,6 +13,18 @@ function unpack(value){
  return {doc:restoreDesign(design),project:typeof project==='string'&&project||undefined,surface}
 }
 const pack=(d,context)=>JSON.stringify(context?{...context,design:savedDesign(d)}:savedDesign(d))
+// The export counter only needs to recognize a repeated kit. Keeping a
+// second copy of every large photo here can crowd out the editable draft.
+// Use two independent rolling checksums for these filename counters only.
+function exportStamp(value){
+ if(value.length<32768)return value
+ let a=0x811c9dc5,b=0x9e3779b9
+ for(let i=0,j=value.length-1;i<value.length;i++,j--){
+  a=Math.imul(a^value.charCodeAt(i),0x01000193)
+  b=Math.imul(b^value.charCodeAt(j),0x85ebca77)
+ }
+ return 'stamp1/'+value.length+'/'+(a>>>0)+'/'+(b>>>0)
+}
 export async function readDesign(file){
  if(file.size>designLimitMiB*1024*1024)throw Error('File too large')
  return restoreDesign(JSON.parse(await file.text()))
@@ -35,7 +47,7 @@ export function designStorage(getStorage=()=>globalThis.localStorage){
  function save(d,rev,force=false,meta){
   if(!force&&rev===1&&restored&&lastSaved===undefined)return
   const value=pack(d,meta)
-  if(value===lastSaved)return
+  if(!force&&value===lastSaved)return
   try{
    const store=getStorage()
    if(!force&&rev===1&&store.getItem(storage)&&!restored)return 'Could not restore the previous design'
@@ -71,10 +83,12 @@ export function designStorage(getStorage=()=>globalThis.localStorage){
  function revision(d,filename,{inch,references,aids}){
   const method=d.method||'print'
   const name=filename+(method==='print'?'':method==='cnc'&&!isCNC(d)?'-solid':'-'+method),key=storagePrefix+'export:'+name.toLowerCase()
-  const snapshot=(d.method==='panel'?(d.sheetMode==='cnc'?'kit-26/':'kit-27/'):'kit-11/')+JSON.stringify(validate(d))+(inch?'in':'mm')+(references?'/refs':'')+(d.method==='panel'&&aids?'/aids':'')
+  const value=(d.method==='panel'?(d.sheetMode==='cnc'?'kit-26/':'kit-27/'):'kit-11/')+JSON.stringify(validate(d))+(inch?'in':'mm')+(references?'/refs':'')+(d.method==='panel'&&aids?'/aids':'')
+  const snapshot=exportStamp(value)
   let last=revisions.get(key)
   try{const saved=JSON.parse(getStorage().getItem(key));if(saved?.version>(last?.version||0))last=saved}catch{}
-  const version=last?.snapshot===snapshot?last.version:(last?.version||0)+1
+  // A previous release stored the entire kit input, including large maps.
+  const version=last?.snapshot===snapshot||last?.snapshot===value?last.version:(last?.version||0)+1
   return {key,record:{snapshot,version},file:name+'-v'+String(version).padStart(3,'0')+'.zip'}
  }
  function complete({key,record}){

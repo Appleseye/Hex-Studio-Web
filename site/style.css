@@ -176,7 +176,7 @@ body.presenting #stage.immersive.studioOnly.showExit #fullHint{display:block;pos
 #activeLayout span{grid-area:2/2;align-self:start;font-size:14px}
 #activeLayout svg,#layouts svg{stroke:currentColor;stroke-width:1.05;width:48px;height:32px;flex:none}
 #activeLayout svg{color:var(--peach)}
-#library{width:min(820px,96vw);padding:0 18px 18px;max-height:88dvh;overscroll-behavior:contain}
+#library{width:min(820px,96vw);padding:0 18px 18px;max-height:88dvh;overscroll-behavior:contain;scroll-padding-top:70px}
 .libHead{position:sticky;top:0;background:#1d191f;display:flex;align-items:center;justify-content:space-between;padding:13px 0;z-index:1}
 .libHead h2{font-size:21px;margin:0}
 #library #libClose{width:40px;margin:0}
@@ -932,7 +932,7 @@ aside input:checked[type=checkbox]{background:#94432c}
 #saveDialog :is(.openVersion,.moreVersions):hover:enabled{background:#e9ceb1;color:#482411}
 .moreVersions{margin:4px auto 15px}
 .saveFoot{font-size:12px;line-height:1.5;padding:13px var(--pad);background:#eadfce;color:#644836;border-top:1px solid #d3bea9}
-#saveDialog :is(.openVersion,.moreVersions,#saveProject):focus-visible{outline:2px solid #a14023;outline-offset:1px}
+#saveDialog :is(.openVersion,.moreVersions,#saveProject,#openImage):focus-visible{outline:2px solid #a14023;outline-offset:1px}
 @media(max-width:590px){
  #saveDialog{--pad:15px;width:96vw;max-height:95dvh}
  .saveHead{padding-top:9px}
@@ -1134,6 +1134,8 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
 #imageDialog.over{outline:3px solid #ffbc89}
 #imageDialog:has(#imageStart:not([hidden])){width:510px}
 .imageHead,.imageFoot,.imageActions,.imageCount,.imagePair,.imageModes,.imageParams label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+:is(#imageStart,.imageParams,.imageActions) :is(button,input,select):focus-visible{outline:2px solid #772b1d;outline-offset:2px}
+.imageViewport:has(:focus-visible),#photoPad:has(:focus-visible){outline:2px solid var(--peach);outline-offset:2px}
 .imageHead{padding:10px 16px 10px 24px;background:#291d20;color:#fdf0de}
 #imageTitle{font:normal 27px Georgia,serif;margin:0;white-space:nowrap}
 #imageDialog button{font-size:13px}
@@ -1240,7 +1242,7 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
 #trimPreview{width:100%;height:auto;max-height:47dvh;object-fit:contain;background:#291d20;cursor:default}
 #trimDetail{padding:16px 22px;overflow:auto}
 #trimSummary{font:normal 22px Georgia,serif}
-#trimNote{margin:8px 0 0;font-size:14px;line-height:1.45}
+#trimNote{margin:8px 0 0;font-size:14px;line-height:1.45;color:#655046}
 @media(max-width:700px){
  #photoEditor{width:96vw;max-height:97dvh}
  #photoEditor h2,#trimDialog h2{font-size:21px}
@@ -1261,6 +1263,7 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
 #imageSize .sizeFields label{display:grid;gap:5px;font-size:12px}
 #imageSize .sizeFields span{line-height:34px;text-align:center}
 #imageSize input{min-width:0;width:100%;font:inherit;font-size:15px;font-variant-numeric:tabular-nums;color:inherit;background:#907e6f12;border:1px solid #95867588;border-radius:6px;padding:7px 9px}
+@media(pointer:coarse){#imageSize input,#customImageSize input,.imageParams select,.imageCount input{font-size:16px}}
 #sectionSettings{margin-top:14px}
 @media(min-width:701px){
  .reviewColumns:has(#sectionMap:not([hidden])){row-gap:16px;align-items:start}

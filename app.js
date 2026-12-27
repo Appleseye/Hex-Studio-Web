@@ -4,7 +4,7 @@ import {supplyCAD} from './local-cad.js'
 import walnut from './site/Walnut-trio.hex.json' with {type:'json'}
 import {assemblyPlayer} from './player.js'
 import {inspectDesign,checkPlacement,fitPrintWidth,previewIssue} from './checks.js'
-import {historyFor,applyJointChoice,presetWithBuild} from './editor.js'
+import {historyFor,snapshotDraft,applyJointChoice,presetWithBuild} from './editor.js'
 import {layoutId,designJSON,storagePrefix} from './settings.js'
 import {kitPlan} from './folders.js'
 import {designStorage,readDesign} from './storage.js'
@@ -91,7 +91,7 @@ let selected=new Set(),mode='3D',data,scene,timer,toastTimer,rev=0,frame
 let project=store.context?.project??newProject()
 const localState=()=>({project,surface:finishes[finishSurface][0]})
 const draft=()=>({doc:d,...localState()})
-const history=historyFor(draft),{begin,remember}=history
+const history=historyFor(draft,80,snapshotDraft),{begin,remember}=history
 const fields={},worker=new Worker(globalThis.offlineWorker||new URL('./worker.js'+new URL(import.meta.url).search,location.href),{type:globalThis.offlineWorker?'classic':'module'})
 const chosen=()=>selected.size?d.tiles.filter(t=>selected.has(key(t))):[]
 let lookup
@@ -361,12 +361,17 @@ function collapse(){
 }
 for(const id of menus){
  const toggle=$(id)
- toggle.onclick=()=>{
+ toggle.onclick=e=>{
   const open=toggle.getAttribute('aria-expanded')==='false'
   collapse()
   if(open){
    toggle.setAttribute('aria-expanded','true')
-   $(toggle.getAttribute('aria-controls')).classList.add('expanded')
+   const menu=$(toggle.getAttribute('aria-controls'))
+   menu.classList.add('expanded')
+   if(e.detail===0){
+    const choices=[...menu.querySelectorAll('button:enabled')].filter(b=>b.getClientRects().length)
+    ;(choices.find(b=>b.getAttribute('aria-pressed')==='true')||choices[0])?.focus({preventScroll:true})
+   }
   }
  }
 }
@@ -377,7 +382,14 @@ compact.addEventListener('change',()=>{
 document.addEventListener('pointerdown',e=>{
  if(!e.target.closest('.compact,#modes,#views,#tools'))collapse()
 })
-document.addEventListener('keydown',e=>{if(e.key==='Escape')collapse()})
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape')return
+ const open=menus.map($).find(b=>b.getAttribute('aria-expanded')==='true')
+ if(!open)return
+ e.stopPropagation()
+ collapse()
+ open.focus({preventScroll:true})
+})
 let lastDrawing
 function changeMode(next){
  if(!scene)next='Draw'
@@ -596,13 +608,12 @@ function field(parent,k,label,step=1,unit='mm'){
  const [number,slider]=div.querySelectorAll('input')
  for(const input of [number,slider]){
   input.min=lo;input.max=hi;input.step=step
-  input.onpointerdown=begin
-  input.onkeydown=e=>{if(e.key==='Enter')input.blur();else if(!e.repeat)begin()}
+  input.onkeydown=e=>{if(e.key==='Enter')input.blur()}
  }
  let floor
  function apply(v,fromTrack=false){
-  if(!history.editing)begin()
   if(!Number.isFinite(v))return
+  if(!history.editing)begin()
   if(k==='minimum'&&d.pattern==='Level')d.maximum=Math.max(d.maximum,clamp(v,lo,hi))
   v=clamp(gainKeys.includes(k)||['levels','contrast','depthMix','subjectLift','background','curvature','bend','tilt','abstraction'].includes(k)?Math.round(v):v,lo,hi)
   if(k==='height'){commitFootprint();chosen().forEach(t=>t.height=v)}
@@ -654,7 +665,12 @@ function field(parent,k,label,step=1,unit='mm'){
   if(d.tiles.length<256)return apply(+slider.value,true)
   if(!scheduled)scheduled=requestAnimationFrame(()=>flush(true))
  }
- const finishSize=()=>{if((k==='width'||k==='edge')&&d.method!=='print'&&d.method)refresh(true)}
+ const finishSize=()=>{
+  if((k==='width'||k==='edge')&&d.method!=='print'&&d.method){
+   needFit=true
+   if(!frame)frame=requestAnimationFrame(drawStudio)
+  }
+ }
  slider.onchange=()=>{if(scheduled)flush();if(history.editing)remember();controls();finishSize()}
  // Intercept touch before the native range can jump to the finger position.
  // Keep vertical swipes available for scrolling, even over the thumb.
@@ -675,7 +691,7 @@ function field(parent,k,label,step=1,unit='mm'){
   if(!drag.active){
    if(Math.abs(dy)>6&&Math.abs(dy)>=Math.abs(dx)){drag=null;return}
    if(Math.abs(dx)<10||Math.abs(dx)<1.5*Math.abs(dy))return
-   drag.active=true;begin()
+   drag.active=true
   }
   const delta=dx*(slider.max-slider.min)/Math.max(1,slider.clientWidth-19)
   slider.value=drag.value+delta
@@ -747,7 +763,7 @@ $('machine').onchange=()=>{
  if(!choice){$('printer').querySelector('input').focus();return}
  begin();remember()
  ;[d.bed_x,d.bed_y,d.bed_z]=choice.split(',').map(Number)
- refresh()
+ refresh(false,'machine')
 }
 $('enablePrintMarks').onclick=()=>changeDesign('numbers',true)
 $('capGauge').onkeydown=$('keyGauge').onkeydown=$('thickness').onkeydown=e=>{if(e.key==='Enter')e.target.blur()}
@@ -798,8 +814,8 @@ for(const [id,name,shapes,cells] of [
 const library=$('library')
 $('browse').onclick=()=>{
  library.showModal()
- $('layouts').querySelector('.active')?.focus({preventScroll:true})
  library.scrollTop=0
+ $('layouts').querySelector('.active')?.focus()
 }
 $('libClose').onclick=()=>library.close()
 library.onclick=e=>{if(e.target===library)library.close()}
@@ -1250,7 +1266,7 @@ $('cncProfile').onchange=e=>{
  if(id==='custom')cncAxes.forEach((key,i)=>d[key]??=space[i])
  if(id)d.cncProfile=id
  else delete d.cncProfile
- refresh()
+ refresh(false,'machine')
 }
 for(const key of cncAxes){
  const field=$(key)
@@ -1620,6 +1636,7 @@ function requestDetails(){
 const legacySize=doc=>doc.printSize==='original'||doc.printSize==='compact'
 let savedDoc,savedGeometry
 const finishOnly=new Set(['wood','stain','strength','sheen','lightRig','name','heavyBacking'])
+const machineFields=new Set(['machine','bed_x','bed_y','bed_z',...cncAxes])
 function drawStudio(){
  drawing.update(data,selected,mode!=='3D')
  if(needFit&&mode!=='3D')drawing.fit()
@@ -1639,6 +1656,10 @@ function refresh(reset=false,changed,sized,quick=false){
  if(data&&finishOnly.has(changed)){
   // These changes leave part geometry, hardware and blank placement intact.
   if(assessment)assessment.fit={...assessment.fit,[changed]:d[changed]}
+ }else if(data&&machineFields.has(changed)){
+  // Recheck stock, bed fit and section seams against the new limits.
+  // Machine travel never changes tile geometry or photo sampling.
+  assessment=boardPlan=heightComparison=null
  }else{
   data=sized??resolve(d)
   lookup=null
@@ -1700,7 +1721,10 @@ const designs=saveDialog({
 $('save').onclick=()=>designs('save')
 $('open').onclick=()=>designs('open')
 navigationPreference($('navigation'))
-if(globalThis.credits)$('helpCredits').href=globalThis.credits
+if(globalThis.credits){
+ $('helpCredits').href=globalThis.credits
+ $('helpCredits').download='licenses.txt'
+}
 $('help').onclick=()=>$('modal').showModal()
 $('close').onclick=()=>$('modal').close()
 $('helpWorkshop').onclick=()=>{$('modal').close();startWorkshop(null,true)}
@@ -2357,7 +2381,8 @@ worker.onmessage=({data:result})=>{
   download(result.file,pending.file)
   store.complete(pending)
   pending=null;controls()
-  $('saved').textContent='Export ready';exportNotice(result.mode==='fit'?'Test fit downloaded.':'Kit downloaded.')
+  $('saved').textContent='Export ready'
+  exportNotice(result.warning||(result.mode==='fit'?'Test fit downloaded.':'Kit downloaded.'),!!result.warning)
   requestDetails()
  }
 }
@@ -2370,7 +2395,10 @@ window.addEventListener('keydown',e=>{
  if(immersive()&&e.key==='Escape'){leave();return}
  if(immersive()&&mode==='3D')return
  if(immersive()&&e.key.toLowerCase()==='s')return
- if(library.open||$('modal').open||/INPUT|SELECT/.test(e.target.tagName))return
+ if(library.open||$('modal').open)return
+ if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)){
+  if(!(e.ctrlKey||e.metaKey)||!['range','checkbox','select-one'].includes(e.target.type)||history.editing)return
+ }
  if(e.ctrlKey||e.metaKey){
   const b={z:e.shiftKey?'redo':'undo',y:'redo',s:'save',o:'open'}[e.key.toLowerCase()]
   if(b){e.preventDefault();$(b).click()}
@@ -2392,10 +2420,10 @@ const compare=reliefReview(()=>inch,doc=>{
  message('Opened '+doc.name+' · Undo to return')
 })
 const badge=document.querySelector('.localReview')
-if(badge?.textContent.endsWith('09d')){
+if(badge){
  const launch=document.createElement('button')
  launch.className='localReview'
- launch.setAttribute('aria-label','Local review 09d · Import image')
+ launch.setAttribute('aria-label','Local review '+badge.querySelector('b').textContent+' · Import image')
  launch.append(...badge.childNodes)
  badge.replaceWith(launch)
  launch.title='Import image'

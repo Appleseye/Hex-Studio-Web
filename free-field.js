@@ -550,19 +550,41 @@ export function resample(d,relief){
  }
  relief={...relief,base}
  const baseline=d.relief.base?{...relief,...base}:d.relief
+ // With unchanged automatic spacing, only a painted parent or one of
+ // its children can switch on or off. Include original marks as well so
+ // resetting paint on a previously edited footprint recovers its sites.
+ const local=relief.field===3&&['field','source','seed','bias','regularity','image'].every(k=>baseline[k]===relief[k])&&
+  (base.paint.length+relief.paint.length)*16<base.tiles.length
  if(d.sections){
   reuseField(relief,d.relief)
-  reuseField(baseline,d.relief)
+  if(!local)reuseField(baseline,d.relief)
  }
  const before=freeField(baseline),after=freeField(relief)
  const reach=relief.field===3?fieldReach(3):warpedReach
  const key=t=>id(t.q,t.r)
+ let nearby
+ if(local){
+  nearby=new Set()
+  // The old owner's relaxed center is within reach of a new point.
+  // Allow .55 for a child offset and .20 for the owner's relaxation.
+  // Keep the original scan order below so tile numbers stay identical.
+  const parents=new Set()
+  for(const marks of [base.paint,relief.paint])for(const [q,r] of marks){
+   const k=id(q,r)
+   if(parents.has(k))continue
+   parents.add(k)
+   const [x,y]=after.fixed({q,r})
+   before.unrelaxed(x,y,reach+.76,t=>nearby.add(key(t)))
+  }
+ }
  const result=new Map(),removed=[],owners=new Map()
  for(const t of base.tiles){
-  if(after.enabled(t))result.set(key(t),t)
+  const k=key(t)
+  if((nearby&&!nearby.has(k))||after.enabled(t))result.set(k,t)
   else removed.push(t)
  }
  for(const t of base.tiles){
+  if(nearby&&!nearby.has(key(t)))continue
   const [x,y]=before.position(t)
   after.unrelaxed(x,y,reach,p=>{
    const k=key(p)

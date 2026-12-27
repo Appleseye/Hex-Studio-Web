@@ -61,6 +61,7 @@ export function tooling(d,{parts,edges},plan,inch){
  if(share&&panel&&flat<profile)notes.push('The '+dim(profile)+' layout bit is optional for roughing. Spacing stays unchanged.')
 
  const {groups,surface}=slopePlan(d,parts,panel?plan.machining.edges:null)
+ const id=d.numbers&&parts[0].engraving
  if(surface){
   const all=[...groups.values()]
   const jobs=[...new Set(all.flatMap(g=>[...g.jobs]))]
@@ -69,16 +70,18 @@ export function tooling(d,{parts,edges},plan,inch){
    '3D finish from STEP · max drop '+dim(maxOf(all,g=>g.depth)),{diameter:ball})
   notes.push('Simulate the slopes and tip clearance at the low edges. Check scallops and mating faces on scrap.')
  }else for(const [angle,g] of [...groups].sort(([a],[b])=>a-b)){
-  // Show the minimum working span of a sharp V, not a nominal shank size.
+  // A shared pointed tool must also cover the entire engraved stroke,
+  // even when the edge drop is shallower than the engraving.
+  const shared=id?.angle===angle
+  const diameter=2*Math.max(g.run,shared?id.radius:0)
   const upward=v=>Math.ceil(v*1e4-1e-7)/1e4
-  const exact=dim(2*g.run)
-  const span=inch?(exact.includes('.')?upward(2*g.run/25.4)+' in':exact):upward(2*g.run)+' mm'
+  const exact=dim(diameter)
+  const span=inch?(exact.includes('.')?upward(diameter/25.4)+' in':exact):upward(diameter)+' mm'
   add('v',angle+'° '+(stock==='Wood'?'V-bit':'chamfer mill'),[...g.jobs].join(' · '),
-   'Drop '+dim(g.depth)+' · min. cutting diameter '+span,{angle,depth:g.depth,span:2*g.run})
+   'Drop '+dim(g.depth)+' · min. cutting diameter '+span,{angle,depth:Math.max(g.depth,shared?id.depth:0),span:diameter})
  }
  if(groups.size&&!surface)notes.push('Angles are included. Minimum diameters assume a sharp point.')
 
- const id=d.numbers&&parts[0].engraving
  let idOnly=false
  if(id){
   const {angle,depth,radius}=id

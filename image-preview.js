@@ -40,26 +40,40 @@ export function ownership({left,right,bottom,top},resolution){
  return {fill,owner:{width,height,pixels}}
 }
 
+// Keep the last map only while the import dialog still has the same
+// geometry. Transfer the sampled planes back to the worker without
+// sending the old image strings or duplicating the buffers.
+export function reuseSamples({image,values,accents,layers},raster,transfer){
+ if(image.w!==raster.w||image.h!==raster.h||image.pixels!==raster.pixels||
+    image.depth!==raster.depth||image.depthVersion!==raster.depthVersion)return
+ transfer.push(values.buffer)
+ if(accents)transfer.push(accents.buffer)
+ for(const layer of layers)transfer.push(layer.buffer)
+ return {values,accents,layers,maskChanged:image.mask!==raster.mask,detailChanged:image.detail!==raster.detail}
+}
+
 export function imagePreview(d,{raster,options,resolution=768,reuse}){
  const {doc,bounds}=imageLayout(d,raster,options,reuse)
- const image=imageOf(doc),read=imageSampler(image)
- const depth=image.depth&&imageSampler(image,100),mask=maskSampler(image),detail=detailSampler(image)
+ const image=imageOf(doc),prior=reuse?.samples
+ const read=!prior&&imageSampler(image),depth=!prior&&image.depth&&imageSampler(image,100)
+ const updateMask=!prior||prior.maskChanged,updateDetail=!prior||prior.detailChanged
+ const mask=updateMask&&maskSampler(image),detail=updateDetail&&detailSampler(image)
  const {center,shape}=imageGeometry(doc)
  const n=doc.tiles.length
  const size=Math.max(384,Math.min(1024,Math.round(resolution)))
  const previous=reuse?.owner
  const keep=previous&&Math.max(previous.width,previous.height)===size
  const dense=n>768&&!keep?ownership(bounds,size):null
- const values=new Float32Array(n*4),paths=dense||keep?null:[]
- const accent=accentSampler(image),accents=accent?new Float32Array(n):null
- const bands=bandSamplers(image),layers=bands.map(()=>new Float32Array(n))
- for(let i=0;i<n;i++){
+ const values=prior?.values??new Float32Array(n*4),paths=dense||keep?null:[]
+ const accent=!prior&&accentSampler(image),accents=prior?prior.accents:accent?new Float32Array(n):null
+ const bands=prior?[]:bandSamplers(image),layers=prior?.layers??bands.map(()=>new Float32Array(n))
+ if(!keep||updateMask||updateDetail)for(let i=0;i<n;i++){
   const tile=doc.tiles[i],[x,y]=center(tile)
   const {points}=shape(tile)
-  values[4*i]=cellValue(read,x,y,points)
-  values[4*i+1]=depth?cellValue(depth,x,y,points):0
-  values[4*i+2]=mask?cellValue(mask,x,y,points):0
-  values[4*i+3]=detail?cellValue(detail,x,y,points):128/255
+  if(read)values[4*i]=cellValue(read,x,y,points)
+  if(depth)values[4*i+1]=cellValue(depth,x,y,points)
+  if(updateMask)values[4*i+2]=mask?cellValue(mask,x,y,points):0
+  if(updateDetail)values[4*i+3]=detail?cellValue(detail,x,y,points):128/255
   if(accent)accents[i]=cellValue(accent,x,y,points)
   for(let b=0;b<bands.length;b++)layers[b][i]=cellValue(bands[b],x,y,points)
   if(dense)dense.fill(i+1,x,y,points)

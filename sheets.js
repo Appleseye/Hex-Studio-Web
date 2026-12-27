@@ -1,4 +1,4 @@
-import {cncPlan,setupFor} from './machining.js'
+import {cncPlan,placeXY,setupFor} from './machining.js'
 import {cncSpace} from './cnc-space.js'
 import {shopLayout} from './keyRuns.js'
 import {inchKeys} from './fabrication.js'
@@ -114,18 +114,18 @@ export function sheetPlan(d,data,list=partsList(d,data)){
   groups.get(p.stock).push(p)
  }
  for(const [stock,list] of groups){
+  // Both packing directions share the same grain and ordered wall runs.
+  const runs=[]
+  if(wrap)for(const p of list){
+   const prior=runs.at(-1),limit=(p.turn?H:W)-2*margin
+   if(p.group&&prior?.group===p.group&&(p.turn?prior.h+p.h:prior.w+p.w)+gap<=limit){
+    prior.children.push(p)
+    if(p.turn)prior.h+=gap+p.h
+    else prior.w+=gap+p.w
+   }else runs.push({...p,children:[p]})
+  }
   const options=[false,true].map(a=>{
    if(!wrap)return pack(W,H,list,a,false,gap,margin)
-   // An ordered run is a rectangle. Pack it along the grain or across it.
-   const runs=[]
-   for(const p of list){
-    const prior=runs.at(-1),limit=(p.turn?H:W)-2*margin
-    if(p.group&&prior?.group===p.group&&(p.turn?prior.h+p.h:prior.w+p.w)+gap<=limit){
-     prior.children.push(p)
-     if(p.turn)prior.h+=gap+p.h
-     else prior.w+=gap+p.w
-    }else runs.push({...p,children:[p]})
-   }
    const result=pack(W,H,runs,a,false,gap,margin)
    if(!result)return null
    result.splits=runs.filter((r,i)=>r.group&&runs[i-1]?.group===r.group).map(r=>r.group)
@@ -215,7 +215,8 @@ export function sheetFiles(plan,inch,includeTables=true,cam=null){
  const runs=bins.some(b=>b.items.some(p=>p.run))
  const pages=[],files={},table=['sheet,strip,id,kind,rotation_ccw_deg,'+['stock','x','y','width','height','strip_size','rough_width','rough_height','board_width','board_height'].map(k=>k+'_'+unit).join(',')]
  if(runs)table[0]+=',strip_first_key,'+['parent_x','parent_y','parent_width','parent_height'].map(k=>k+'_'+unit).join(',')
- for(const {number,items,stock,across,boardW:W,boardH:H} of bins){
+ for(const bin of bins){
+  const {number,items,stock,across,boardW:W,boardH:H}=bin
   const name='sheet-'+String(number).padStart(3,'0')
 
   const header=start+text(40,47,(plan.limits?.lumber?'BOARD ':'SHEET ')+number+' / '+bins.length+'     '+(cnc?'CNC':'SAW')+'   /   '+stockSize(stock,inch)+' stock',21)+text(960,46,(inch?mark(W,true):dim(W))+' x '+(inch?mark(H,true):dim(H))+' '+unit+'   /   '+(cnc?'GAP ':'KERF ')+(inch&&!cnc?mark(gap,true)+' in':stockSize(gap,inch)),15,'end')
@@ -250,14 +251,11 @@ export function sheetFiles(plan,inch,includeTables=true,cam=null){
    const size=Math.min(13,ww/(id.length*.66),hh*.46)
    if(size>=3)map+=text(X(x+w/2),Y(y+h/2)+size*.33,id,size,'middle')
    const part=cam?.get(id)??(kind==='key'?cam?.get('key'):null)
-   if(part){
-    const rotate=p.origin?([u,v,b])=>[p.c*u-p.s*v,p.s*u+p.c*v,b]:q=>q
-    const left=p.origin?p.origin[0]:part.wall?0:Math.min(...part.path.map(q=>q[0]))
-    // Arc extrema can lie between DXF vertices. Center a butterfly in its reserved blank.
-    const bottom=p.origin?p.origin[1]:part.wall?0:kind==='key'&&!['flat','u'].includes(p.repeatKey)&&part.path.some(q=>q[2])?-h/2:Math.min(...part.path.map(q=>q[1]))
+   // Blocks lie on their broad face. Their assembled footprint and bonded
+   // rim pockets belong to a later operation, never to this stock layout.
+   if(part&&kind!=='pad'){
     contours(part,(layer,polygon)=>{
-     const placed=polygon.map(rotate).map(([u,v,b])=>p.turn?[x+w-v,y+u,b]:[x+u-left,y+v-bottom,b])
-     polyline(dx,layer,placed)
+     polyline(dx,layer,polygon.map(q=>placeXY(p,bin,'A',q)))
     })
     if(!part.wall)outline('REF_BLANK_DO_NOT_CUT',rect(w,h).map(([a,b])=>[x+a,y+b]))
    }else{

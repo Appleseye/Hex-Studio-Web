@@ -1,6 +1,6 @@
 import {restoreDesign,resolve} from './model.js'
 import {historyThumbnail,useTopView,topPreview,topThumbnail} from './history-thumbnail.js'
-import {matchingVersion,snapshot,versionArchive} from './versions.js'
+import {snapshot,versionArchive} from './versions.js'
 import {designLimitMiB} from './settings.js'
 
 const stamp=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})
@@ -88,7 +88,9 @@ export function saveDialog({draft,dimensions,persist,readDesign,download,restore
     [p.bounds?.width,p.bounds?.height,p.bounds?.peak].every(Number.isFinite)?p:null
    doc=preview?entry.design:restoreDesign(entry.design)
    const data=preview?null:resolve(doc)
-   thumb.append(preview?topThumbnail(preview):historyThumbnail(doc,data))
+   // A device can run out of canvas contexts while browsing a long
+   // history. The optional illustration must not prevent a restore.
+   try{thumb.append(preview?topThumbnail(preview):historyThumbnail(doc,data))}catch{}
    if(entry.design.name!==current.design.name)title.append(node('span','versionName',entry.design.name))
    info.append(title,date,node('div','versionDetail',summary(doc,entry.surface)))
    if(doc.tiles.length)info.append(node('div','versionSize',dimensions(preview?.bounds??data.parts)))
@@ -105,14 +107,14 @@ export function saveDialog({draft,dimensions,persist,readDesign,download,restore
    open.type='button'
    open.setAttribute('aria-label','Open '+label(entry)+' · '+doc.name)
    open.onclick=()=>{
-    try{openDesign(entry.preview?restoreDesign(doc):doc,entry)}
+    try{openDesign(restoreDesign(entry.design),entry)}
     catch{problem('This saved version cannot be opened.')}
    }
    item.append(open)
   }
   return item
  }
- function renderEntries(rows,selected){
+ function renderEntries(rows,selected,remaining){
   list.replaceChildren()
   list.scrollTop=0
   if(!rows.length){
@@ -120,17 +122,26 @@ export function saveDialog({draft,dimensions,persist,readDesign,download,restore
    return
   }
   // Keep long histories cheap to open on a phone.
-  let offset=0
-  function more(){
-   for(const entry of rows.slice(offset,offset+6))list.append(card(entry,selected&&active?.id===entry.id))
-   offset+=6
-   if(offset<rows.length){
+  function more(entries,rest){
+   for(const entry of entries)list.append(card(entry,selected&&active?.id===entry.id))
+   if(rest.length){
     const next=node('button','moreVersions','Show earlier versions')
-    next.onclick=()=>{next.remove();more()}
+    next.onclick=async()=>{
+     const mine=token
+     next.disabled=true
+     try{
+      const page=await archive.older(rest)
+      if(mine!==token||!modal.open)return
+      next.remove()
+      more(page.entries,page.remaining)
+     }catch{
+      if(mine===token){next.disabled=false;say('Couldn’t load earlier versions. Try again.',true)}
+     }
+    }
     list.append(next)
    }
   }
-  more()
+  more(rows,remaining)
  }
  async function load(selected,notice){
   const initial=!selected
@@ -138,18 +149,18 @@ export function saveDialog({draft,dimensions,persist,readDesign,download,restore
   const mine=++token
   busy(true)
   try{
-   const {projects:rows,entries}=await archive.read(selected)
-   if(token!==mine||!modal.open)return
    const here=selected===current.project
-   if(opening&&initial&&!entries.some(e=>e.version)&&rows.length){
+   const {projects:rows,entries,remaining,match,numbered}=await archive.read(selected,here?current:null)
+   if(token!==mine||!modal.open)return
+   if(opening&&initial&&!numbered&&rows.length){
     const recent=rows.find(p=>p.count)||rows[0]
     if(recent.project!==selected&&(recent.count||!entries.length))return load(recent.project)
    }
-   if(here)active=matchingVersion(entries,current)
+   if(here)active=match
    const n=rows.find(p=>p.project===current.project)?.count||0
    save.textContent=active?.version?'Version '+active.version+' saved':'Save version '+(n+1)
    renderProjectOptions(rows,selected)
-   renderEntries(entries,here)
+   renderEntries(entries,here,remaining)
    say(notice||(!active&&entries.length?'Opening a version keeps unsaved edits as a recovery draft.':''))
    busy(false)
   }catch{
@@ -223,17 +234,19 @@ export function saveDialog({draft,dimensions,persist,readDesign,download,restore
   modal.scrollTop=0
   try{
    current=snapshot(state)
-   const data=getData?.()??resolve(doc)
-   if(useTopView(doc))current.preview=topPreview(data.parts)
-   if(!opening){
-    $('draftThumb').append(current.preview?topThumbnail(current.preview):historyThumbnail(doc,data))
-    if(data.parts.length)$('draftSize').textContent=dimensions(data.parts)
-   }
   }catch{
    problem('This design can’t be added to history. Download a copy before editing.')
    save.disabled=true
    return
   }
+  try{
+   const data=getData?.()??resolve(doc)
+   if(useTopView(doc))current.preview=topPreview(data.parts)
+   if(!opening){
+    if(data.parts.length)$('draftSize').textContent=dimensions(data.parts)
+    $('draftThumb').append(current.preview?topThumbnail(current.preview):historyThumbnail(doc,data))
+   }
+  }catch{} // Keep saving and browsing available even without a preview.
   load()
  }
 }

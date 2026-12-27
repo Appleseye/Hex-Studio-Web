@@ -74,13 +74,29 @@ function partition(data,bounds,X,Y,rectangular){
  }
  throw Error(splitError)
 }
-function perimeters(sections){
+// Square neighbours have opposite side indices. Remove same-section
+// edges from the graph before allocating coordinates or hashing corners.
+// Keep every exposed edge, including holes and the two sides of seams.
+function interiorSides(sections,{parts,edges}){
+ const owner=new Uint8Array(parts.length),mask=new Uint8Array(parts.length)
+ for(const s of sections)for(const t of s.tiles)owner[t.i]=s.id
+ for(const [i,j,side] of edges)if(owner[i]===owner[j]&&side!=null){
+  mask[i]|=1<<side
+  mask[j]|=1<<((side+2)%4)
+ }
+ return mask
+}
+function perimeters(sections,internal){
  const open=new Map(),seams=new Map()
  for(const s of sections)for(const tile of s.tiles){
+  const skip=internal?.[tile.i]??0
+  if(skip===15)continue
   const pts=tile.points.map(([u,v])=>[tile.x+u,tile.y+v])
   let a=pts.at(-1),from=hash(a)
-  for(const b of pts){
+  for(let i=0;i<pts.length;i++){
+   const b=pts[i]
    const to=hash(b)
+   if(skip&(1<<i)){a=b;from=to;continue}
    if(to===from)continue
    const match=open.get(to+';'+from)
    if(!match)open.set(from+';'+to,{a,b,from,to,s})
@@ -271,9 +287,11 @@ export function sectionPlan(d,data,{review=false}={}){
  const sculpted=d.photoMode==='sculpted'&&!!d.curvature
  const rectangular=grid&&!sculpted&&d.curvature===100&&!d.bevel_enabled&&!parts.some(p=>p.height!=null)
  const sections=partition(data,b,X,Y,grid)
- const seams=perimeters(sections)
+ const seams=perimeters(sections,d.layout==='square'?interiorSides(sections,data):null)
  const {keys,unconnected}=connections(sections,seams)
  let longest=0,sides=0,maxSides=0
+ // Regular motifs share their local outlines. Voronoi cells are unique.
+ const measured=d.layout==='voronoi'?null:new Set()
  for(const s of sections){
   s.box=grid&&sculpted&&s.loops.length===1&&s.loops[0].length===4
   s.mark=d.numbers?placeMark(s,keys):null
@@ -282,9 +300,11 @@ export function sectionPlan(d,data,{review=false}={}){
   delete s.lines
   let localSides=0
   for(const p of s.tiles){
+   localSides+=p.points.length
+   if(measured?.has(p.points))continue
+   measured?.add(p.points)
    let a=p.points.at(-1)
    for(const v of p.points){longest=Math.max(longest,Math.hypot(v[0]-a[0],v[1]-a[1]));a=v}
-   localSides+=p.points.length
   }
   sides+=localSides;maxSides=Math.max(maxSides,localSides)
  }

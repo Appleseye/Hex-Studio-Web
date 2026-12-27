@@ -1,8 +1,10 @@
-# Hex Studio
+# Hex Studio V7
 
 **[Open Hex Studio ↗](https://appleseye.github.io/Hex-Studio-Web/)** · [Try a design](#try-a-design) · [Make a physical piece](#make-a-physical-piece) · [Workshop guide](docs/workshop.md) · [Run locally](#run-locally)
 
 Draw a pattern of tiles, turn it into a 3D relief and watch the shadows change as you shape it. Hex Studio runs in your browser. Play with color and light, save a design or take it to the workshop with numbered parts and assembly drawings.
+
+V7 focuses on faster photo editing, smoother navigation and more reliable workshop files. Existing designs and browser histories still open. [See the review and test notes](docs/v7.md).
 
 [![Vortex in Hex Studio with a stained oak preview and linked hex width and side length controls](docs/vortex.jpg)](https://appleseye.github.io/Hex-Studio-Web/)
 

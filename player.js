@@ -58,11 +58,13 @@ export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},in
  const surface={value:finish,center:{value:new T.Vector3()},radius:{value:d.width}}
  const number=(n,kind)=>n+' '+kind+(n===1?'':'s')
  const view={Angle:[.63,-.93,.86],Top:[0,-.00001,1],Base:[0,-.00001,-1]}
+ const viewport=new T.Vector2()
  function fit(pose){
   const w=stage.clientWidth,h=stage.clientHeight
   if(!w||!h)return
   for(const b of dialog.querySelectorAll('[data-pose]'))b.setAttribute('aria-pressed',String(b.dataset.pose===orientation))
-  renderer.setSize(w,h,false)
+  renderer.getSize(viewport)
+  if(viewport.x!==w||viewport.y!==h)renderer.setSize(w,h,false)
   const bounds=new T.Box3()
   // Hold a common frame throughout the build, including the unplaced tiles.
   for(const m of meshes.values())if(!exploded||m.visible)bounds.expandByObject(m)
@@ -76,10 +78,10 @@ export function assemblyPlayer(dialog,{objects,keys,frames,sources},d,{parts},in
   camera.far=radius*10;camera.zoom=1
   if(pose)camera.lookAt(center)
   camera.updateMatrixWorld()
-  const ext=new T.Box3()
+  const ext=new T.Box3(),partBounds=new T.Box3(),mat=new T.Matrix4()
   for(const m of meshes.values())if(!exploded||m.visible){
-   const mat=new T.Matrix4().multiplyMatrices(camera.matrixWorldInverse,m.matrixWorld)
-   ext.union(m.geometry.boundingBox.clone().applyMatrix4(mat))
+   mat.multiplyMatrices(camera.matrixWorldInverse,m.matrixWorld)
+   ext.union(partBounds.copy(m.geometry.boundingBox).applyMatrix4(mat))
   }
   const shift=ext.getCenter(new T.Vector3())
   shift.z=0;shift.applyQuaternion(camera.quaternion)

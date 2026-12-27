@@ -41,18 +41,23 @@ function depthRange(values,w,h){
  const lo=sorted[tail],span=sorted[sorted.length-1-tail]-lo
  return [lo,span]
 }
-export function reliefDepth(values,w,h){
- const [lo,span]=depthRange(values,w,h)
+export function reliefDepth(values,w,h,[lo,span]=depthRange(values,w,h)){
  if(!(span>1e-6))throw Error('No depth range')
  return mappedDepth(values,w,h,lo,span)
+}
+
+// The worker needs both views of the same prediction. Sort the input
+// once for its clipped range, before computing either map.
+export function depthMaps(values,w,h){
+ const range=depthRange(values,w,h)
+ return {bytes:reliefDepth(values,w,h,range),terrain:terrainDepth(values,w,h,range)}
 }
 
 // The inverse depth of a plane is affine in image coordinates. Estimate
 // its slope before the nonlinear relief curve. Sample the entire frame
 // uniformly and progressively downweight features far from the plane.
 // This levels the view without assuming the rim reaches all four edges.
-export function terrainDepth(values,w,h){
- const [lo,span]=depthRange(values,w,h)
+export function terrainDepth(values,w,h,[lo,span]=depthRange(values,w,h)){
  if(!(span>1e-6))throw Error('No depth range')
  const cols=Math.min(96,w),rows=Math.min(96,h)
  let a=0,b=0,c=0
@@ -96,15 +101,17 @@ export function terrainDepth(values,w,h){
 // Smooth small fluctuations within a plane without averaging across a
 // roofline, then recover gentle changes in depth from the model itself.
 function mappedDepth(values,w,h,lo,span,strength=1){
- const field=Float32Array.from(values,x=>Math.min(1,Math.max(0,(x-lo)/span)))
+ const field=new Float32Array(values.length)
+ for(let i=0;i<field.length;i++)field[i]=Math.min(1,Math.max(0,(values[i]-lo)/span))
  const remap=reliefCurve(field,w,h)
  const curve=strength===1?remap:z=>z+strength*(remap(z)-z)
  const out=new Uint8ClampedArray(field.length)
  const stride=Math.max(2,Math.round(Math.max(w,h)/96))
+ const scales=[1,stride]
  for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){
   const center=field[i]
   let fine=0,coarse=0
-  for(const step of [1,stride]){
+  for(const step of scales){
    let sum=0,weight=0
    const span=step===1?.014:.07
    for(let v=-step;v<=step;v+=step){

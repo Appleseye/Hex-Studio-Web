@@ -19,6 +19,16 @@ assert.equal(multi.sections.reduce((n,s)=>n+s.tileCount,0),64)
 assert.ok(multi.issue)
 assert.ok(multi.keys.length>=4)
 assert.ok(multi.lowSections.length>0)
+// Compare the square-grid shortcut with matching every edge by position.
+// Keep a through-hole near a seam and reverse the tile order so either
+// side of an interior edge can have the lower index.
+for(const tiles of [first.tiles,first.tiles.filter(t=>t.q!==-2||t.r!==-2).reverse()]){
+ const d={...first,tiles,minimum:14}
+ const data=resolve(d),edges=data.edges.map(([i,j])=>[i,j])
+ const direct=sectionPlan(d,data).summary
+ assert.deepEqual(direct,sectionPlan(d,{...data,edges}).summary)
+ if(tiles!==first.tiles)assert.ok(direct.sections.some(s=>s.loops.length===2))
+}
 assert.match(sectionWarning(multi,true),/key pockets/)
 assert.doesNotMatch(sectionWarning(multi,true),/mm/)
 assert.match(sectionWarning(multi,false),/ mm /)

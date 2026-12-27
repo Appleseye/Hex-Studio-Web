@@ -2,6 +2,7 @@ import {imageEdge,imageOf,encodePixels,levelTerrain,toneValue,mixValue,defaultDe
 import {importBands,showBandBase} from './band-controls.js'
 import {photoDepth} from './photo-depth.js'
 import {imageSeed} from './image-design.js'
+import {reuseSamples} from './image-preview.js'
 import {layoutId} from './settings.js'
 import {blend,palettes,clamp,primeSectionSamples} from './model.js'
 import {freeField,tileLimit} from './free-field.js'
@@ -78,19 +79,42 @@ async function decode(file){
  finally{URL.revokeObjectURL(url)}
 }
 
-export function sampleCrop(source,{x,y,w,h},depth,layers={},focused=false){
+function cropSize(w,h){
  const k=imageEdge/Math.max(w,h)
- const canvas=surface(Math.max(1,Math.round(k*w)),Math.max(1,Math.round(k*h)))
+ return [Math.max(1,Math.round(k*w)),Math.max(1,Math.round(k*h))]
+}
+
+// Reusing a saved crop should not change its heights just because this
+// tab also retains a differently sized colour copy for depth estimation.
+// Only skip resampling if the entire source fits the original pixel grid.
+export function savedCropRaster(image,source,{w,h}){
+ if(Math.abs(w-source.width)>.001||Math.abs(h-source.height)>.001)return
+ const [width,height]=cropSize(w,h)
+ // Rounding the retained 768 px preview and then the 384 px map can
+ // change the short axis by one. The saved plane is authoritative.
+ if(Math.abs(width-image.w)>1||Math.abs(height-image.h)>1)return
+ const {frame,...raster}=levelTerrain(image,false)
+ return raster
+}
+
+export function sampleCrop(source,{x,y,w,h},depth,layers={},focused=false,previous){
+ const canvas=previous?surface(previous.w,previous.h):surface(...cropSize(w,h))
  const ctx=canvas.getContext('2d',{willReadFrequently:true})
  ctx.imageSmoothingQuality='high'
- ctx.drawImage(source,x,y,w,h,0,0,canvas.width,canvas.height)
- const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data
- const bytes=new Uint8Array(rgba.length/4)
- for(let i=0,j=0;i<bytes.length;i++,j+=4)bytes[i]=Math.round(.2126*rgba[j]+.7152*rgba[j+1]+.0722*rgba[j+2])
- const raster={w:canvas.width,h:canvas.height,pixels:encodePixels(bytes)}
+ const bytes=new Uint8Array(canvas.width*canvas.height)
+ const raster={w:canvas.width,h:canvas.height}
+ if(previous){
+  // A depth refresh cannot reposition adaptive seeds or resample a brush.
+  for(const name of ['pixels','mask','detail'])if(previous[name])raster[name]=previous[name]
+ }else{
+  ctx.drawImage(source,x,y,w,h,0,0,canvas.width,canvas.height)
+  const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data
+  for(let i=0,j=0;i<bytes.length;i++,j+=4)bytes[i]=Math.round(.2126*rgba[j]+.7152*rgba[j+1]+.0722*rgba[j+2])
+  raster.pixels=encodePixels(bytes)
+ }
  if(depth?.depthVersion)raster.depthVersion=depth.depthVersion
  for(const [key,plane] of Object.entries({depth,alternateDepth:depth?.terrain,...layers})){
-  if(!plane)continue
+  if(!plane||previous&&(key==='mask'||key==='detail'))continue
   const u=plane.width/source.width,v=plane.height/source.height
   if(focused&&(key==='depth'||key==='alternateDepth'))ctx.drawImage(plane,0,0,canvas.width,canvas.height)
   else ctx.drawImage(plane,x*u,y*v,w*u,h*v,0,0,canvas.width,canvas.height)
@@ -157,7 +181,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  let depth,task,mode='brightness',stage,failed=false
  let focusMap,focusId
  let layers={},adjust={},exact,cachedCrop,frameId,layoutCache
- let gains={},finishMapping
+ let gains={},finishMapping,mappingBasis
  const share=()=>mode==='depth'?100:mode==='blend'?+mix.value:0
  const tone=()=>({...adjust,...(activeMap()?.depthVersion===2?gains:{}),refinePhoto:true,depthMix:share(),contrast:+contrast.value,inverted:invert.checked})
  const cropId=()=>[crop.x,crop.y,crop.w,crop.h].join('/')
@@ -180,11 +204,15 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   if(!result||task||loading)return
   const image=imageOf(result.doc)
   edit(image,tone(),kind,{source,planes:map=>{
-   const {depth,alternateDepth,depthVersion}=sampleCrop(source,crop,map)
+   const {depth,alternateDepth,depthVersion}=sampleCrop(source,crop,map,{},false,image)
    return {depth,alternateDepth,depthVersion}
   }},(next,params,map)=>{
    if(map)depth=map
-   adjust=params;cachedCrop=null
+   adjust=params
+   // The editor returns the current crop, including any newly estimated
+   // depth. Keep its exact pixels until the crop or the depth map changes.
+   const {frame,...raster}=levelTerrain(next,false)
+   cachedCrop={id:cropId(),depth:activeMap(),raster}
    exact={id:cropId(),planes:{}}
    for(const k of ['mask','detail']){
     if(!next[k]){delete layers[k];continue}
@@ -421,20 +449,25 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   try{
    const id=cropId(),map=activeMap()
    if(cachedCrop?.id!==id||cachedCrop.depth!==map){
-    const raster=sampleCrop(source,crop,map,layers,id===focusId)
+    const previous=cachedCrop?.id===id?cachedCrop.raster:undefined
+    const raster=sampleCrop(source,crop,map,layers,id===focusId,previous)
     if(exact?.id===id)Object.assign(raster,exact.planes)
     cachedCrop={id,depth:map,raster}
    }
    const options={layout:layout.value,count:+count.value,sections:sections.checked,size:dimensions(),
     photoMode:$('imageSurfaceRow').hidden?undefined:$('imageSurface').value,...adjust}
    const resolution=Math.min(960,Math.round(Math.max(canvas.width,canvas.height)*1.2))
-   const reuse=layoutCache?.key===basis()?layoutCache:undefined
+   mappingBasis=basis()
+   const prior=layoutCache?.samples.image
+   const reuse=layoutCache?.key===mappingBasis&&prior.pixels===cachedCrop.raster.pixels&&
+    prior.w===cachedCrop.raster.w&&prior.h===cachedCrop.raster.h?layoutCache:undefined
    layoutCache=null
    working=new Promise(done=>{finishMapping=done})
    const transfer=[]
    if(reuse?.geometry)transfer.push(reuse.geometry.buffer)
    if(reuse?.owner)transfer.push(reuse.owner.pixels.buffer)
    const raster=levelTerrain(cachedCrop.raster,level.checked)
+   if(reuse)reuse.samples=reuseSamples(reuse.samples,raster,transfer)
    worker.postMessage({mode:'image',id:revision,d:imageSeed(current()),photo:{raster,options,resolution,reuse}},transfer)
   }catch{mappingDone();error('Could not map this crop. Try another image.')}
   sync()
@@ -458,12 +491,15 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  function receive(data){
   mappingDone()
   if(queued){queued=false;dispatch();return}
-  if(!dialog.open||data.id!==revision)return
+  // A pan changes the crop before the release event schedules a new job.
+  // Never publish the old geometry under the new coordinates.
+  if(!dialog.open||data.id!==revision||mappingBasis!==basis())return
   if(data.error){error(custom()?data.error.replace(/^Error: /,''):'Could not map this crop. Try a different tile count.');tip.textContent=''}
   else{
    result=data
-   if(result.faces.geometry||!result.doc.relief)layoutCache={key:basis(),frame:imageOf(result.doc).frame,
-    tiles:result.doc.tiles,geometry:result.faces.geometry,owner:result.faces.owner}
+   const image=imageOf(result.doc),{values,accents,layers}=result.faces
+   if(result.faces.geometry||!result.doc.relief)layoutCache={key:mappingBasis,frame:image.frame,
+    tiles:result.doc.tiles,geometry:result.faces.geometry,owner:result.faces.owner,samples:{image,values,accents,layers}}
    result.lookup=Array.from({length:256},(_,i)=>blend(palettes[result.doc.palette],i/255))
    const {owner,paths}=result.faces
    if(owner){
@@ -523,7 +559,10 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   contrast.value=reuse?current().contrast??100:100
   invert.checked=reuse&&!!current().inverted
   view='tiles'
-  frame();schedule(0)
+  frame()
+  const raster=previous&&savedCropRaster(previous,source,crop)
+  if(raster)cachedCrop={id:cropId(),depth,raster}
+  schedule(0)
   editor.querySelector('.imageParams').scrollTop=0
   $('showTiles').focus({preventScroll:true})
  }
@@ -608,6 +647,9 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  canvas.onpointermove=e=>{
   if(drag?.id!==e.pointerId)return
   shift(drag.origin.x-(e.clientX-drag.x)*crop.w/canvas.clientWidth,drag.origin.y-(e.clientY-drag.y)*crop.h/canvas.clientHeight)
+  if(result&&(crop.x!==drag.origin.x||crop.y!==drag.origin.y)){
+   result=null;sync()
+  }
   nextFrame()
  }
  canvas.onlostpointercapture=e=>{

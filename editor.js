@@ -21,10 +21,31 @@ export function applyJointChoice(d){
  return d
 }
 
-export function historyFor(current,limit=80){
+// A validated design has scalar tile fields and immutable encoded pixel
+// strings. Copy the editable records without serializing the same pixels
+// into every undo step. Keep the fallback for other history consumers.
+function copyImage(image){
+ return {...image,frame:image.frame.slice()}
+}
+const copyTiles=tiles=>tiles.map(tile=>({...tile}))
+export function snapshotDraft({doc,...context}){
+ const {tiles,image,relief,...settings}=doc
+ const copy=structuredClone({doc:settings,...context})
+ copy.doc.tiles=copyTiles(tiles)
+ if(image)copy.doc.image=copyImage(image)
+ if(relief){
+  const {image,base,...fields}=relief
+  const next=copy.doc.relief=structuredClone(fields)
+  if(image)next.image=copyImage(image)
+  if(base)next.base={bias:base.bias,paint:structuredClone(base.paint),tiles:copyTiles(base.tiles)}
+ }
+ return copy
+}
+
+export function historyFor(current,limit=80,snapshot=structuredClone){
  const undo=[],redo=[]
  let before=null
- const begin=()=>{before=structuredClone(current())}
+ const begin=()=>{before=snapshot(current())}
  function remember(refit=false,kind){
   if(!before)begin()
   undo.push({doc:before,refit,kind})
@@ -41,7 +62,7 @@ export function historyFor(current,limit=80){
   const from=reverse?redo:undo,to=reverse?undo:redo
   if(!from.length)return
   const state=from.pop()
-  to.push({doc:structuredClone(current()),refit:state.refit,kind:state.kind})
+  to.push({doc:snapshot(current()),refit:state.refit,kind:state.kind})
   before=null
   return state
  }

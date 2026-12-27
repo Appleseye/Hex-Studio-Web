@@ -92,8 +92,11 @@ export function previewSamples(d,{parts,joint}){
  }
  const tiles=parts.map(t=>{
   const A=area(t.points),H=(t.face?.low??t.h)-skin,cavity=inset(t,A,skin)
-  const bevel=d.bevel_enabled?2*d.bevel_width/t.flat:0
-  const loss=bevel?A*d.bevel_height*bevel*(1-bevel/3):0
+  // Sculpted cells can reduce or omit the requested bevel to suit
+  // the nozzle. Only the printed bevel belongs in the sparse core.
+  const bevel=t.face?.bevel
+  const fraction=2*(bevel?.width??(d.bevel_enabled?d.bevel_width:0))/t.flat
+  const loss=fraction?A*(bevel?.height??d.bevel_height)*fraction*(1-fraction/3):0
   const marks=d.numbers?markRects(t).reduce((v,[,,w,h])=>v+w*h,0):0
   let full=A*t.h-cavity*H-loss-.6*marks
   let extra=0

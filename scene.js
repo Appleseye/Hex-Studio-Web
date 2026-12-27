@@ -101,12 +101,14 @@ export function studioMaterial(t,width,neighbors,detailed,d,surface,batched=fals
  const {wood}=d,height=batched||wood||t?.face?0:t.h
  const material=new T.MeshStandardMaterial({color:wood?woods[wood][0]:batched?0xffffff:t.color,roughness:.68,flatShading:!batched&&!t?.face,vertexColors:detailed})
  if(wood)material.userData.finish=finishUniforms(d)
+ // A batch may be resized before its first render or between shader builds.
+ const tileWidth={value:width}
+ if(batched)material.userData.tileWidth=tileWidth
  material.customProgramCacheKey=()=>(wood?'timber':'plain')+(batched?'-mosaic':'')
  material.onBeforeCompile=shader=>{
   if(wood)timber(shader,{wood},material.userData.finish)
   else surfaceShader(shader,surface,height,batched)
-  shader.uniforms.tileWidth={value:width}
-  if(batched)material.userData.tileWidth=shader.uniforms.tileWidth
+  shader.uniforms.tileWidth=tileWidth
   shader.uniforms.neighbors={value:neighbors}
   shader.vertexShader='varying vec3 localPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocalPoint=position;')
   if(batched){
@@ -618,7 +620,7 @@ export function createScene(host,select,hover,onOrbit){
    const geometry=batch.update(d,data)
    if(mesh&&mesh.userData.wood===d.wood){
     const params=mesh.material.userData
-    if(params.tileWidth)params.tileWidth.value=d.width
+    params.tileWidth.value=d.width
     if(d.wood)for(const [name,u] of Object.entries(finishUniforms(d)))params.finish[name].value.copy(u.value)
     mesh.geometry=geometry
    }else{

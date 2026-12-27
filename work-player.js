@@ -5,6 +5,7 @@ import {stockSize,shopSize} from './units.js'
 
 let serial=0
 const tag=n=>String(n).padStart(2,'0')
+const stockType=board=>board.lumber?'Board':'Sheet'
 function planView(svg,{points},side){
  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
  const mid=v=>(Math.min(...v)+Math.max(...v))/2
@@ -20,7 +21,7 @@ function benchData({wall:w,seam:s},step,inch){
  const pair=(a,b)=>[a,b].map(x=>shopSize(x,inch)).join(' × ')+(inch?' in':' mm')
  const stock=['Stock',size(blank.t)]
  const outside=['Outside L × H',pair(w.length,w.height)]
- if(phase==='Stock')return [['Board '+board.number,pair(board.w,board.h)],['Blank on board',pair(blank.stockW,blank.stockH)],['Kerf',size(w.kerf)]]
+ if(phase==='Stock')return [[stockType(board)+' '+board.number,pair(board.w,board.h)],['Blank on '+stockType(board).toLowerCase(),pair(blank.stockW,blank.stockH)],['Kerf',size(w.kerf)]]
  if(phase==='Slot')return [['Slot W × D',size(slot.width)+' × '+size(slot.depth)],['Center from left',size(slot.center)],['Mating wall',slot.mate]]
  if(phase==='Assemble')return kind==='whole'?[['Tiles',s.tiles.length],['Keys',s.keys.length]]:
   [['Guide step',step.guide],['Tile',step.subject],[kind==='tile'?'Pieces':'Keys',step.active.length]]
@@ -44,6 +45,7 @@ export function workPlayer(dialog,d,inch,{wallId,stem,sample,aids,save,post,open
  const stop=()=>{clearInterval(timer);timer=null;el('Play').textContent='Play'}
  function busy(value){
   for(const node of controls)node.disabled=value
+  el('Ready').inert=value
   dialog.setAttribute('aria-busy',String(value))
  }
  function ask(mode,extra={}){
@@ -51,13 +53,15 @@ export function workPlayer(dialog,d,inch,{wallId,stem,sample,aids,save,post,open
   stop()
   request='walk:'+(++serial)
   busy(true)
-  el('Wait').textContent=mode==='workshop'?'Preparing the board and checking the joints…':mode==='cap'?'Preparing the cap…':'Preparing PDF…'
+  el('Wait').textContent=mode==='workshop'?'Preparing the stock and checking the joints…':mode==='cap'?'Preparing the cap…':'Preparing PDF…'
   el('Wait').hidden=false
   post({d,inch,aids,mode,stem,id:request,...extra})
  }
  function fail(message){
+  if(abort.signal.aborted)return
   request=null
   stop();busy(false)
+  if(!view)el('Ready').hidden=true
   el('Wait').textContent=message
   el('Wait').hidden=false
   if(current)selectWall()
@@ -74,7 +78,7 @@ export function workPlayer(dialog,d,inch,{wallId,stem,sample,aids,save,post,open
   el('Cap').textContent='Make cap '+current.seam.cap
  }
  function receive(result){
-  if(result.id!==request||!dialog.open)return
+  if(!request||result.id!==request||!dialog.open)return
   request=null;busy(false);el('Wait').hidden=true
   if(result.error)return fail(result.error)
   try{
@@ -87,8 +91,9 @@ export function workPlayer(dialog,d,inch,{wallId,stem,sample,aids,save,post,open
    el('Mate').hidden=!seam.mate
    el('Mate').textContent='Follow '+seam.mate
    el('Code').textContent=wall.id+'  /  '+wall.code
-   el('Origin').textContent='Board '+wall.board.number+' · Strip R'+tag(wall.blank.strip)
-   el('RefsText').textContent='Guide · Board p. '+pages.stock+' · '+wall.code+' p. '+pages.profile+
+   const stock=stockType(wall.board)
+   el('Origin').textContent=stock+' '+wall.board.number+' · Strip R'+tag(wall.blank.strip)
+   el('RefsText').textContent='Guide · '+stock+' p. '+pages.stock+' · '+wall.code+' p. '+pages.profile+
     (pages.marker?' · Marker p. '+pages.marker:'')+' · Assembly p. '+pages.assembly+
     '\nLetter templates · p. '+pages.template+' · '+pages.quantity+' of this pattern'
    steps=[...wall.steps,...seam.steps].map(s=>({...s,chapter:s.phase==='Finish'?'Miters':s.phase}))
@@ -190,7 +195,7 @@ export function workPlayer(dialog,d,inch,{wallId,stem,sample,aids,save,post,open
  }
  side.onchange=()=>ask('workshop',{wallId:side.value})
  dialog.addEventListener('keydown',e=>{
-  if(!view||/INPUT|SELECT/.test(e.target.tagName)||e.altKey||e.metaKey||e.ctrlKey)return
+  if(request||!view||/INPUT|SELECT/.test(e.target.tagName)||e.altKey||e.metaKey||e.ctrlKey)return
   if(['ArrowRight','ArrowLeft'].includes(e.key)){
    e.preventDefault();move(index+(e.key==='ArrowRight'?1:-1))
   }
@@ -199,7 +204,7 @@ export function workPlayer(dialog,d,inch,{wallId,stem,sample,aids,save,post,open
  tile.replaceChildren();side.replaceChildren()
  ask('workshop',{wallId})
  return {receive,fail,dispose(){
-  stop();abort.abort()
+  request=null;stop();abort.abort()
   view?.dispose();renderer?.dispose();renderer?.forceContextLoss();renderer?.domElement.remove()
   // Drop handler closures that would otherwise retain the last set of CAD buffers.
   for(const node of dialog.querySelectorAll('button,input,select,details'))node.onclick=node.oninput=node.onchange=node.ontoggle=null

@@ -39,7 +39,13 @@ export function localLight(image){
  if(old&&old.w===w&&old.h===h&&old.pixels===pixels&&old.depth===depth&&old.depthVersion===depthVersion)return old.bytes
  const light=atob(pixels),near=atob(depth)
  const radius=Math.max(1,Math.max(w,h)/(depthVersion===2?90:40))
- const base=plane=>soften(Float32Array.from(plane,c=>c.charCodeAt(0)),w,h,radius)
+ function base(plane){
+  // A string iterator creates an intermediate list of single-character
+  // strings. These decoded planes contain one byte per code unit.
+  const values=new Float32Array(w*h)
+  for(let i=0;i<values.length;i++)values[i]=plane.charCodeAt(i)
+  return soften(values,w,h,radius)
+ }
  const broadLight=base(light),broadDepth=base(near)
  let bytes=''
  const chunk=new Uint8Array(8192)

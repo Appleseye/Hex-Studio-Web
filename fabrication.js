@@ -217,8 +217,8 @@ export function panels(t,thickness,plate=true,top=thickness){
 // Leave at least 11 mm of seat stock and avoid slivers below 4 mm.
 export function seatLocations(t,thickness,u=false,slot=thickness+.2,leg=thickness){
  const out=[]
- for(const s of t.sides){
-  const j=t.joints?.[t.sides.indexOf(s)]
+ for(const [i,s] of t.sides.entries()){
+  const j=t.joints?.[i]
   const angle=j?.angle??(t.start+360*s/t.n),r=angle*Math.PI/180
   const nx=Math.cos(r),ny=Math.sin(r)
   const x=j?.x??nx*t.flat/2,y=j?.y??ny*t.flat/2
@@ -242,10 +242,12 @@ export function checkSupports(t,thickness,d){
  const flat=d?.flatSides?.[t.i]
  const height=u&&(flat?.size===t.sides.length||d.join==='flat'?f.web:f.height)
  if(u&&t.sides.length&&t.h-capSize(d)+1e-5<height+1)throw problem('low','Tile '+(t.i+1)+' needs at least '+ +(height+capSize(d)+1).toFixed(5)+' mm height.')
+ let walls
  const blocks=u?seatLocations(t,thickness,true,f.slot,f.leg).filter(p=>{
   if(d.join!=='flat'&&!flat?.has(p.side))return true
   // Even without a prong the full through-slot must stay within both miters.
-  const wall=panels(t,thickness,false)[p.side]
+  walls??=panels(t,thickness,false)
+  const wall=walls[p.side]
   if(p.offset-f.slot/2<=wall.profile[3][0]||p.offset+f.slot/2>=wall.profile[2][0])throw problem('blocked','Tile '+(t.i+1)+' slot reaches a miter. Choose thinner key stock.')
   return false
  }):supports(t,thickness)

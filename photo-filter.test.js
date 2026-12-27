@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {gallery} from './gallery.js'
-import {imagePreview} from './image-preview.js'
+import {imagePreview,reuseSamples} from './image-preview.js'
 import {imageOf,imageSampler,encodePixels,mixValue,pixelTone} from './heightmap.js'
 import {sectionField} from './photo-face.js'
 import {localLight,soften} from './photo-filter.js'
@@ -41,6 +41,30 @@ assert.equal(field,sectionField({...opts,maximum:50},noise))
 assert.notEqual(field,sectionField({...opts,surfaceStep:4},noise))
 noise.detail=plane(()=>1)
 near(sectionField(opts,noise)(30.5,32.5),0)
+
+// A brush edit can retain the costly depth bands, even across a worker
+// transfer. Clearing a stroke or selection must reset its sampled channel.
+{
+ const base={...gallery()[0],method:'print'}
+ const options={layout:'square',count:784,sections:true,depthMix:60}
+ const source={...raster,depthVersion:2}
+ const mask=plane((x,y)=>x>y?255:0),detail=plane((x,y)=>x+y)
+ let result=imagePreview(base,{raster:source,options,resolution:384})
+ for(const edit of [{mask},{mask,detail},{detail},{detail},{},{depth:pixels},{depthVersion:undefined}]){
+  const raster={...source,...edit}
+  const {doc,faces}=result,image=imageOf(doc),{owner}=faces
+  const transfer=[owner.pixels.buffer]
+  const samples=reuseSamples({image,...faces},raster,transfer)
+  assert.equal(!!samples,image.depth===raster.depth&&image.depthVersion===raster.depthVersion)
+  const reuse=structuredClone({tiles:doc.tiles,owner,samples},{transfer})
+  const input={raster,options,resolution:384}
+  result=imagePreview(base,{...input,reuse})
+  if(samples)assert.equal(result.faces.values,reuse.samples.values)
+  const fresh=imagePreview(base,input)
+  assert.deepEqual(result.faces,fresh.faces)
+  assert.deepEqual(result.doc,fresh.doc)
+ }
+}
 
 for(const layout of ['square','hex','adaptive'])for(const sections of [false,true]){
  const {doc,faces}=imagePreview({...gallery()[0],method:'print'},{

@@ -36,7 +36,14 @@ import {testPair,validate,resolve,meshKey,xy,profile} from './model.js'
 import {zipSync,strToU8} from 'fflate'
 let ready
 if(globalThis.localCAD)globalThis.stepWasm=async()=>globalThis.localCAD(await requestCAD())
-const benchSource=typeof JIG_SOURCE==='string'?JIG_SOURCE:''
+async function viewerSource(){
+ if(typeof JIG_SOURCE==='string')return JIG_SOURCE
+ if(typeof JIG_URL==='string'){
+  try{return (await import(JIG_URL)).default}
+  catch{throw Error('Jig viewer unavailable. Save and reload to retry. The STL files can still be downloaded.')}
+ }
+ return '' // Unbundled Node callers consume the raw mesh list.
+}
 const cache=new Map()
 // Keep reusable geometry bounded even when the user tries many dense patterns.
 const cacheLimit=24*1024*1024
@@ -208,6 +215,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
   const tileName=id=>'tile-'+String(id).padStart(3,'0')
   if(mode==='aids'){
    if(!panel||!parts.length)throw Error('Choose a panel layout.')
+   const benchSource=await viewerSource()
    const result=aidFiles(build,{...d,inch},{parts,edges},patternsFor(d,job,inch),prefix,plan)
    return postMessage(benchSource?{mode,id,html:inspector(result,benchSource)}:{mode,id,...result})
   }
@@ -545,17 +553,22 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    }
    named[dest]=data
   }
+  let warning
   if(panel&&aids){
+   let benchSource
+   try{benchSource=await viewerSource()}
+   catch{warning='Kit downloaded with jig STLs. The optional 3D viewer could not be included.'}
    const result=aidFiles(build,{...d,inch},{parts,edges},patterns.groups,prefix,plan)
    const {files}=result
    if(benchSource)files[prefix+'Jig bench.html']=strToU8(inspector(result,benchSource))
+   else if(warning)files[prefix+'Jig bench.html']=strToU8('<!doctype html><meta charset="utf-8"><title>Hex Studio · Jig bench</title><p>The viewer was unavailable during export. Open the STL files in your slicer, or save your design and reload Hex Studio to try the 3D viewer again.</p>')
    for(const [name,bytes] of Object.entries(files))named['05 - Printable shop aids/'+name]=bytes
   }
-  sendKit(named)
-  function sendKit(contents){
+  sendKit(named,warning)
+  function sendKit(contents,warning){
    // Some ZIP readers use insertion order instead of sorting names.
    const entries=Object.fromEntries(Object.entries(contents).sort(([a],[b])=>a.localeCompare(b)))
-   const file=zipSync(entries,{level:4});postMessage({id,mode,file},[file.buffer])
+   const file=zipSync(entries,{level:4});postMessage({id,mode,file,warning},[file.buffer])
   }
  }catch(e){postMessage({id,mode,error:String(e)})}
 }
