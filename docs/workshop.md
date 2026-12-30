@@ -69,7 +69,7 @@ On shared sheets the ID target marks where to engrave one number per blank. Hold
 
 Choose **Print in sections** in the image importer or Build. Use the **Custom** crop to type width and height, including fractions in inch mode. The importer preserves the shapes of the tiles and shows the actual footprint. After importing, type either finished dimension in Shape to scale both together. The relief height stays independent.
 
-The design can hold up to 32,400 tiles in this mode, compared with 2,048 separate parts. The Voronoi field can run out of sites sooner on narrow crops. The planner leaves 6 mm around the printer bed, keeps tiles whole and checks that all sections can connect. Turn off bevels and set curved faces to 100% for a continuous surface. The visible tile colors are a preview. They do not create a multicolor STL.
+The design can hold up to 32,400 tiles in this mode, compared with 2,048 separate parts. The Voronoi field can run out of sites sooner on narrow crops. The planner uses the selected printer and margin, keeps tiles whole and checks that all sections can connect. Turn off bevels and set curved faces to 100% for a continuous surface. The visible tile colors are a preview. They do not create a multicolor STL.
 
 The light backing uses thinner ribs with up to 8 mm between the sloped shoulders. The thicker option limits that span to 6 mm. Both leave the underside open and keep material around the sockets. Expand **PLA** in Export for a comparison based on two walls and 15% infill. The result is a planning estimate. Slice a section using your own profile before buying filament. Lowering the height range can save more material than changing the tile count.
 
@@ -121,7 +121,11 @@ The PDF and ZIP use the latest completed estimate. Wait for **Detailed estimate*
 
 Both estimates assume 1.75 mm generic PLA at 1.24 g/cm³, 0.20 mm layers and 15% tile infill. **Standard** uses two walls, five top and three bottom layers and 15% key infill. **Reinforced** uses four walls, six top and bottom layers and solid keys. These estimates do not configure the slicer. Check sliced usage for your profile, supports, brims and purge.
 
-Open **Export to real life** and select the Bambu Lab A1, A1 mini or your custom rectangular build volume. The planner compares three layouts, prioritizing fewer plates and then lower combined stack heights. It reserves 6 mm at the edges and 4 mm between parts. Import each **01 - Print plates** STL once as one object at 100% scale. Slice by layer and check your printer profile, brims and purge lines. **02 - Replacement parts** is optional. Disconnected groups and oversized parts block the kit download. Voronoi skips seams without room for both key supports.
+Open **Export to real life → Find printer** and search by brand or model. The [printer library](https://github.com/Appleseye/Hex-Printer-Profiles) downloads a compact search index and the profile you choose. The browser caches the index for a day and keeps the eight most recent profiles when storage is available. Saved designs include a copy of the selected dimensions and restrictions. Select the model again to use a newer profile.
+
+**Usable** shows the centered rectangle that fits inside the listed bed shape, reach limits and keep-outs, after the extra edge margin. Expand **Volume & margin** to adjust this margin (6 mm per edge by default). A circular or asymmetric bed can leave unused space. **Custom bed** replaces the printer restrictions with a rectangle you specify. Generic presets and manual entry work offline. Older files retain their dimensions without assuming a model.
+
+The planner prioritizes fewer plates and then lower combined stack heights. It allows 4 mm between separate parts. Import each **01 - Print plates** STL once as one centered object at 100% scale in millimeters. Slice by layer. Check the actual slicer profile, clips, calibration paths, brims and purge lines. **02 - Replacement parts** is optional. Disconnected groups and oversized parts block the kit download. Voronoi skips seams without room for both key supports.
 
 ## Solid stock
 

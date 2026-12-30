@@ -25,6 +25,8 @@ for(const id of ['save','open','export','exportDialog','file','kit','plateNote',
  assert.ok(ids.includes(id),'Missing studio control '+id)
 
 await import('./versions.test.js')
+await import('./printer-library.test.js')
+await import('./bed-planning.test.js')
 await import('./model-samples.test.js')
 await import('./orbit.test.js')
 await import('./editor.test.js')

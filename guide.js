@@ -1,5 +1,6 @@
 import {construction} from './process.js'
 import {margin,gap,plateOutline} from './plates.js'
+import {printBed} from './printer-bed.js'
 import {usage,report} from './filament.js'
 import {keyPart,partsForCAM} from './cam.js'
 import {setupFor,stepBatchSize} from './machining.js'
@@ -1527,26 +1528,44 @@ function stepsArt(rows){
  }).join('')
 }
 
+// Use the same centered rectangle as the plate and section planners.
+// Unconfigured designs keep the original guide layout.
+export function guideBed(d,inch=d.inch){
+ if(!d.printer&&d.bedMargin==null)return null
+ const {x,y,margin}=printBed(d)
+ const name=d.printer?.name?.trim().replace(/\s+/g,' ')
+ // Keep the full model suffix. Courier has a fixed advance even for wide capitals.
+ const printer=(left,baseline)=>name?mono(left,baseline,name,Math.min(16,(956-left)/(.61*name.length)),accent):''
+ return {x,y,printer,volume:'Build volume   /   '+precise({inch},d.bed_x,d.bed_y,d.bed_z),
+  area:'Centered usable area   '+precise({inch},x,y)+'   /   Edge margin   '+precise({inch},margin)}
+}
+
 function printHandoff(d,{parts,edges,filament},{bins},add){
  const tabs=!!parts[0].tabs,loose=edges.length&&!tabs
  const unmarked=id=>id&&(!d.numbers||parts[id-1].printMark===null)
  const handLabel=parts.some(t=>unmarked(t.i+1))
- const stock=precise(d,d.bed_x,d.bed_y,d.bed_z)
+ const bed=guideBed(d)
+ const reserved=bed&&(bed.x<d.bed_x||bed.y<d.bed_y)
+ const volume=bed?.volume||'Build volume   /   '+precise(d,d.bed_x,d.bed_y,d.bed_z)
+ const spacing=bed?bed.area+'   /   ':'The plan allows '+precise(d,margin)+' at the edges and '
+ const preview=bed?'Check brim clearance, rim, ribs and socket bridges in the slicer. Verify one tile first.':
+  'Preview the rim, ribs and socket bridges in the slicer. Verify one tile before printing the set.'
  const first=edges.length?'Check the fit':'Check the first layer'
  const connection=tabs?'Built-in tabs are part of the tiles. Lower the sockets over them in the layout order.':
   loose?'Butterfly keys are on the plates. Each measures '+precise(d,16*keyScale(d)+.1)+' long, '+precise(d,keyDepth(d))+' deep.':
   'This tile prints on its own. No connectors are needed.'
  const rows=[
-  ['Open the Print plates folder','Open one plate STL at a time as one object. Import in millimeters at 100% scale.',
+  ['Open the Print plates folder',(bed?'Center each plate STL':'Open one plate STL at a time')+' as one object. Import in millimeters at 100% scale.',
    (parts[0].face?'Curved faces up. Open rims on the bed.':'Keep the finished faces down.')+' Print by layer. Leave auto-arrange off. Print each plate once.'],
   [first,connection,edges.length?'Try the separate test fit from Export first. Use the same settings for the full set.':'Keep the part centered. Check the bed contact in the slicer.'],
-  ['Build volume   /   '+stock,'The plan allows '+precise(d,margin)+' at the edges and '+precise(d,gap)+' between parts.',
-   parts[0].face?'Preview the rim, ribs and socket bridges in the slicer. Verify one tile before printing the set.':'Check purge lines, brims, clips and excluded areas in the slicer before printing.'],
+  [volume,spacing+precise(d,gap)+' between parts.',
+   parts[0].face?preview:'Check purge lines, brims, clips and excluded areas in the slicer before printing.'],
   filament?[(filament[0].quick?'Quick PLA estimate':'PLA estimate')+'   /   '+report(filament),'Standard uses 2 walls and 5 top / 3 bottom layers. Reinforced uses 4 walls and 6 top / 6 bottom.',
    'Both use '+precise(d,.2)+' layers and 15% infill'+(loose?' with solid keys for Reinforced':'')+'. Excludes brims, supports and purge.']:
    ['Material check','Use the estimate for each plate in your slicer.','Include any extra filament needed for brims, supports and purge.']
  ]
- add('Slicing','Print the set',plural(bins.length,'plate')+'   /   '+plural(parts.length,'tile')+(tabs?'   /   Built-in tabs':loose?'   /   '+plural(edges.length,'key'):''),stepsArt(rows))
+ const printer=bed?bed.printer(300,96):''
+ add('Slicing','Print the set',plural(bins.length,'plate')+'   /   '+plural(parts.length,'tile')+(tabs?'   /   Built-in tabs':loose?'   /   '+plural(edges.length,'key'):''),printer+stepsArt(rows))
  // Leave enough space for long IDs on dense beds. A missing physical ID
  // still has a unique position and number here, even on tiny parts.
  const wide=handLabel||bins.some(b=>b.items.filter(p=>p.id).length>24)
@@ -1565,7 +1584,8 @@ function printHandoff(d,{parts,edges,filament},{bins},add){
    const k=Math.min(span/d.bed_x,span/d.bed_y),cx=x+(wide?216:98),cy=y+(wide?148:74)
    const at=([a,v])=>[cx+(a-(l+r)/2)*k,cy+(v-(b+u)/2)*k]
    const keys=poses.filter(q=>!q.id).length
-   art+=line([x,y-35],[x+437,y-35])+box(cx-d.bed_x*k/2,cy-d.bed_y*k/2,d.bed_x*k,d.bed_y*k,'#f1f4f5')
+   art+=line([x,y-35],[x+437,y-35])+box(cx-d.bed_x*k/2,cy-d.bed_y*k/2,d.bed_x*k,d.bed_y*k,reserved?'#dfe5e8':'#f1f4f5')
+   if(reserved)art+=box(cx-bed.x*k/2,cy-bed.y*k/2,bed.x*k,bed.y*k,'#ffffff')
    for(const {id,p,center} of poses){
     const shape=p.map(at)
     art+=poly(shape,!id?'#dc9152':unmarked(id)?'#ffdfd5':'#bfd5da',unmarked(id)?accent:ink,.7)
@@ -1578,7 +1598,8 @@ function printHandoff(d,{parts,edges,filament},{bins},add){
     label(tx+(wide?164:0),ty+(wide?0:30),plural(poses.length-keys,'tile')+(loose?'   /   '+plural(keys,'key'):''),16,accent,true,wide?184:217)
    for(const [a,f] of (filament||[]).entries())art+=label(tx,ty+(wide?26:77)+a*25,f.name+'   '+usage(f.plates[i]),15,grey,false,wide?344:217)
   }
-  add('Plate maps','Print plates'+(pages.length>1?'   /   '+(n+1)+' of '+pages.length:''),'Bed viewed from above. '+(handLabel?'Label red tiles by hand before lifting them.':'Blue tiles have recessed IDs.')+(loose?' Amber pieces are keys.':'')+' Keep the supplied arrangement.',art)
+  const view=reserved?'Top view. Gray marks the reserved area. ':'Bed viewed from above. '
+  add('Plate maps','Print plates'+(pages.length>1?'   /   '+(n+1)+' of '+pages.length:''),view+(handLabel?'Label red tiles by hand before lifting them.':'Blue tiles have recessed IDs.')+(loose?' Amber pieces are keys.':'')+' Keep the supplied arrangement.',art)
  })
 }
 

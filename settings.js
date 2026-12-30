@@ -5,7 +5,7 @@ export const layoutId=d=>d.relief?'adaptive':d.layout||'hex'
 export const buildFields=Object.freeze([
  'cncProfile','cncX','cncY','cncZ',
  'stockForm','boardWidth','boardLength','method','material','solidMode',
- 'bed_x','bed_y','bed_z','printJoint','integrated','keySize',
+ 'bed_x','bed_y','bed_z','printer','bedMargin','printJoint','integrated','keySize',
  'plate','thickness','capStock','lid','join','wood','stain','strength','sheen','lightRig','grain',
  'sheetMode','slotFit','keyStock','kerf','bit','cncGap','wrap'
 ])

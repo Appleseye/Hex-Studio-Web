@@ -1,4 +1,5 @@
 import {buildFields} from './settings.js'
+import {validBed} from './printer-bed.js'
 import {imageGeometry} from './image-geometry.js'
 import {photoSampler} from './photo-face.js'
 import {nozzleSizes,layerSizes} from './photo-mode.js'
@@ -202,6 +203,7 @@ export function validate(d){
  check((d?.schema_version===1&&!Object.hasOwn(d,'layout')||d?.schema_version===2&&typeof d.layout==='string'&&(periodic(d.layout)||['mixed','square','triangle','weave','strip'].includes(d.layout)))&&Object.keys(d).every(k=>designFields.has(k)||d.layout==='voronoi'&&['seed','irregularity','relief'].includes(k)))
  check(d.bevelPaused===undefined||d.bevelPaused===true&&d.method==='panel'&&['miter','inset'].includes(d.lid)&&!d.bevel_enabled)
  check(d.method===undefined||['print','cnc','panel'].includes(d.method))
+ check(validBed(d))
  check(d.keySize===undefined||typeof d.keySize==='string'&&(Object.hasOwn(sizes,d.keySize)||['autoIn','autoMM'].includes(d.keySize)))
  check(d.material===undefined||typeof d.material==='string'&&Object.hasOwn(densities,d.material))
  check(d.lid===undefined||['overlay','inset','miter'].includes(d.lid))

@@ -1,7 +1,7 @@
 import {boundsOf} from './section-bounds.js'
 import {sectionMinHeight,sectionMinSpan,sectionCornerID} from './section-mesh.js'
 import {sectionMaterial} from './section-material.js'
-import {margin} from './plates.js'
+import {printBed} from './printer-bed.js'
 import {photoSampler,sectionField} from './photo-face.js'
 import {imageOf} from './heightmap.js'
 
@@ -218,7 +218,7 @@ export function sectionGrid(d,s,step,field){
  return {nx,ny,z}
 }
 
-function heightChecks(d,sections,rectangular,steps){
+function heightChecks(d,sections,rectangular,steps,maxHeight){
  // The vault hangs from one plane under the lowest surface on the
  // section. Its roof must also clear the ramp at the top of each socket.
  const roofHeight=sections.length>1?sectionMinHeight:2.5
@@ -229,7 +229,7 @@ function heightChecks(d,sections,rectangular,steps){
  for(const s of sections){
   let low=Infinity,high=-Infinity
   if(rectangular){
-   if(d.minimum>=roofHeight&&d.maximum<=d.bed_z)continue
+   if(d.minimum>=roofHeight&&d.maximum<=maxHeight)continue
    field??=sectionField(d,imageOf(d))
    for(const z of sectionGrid(d,s,d.surfaceStep||2,field).z){
     low=Math.min(low,z);high=Math.max(high,z)
@@ -244,7 +244,7 @@ function heightChecks(d,sections,rectangular,steps){
    // The selected height range can contain unused levels. If its bounds
    // are close to a limit, check the printed face, not just the preview
    // or the value of the slider. Pins can sit outside that range.
-   if(face&&t.height==null&&d.minimum>=roofHeight+bevel&&d.maximum<=d.bed_z)continue
+   if(face&&t.height==null&&d.minimum>=roofHeight+bevel&&d.maximum<=maxHeight)continue
    if(face&&face.rim.length!==steps*t.n){
     photo??=photoSampler(d,imageOf(d),steps)
     face=photo({...t,h:base})
@@ -254,7 +254,7 @@ function heightChecks(d,sections,rectangular,steps){
    const top=face?.high??base
    if(t.height!=null){
     if(bottom<roofHeight-precision)lowOverrides.push(t.i+1)
-    if(top>d.bed_z+EPS)highOverrides.push(t.i+1)
+    if(top>maxHeight+EPS)highOverrides.push(t.i+1)
    }
    low=Math.min(low,bottom);high=Math.max(high,top)
   }
@@ -262,7 +262,7 @@ function heightChecks(d,sections,rectangular,steps){
    heightLift=Math.max(heightLift,roofHeight-low)
    lowSections.push(s.id)
   }
-  if(high>d.bed_z+EPS)highSections.push(s.id)
+  if(high>maxHeight+EPS)highSections.push(s.id)
  }
  return {roofHeight,minimumHeight:Math.ceil(minimumHeight*1000-EPS)/1000,
   heightLift:heightLift?Math.ceil(heightLift*1000-EPS)/1000:0,lowSections,highSections,lowOverrides,highOverrides}
@@ -271,7 +271,8 @@ function heightChecks(d,sections,rectangular,steps){
 export function sectionPlan(d,data,{review=false}={}){
  const {parts}=data,b=boundsOf(parts)
  if(!parts.length)throw Error('Draw at least one tile.')
- const X=d.bed_x-2*margin,Y=d.bed_y-2*margin
+ const {x:X,y:Y,z:Z}=printBed(d)
+ if(!(X>0&&Y>0))throw Error('Reduce the edge margin or choose a larger print area.')
  // One tile can never exceed the bed if the whole design fits. Otherwise
  // check in place, without building a cached one-element array per tile.
  if(b.width>X+EPS||b.height>Y+EPS)for(const t of parts){
@@ -320,8 +321,9 @@ export function sectionPlan(d,data,{review=false}={}){
  if(rectangular&&sections.reduce((sum,s)=>sum+Math.ceil(s.w/step)*Math.ceil(s.h/step),0)>1250000)
   throw Error('This surface needs too many samples. Try a coarser surface spacing or reduce output size.')
  const keyCols=Math.floor(X/13),keyCapacity=keyCols*Math.floor(Y/9)
- const keyPlates=Math.ceil(keys.length/keyCapacity)
- const heights=heightChecks(d,sections,rectangular,steps)
+ if(keys.length&&!keyCapacity)throw Error('The section keys need a larger print area.')
+ const keyPlates=keys.length?Math.ceil(keys.length/keyCapacity):0
+ const heights=heightChecks(d,sections,rectangular,steps,Z)
  const issue=unconnected.length?'A section has no room for a connecting key. Widen the narrow joins in Draw or change output size.':
   heights.lowSections.length?'Increase the minimum height to '+heights.minimumHeight+' mm for the section roof'+(sections.length>1?' and key pockets.':'.'):
   heights.highSections.length?'Lower the maximum height to fit your printer.':null

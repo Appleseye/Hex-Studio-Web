@@ -40,6 +40,14 @@ try{
   const initialJigLoads=jigLoads
   const context=await browser.newContext(mobile?{isMobile:true,hasTouch:true,viewport:{width:390,height:844}}:{viewport:{width:1280,height:820}})
   page=await context.newPage()
+  const printerRequests=[]
+  const samplePrinter={schema:1,id:'fixture',name:'Test Works 250',version:'0123456789abcdef',x:256,y:256,z:250,area:[220,256]}
+  await page.route('https://appleseye.github.io/Hex-Printer-Profiles/v1/**',route=>{
+   const path=route.request().url().split('/v1/')[1]
+   printerRequests.push(path)
+   const json=path==='index.json'?{schema:1,printers:[[samplePrinter.id,samplePrinter.name,samplePrinter.version]]}:samplePrinter
+   return route.fulfill({headers:{'access-control-allow-origin':'*'},json})
+  })
   page.setDefaultTimeout(10000)
   page.on('pageerror',e=>{errors.push(e.message);console.error(e)})
   page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('404')){errors.push(m.text().slice(0,300));console.error(m.text().slice(0,300))}})
@@ -464,6 +472,16 @@ try{
     if(method==='print'){
      assert.ok(await el('tooling').isHidden())
      assert.match(await el('machine').locator('option:checked').textContent(),/ in$/)
+     assert.deepEqual(printerRequests,[])
+     for(let attempt=0;attempt<2;attempt++){
+      await click('findPrinter')
+      await el('printerSearch').fill('Test 250')
+      await el('printerResults').locator('button').click()
+      await el('printerDialog').waitFor({state:'hidden'})
+      assert.equal(await el('machine').inputValue(),'profile')
+      assert.match(await el('bedUsable').textContent(),/8\.189 × 9\.6063 in/)
+      assert.deepEqual(printerRequests,['index.json','printers/fixture.0123456789abcdef.json'])
+     }
      await el('machine').selectOption('256,256,256')
      await el('bedTitle').click()
      assert.ok(await el('r-bed_x').isVisible())

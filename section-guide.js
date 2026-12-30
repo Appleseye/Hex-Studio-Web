@@ -1,5 +1,5 @@
 import {drawingPDF} from './pdf.js'
-import {guideArt} from './guide.js'
+import {guideArt,guideBed} from './guide.js'
 import {navy,ink,grey,accent} from './partViews.js'
 import {butterfly,samplePath} from './joints.js'
 import {sectionKey} from './section-mesh.js'
@@ -83,6 +83,9 @@ export function sectionGuide(d,summary,inch){
  const len=v=>inch?inches(v):String(+v.toFixed(2))
  const name=String(d.name||'Untitled').trim().slice(0,44)
  const maps=mapPages(sections)
+ const bed=guideBed(d,inch)
+ const dimensions=bed?bed.printer(403,67)+
+  label(403,88,bed.volume,16,navy,true,553)+label(403,109,bed.area,16,grey,false,553):''
  const title=(back,i)=>{
   const region=maps.length>1?'   /   MAP '+(i+1)+' OF '+maps.length:''
   const size=len(width)+' × '+len(height)+units
@@ -93,7 +96,7 @@ export function sectionGuide(d,summary,inch){
    if(grams>0)subtitle.push('Est. '+Math.round(grams)+' g PLA')
   }
   const headline=back?'Join the sections':qty>1?'Print the sections':'Print the relief'
-  return label(44,101,headline,37,navy,true)+
+  return label(44,101,headline,37,navy,true)+(back?'':dimensions)+
    label(44,131,subtitle.join('    /    '),17,grey,false,911)+line([44,149],[956,149])+
    mono(45,177,(back?'UNDERSIDE':'FRONT')+region,14,accent)+line([598,171],[598,617])+
    mono(45,613,back?'TOP OF IMAGE FACES DOWN':'TOP OF IMAGE FACES UP',13,grey)
@@ -108,9 +111,11 @@ export function sectionGuide(d,summary,inch){
  const files=qty===1?'section-01.stl':'section-01.stl to section-'+pad(qty)+'.stl'
  const keyFiles=keyPlates>1?'keys-01.stl to keys-'+pad(keyPlates)+'.stl':'keys.stl'
  const face=step?'Relief up. Open rim on the bed.':'Tile faces up. Open rim on the bed.'
+ const setup=['STL units are millimeters. Use 100%.',face,'Keep the supplied orientation.']
+ if(bed)setup.push('Center each STL as one object.','Check brim clearance in the slicer.')
  const prints=note(196,folder,[files,...(total?[keyFiles]:[]),'Print each file once.'])+
-  note(310,'Slicer setup',['STL units are millimeters. Use 100%.',face,'Keep the supplied orientation.'])+
-  note(423,'First print',total?['Check the rib and socket bridges.','Dry-fit two adjoining sections and','one key before printing the rest.']:['Inspect the rim in the first layer.','Preview the spans over the ribs','before starting the print.'])+
+  note(bed?294:310,'Slicer setup',setup)+
+  note(bed?434:423,'First print',total?['Check the rib and socket bridges.','Dry-fit two adjoining sections and','one key before printing the rest.']:['Inspect the rim in the first layer.','Preview the spans over the ribs','before starting the print.'])+
   note(537,'Section IDs',[badge,'Match each ID to the section file.','Keep the top edge marked as you work.'])
  const keySize=len(sectionKey.resolvedKey+.1)+' × '+len(sectionKey.jointDepth)+units
  const backs=artwork(658,202,7)+label(706,208,'Butterfly key',21,navy,true)+

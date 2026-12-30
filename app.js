@@ -26,7 +26,9 @@ import {gallery,sample} from './gallery.js'
 import {bevelConflict,rimJoin,keySummary,inchKeys} from './fabrication.js'
 import {chooseSurface,surfaceMode,sculptDefaults,edgeSummary,nozzleSizes,layerSizes} from './photo-mode.js'
 import {surfaces as finishes,finishSample} from './surfaces.js'
-import {printers,margin,gap} from './plates.js'
+import {gap} from './plates.js'
+import {defaultMargin,printBed} from './printer-bed.js'
+import {printerPicker} from './printer-picker.js'
 import {woods,stains,tone} from './wood.js'
 import {sheetPlan,boardLimits} from './sheets.js'
 import {estimate,heightPitches,simplerHeights} from './estimate.js'
@@ -601,6 +603,7 @@ const interactiveFields=new Set([...gainKeys,...Object.keys(sculptDefaults),'con
 function field(parent,k,label,step=1,unit='mm'){
  let [lo,hi]=k==='levels'?[2,24]:k==='contrast'?[25,250]:k==='depthMix'?[1,99]:k==='curvature'?[1,100]:k==='subjectLift'?[-100,100]:['irregularity','strength','bias','regularity','background'].includes(k)?[0,100]:limits[k]??[24,180]
  if(Object.hasOwn(sculptDefaults,k)){lo=0;hi=k==='abstraction'?100:200}
+ if(k==='bedMargin'){lo=0;hi=25}
  if(gainKeys.includes(k)){lo=0;hi=gainLimit(k)}
  const div=document.createElement('div')
  div.className='field'
@@ -733,7 +736,7 @@ function field(parent,k,label,step=1,unit='mm'){
   const print=!['cnc','panel'].includes(d.method)
   const span=print?{width:d.layout==='mixed'?180:120,edge:120,height:180,minimum:180,maximum:180,wavelength:1200}[k]:k==='wavelength'?6000:k.startsWith('bed_')?1000:600
   const end=span?Math.min(hi,Math.max(history.editing?+slider.max:0,span*Math.max(1,Math.ceil(v/span)))):hi
-  const pitch=!inch&&unit==='mm'&&!k.startsWith('bed_')?(k.startsWith('bevel_')?Math.min(.1,metricSnap):metricSnap):0
+  const pitch=!inch&&unit==='mm'&&!k.startsWith('bed_')&&k!=='bedMargin'?(k.startsWith('bevel_')?Math.min(.1,metricSnap):metricSnap):0
   const range=denom?inchGrid(lo,end,denom):pitch?snapGrid(lo,end,pitch):{min:k==='edge'?Math.ceil(lo/step-1e-8)*step:lo,max:end,step}
   slider.min=range.min;slider.max=range.max;slider.step=range.step
   slider.title=denom?'Snaps to 1/'+denom+' in · Change in Shape':pitch?'Snaps to '+pitch+' mm':''
@@ -748,26 +751,53 @@ function field(parent,k,label,step=1,unit='mm'){
  $(parent).append(div)
 }
 function printerChoices(){
- const select=$('machine')
- if(select.dataset.inch===String(inch))return
- select.dataset.inch=String(inch)
- select.replaceChildren(...printers.map(([name,...xyz])=>{
-  const size=xyz.map(v=>inch?+(v/25.4).toFixed(2):v).join(' × ')+(inch?' in':' mm')
-  const model=name.endsWith(' mm bed')?'Generic':name
-  return new Option(model+' · '+size,xyz.join())
- }),new Option('Custom bed…',''))
+ const select=$('machine'),profile=d.printer
+ const key=[inch,profile?.id,profile?.version,profile?.name].join()
+ const size=(...xyz)=>xyz.map(v=>inch?+(v/25.4).toFixed(4):+v.toFixed(3)).join(' × ')+(inch?' in':' mm')
+ if(select.dataset.key!==key){
+  select.dataset.key=key
+  const generic=[[180,180,180],[220,220,250],[256,256,256],[300,300,300]]
+  select.replaceChildren(...generic.map(xyz=>new Option('Generic · '+size(...xyz),xyz.join())),new Option('Custom bed…',''))
+  if(profile)select.prepend(new Option(profile.name,'profile'))
+ }
+ select.value=profile?'profile':[d.bed_x,d.bed_y,d.bed_z].join()
+ if(select.selectedIndex<0)select.value=''
+ const {x,y,margin}=printBed(d)
+ const restricted=profile&&(profile.area[0]<profile.x||profile.area[1]<profile.y)
+ $('bedUsable').textContent='Usable · '+size(x,y)+(restricted?' · Restricted bed':'')
+ $('bedTitle').textContent=(profile?'Volume & margin':'Edit bed & margin')+' · '+size(d.bed_x,d.bed_y,d.bed_z)
+ $('bedHelp').textContent=(restricted?'Centered area before margin · '+size(...profile.area)+'. ':'')+
+  'Leave room for brims and purge lines.'+(profile?' Choose Custom bed to replace this profile.':'')
+ for(const axis of ['bed_x','bed_y','bed_z'])fields[axis].div.hidden=!!profile
+ fields.bedMargin.set(margin)
 }
+printerPicker(profile=>{
+ if(!exportDialog.open)return
+ begin();remember()
+ d.printer=profile
+ ;[d.bed_x,d.bed_y,d.bed_z]=[profile.x,profile.y,profile.z]
+ $('bedCheck').open=false
+ refresh(false,'machine')
+})
 $('machine').onchange=()=>{
  const choice=$('machine').value
+ if(choice==='profile')return
  $('bedCheck').open=!choice
- if(!choice){$('printer').querySelector('input').focus();return}
- begin();remember()
- ;[d.bed_x,d.bed_y,d.bed_z]=choice.split(',').map(Number)
- refresh(false,'machine')
+ if(choice||d.printer){
+  begin();remember()
+  delete d.printer
+  if(choice)[d.bed_x,d.bed_y,d.bed_z]=choice.split(',').map(Number)
+  refresh(false,'machine')
+ }
+ if(!choice){
+  $('machine').value=''
+  $('printer').querySelector('input').focus()
+ }
 }
 $('enablePrintMarks').onclick=()=>changeDesign('numbers',true)
 $('capGauge').onkeydown=$('keyGauge').onkeydown=$('thickness').onkeydown=e=>{if(e.key==='Enter')e.target.blur()}
 for(const [i,label] of ['Bed width','Bed depth','Build height'].entries())field('printer','bed_'+'xyz'[i],label)
+field('printer','bedMargin','Extra margin per edge',.5)
 // Fit complete neighboring cells, leaving room for the outline at every size.
 function swatch(layout,cells){
  const tiles=layout==='adaptive'?cellsFor(cells).map(c=>c.points):cells.map(([q,r])=>{
@@ -1404,9 +1434,6 @@ function controls(){
  $('stockHelp').textContent=inch?'Use measured thickness, such as 3/4 or 23/32.':'Use the measured thickness in mm.'
  $('stockLabel').textContent='Wall thickness ('+(inch?'in':'mm')+')'
  printerChoices()
- $('bedTitle').textContent='Edit bed · '+[d.bed_x,d.bed_y,d.bed_z].map(display).join(' × ')+(inch?' in':' mm')
- $('machine').value=[d.bed_x,d.bed_y,d.bed_z].join()
- if($('machine').selectedIndex<0)$('machine').value=''
  gridChoice.firstChild.textContent=gridScale(inch).note
  scene?.gridUnits(inch)
  const miter=lid(d)==='miter',linked=miter||typeof d.capStock!=='number'
@@ -1531,7 +1558,7 @@ function controls(){
  }
  fields.bevel_width.div.querySelector('label').textContent=sculpt?'Target bevel width':d.layout==='voronoi'?'Min. bevel width':'Bevel width'
  fields.bevel_height.div.querySelector('label').textContent=sculpt?'Max. bevel height':'Bevel height'
- for(const [k,f] of Object.entries(fields))if(k!=='height'){
+ for(const [k,f] of Object.entries(fields))if(k!=='height'&&k!=='bedMargin'){
   if(k==='depthMix')f.set(lastMix)
   else if(gainKeys.includes(k))f.set(gainLevel(k,d,lastMix))
   else if(k==='curvature')f.set(d.curvature||100)
@@ -1636,7 +1663,7 @@ function requestDetails(){
 const legacySize=doc=>doc.printSize==='original'||doc.printSize==='compact'
 let savedDoc,savedGeometry
 const finishOnly=new Set(['wood','stain','strength','sheen','lightRig','name','heavyBacking'])
-const machineFields=new Set(['machine','bed_x','bed_y','bed_z',...cncAxes])
+const machineFields=new Set(['machine','bed_x','bed_y','bed_z','bedMargin',...cncAxes])
 function drawStudio(){
  drawing.update(data,selected,mode!=='3D')
  if(needFit&&mode!=='3D')drawing.fit()
@@ -2048,7 +2075,7 @@ function reviewSections(){
  $('supportNote').hidden=!$('supportNote').textContent
  $('plateNote').textContent=sections.length+(sections.length===1?' section':' sections')+(keys.length?' · '+keys.length+(keys.length===1?' key':' keys'):'')+(error?'':' · '+count+(count===1?' plate':' plates'))
  if(error)return
- $('methodHelp').textContent=(keys.length?'Each section prints as one piece. Keys align the seams from below. Support each section independently. ':'')+'Print open rim down and check rib bridges in your slicer.'
+ $('methodHelp').textContent=(keys.length?'Each section prints as one piece. Keys align the seams from below. Support each section independently. ':'')+'Center each STL, open rim down. Check brims, purge lines and rib bridges in your slicer.'
  $('filament').hidden=false
  $('refinePLA').hidden=true
  $('plaTotal').textContent='About '+grams.toLocaleString()+' g PLA'
@@ -2109,7 +2136,7 @@ function review(){
   large=plates.large||[]
   const count=plates.count
   $('plateNote').textContent=plates.waiting?'Arranging '+parts.length+' tiles on the print bed…':plates.error?'Plate layout unavailable.':
-   (large.length?'Adjust bed or tile size.':count+' plate'+(count===1?'':'s')+(edges.length?builtIn?' with built-in tabs.':' including keys.':'.'))+' '+stockSize(margin,inch)+' edge margin · '+stockSize(gap,inch)+' between parts.'
+   (large.length?'Adjust bed or tile size.':count+' plate'+(count===1?'':'s')+(edges.length?builtIn?' with built-in tabs.':' including keys.':'.'))+' '+stockSize(d.bedMargin??defaultMargin,inch)+' edge margin · '+stockSize(gap,inch)+' between parts.'
  }
  let issue
  const flag=(id,label,reason)=>{issue??={id,label,reason}}
@@ -2194,7 +2221,7 @@ function review(){
   invalid=true
   flag('machine','Review printer size',plates.error)
  }
- if(groups===1&&print&&!large.length&&!invalid)lines.push('Slice each plate as one object, by layer. Check brims and purge lines.')
+ if(groups===1&&print&&!large.length&&!invalid)lines.push('Center each plate as one object and slice by layer. Check brims and purge lines.')
  if(d.layout)lines.push('Physical fit untested. Verify a sample first.')
  if(data.buildIssue){invalid=true;flag(data.buildField,'Edit dimensions',data.buildIssue)}
  $('aidBox').hidden=!panel
@@ -2415,7 +2442,7 @@ window.addEventListener('keydown',e=>{
 createIcons({icons:{Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye,Brush}})
 refresh('Angle');changeMode(scene&&d.tiles.length?'3D':'Draw')
 const compare=reliefReview(()=>inch,doc=>{
- replace({...doc,integrated:d.integrated??doc.integrated,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z},{surface:'Matte'})
+ replace({...doc,integrated:d.integrated??doc.integrated,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printer:d.printer,bedMargin:d.bedMargin},{surface:'Matte'})
  changeMode('3D')
  message('Opened '+doc.name+' · Undo to return')
 })

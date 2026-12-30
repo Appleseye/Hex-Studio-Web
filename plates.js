@@ -1,12 +1,10 @@
 import {keyDepth} from './joints.js'
 import {printEnvelope} from './assembly.js'
+import {defaultMargin as margin,printBed} from './printer-bed.js'
+export {margin}
 // Fit the entire projected envelope, including upper layers. Each 1 mm
 // horizontal strip reserves a conservative interval, inflated on all sides.
-export const gap=4,margin=6
-export const printers=[
- ['Bambu Lab A1',256,256,256],['Bambu Lab A1 mini',180,180,180],
- ['220 mm bed',220,220,250],['300 mm bed',300,300,300]
-]
+export const gap=4
 const pad=gap/2
 const round=n=>Math.round(n*1e6)/1e6
 function pose(points,angle,W=Infinity,H=Infinity){
@@ -165,7 +163,9 @@ function placeDense(bin,item,W,H){
 export function platePlan(d,{parts,edges,joint}){
  // Only the strip index is integral. The last strip can be partly usable
  // when the printer dimensions have been entered in inches.
- const W=d.bed_x-2*margin+gap,H=d.bed_y-2*margin+gap
+ const bed=printBed(d)
+ if(!(bed.x>0&&bed.y>0))throw Error('Reduce the edge margin or choose a larger print area.')
+ const W=bed.x+gap,H=bed.y+gap
  const dense=parts.length>64
  const cache=new Map(),tiles=parts.map(t=>{
   const points=plateOutline(t)
@@ -174,11 +174,13 @@ export function platePlan(d,{parts,edges,joint}){
   const area=Math.abs(points.reduce((sum,[x,y],i)=>{const [u,v]=points[(i+1)%points.length];return sum+x*v-y*u},0))/2
   return {id:t.i+1,h:t.h,area,options:cache.get(tag)}
  })
- const large=tiles.filter(t=>!t.options.length||t.h>d.bed_z).map(({id,h})=>({id,h}))
+ const large=tiles.filter(t=>!t.options.length||t.h>bed.z).map(({id,h})=>({id,h}))
  if(large.length)return {bins:[],large}
  // Conservative key envelope is slightly larger than the snug profile.
  const k=(parts[0]?.resolvedKey||16)/16,xKey=8*k+.1,yKey=4.1*k+.1
- const key={id:0,h:joint?.depth??keyDepth(parts[0]),options:[0,Math.PI/2].map(a=>pose([[-xKey,-yKey],[xKey,-yKey],[xKey,yKey],[-xKey,yKey]],a))}
+ const outline=[[-xKey,-yKey],[xKey,-yKey],[xKey,yKey],[-xKey,yKey]]
+ const key={id:0,h:joint?.depth??keyDepth(parts[0]),options:[0,Math.PI/2].map(a=>pose(outline,a,W,H)).filter(Boolean)}
+ if(!parts[0]?.tabs&&edges.length&&(!key.options.length||key.h>bed.z))throw Error('The loose key exceeds the usable print area or build height.')
  const tryPlace=dense?placeDense:place
  const pack=(order,grid=false)=>{
   const bins=[]
@@ -222,14 +224,28 @@ export function plateOutline(t){
  const p=printEnvelope(t)
  return t.face?p:p.map(([x,y])=>[x,-y])
 }
+// Single-object exports bypass packing. Measure the supplied orientation
+// without changing the mesh origin used by the workshop preview.
+export function checkPrintMesh(d,{vertProperties:p,numProp},label){
+ const {x,y,z}=printBed(d)
+ return [x,y,z].map((limit,axis)=>{
+  let lo=Infinity,hi=-Infinity
+  for(let i=axis;i<p.length;i+=numProp){
+   lo=Math.min(lo,p[i]);hi=Math.max(hi,p[i])
+  }
+  const size=hi-lo
+  if(!(size>0&&size<=limit+.0001))throw Error(label+' exceeds the usable print area or build height.')
+  return size
+ })
+}
 // Combine the exact print-oriented STL triangles without booleans or scaling.
 // Center on the occupied bounds so slicer auto-centering preserves margins.
-export function plateSTL(bin,tiles,key){
+export function plateSTL(bin,tiles,key,design){
  const parts=bin.items.map(t=>({...t,bytes:t.id?tiles[t.id-1]:key}))
  const bytes=new Uint8Array(84+parts.reduce((n,p)=>n+p.bytes.length-84,0))
  const v=new DataView(bytes.buffer)
  v.setUint32(80,(bytes.length-84)/50,true)
- let at=84,l=Infinity,r=-Infinity,b=Infinity,u=-Infinity
+ let at=84,l=Infinity,r=-Infinity,b=Infinity,u=-Infinity,low=Infinity,high=-Infinity
  for(const part of parts){
   const {c,s,x,y}=part
   bytes.set(part.bytes.subarray(84),at)
@@ -238,8 +254,18 @@ export function plateSTL(bin,tiles,key){
    const a=v.getFloat32(at+j,true),h=v.getFloat32(at+j+4,true)
    const X=c*a-s*h+(j?x:0),Y=s*a+c*h+(j?y:0)
    v.setFloat32(at+j,X,true);v.setFloat32(at+j+4,Y,true)
-   if(j){l=Math.min(l,X);r=Math.max(r,X);b=Math.min(b,Y);u=Math.max(u,Y)}
+   if(j){
+    l=Math.min(l,X);r=Math.max(r,X);b=Math.min(b,Y);u=Math.max(u,Y)
+    const z=v.getFloat32(at+j+8,true)
+    low=Math.min(low,z);high=Math.max(high,z)
+   }
   }
+ }
+ // Check the actual STL (including loose keys) against the selected bed.
+ if(design){
+  const {x,y,z}=printBed(design)
+  if(!(r-l<=x+.0001&&u-b<=y+.0001&&high-low<=z+.0001))
+   throw Error('The generated plate exceeds the usable bed or build height.')
  }
  for(let i=84;i<bytes.length;i+=50)for(let j=12;j<48;j+=12){
   v.setFloat32(i+j,v.getFloat32(i+j,true)-(l+r)/2,true)

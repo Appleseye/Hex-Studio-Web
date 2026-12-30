@@ -3,7 +3,8 @@ import {keyRuns} from './keyRuns.js'
 import {shoePath,band,benchChannels,beltSpec,rockerSpec} from './belt.js'
 import {inches} from './units.js'
 import {cutFrame,panelFamilies} from './groups.js'
-import {margin} from './plates.js'
+import {printBed} from './printer-bed.js'
+import {checkPrintMesh} from './plates.js'
 import {capSize,lid,wallSet,uKey,fork,fitFork} from './fabrication.js'
 import {binary} from './cad.js'
 import {benchStops,stopHeight,stopPath} from './bench-stops.js'
@@ -34,7 +35,7 @@ export function shopPlan(d,data,groups,plan){
  const list=[],skips=[],seen=new Map()
  const fitted=uKey(d)?fitFork(d,data.parts,data.edges):d
  const slotWidth=uKey(d)?fork(fitted).slot:0
- const bed=[d.bed_x,d.bed_y].map(v=>v-2*margin)
+ const {x,y,z}=printBed(d),bed=[x,y]
  function add(spec){
   const signature=JSON.stringify([spec.type,spec.type==='strip'&&spec.wood,spec.path,spec.targets,spec.lip,spec.height,spec.feet,spec.mark,spec.fences,spec.belt,spec.centers,spec.rock?.n,spec.rock?.edge],(_,v)=>typeof v==='number'?round(v):v)
   if(seen.has(signature)){
@@ -45,7 +46,7 @@ export function shopPlan(d,data,groups,plan){
   }
   const [w,h]=sizes((spec.envelope||spec.path).concat(...(spec.feet||[])))
   const fits=(w,h)=>w<=bed[0]+1e-6&&h<=bed[1]+1e-6
-  if((!fits(w,h)&&!fits(h,w))||spec.height+(spec.lift||spec.lip||0)>d.bed_z){skips.push(spec.refs[0]+' exceeds the bed margin.');return}
+  if((!fits(w,h)&&!fits(h,w))||spec.height+(spec.lift||spec.lip||0)>z){skips.push(spec.refs[0]+' exceeds the usable bed or build height.');return}
   spec.rotate=!fits(w,h)
   spec.id='J'+String(list.length+1).padStart(3,'0')
   seen.set(signature,spec)
@@ -103,7 +104,7 @@ export function shopPlan(d,data,groups,plan){
   const byHeight=new Map(levels.map(v=>[v.wall,v]))
   family.forEach(({tile},i)=>byHeight.get(wallHeight(tile)).refs.push(refs[i]))
   const common={miter:lid(d)==='miter',belt,envelope,wall:h,mark,minEdge:edge,path:shell,targets:[[0,0]],height,refs,uses:family.length,count:n,angle:180-360/n,arm,stock:d.thickness,edge:len}
-  const {centers,height:rise}=belt?benchChannels(levels,setback,full,inch,d.bed_z):{centers:[],height}
+  const {centers,height:rise}=belt?benchChannels(levels,setback,full,inch,z):{centers:[],height}
   const upperRefs=levels.filter(v=>v.channel>1).flatMap(v=>v.refs).sort()
   const over=levels.filter(v=>v.overHeight).flatMap(v=>v.refs)
   if(over.length)skips.push('Printer height limits the upper band on '+over.join(', ')+'. Use the lower band with separate upper support or choose a taller printer.')
@@ -254,7 +255,7 @@ export function shopPlan(d,data,groups,plan){
 
 export function aidFiles(build,d,data,groups,prefix='',plan){
  const mm=measure(d.inch),{list,skips,bed,inch}=shopPlan(d,data,groups,plan),items=[],files={}
- const head=['PRINTABLE SHOP AIDS   /   PROTOTYPES','Usable bed '+bed.map(mm).join(' × ')+'. Print at 100% in the supplied orientation.',
+ const head=['PRINTABLE SHOP AIDS   /   PROTOTYPES','Usable bed '+bed.map(mm).join(' × ')+'. Center each STL and print at 100% in the supplied orientation.',
   'Check the first print against the actual stock and paper pattern. Unrated positioning aids only. Keep clear of cutting tools.',
   'Stop setup gauges cover waste on a trimmed blank. Remove before cutting. Keep the rip fence out of a crosscut.',
   'Print markers lips up. Register both lips at the square reference corner. Prick through the tapered holes. Verify on scrap.',
@@ -269,11 +270,7 @@ export function aidFiles(build,d,data,groups,prefix='',plan){
   const mesh=build.aid(spec)
   const bytes=binary(mesh),file=prefix+spec.id+'-'+(spec.angle||spec.rock?shape(spec.count)+'-'+spec.count+'x-'+(spec.upperRefs?.length?'tall-':''):'')+spec.type+'.stl'
   files[file]=bytes
-  const dims=[0,1,2].map(i=>{
-   const vs=mesh.vertProperties.filter((v,j)=>j%mesh.numProp===i)
-   return round(Math.max(...vs)-Math.min(...vs))
-  })
-  if(dims.some((v,i)=>!v||v>(bed[i]??d.bed_z)+.0001))throw Error('Check jig envelope '+file)
+  const dims=checkPrintMesh(d,mesh,file).map(round)
   const belting=spec.belt?' Band '+(inch?'3/8 in':'10 mm')+' · wrap about '+mm(d.inch?Math.round(spec.belt.path/25.4*8)*25.4/8:Math.round(spec.belt.path))+' · allow '+mm(spec.belt.buy)+' including tail. Between lips along a flat, at least '+mm(down(spec.belt.free,d.inch?25.4/16:1))+'. Verify buckle clearance.':''
   const legend=spec.legend||(spec.angle?'H = shoe height '+mm(spec.height)+' · E = minimum outside edge '+mm(spec.minEdge)+' · '+spec.count+'X = one ring.'+
    (spec.feet?' At E, centered slots up to '+mm(spec.minEdge-2*(spec.stop+1))+'.':'')+belting:'')

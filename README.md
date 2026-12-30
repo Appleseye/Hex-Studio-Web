@@ -99,6 +99,8 @@ Switch **mm / in** beside the assembled dimensions. Type a fraction like `2 1/2`
 
 ## Make a physical piece
 
+For 3D printing, open **Export to real life → Find printer**. Search by model or choose **Custom bed**. The [printer library](https://github.com/Appleseye/Hex-Printer-Profiles) loads on demand. Hex Studio saves the selected dimensions and clearance with the design. Center the supplied layout as one object and verify the sliced paths, brims and purge lines before printing.
+
 For CNC panels or solid stock, choose a **CNC machine** in Build. The Shark SD110 and SD120 presets use [Next Wave’s published travel](https://nextwavecnc.com/shark-cnc-comparison/). Switch to **Custom travel** to reserve room for your setup. Panel layouts use the smaller of the available stock and machine travel on each axis. Precut larger stock to the listed sizes. Solid stock checks individual part bounds. Verify cutter reach, clamps and clearances in CAM.
 
 In **Export to real life**, choose **Preview assembly** to step through the build. For a saw-cut panel design with a regular hexagon, **Preview build process → Corners** shows how the first cap registers against each stop as the blank changes shape. Choose **Replay turn** to see the next orientation again. The sled is schematic. Check workholding and clearance on your own equipment.

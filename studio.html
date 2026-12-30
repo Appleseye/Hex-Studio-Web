@@ -304,6 +304,13 @@
    <button id="exportBottom" class="primary" aria-haspopup="dialog" aria-controls="exportDialog"><i data-lucide="download"></i>Export to real life</button>
   </div>
   <div id="status"><i data-lucide="check"></i><span id="saved">Draft in this browser</span></div>
+  <dialog id="printerDialog" aria-labelledby="printerTitle">
+   <div class="printerHead"><h2 id="printerTitle">Find your printer</h2><button id="closePrinter" type="button" aria-label="Close printer library"><i data-lucide="x"></i></button></div>
+   <input id="printerSearch" type="search" autocomplete="off" aria-label="Search printer models" placeholder="Brand or model" autofocus>
+   <small id="printerStatus" role="status"></small>
+   <div id="printerResults"></div>
+   <small>Bed geometry from <a href="https://github.com/Appleseye/Hex-Printer-Profiles" target="_blank" rel="noopener noreferrer">OrcaSlicer profiles</a>. Check your slicer settings before printing.</small>
+  </dialog>
   <dialog id="exportDialog" aria-labelledby="reviewTitle" aria-describedby="reviewName">
    <section id="review" hidden>
     <div class="reviewHead">
@@ -323,8 +330,10 @@
        <div id="reviewSolid" hidden><b id="solidWeight"></b><div id="solidJoint"></div></div>
        <div id="budget" hidden><b></b><div></div><details><summary>Materials &amp; setups</summary><div id="breakdown"></div></details></div>
        <div id="printerBox"  hidden>
-        <label for="machine">Printer</label><select id="machine"></select>
-       <details id="bedCheck"><summary id="bedTitle">Printer space in mm</summary><div id="printer"></div></details>
+        <div class="printerHead"><label for="machine">Printer</label><button type="button" id="findPrinter" aria-haspopup="dialog" aria-controls="printerDialog">Find printer</button></div>
+        <select id="machine"></select>
+        <small id="bedUsable"></small>
+        <details id="bedCheck"><summary id="bedTitle">Bed &amp; margins</summary><div id="printer"></div><small id="bedHelp"></small></details>
         <small id="plateNote" role="status"></small>
         <small id="printMarks" hidden></small>
         <button type="button" id="enablePrintMarks" hidden>Turn on underside numbers</button>
@@ -369,7 +378,7 @@
        <details id="fileHelp">
         <summary>How do I open these files?</summary>
         <p>Unzip the kit and open the <b>00 - Start here</b> PDF.</p>
-        <p id="plateFileHelp" hidden><b>STL · Print plates</b><br>Open one STL from <b>01 - Print plates</b> in your slicer as a single object. Use millimeters at 100% scale. Keep the layout and print by layer.</p>
+        <p id="plateFileHelp" hidden><b>STL · Print plates</b><br>Open one STL from <b>01 - Print plates</b> in your slicer as a single object. Use millimeters at 100% scale. Center the whole layout and print by layer.</p>
         <p id="patternFileHelp" hidden><b>PDF · Patterns</b><br>Print the Letter templates at actual size. Check the scale before tracing.</p>
         <p id="shopFileHelp" hidden><b>CAD and CAM</b><br>Import STEP models or DXF outlines into your shop software. The shop creates its own toolpaths.</p>
         <p id="tableFileHelp" hidden><b>CSV · Tables</b><br>In <a href="https://sheets.google.com/" target="_blank" rel="noopener noreferrer">Google Sheets</a> on a computer, choose <b>File → Import → Upload</b>. Select a CSV, choose <b>Insert new sheets</b> and set the separator to <b>Comma</b>. Click <b>Import data</b> for each table.</p>

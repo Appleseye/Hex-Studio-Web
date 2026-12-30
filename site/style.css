@@ -647,6 +647,20 @@ aside input:checked[type=checkbox]{background:#94432c}
 #review summary:hover{text-decoration:underline;text-underline-offset:3px}
 #review details[open]>summary{margin-bottom:5px}
 #review #machine{margin-bottom:6px}
+.printerHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#review #findPrinter{color:#772b1d;background:#f9f2e6;border:1px solid #bba68d;padding:6px 12px;font-weight:600;font-size:13px;min-height:36px}
+#review #findPrinter:hover{background:#e7d5bb}
+#review #bedUsable{display:block;font-size:13px;color:#412225;font-variant-numeric:tabular-nums;font-weight:550}
+#bedHelp{display:block;margin-bottom:10px}
+#printerDialog{width:min(445px,94vw);padding:20px;background:#efe6d7;border:1px solid #bda993;border-radius:8px;max-height:92dvh}
+#printerDialog[open]{display:flex;flex-direction:column;gap:12px}
+#printerTitle{color:#452326;font:normal 27px/1.15 Georgia,serif;margin:0}
+#printerDialog #closePrinter{width:38px;height:38px;border-radius:4px;border:1px solid #baaa92;margin:0}
+#printerSearch{width:100%;background:#fffaf2;border:1px solid #ac9780;border-radius:4px;padding:10px;font:inherit;font-size:16px;color:#271f1e}
+#printerResults{height:min(360px,44dvh);min-height:55px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#printerDialog #printerResults button{display:block;text-align:left;border:0;border-bottom:1px solid #cfbfaa;background:none;border-radius:0;padding:11px 8px;color:#402923;min-height:44px;margin:0;white-space:normal;content-visibility:auto;contain-intrinsic-size:auto 44px}
+#printerDialog #printerResults button:is(:hover,:focus-visible){background:#e3d4bf}
+#printerDialog small{font-size:13px;line-height:1.4;color:#594739}
 #review .toggle{margin:9px 0;min-height:28px}
 #review .toggle input{flex:none}
 #review #guide{margin-bottom:6px}

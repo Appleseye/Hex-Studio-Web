@@ -18,7 +18,7 @@ import {forKey,base} from './fabrication.js'
 import {keySchedules} from './drawings.js'
 import {stockSize} from './units.js'
 import {cutFrame} from './groups.js'
-import {platePlan,plateSTL} from './plates.js'
+import {platePlan,plateSTL,checkPrintMesh} from './plates.js'
 import {kitPlan} from './folders.js'
 import {designJSON} from './settings.js'
 import {templates} from './templates.js'
@@ -224,7 +224,9 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    if(!pair)throw Error('Choose a print design with two connected tiles that fit the printer.')
    const files={}
    const samples=[]
-   files[prefix+'joint-test.stl']=binary(build.fitPlate(d,pair,samples))
+   const plate=build.fitPlate(d,pair,samples)
+   checkPrintMesh(d,plate,'The joint test')
+   files[prefix+'joint-test.stl']=binary(plate)
    let materialNote=''
    try{
     const key=builtIn?null:build.filament(samples.pop(),false)
@@ -235,7 +237,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    const pose=d.rimDown?'Open rims on the bed. Check the bridges over the sockets.':'Print both pieces face down as supplied. Flip both upright to assemble.'
    const instructions=builtIn?'No loose key. Check the '+measure(pair[0].jointDepth)+' socket. Rest the tabbed wall on its open rim. Lower the slotted wall over the tab. Check that both rims sit flat. Lift the slotted wall to separate.':
     'Two wall sections and one '+measure(d.resolvedKey+.1)+' × '+measure(keyDepth(d))+' key (length × depth). Bring the socket openings together and press the key in flat by hand.'
-   files[prefix+'PRINT.txt']=strToU8('Print the plate at 100% in mm using the settings planned for the full set. '+pose+'\n'+instructions+' Stop if the plastic binds or whitens. Check for rocking and sideways play. This sample tests the joint only.'+materialNote)
+   files[prefix+'PRINT.txt']=strToU8('Center the plate and print at 100% in mm using the settings planned for the full set. '+pose+'\n'+instructions+' Stop if the plastic binds or whitens. Check for rocking and sideways play. This sample tests the joint only.'+materialNote)
    const file=zipSync(files,{level:4})
    return postMessage({id,mode,file},[file.buffer])
   }
@@ -253,7 +255,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
      const t=parts[id-1],mesh=meshFor(meshKey(d,t),d,t,build)
      tiles[t.i]=binary(mesh,t.face?0:t.h)
     }
-    files['plates/plate-'+String(i+1).padStart(2,'0')+'.stl']=plateSTL(bin,tiles,keySTL)
+    files['plates/plate-'+String(i+1).padStart(2,'0')+'.stl']=plateSTL(bin,tiles,keySTL,d)
     tiles.length=0
    }
    if(typeof self!=='undefined')postMessage({mode:'progress',id,progress:'Preparing build guide…'})
@@ -449,7 +451,7 @@ onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=fal
    const tiles=parts.map(t=>files[tileName(t.i+1)+'.stl'])
    for(const [i,bin] of bins.entries()){
     const name='plate-'+String(i+1).padStart(2,'0')+'.stl'
-    files['plates/'+name]=plateSTL(bin,tiles,files['butterfly-key.stl'])
+    files['plates/'+name]=plateSTL(bin,tiles,files['butterfly-key.stl'],d)
    }
   }
   if(panel&&(!production||references||blocksNeeded&&edges.length)){
