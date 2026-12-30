@@ -20,7 +20,8 @@ import {isSection,tileBudget} from './section-config.js'
 import {boundsOf} from './section-bounds.js'
 import {drawSectionMap,sectionLift,sectionWarning,liftSections} from './section-map.js'
 import {adaptiveField,randomCells,spacingOf,densityStroke} from './relief-design.js'
-import {freeRelief,resample,brushSteps,maxDetail,tileLimit,inRange,reuseField} from './free-field.js'
+import {freeRelief,brushSteps,maxDetail,tileLimit,inRange,reuseField} from './free-field.js'
+import {printSubject,restoreBackground,resampleSubject as resample,addTiles,eraseTiles} from './subject-cutout.js'
 import {cellsFor} from './relief-field.js'
 import {gallery,sample} from './gallery.js'
 import {bevelConflict,rimJoin,keySummary,inchKeys} from './fabrication.js'
@@ -170,19 +171,19 @@ const drawing=grid($('grid'),add=>{first=true;extend=add},(tool,cells)=>{
  }
  if(tool==='Wide erase'||tool==='Erase'){
   const brush=new Set(cells.map(key))
-  const remaining=d.tiles.filter(v=>!brush.has(key(v)))
-  if(remaining.length===d.tiles.length)return
+  const next=eraseTiles(d,brush)
+  if(next===d)return
   if(first){begin();remember();first=false}
   for(const id of brush)selected.delete(id)
-  d.tiles=remaining
+  Object.assign(d,next)
  }else if(tool==='Draw'||tool==='Wide draw'){
   const ids=new Set(d.tiles.map(key)),fresh=cells.filter(t=>!ids.has(key(t)))
   if(!fresh.length)return
-  const room=tileBudget(d)-d.tiles.length
-  if(fresh.length>room)message('This design has reached '+tileBudget(d)+' tiles.')
-  if(!room)return
+  const {doc,added}=addTiles(d,fresh,tileBudget(d))
+  if(added<fresh.length)message('This design has reached '+tileBudget(d)+' tiles.')
+  if(!added)return
   if(first){begin();remember();first=false}
-  for(const t of fresh.slice(0,room))d.tiles.push({...t,height:null})
+  Object.assign(d,doc)
  }else return
  commitFootprint()
  refresh()
@@ -195,6 +196,7 @@ function commitFootprint(){
 function applyField(doc){
  d.relief=doc.relief
  d.tiles=doc.tiles
+ if(doc.omitted)d.omitted=doc.omitted
  if(selected.size)selected=new Set(d.tiles.map(key).filter(k=>selected.has(k)))
 }
 let densityNotice
@@ -569,7 +571,7 @@ function renderStudies(){
  }
 }
 $('new').onclick=()=>{
- const {image,contrast,inverted,depthMix,photoGain,formGain,structureGain,textureGain,subjectLift,background,refinePhoto,curvature,photoMode,bend,tilt,abstraction,sections,surfaceStep,heavyBacking,...blank}=d
+ const {image,omitted,contrast,inverted,depthMix,photoGain,formGain,structureGain,textureGain,subjectLift,background,refinePhoto,curvature,photoMode,bend,tilt,abstraction,sections,surfaceStep,heavyBacking,...blank}=d
  blank.width=Math.max(1,blank.width)
  if(d.relief)blank.relief=freeRelief(d.relief.image?'Ridge':d.relief.source,d.relief.bias,d.relief.seed,d.relief.regularity)
  if(d.pattern==='Image')blank.pattern=d.relief?'Terrain':'Ripple'
@@ -641,6 +643,12 @@ function field(parent,k,label,step=1,unit='mm'){
     return
    }
    d.width=width
+  }
+  else if(d.omitted&&(k==='regularity'||k==='irregularity')){
+   const shape=k==='regularity'?{relief:{...d.relief,regularity:Math.round(v)}}:{irregularity:v}
+   const {doc,error}=printSubject({...d,...shape})
+   if(error){message(error);controls();return}
+   d=doc
   }
   else if(k==='regularity')d.relief={...d.relief,regularity:Math.round(v)}
   else if(k==='bias'){
@@ -901,16 +909,28 @@ field('subjectSliders','background','Background depth',1,'%')
 function editCrop(kind){
  const image=imageOf(d)
  if(!image||depthJob)return
- editImage(image,d,kind,depthInput(image),(next,settings)=>{
+ editImage(image,d,kind,depthInput(image),(next,settings,map,only)=>{
   if(image!==imageOf(d))return
-  begin();remember()
-  const owner=d.relief??d
-  owner.image=next
-  if(!image.depth&&next.depthVersion===2)d.photoGain=newPhotoGain
-  delete d.background;delete d.subjectLift
-  Object.assign(d,settings)
+  let doc={...d}
+  if(d.relief){
+   doc.relief={...d.relief,image:next}
+   reuseField(doc.relief,d.relief)
+  }else doc.image=next
+  if(!image.depth&&next.depthVersion===2)doc.photoGain=newPhotoGain
+  delete doc.background;delete doc.subjectLift
+  Object.assign(doc,settings)
+  const changed=only!==!!d.omitted||only&&image.mask!==next.mask
+  if(changed&&only){
+   const cut=printSubject(doc)
+   if(cut.error)return cut.error
+   doc=cut.doc
+   if(cut.loose)message('Kept the largest group. Left out '+cut.loose+' detached '+(cut.loose===1?'tile.':'tiles.'))
+  }else if(!only)doc=restoreBackground(doc)
+  begin();remember(changed)
+  d=doc
+  if(changed)selected.clear()
   depthFailure=null
-  refresh()
+  refresh(changed)
  })
 }
 $('editSubject').onclick=()=>editCrop('subject')
@@ -938,8 +958,9 @@ function syncSource(image){
  $('levelTerrain').checked=!!image.leveled
  $('refineHint').textContent=mode==='blend'&&upgraded?(bands?'Turn off for a direct brightness and depth mix.':'Turn on to shape form, structure and texture.'):'Soften spikes on curved faces.'
  $('editSubject').disabled=$('sculptPhoto').disabled=$('trimSubject').disabled=!!depthJob
- $('editSubject').textContent=image.mask?'Edit subject':'Isolate subject'
  $('subjectFields').hidden=!image.mask
+ fields.background.div.hidden=$('trimSubject').hidden=!!d.omitted
+ $('editSubject').textContent=d.omitted?'Edit subject · cutout':image.mask?'Edit subject':'Isolate subject'
  if(mode==='blend'&&d.depthMix>0&&d.depthMix<100)lastMix=d.depthMix
  highlight('heightSources','source',mode)
  $('mixField').hidden=mode!=='blend'||!!depthJob||bands
@@ -1085,7 +1106,8 @@ field('bevel','bevel_height','Bevel height',.01)
 for(const opt of patterns)$('pattern').add(new Option(opt,opt))
 function canSeparate(){
  if(!isSection(d))return true
- if(d.tiles.length>tileLimit||d.relief?.base?.tiles?.length>tileLimit||d.tiles.some(t=>!inRange(t,d.relief?.field))){
+ const {tiles}=restoreBackground(d)
+ if(tiles.length>tileLimit||d.relief?.base?.tiles?.length>tileLimit||tiles.some(t=>!inRange(t,d.relief?.field))){
   message('This image needs sections. Use Import image and choose up to 2,048 tiles for individual parts.')
   controls();return false
  }

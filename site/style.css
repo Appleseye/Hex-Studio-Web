@@ -1232,6 +1232,9 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
 .photoStage .imageModes button{font-size:13px}
 #photoPad{min-height:0;position:relative;overflow:hidden}
 #photoBrush{position:absolute;inset:0;margin:auto;cursor:crosshair;box-shadow:0 3px 14px #10080b66}
+#photoBrush.cutout{background:repeating-conic-gradient(#292126 0 25%,#3b3035 0 50%) 0 0/18px 18px}
+#photoPanel #photoCut{margin:12px 0 16px}
+#photoCut .toggle{font-size:14px;font-weight:600}
 #photoCursor{position:absolute;pointer-events:none;border:1.5px solid white;box-shadow:0 0 0 1.5px #26121b9c,inset 0 0 0 1px #26121b9c;transform:translate(-50%,-50%);border-radius:50%}
 .photoLegend,.photoHeading,.photoGroup{display:flex;align-items:center;gap:5px}
 .photoLegend span{margin-right:auto;font-size:13px;color:#fff3de;white-space:pre}

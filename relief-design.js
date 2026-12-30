@@ -1,7 +1,8 @@
 import {validate,resolve,connectionGroups} from './model.js'
 import {inspectDesign} from './checks.js'
 import {reliefTile} from './voronoi.js'
-import {freeField,freeRelief,painted,resample} from './free-field.js'
+import {freeField,freeRelief,painted} from './free-field.js'
+import {resampleSubject as resample,printSubject} from './subject-cutout.js'
 import {deepPrint} from './joints.js'
 import {makeSites,cellsFor,sampleRelief,terrains} from './relief-field.js'
 
@@ -118,7 +119,11 @@ export function randomCells(d,previous,seed){
  const shape=d.relief?.field?{relief:{...d.relief,seed}}:
   map?{relief:adaptiveField(map.source,map.bias,seed)}:{seed,irregularity:d.irregularity===0?75:d.irregularity}
  if(shape.relief?.field)delete shape.relief.base
- const next={...d,...shape}
+ let next={...d,...shape}
+ if(d.omitted){
+  next=printSubject(next).doc
+  if(!next)return
+ }
  if(previous?.groups===1){
   const check=inspectDesign(next,resolve(next))
   if(check.groups!==1||!previous.issues.length&&check.issues.length)return

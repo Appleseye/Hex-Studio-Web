@@ -608,6 +608,10 @@
    <div class="photoGroup" role="group" aria-label="Selection tools">
     <button data-paint="pick">Pick</button><button data-paint="add">Add</button><button data-paint="erase">Remove</button>
    </div>
+   <div id="photoCut" hidden>
+    <label class="toggle">Print subject only<input type="checkbox" id="photoSubjectOnly" aria-describedby="photoCutHint"></label>
+    <small id="photoCutHint">Keep the largest connected group of tiles at least half selected. Leave gaps open.</small>
+   </div>
    <div class="photoHeading">Sculpt <button id="clearDetail">Reset strokes</button></div>
    <div class="photoGroup" role="group" aria-label="Sculpt tools">
     <button data-paint="raise">Raise</button><button data-paint="lower">Lower</button><button data-paint="restore">Restore</button>
@@ -625,9 +629,11 @@
    <div id="photoAdjustment" hidden>
     <label for="photoLift">Subject lift <output id="photoLiftText" for="photoLift"></output></label>
     <input type="range" id="photoLift" min="-100" max="100" value="0">
-    <label for="photoBackground">Background depth <output id="photoBackgroundText" for="photoBackground"></output></label>
-    <input type="range" id="photoBackground" min="0" max="100" value="0">
-    <small>0% keeps the background at minimum height. 100% restores its original relief.</small>
+    <div id="photoBackgroundRow">
+     <label for="photoBackground">Background depth <output id="photoBackgroundText" for="photoBackground"></output></label>
+     <input type="range" id="photoBackground" min="0" max="100" value="0">
+     <small>0% keeps the background at minimum height. 100% restores its original relief.</small>
+    </div>
    </div>
    <small id="photoStatus" role="status"></small>
   </div>
@@ -711,7 +717,7 @@
    <summary>Turn an image into relief</summary>
    <p>Choose <b>Shape → Import image</b>. Use <b>Brightness</b> for height maps or try <b>Depth</b> and <b>Blend</b> for photos.</p>
    <p>In <b>Shape</b>, choose <b>Sculpted</b> for individually curved tiles, <b>Continuous</b> for a single flowing surface or <b>Flat</b> for steps. Custom heights stay flat. With <b>Print in sections</b>, only the seams between printed pieces need keys.</p>
-   <p><b>Isolate subject</b> separates the background. Use <b>Pick</b> to change the selection or <b>Sculpt depth</b> to adjust local heights. <b>Trim to subject</b> previews which tiles will be removed.</p>
+   <p>In <b>Isolate subject</b>, use <b>Pick</b> to change the selection. Turn on <b>Print subject only</b> to leave out background tiles, or use <b>Trim to subject</b> for a permanent crop.</p>
   </details>
   <details>
    <summary>Paint density in Adaptive Voronoi</summary>

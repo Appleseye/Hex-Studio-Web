@@ -53,7 +53,8 @@ export function historyFor(current,limit=80,snapshot=structuredClone){
   // Keep large image histories bounded while retaining the most recent edits.
   let cells=0
   for(let i=undo.length-1;i>=0;i--){
-   cells+=undo[i].doc?.doc?.tiles?.length||0
+   const doc=undo[i].doc?.doc
+   cells+=(doc?.tiles?.length||0)+(doc?.omitted?.length||0)
    if(cells>400000||undo.length-i>limit){undo.splice(0,i+1);break}
   }
   redo.length=0

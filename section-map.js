@@ -28,7 +28,8 @@ export function sectionLift(d,summary,inch){
  const lift=Math.ceil(heightLift/tick-1e-9)*tick
  const peak=(max,t)=>Math.max(max,t.height??0)
  const highest=d.tiles.reduce(peak,d.maximum)
- const room=Math.min(d.bed_z-highest,ranges(d).maximum[1]-(d.relief?.base?.tiles.reduce(peak,highest)??highest))
+ const stored=d.omitted?.reduce((max,[,t])=>peak(max,t),highest)??highest
+ const room=Math.min(d.bed_z-highest,ranges(d).maximum[1]-(d.relief?.base?.tiles.reduce(peak,stored)??stored))
  if(room+1e-7<lift)return
  return {lift,label:length(lift,inch)}
 }
@@ -56,7 +57,8 @@ export function liftSections(d,lift){
  d.minimum=raise(d.minimum)
  d.maximum=raise(d.maximum)
  const base=d.relief?.base?.tiles
- for(const t of base?new Set([...d.tiles,...base]):d.tiles)if(t.height!=null)t.height=raise(t.height)
+ const tiles=base||d.omitted?new Set([...d.tiles,...(base??[]),...(d.omitted?.map(([,t])=>t)??[])]):d.tiles
+ for(const t of tiles)if(t.height!=null)t.height=raise(t.height)
 }
 
 // Match the PDF's flip about the horizontal axis. Key centres and

@@ -10,7 +10,7 @@ import {chooseSurface} from './photo-mode.js'
 
 // Only carry settings into a new import. The previous photo, brush
 // history and tile addresses can be much larger than the new crop.
-export function imageSeed({tiles,image,relief,...settings}){
+export function imageSeed({tiles,image,relief,omitted,...settings}){
  if(relief)settings.relief={seed:relief.seed,regularity:relief.regularity}
  return settings
 }
@@ -147,7 +147,7 @@ export function imageLayout(current,raster,{layout=layoutId(current),count=256,b
  for(const k of gainKeys)delete d[k]
  if(sections)Object.assign(d,{sections:true,surfaceStep:2,curvature:100,bevel_enabled:false,minimum:12.7,maximum:25.4})
  else{delete d.curvature;delete d.sections;delete d.surfaceStep}
- for(const k of ['layout','relief','image','seed','irregularity','increment','levels','printSize','subjectLift','background','photoMode','bend','tilt','abstraction'])delete d[k]
+ for(const k of ['layout','relief','image','omitted','seed','irregularity','increment','levels','printSize','subjectLift','background','photoMode','bend','tilt','abstraction'])delete d[k]
  if(photoMode)chooseSurface(d,photoMode)
  if(subjectLift!==undefined)d.subjectLift=subjectLift
  if(background!==undefined)d.background=background

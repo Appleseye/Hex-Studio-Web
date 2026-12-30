@@ -186,7 +186,7 @@ export function miniPrint(d){
 const designFields=new Set([
  ...buildFields,...gainKeys,...Object.keys(limits),'schema_version','name','pattern','palette','fluted','numbers',
  'bevel_enabled','bevelPaused','tiles','increment','printSize','levels','layout','image','contrast','inverted','depthMix',
- 'subjectLift','background','refinePhoto','curvature','sections','surfaceStep','heavyBacking',
+ 'subjectLift','background','omitted','refinePhoto','curvature','sections','surfaceStep','heavyBacking',
  'photoMode','tilt','bend','abstraction','nozzle','layerHeight'
 ])
 // Old saved files assumed a fixed 6 mm cap. Only migrate at the file/storage boundary.
@@ -260,9 +260,22 @@ export function validate(d){
  for(const k of ['numbers','bevel_enabled','fluted'])check(typeof d[k]==='boolean')
  check(d.width>=minWidth(d.layout,d))
  check(d.minimum<=d.maximum&&Array.isArray(d.tiles)&&d.tiles.length<=tileBudget(d))
+ let all=d.tiles
+ if(d.omitted!==undefined){
+  check(image?.mask&&Array.isArray(d.omitted)&&d.omitted.length+d.tiles.length<=tileBudget(d))
+  all=d.tiles.slice()
+  let last=-1
+  for(const item of d.omitted){
+   check(Array.isArray(item)&&item.length===2)
+   const [index,tile]=item
+   check(Number.isInteger(index)&&index>last&&index<d.tiles.length+d.omitted.length)
+   last=index
+   all.push(tile)
+  }
+ }
  const used=new Set()
  const field=d.relief?.field?periodic(d.layout,d):null
- for(const t of d.tiles){
+ for(const t of all){
   check(t&&Object.keys(t).every(k=>['q','r','height'].includes(k))&&[t.q,t.r].every(v=>Number.isFinite(v)&&Number.isInteger(v*(d.layout==='mixed'?2:1)))&&(d.sections?sectionAddress(t,d.relief?.field,d.layout):inRange(t,d.relief?.field)))
   check(t.height==null||Number.isFinite(t.height)&&t.height>=bounds.minimum[0]&&t.height<=bounds.maximum[1])
   check(Number.isInteger(t.q-t.r))
@@ -346,20 +359,26 @@ function sectionCells(d){
 // by the preview worker. Keep only the populated channels. In particular
 // its placeholder for untouched detail is rounded to Float32, while an
 // absent channel in the model has an exact neutral value of 128/255.
-export function primeSectionSamples(d,{values,accents,layers}){
- if(!isSection(d)||values.length!==4*d.tiles.length)return
+export function primeSectionSamples(d,{values,accents,layers,cut}){
+ if(!isSection(d))return
+ const flags=cut?.flags
+ if(flags?cut.count!==d.tiles.length||flags.length*4!==values.length:values.length!==4*d.tiles.length)return
  const image=imageOf(d),refine=d.refinePhoto
- const channel=offset=>{
+ const channel=(offset,source=values,stride=4)=>{
   const out=new Float32Array(d.tiles.length)
-  for(let i=0;i<out.length;i++)out[i]=values[4*i+offset]
+  for(let i=0,j=0;i<source.length/stride;i++)if(!flags?.[i])out[j++]=source[stride*i+offset]
   return out
+ }
+ function band(source){
+  if(!refine)return
+  return source&&flags?channel(0,source,1):source
  }
  const cache=sectionCells(d)
  cache.samples={
   frame:[...image.frame,image.w,image.h],version:image.depthVersion,
   pixels:image.pixels,depthSource:image.depth,maskSource:image.mask,detailSource:image.detail,
   bright:channel(0),depth:image.depth&&channel(1),mask:image.mask&&channel(2),detail:image.detail&&channel(3),
-  accent:refine?accents:undefined,form:refine?layers[0]:undefined,broad:refine?layers[1]:undefined
+  accent:band(accents),form:band(layers[0]),broad:band(layers[1])
  }
 }
 

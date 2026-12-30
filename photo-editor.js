@@ -27,6 +27,7 @@ export function photoEditor(){
  const dialog=$('photoEditor'),pad=$('photoPad'),canvas=$('photoBrush'),ctx=canvas.getContext('2d')
  const cursor=$('photoCursor'),size=$('photoSize'),force=$('photoForce')
  const lift=$('photoLift'),background=$('photoBackground'),limit=$('photoLimit')
+ const subjectOnly=$('photoSubjectOnly')
  const tools=[...dialog.querySelectorAll('[data-paint]')]
  let image,tone,apply,estimate,light,depth,state,rgba,undo,redo,job,stroke,view,tool,frame,aim,slider,dirty
  const save=()=>{
@@ -68,7 +69,7 @@ export function photoEditor(){
     const f=signal(i)
     heights[i]=toneValue(options,f,a,detail?detail[i]/255:undefined)
    }
-   out[p+3]=255
+   out[p+3]=!selection&&state.subjectOnly&&a<.5?0:255
   }
   if(heights)for(let y=y0;y<y1;y++)for(let i=y*w+x0;i<y*w+x1;i++){
    const a=heights[i],slope=(i%w?heights[i-1]-a:0)+(i>=w?heights[i-w]-a:0)
@@ -105,7 +106,12 @@ export function photoEditor(){
   const adjust=!!state.mask
   for(const b of tools)b.setAttribute('aria-pressed',String(b.dataset.paint===tool))
   for(const b of $('photoViews').children)b.setAttribute('aria-pressed',String(b.dataset.view===view))
-  $('photoLegend').textContent=view==='selection'?(adjust?'Mint · selected':'Grayscale crop'):'Light · high     Dark · low'
+  $('photoLegend').textContent=view==='selection'?(adjust?'Mint · selected':'Grayscale crop'):
+   state.subjectOnly?'Checkerboard · omitted':'Light · high     Dark · low'
+  canvas.classList.toggle('cutout',state.subjectOnly&&view==='relief')
+  $('photoCut').hidden=!adjust
+  $('photoBackgroundRow').hidden=subjectOnly.checked=state.subjectOnly
+  subjectOnly.disabled=!!job||!!stroke
   $('photoAdjustment').hidden=!adjust
   $('removeSelection').disabled=!adjust||!!job
   $('clearDetail').disabled=!state.detail||!!job
@@ -131,6 +137,10 @@ export function photoEditor(){
  for(const b of tools)b.onclick=()=>selectTool(b.dataset.paint)
  for(const b of $('photoViews').children)b.onclick=()=>{view=b.dataset.view;sync()}
  size.oninput=force.oninput=updateSliders
+ subjectOnly.onchange=()=>{
+  status('');view='relief'
+  change({subjectOnly:subjectOnly.checked})
+ }
  for(const el of [lift,background]){
   el.oninput=()=>{
    if(slider!==el)save()
@@ -143,7 +153,10 @@ export function photoEditor(){
  function stop(){
   job?.abort();job=null
  }
- function status(text){$('photoStatus').textContent=text}
+ function status(text,reveal=false){
+  $('photoStatus').textContent=text
+  if(reveal)$('photoStatus').scrollIntoView({block:'nearest'})
+ }
  async function auto(seed){
   if(job){stop();status('Use Add to select by hand.');sync();return}
   let note=''
@@ -176,7 +189,7 @@ export function photoEditor(){
  $('autoSubject').onclick=()=>auto()
  $('removeSelection').onclick=()=>{
   status('');view='selection'
-  change({mask:null,subjectLift:0,background:0})
+  change({mask:null,subjectOnly:false,subjectLift:0,background:0})
  }
  $('clearDetail').onclick=()=>{view='relief';change({detail:null})}
  function point(e){
@@ -258,16 +271,22 @@ export function photoEditor(){
   const {mask,detail,subjectLift,background}=state
   if(mask?.some(Boolean))updated.mask=encodePixels(mask)
   else delete updated.mask
+  if(state.subjectOnly&&!updated.mask){
+   status('Use Add to select a subject or turn off Print subject only.',true)
+   return
+  }
   if(detail?.some(x=>x!==128))updated.detail=encodePixels(detail)
   else delete updated.detail
   const params=updated.mask?{subjectLift,background}:{}
+  const issue=apply(updated,params,estimate.map,state.subjectOnly)
+  if(issue){status(issue,true);return}
   dialog.close()
-  apply(updated,params,estimate.map)
  }
  return (input,settings,kind,source,onApply)=>{
   image=input;tone=settings;apply=onApply;estimate=source
   light=decode(input.pixels);depth=decode(input.depth)
-  state={mask:decode(input.mask),detail:decode(input.detail),subjectLift:settings.subjectLift??0,background:input.mask?settings.background??100:0}
+  state={mask:decode(input.mask),detail:decode(input.detail),subjectLift:settings.subjectLift??0,background:input.mask?settings.background??100:0,
+   subjectOnly:!!(input.mask&&(settings.omitted||settings.subjectOnly))}
   undo=[];redo=[];aim=[input.w/2,input.h/2]
   canvas.width=input.w;canvas.height=input.h
   previewHeights=new Float32Array(input.w*input.h)

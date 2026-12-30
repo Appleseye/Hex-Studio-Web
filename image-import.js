@@ -3,6 +3,7 @@ import {importBands,showBandBase} from './band-controls.js'
 import {photoDepth} from './photo-depth.js'
 import {imageSeed} from './image-design.js'
 import {reuseSamples} from './image-preview.js'
+import {filterSubject} from './subject-cutout.js'
 import {layoutId} from './settings.js'
 import {blend,palettes,clamp,primeSectionSamples} from './model.js'
 import {freeField,tileLimit} from './free-field.js'
@@ -159,13 +160,15 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
    dimensionNote.textContent='Whole tiles will fit inside these dimensions.'
    return
   }
-  const {left,right,top,bottom}=result.faces.bounds
+  const {cut,bounds}=result.faces
+  if(cut?.error){dimensionNote.textContent='';return}
+  const {left,right,top,bottom}=cut?.bounds??bounds
   const w=(right-left)*result.doc.width,h=(top-bottom)*result.doc.width
   const fmt=x=>inches()?displayInches(x):+x.toFixed(2)
   const exact=Math.abs(w-size[0])+Math.abs(h-size[1])<.001
-  const squares=layout.value==='square'?' · '+Math.round(right-left)+' × '+Math.round(top-bottom)+' tiles':''
+  const squares=!cut&&layout.value==='square'?' · '+Math.round(right-left)+' × '+Math.round(top-bottom)+' tiles':''
   dimensionNote.textContent='Actual size '+fmt(w)+' × '+fmt(h)+(inches()?' in':' mm')+squares+
-   (exact?'':'. Whole tiles leave room on one side.')
+   (exact||cut?'':'. Whole tiles leave room on one side.')
  }
  function budget(){
   count.max=sections.checked?sectionLimit:tileLimit
@@ -180,7 +183,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  const mix=$('imageMix'),sources=$('imageSources'),status=$('depthStatus')
  let depth,task,mode='brightness',stage,failed=false
  let focusMap,focusId
- let layers={},adjust={},exact,cachedCrop,frameId,layoutCache
+ let layers={},adjust={},subjectOnly=false,exact,cachedCrop,frameId,layoutCache
  let gains={},finishMapping,mappingBasis
  const share=()=>mode==='depth'?100:mode==='blend'?+mix.value:0
  const tone=()=>({...adjust,...(activeMap()?.depthVersion===2?gains:{}),refinePhoto:true,depthMix:share(),contrast:+contrast.value,inverted:invert.checked})
@@ -203,10 +206,11 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  function refine(kind){
   if(!result||task||loading)return
   const image=imageOf(result.doc)
-  edit(image,tone(),kind,{source,planes:map=>{
+  edit(image,{...tone(),subjectOnly},kind,{source,planes:map=>{
    const {depth,alternateDepth,depthVersion}=sampleCrop(source,crop,map,{},false,image)
    return {depth,alternateDepth,depthVersion}
-  }},(next,params,map)=>{
+  }},(next,params,map,only)=>{
+   subjectOnly=only
    if(map)depth=map
    adjust=params
    // The editor returns the current crop, including any newly estimated
@@ -293,6 +297,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
  function sync(){
   create.disabled=!result||loading||!!task||!count.validity.valid||!count.value||dimensions()===null
   $('importSubject').disabled=$('importSculpt').disabled=create.disabled
+  if(result?.faces.cut?.error)create.disabled=true
   $('importSubject').textContent=layers.mask?'Edit subject':'Isolate subject'
   create.textContent=loading?'Reading…':task?'Estimating depth…':!result&&working?'Mapping…':'Create new relief'
   for(const b of sources.children)b.setAttribute('aria-pressed',String(b.dataset.source===mode))
@@ -378,7 +383,10 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
    }else ctx.drawImage(source,x,y,w,h,0,0,canvas.width,canvas.height)
    return
   }
-  const {bounds:{left:l,bottom:b,right:r,top:t},owner,values,paths}=result.faces
+  const {bounds:{left:l,bottom:b,right:r,top:t},owner,values,paths,cut}=result.faces
+  if(cut)tip.textContent=cut.error?'Edit subject to adjust the selection':
+   cut.count.toLocaleString('en-US')+' of '+result.doc.tiles.length.toLocaleString('en-US')+' tiles · Subject only'+
+   (cut.loose?' · '+cut.loose+' detached':'')
   const k=size(r-l,t-b,owner)
   const settings=tone()
   const contours=activeMap()?.depthVersion===2
@@ -397,6 +405,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
     const out=lines?result.words:new Uint32Array(patch.data.buffer)
     const {colors,edge,palette,outline}=result
     if(weight!==paintedWeight)for(let i=1;i<colors.length;i++){
+     if(cut?.error||cut?.flags[i-1]){colors[i]=edge[i]=0;continue}
      const slot=light(i-1,weight)
      colors[i]=palette[slot];edge[i]=outline[slot]
     }
@@ -422,6 +431,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
    c.lineWidth=.6/scale
    c.strokeStyle='#27181a75'
    for(let i=0;i<paths.length;i++){
+    if(cut?.error||cut?.flags[i])continue
     c.fillStyle=lookup[light(i,weight)]
     c.fill(paths[i])
     if(!lines)c.strokeStyle=c.fillStyle
@@ -454,7 +464,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
     if(exact?.id===id)Object.assign(raster,exact.planes)
     cachedCrop={id,depth:map,raster}
    }
-   const options={layout:layout.value,count:+count.value,sections:sections.checked,size:dimensions(),
+   const options={layout:layout.value,count:+count.value,sections:sections.checked,size:dimensions(),subjectOnly,
     photoMode:$('imageSurfaceRow').hidden?undefined:$('imageSurface').value,...adjust}
    const resolution=Math.min(960,Math.round(Math.max(canvas.width,canvas.height)*1.2))
    mappingBasis=basis()
@@ -497,6 +507,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   if(data.error){error(custom()?data.error.replace(/^Error: /,''):'Could not map this crop. Try a different tile count.');tip.textContent=''}
   else{
    result=data
+   if(result.faces.cut?.error)error(result.faces.cut.error)
    const image=imageOf(result.doc),{values,accents,layers}=result.faces
    if(result.faces.geometry||!result.doc.relief)layoutCache={key:mappingBasis,frame:image.frame,
     tiles:result.doc.tiles,geometry:result.faces.geometry,owner:result.faces.owner,samples:{image,values,accents,layers}}
@@ -532,6 +543,7 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   stopDepth();failed=false
   focusId=focusMap=null
   const previous=reuse&&imageOf(current())
+  subjectOnly=!!(previous?.mask&&current().omitted)
   layers={};exact=null;adjust={};cachedCrop=null;layoutCache=null
   for(const k of ['mask','detail'])if(previous?.[k])layers[k]=fromCrop({...previous,pixels:previous[k]})
   if(previous?.mask)adjust={subjectLift:current().subjectLift??0,background:current().background??100}
@@ -583,7 +595,8 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   $('imageSurfaceRow').hidden=$('imageSectionsRow').hidden
   $('imageSurface').value='sculpted'
   sections.checked=isSection(d);budget()
-  count.value=image&&d.tiles.length>=16?d.tiles.length:256
+  const total=d.tiles.length+(d.omitted?.length??0)
+  count.value=image&&total>=16?total:256
   amount.value=Math.sqrt(+count.value)
   $('imageReuse').hidden=!image
   editor.hidden=create.hidden=true
@@ -672,9 +685,10 @@ export function imageImport(worker,current,edit,commit,inches=()=>false){
   const image=imageOf(doc)
   if(!colorCrop(image))rememberCrop(image,source,crop)
   if(result.faces.geometry)freeField(doc.relief).hydrate(doc.tiles,result.faces.geometry)
-  primeSectionSamples(doc,result.faces)
+  const actual=result.faces.cut?filterSubject(doc,result.faces.cut.flags):doc
+  primeSectionSamples(actual,result.faces)
   dialog.close()
-  commit(doc)
+  commit(actual)
  }
  function fail(){
   if(!working)return

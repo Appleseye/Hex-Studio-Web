@@ -8,6 +8,7 @@ import {buildCustom} from './section-body.js'
 import {sectionHeights} from './section-export.js'
 import {encodePixels} from './heightmap.js'
 import {imageDesign} from './image-design.js'
+import {printSubject} from './subject-cutout.js'
 import {gallery} from './gallery.js'
 import {resolve} from './model.js'
 import {unzlibSync} from 'fflate'
@@ -127,6 +128,26 @@ try{
    assert.equal(pages.length,1)
    assert.match(pages[0],/Mark starred IDs/)
   }
+ }
+ // A 7 × 7 grid with a square ring selected. Neither the outer row
+ // nor the center cell should leave any backing in the printed solid.
+ const ring={w:63,h:63,pixels:encodePixels(new Uint8Array(63*63).fill(133)),
+  mask:encodePixels(Uint8Array.from({length:63*63},(_,i)=>{
+   const r=Math.max(Math.abs(i%63-31),Math.abs(Math.floor(i/63)-31))
+   return r>=5&&r<=22?255:0
+  }))}
+ for(const photoMode of ['sculpted',undefined]){
+  const full=imageDesign(gallery()[0],ring,{layout:'square',count:49,size:[105,105],sections:true,photoMode})
+  const {doc}=printSubject(full)
+  const plan=sectionPlan(doc,resolve(doc)),s=plan.sections[0]
+  assert.equal(plan.sections.length,1)
+  assert.equal(s.tiles.length,24)
+  assert.equal(s.loops.length,2)
+  const piece=solid(sectionMesh(doc,s,sectionHeights(doc,s,plan),build))
+  const {min,max}=piece.boundingBox()
+  assert.deepEqual([max[0]-min[0],max[1]-min[1]],[75,75])
+  assert.ok(keep(piece.slice(1)).area()<24*15*15,'Missing cavity under selected cells')
+  clear(piece,keep(m.Manifold.cube([12,12,80],true)))
  }
  for(const layout of ['square','hex']){
   const job=imageDesign({...gallery()[0],method:'print',bed_x:100,bed_y:100,bed_z:256},raster,

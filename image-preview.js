@@ -1,4 +1,5 @@
-import {imageLayout} from './image-design.js'
+import {imageLayout,extent} from './image-design.js'
+import {printSubject} from './subject-cutout.js'
 import {imageGeometry} from './image-geometry.js'
 import {packField} from './free-field.js'
 import {imageOf,imageSampler,maskSampler,detailSampler,accentSampler,cellValue,bandSamplers} from './heightmap.js'
@@ -94,5 +95,15 @@ export function imagePreview(d,{raster,options,resolution=768,reuse}){
  if(owner)transfer.push(owner.pixels.buffer)
  const geometry=reuse?.geometry??(doc.relief?.field&&n>=400?packField(doc.relief,doc.tiles):undefined)
  if(geometry)transfer.push(geometry.buffer)
- return {doc,faces:{values,accents,layers,bounds,paths,owner,geometry},transfer}
+ // Preserve all preview IDs so a mask edit can reuse the full field.
+ let cut
+ if(options?.subjectOnly){
+  const {doc:kept,error,flags,loose}=printSubject(doc,values)
+  if(error)cut={error}
+  else{
+   cut={flags,count:kept.tiles.length,loose,bounds:extent(kept)}
+   transfer.push(flags.buffer)
+  }
+ }
+ return {doc,faces:{values,accents,layers,bounds,paths,owner,geometry,cut},transfer}
 }
