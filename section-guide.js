@@ -121,7 +121,7 @@ export function sectionGuide(d,summary,inch){
  const backs=artwork(658,202,7)+label(706,208,'Butterfly key',21,navy,true)+
   label(625,245,keySize+'   /   length × depth',15,grey,false,331)+
   note(300,'Match the layout',['Turn each section over top to bottom.','Set the relief on a padded support.','Align the rims along the seams.'])+
-  note(415,'Seat the keys',['Fit one key per shared pocket.',maps.length>1?'Seams repeat on adjacent maps.':'If a key binds, check the fit.','Press straight in until flush.'])+
+  note(415,'Seat the keys',['Match the angle of each pocket.','Press straight in until flush.',maps.length>1?'Seams repeat on adjacent maps.':'Stop if a key binds or the rim cracks.'])+
   note(530,'Support the relief',['Keys align adjoining sections.','They are not mounting hardware.','Support every section independently.'])
  const pages=[]
  for(const back of total?[false,true]:[false]){

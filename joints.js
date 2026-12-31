@@ -11,6 +11,7 @@ export const deepPrint=d=>d?.method!=='panel'&&d?.method!=='cnc'
 export const keyDepth=d=>deepPrint(d)?d?.jointDepth??(d?.resolvedKey===8?6:11.6):keySize(d)[1]
 export const keyScale=d=>deepPrint(d)?(d?.resolvedKey||16)/16:keySize(d)[0]/16
 export const socketRise=scale=>Math.max(1,5*scale-2)
+export const printSocketOffset=.1
 export function printPad(scale,t,depth=t?.jointDepth){
  const mini=scale===.5
  const roof=(depth??(mini?6:11.6))+(mini?2:2.4)+(t?.face||t?.rimDown?socketRise(scale):0)

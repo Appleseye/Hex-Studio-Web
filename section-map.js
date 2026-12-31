@@ -47,7 +47,7 @@ export function sectionWarning(summary,inch){
    (multi?' Keys only join sections.':''))
  }
  if(highSections?.length)issues.push('Lower the tallest points to fit your printer.')
- if(summary.unconnected?.length)issues.push('Widen the narrow joins in Draw to make room for keys.')
+ if(summary.unconnected?.length)issues.push('A seam leaves too little material around a key. Widen the join in Draw or change the finished size.')
  return issues.join(' ')
 }
 

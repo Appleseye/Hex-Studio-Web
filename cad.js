@@ -1,7 +1,7 @@
 import {panelTile} from './parts.js'
 import {reliefBody,vault,backing as sectionBacking} from './curved-shell.js'
 import {ledgeThickness} from './rim-id.js'
-import {socketRise} from './joints.js'
+import {printSocketOffset,socketRise} from './joints.js'
 import {shoePath,beltRidges,reliefRadius,reliefSlot} from './belt.js'
 import {jigMarks,grooveMarks} from './jigMarks.js'
 import init from 'manifold-3d'
@@ -143,7 +143,7 @@ export async function kernel(){
    function socket(depth){
     if(u)return rimSlot()
     const profile=stock?section(samplePath(straight(d)?stripKey(d,.1):butterfly(keyScale(d),.1),Math.PI/80)):
-     keep(wing.offset(t.tabs?tabSpec.clearance:.1,'Miter'))
+     keep(wing.offset(t.tabs?tabSpec.clearance:printSocketOffset,'Miter'))
     if(t.face||t.rimDown){
      // Keep the full pocket through the last engaged layer. Above it,
      // close both edges inward at 45 degrees to leave only a short bridge.
@@ -270,6 +270,34 @@ export async function kernel(){
      'Cut sequence and finished cap disagree. Check the cap profile.')
    return {states,mismatch}
   }finally{for(const obj of owned.reverse())obj.delete()}
+ }
+ // Retain the real seam and print axes for section tests. Cropping before
+ // extrusion avoids building either section's full relief. A winding seam
+ // can enter the crop more than once, so keep the island holding the lobe.
+ build.sectionFitPlate=(d,pair,{x,y,angle})=>{
+  const owned=[],keep=o=>(owned.push(o),o)
+  try{
+   const r=9,h=10,window=keep(C.square(2*r,true)),theta=angle*Math.PI/180
+   const points=[[-r,-r],[r,-r],[r,r],[-r,r]]
+   const settings={...d,method:'print',numbers:false,bevel_enabled:false}
+   const parts=pair.map(({loops},i)=>{
+    const outline=keep(new C(loops.map(loop=>loop.map(([a,b])=>[a-x,b-y]))))
+    const islands=keep(outline.intersect(window)).decompose().map(keep)
+    const side=i?1:-1,probe=[side*3*Math.cos(theta),side*3*Math.sin(theta)]
+    const region=islands.find(piece=>piece.windingNumber([probe])[0])
+    if(!region)throw Error('The test cut missed a socket. Check the section map.')
+    const body=keep(region.extrude(h)).getMesh64()
+    const mesh=build(settings,{h,flat:2*r,points,sides:[0],widePad:true,
+     joints:[{x:0,y:0,angle}],section:{body},face:{low:h}})
+    const part=keep(new M(new m.Mesh(mesh)))
+    if(part.status()!=='NoError'||part.decompose().map(keep).length!==1)
+     throw Error('The test cut would leave loose pieces. Check the section map.')
+    return keep(part.translate([side*(r+2.5),0,0]))
+   })
+   const key=keep(new M(new m.Mesh(build(settings))))
+   parts.push(keep(key.translate([0,r+7,0])))
+   return keep(M.union(parts)).getMesh()
+  }finally{for(const s of owned.reverse())s.delete()}
  }
  // A scaled hex gives the test wall short stiffening returns. Keep the
  // production flange, shoulder, pocket and print orientation unchanged.

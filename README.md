@@ -50,6 +50,8 @@ Adjust three scales independently during import or in **Shape**. **Form** adjust
 
 **Build → Inspect underside** shows section outlines and gold key positions on the simplified back. **Export to real life** shows the numbered map, neighbors and estimated PLA. Red sections need attention. If a low face leaves too little roof over a pocket, use the suggested lift to raise the relief without flattening it. One-piece prints have no joining keys. Print open rims down and check the ribs, pockets and first layer in your slicer.
 
+**Download joint test** includes two small samples of the seam with the thinnest planned socket wall, plus one key. The samples have flat tops. Use the same print settings as the sections. Hex Studio adjusts the angle and position of each key to leave material around both ends. An older export may have different sockets. Print mating sections from the same kit.
+
 Turn on **Print subject only** under **Isolate subject** to leave out the background, including the backing beneath it. The checkerboard shows the mask in Relief. The tile preview shows the actual outline. Hex Studio keeps the largest edge-connected group of tiles with at least half their area selected. Gaps inside the outline stay open. Turn the option off to restore the background, even after saving and reopening the design.
 
 For a permanent crop, choose **Shape → Trim to subject**. Preview which tiles will remain before committing. Trimming renumbers the tiles. Undo restores the original layout. Check joint clearance in Export before making the piece.

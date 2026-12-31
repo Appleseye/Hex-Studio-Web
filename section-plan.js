@@ -1,6 +1,7 @@
 import {boundsOf} from './section-bounds.js'
 import {sectionMinHeight,sectionMinSpan,sectionCornerID} from './section-mesh.js'
 import {sectionMaterial} from './section-material.js'
+import {sectionSeats} from './section-seats.js'
 import {printBed} from './printer-bed.js'
 import {photoSampler,sectionField} from './photo-face.js'
 import {imageOf} from './heightmap.js'
@@ -136,40 +137,14 @@ function perimeters(sections,internal){
  }
  return seams
 }
-function connections(sections,seams){
+function connections(sections,seams,nozzle){
  const keys=[],link=sections.map(()=>[])
  for(const joint of seams.values()){
-  const {A,B,lines}=joint
-  const samples=[]
-  let total=0
-  for(const {a,b} of lines){
-   const dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy)
-   const n=Math.ceil(length/6)
-   total+=length
-   for(let i=0;i<n;i++){
-    const f=(i+.5)/n
-    samples.push({x:a[0]+f*dx,y:a[1]+f*dy,angle:Math.atan2(-dx,dy)*180/Math.PI,ux:dy/length,uy:-dx/length})
-   }
-  }
-  if(total<8)continue
-  const xs=samples.map(p=>p.x),ys=samples.map(p=>p.y)
-  const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y
-  const borders=A.lines.concat(B.lines).filter(l=>l.join!==joint)
-  for(const fraction of Math.max(w,h)>90?[.3,.7]:[.5]){
-   const target={x:x+w*fraction,y:y+h*fraction}
-   samples.sort((a,b)=>dz(a,target)-dz(b,target))
-   const p=samples.find(p=>{
-    if(keys.some(k=>dz(k,p)<18**2)||borders.some(l=>distance(p,l)<8.5**2))return false
-    // Both retaining lobes have to land on their own side of a zigzag.
-    for(const sign of [-1,1])for(const offset of [-1.4,1.4]){
-     if(!inside(sign<0?A.lines:B.lines,{x:p.x+sign*p.ux*3-offset*p.uy,y:p.y+sign*p.uy*3+offset*p.ux}))return false
-    }
-    return true
-   })
-   if(!p)continue
-   const {x:px,y:py,angle}=p
-   keys.push({x:px,y:py,angle,a:A.id,b:B.id})
-   for(const s of [A,B])s.sockets.push({x:px-s.x,y:py-s.y,angle})
+  const {A,B}=joint
+  for(const key of sectionSeats(joint,keys,nozzle)){
+   const {x,y,angle}=key
+   keys.push(key)
+   for(const s of [A,B])s.sockets.push({x:x-s.x,y:y-s.y,angle})
    link[A.id-1].push(B.id-1);link[B.id-1].push(A.id-1)
   }
  }
@@ -289,7 +264,7 @@ export function sectionPlan(d,data,{review=false}={}){
  const rectangular=grid&&!sculpted&&d.curvature===100&&!d.bevel_enabled&&!parts.some(p=>p.height!=null)
  const sections=partition(data,b,X,Y,grid)
  const seams=perimeters(sections,d.layout==='square'?interiorSides(sections,data):null)
- const {keys,unconnected}=connections(sections,seams)
+ const {keys,unconnected}=connections(sections,seams,d.nozzle)
  let longest=0,sides=0,maxSides=0
  // Regular motifs share their local outlines. Voronoi cells are unique.
  const measured=d.layout==='voronoi'?null:new Set()
@@ -324,7 +299,7 @@ export function sectionPlan(d,data,{review=false}={}){
  if(keys.length&&!keyCapacity)throw Error('The section keys need a larger print area.')
  const keyPlates=keys.length?Math.ceil(keys.length/keyCapacity):0
  const heights=heightChecks(d,sections,rectangular,steps,Z)
- const issue=unconnected.length?'A section has no room for a connecting key. Widen the narrow joins in Draw or change output size.':
+ const issue=unconnected.length?'A seam leaves too little material around a connecting key. Widen the join in Draw or change the finished size.':
   heights.lowSections.length?'Increase the minimum height to '+heights.minimumHeight+' mm for the section roof'+(sections.length>1?' and key pockets.':'.'):
   heights.highSections.length?'Lower the maximum height to fit your printer.':null
  if(issue&&!review)throw Error(issue)

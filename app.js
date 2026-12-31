@@ -2062,7 +2062,7 @@ function reviewSections(){
  $('fitBox').hidden=!summary?.keys.length
  $('testFit').disabled=!!pending||!summary?.keys.length
  $('testFit').textContent=pending?.fit?'Building test fit…':'Download joint test'
- $('fitNote').textContent='Two wall samples and a matching section key.'
+ $('fitNote').textContent='Test the thinnest socket wall with two matching seam samples and a key.'
  $('guide').disabled=guideLoading||disabled
  $('kit').disabled=disabled
  if(!pending)$('kit').textContent=waiting?'Planning sections…':'Download section kit'

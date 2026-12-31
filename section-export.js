@@ -21,13 +21,7 @@ let lastPlan
 export function clearSectionPlan(){lastPlan=null}
 export async function sectionExport({d,id,mode,inch,stem},getCAD){
  const send=(file,name)=>postMessage({mode,id,file,name},[file.buffer])
- if(mode==='fit'){
-  const build=await getCAD()
-  const plate=build.fitPlate({...d,...sectionKey,rimDown:true},[{h:16,widePad:true},{h:16,widePad:true}])
-  checkPrintMesh(d,plate,'The joint test')
-  return send(zipSync({'joint-test.stl':binary(plate),'PRINT.txt':strToU8('Print at 100% in millimeters. Center the plate in the supplied orientation. Press the key straight into the two adjoining sockets. This coupon checks the joint only.')}))
- }
- if(!['kit','guide','plates'].includes(mode))throw Error('Use the section map in Export review.')
+ if(!['kit','guide','plates','fit'].includes(mode))throw Error('Use the section map in Export review.')
  const signature=printSignature(d)
  if(lastPlan?.signature!==signature){
   clearSectionPlan()
@@ -44,6 +38,21 @@ export async function sectionExport({d,id,mode,inch,stem},getCAD){
  const plan=lastPlan.plan,{sections,keyCols,keyCapacity}=plan
  const summary=lastPlan.heavy===!!d.heavyBacking?plan.summary:{...plan.summary,...plan.summary.alternate}
  if(mode==='plates')return postMessage({id,mode,summary,count:sections.length+summary.keyPlates,large:[]})
+ if(mode==='fit'){
+  if(!summary.keys.length)throw Error(summary.issue||'This design has no section keys to test.')
+  const key=summary.keys.reduce((a,b)=>b.wall<a.wall?b:a)
+  const pair=[key.a,key.b].map(id=>sections[id-1])
+  const build=await getCAD()
+  const plate=build.sectionFitPlate({...d,...sectionKey},pair,key)
+  checkPrintMesh(d,plate,'The joint test')
+  const instructions=[
+   'Section '+label(key.a)+' (left) and section '+label(key.b)+' (right) in the supplied plate layout.',
+   'This sample checks the seam with the least material around a key. It reproduces the local edge and key pockets with a flat top in place of the relief.',
+   'Print joint-test.stl at 100% in millimeters. Keep the supplied orientation, open rims on the bed. Use the same settings as the full sections.',
+   'Inspect the edges before fitting. Turn both samples over top to bottom. Rest them on their flat faces and align the two recesses into a butterfly. Press the key straight in until flush. Stop if it binds or an edge cracks.'
+  ].join('\n\n')
+  return send(zipSync({'joint-test.stl':binary(plate),'PRINT.txt':strToU8(instructions)}))
+ }
  if(summary.issue)throw Error(summary.issue)
  const guide=sectionGuide(d,summary,inch)
  if(mode==='guide')return send(guide,(stem||'Studio')+'-Build guide.pdf')
