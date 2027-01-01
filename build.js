@@ -23,7 +23,11 @@ const depthCredits=['README.md','Apache-2.0.txt','ort-LICENSE.txt'].map(file=>re
 writeFileSync('dist/licenses.txt',[readFileSync('dist/licenses.txt','utf8'),...depthCredits].join('\n\n'))
 const depthWorker=(await build({entryPoints:['depth-worker.js'],format:'esm',bundle:true,minify:true,external:['node:*'],write:false})).outputFiles[0].text
 const depthFiles={}
-let webDepth=depthWorker
+// Emscripten must start its own module in nested workers. Re-entering
+// depth-worker.js there would overwrite its message handler.
+cpSync('node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs','dist/depth-threads.js')
+cpSync('studio-isolation.js','dist/studio-isolation.js')
+let webDepth=depthWorker.replace('./depth-threads.js','./'+publish('depth-threads.js'))
 for(const [key,file,bytes] of [['model','depth-small.onnx',depthModel],['wasm','depth-runtime.wasm',depthRuntime]]){
  const hash=createHash('sha256').update(bytes).digest('hex').slice(0,12)
  const name=file.replace('.', '.'+hash+'.')

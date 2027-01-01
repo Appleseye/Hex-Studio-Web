@@ -19,7 +19,7 @@ export function mountSolidControls(){
     <button data-viewer="form">Solid</button><button data-viewer="explode">Explode</button><button data-viewer="assemble">Assemble</button>
    </div>
    <div id="polyCue" aria-live="polite"><span id="polyHint"></span><button id="polyPullHere" hidden></button></div>
-   <div class="glass" id="polySpread" hidden><label for="polySeparation">Separation</label><input type="range" min="0" max="100" value="46" id="polySeparation"></div>
+   <div class="glass" id="polySpread" hidden><label for="polySeparation">Separation</label><input type="range" min="0" max="100" value="24" id="polySeparation"></div>
    <div class="glass" id="polyTime" hidden>
     ${icon('polyPlay','play','Play assembly')}${icon('polyPrev','skip-back','Previous step')}
     <input type="range" min="0" value="0" step=".01" id="polyStep" aria-label="Assembly progress">
@@ -52,10 +52,12 @@ export function mountSolidControls(){
     ${field('size','Diameter')}
     <small id="polySizeHint"></small>
     <button id="polyGrow">Sculpt the faces <b>→</b></button>
+    <button id="polyQuills" aria-haspopup="dialog" aria-controls="polySnap" hidden>Repeat a 3D piece <b>→</b></button>
     ${field('thickness','Panel thickness')}
     <details id="polyClear"><summary>Seam clearance</summary>${field('gap','Gap across miter')}<small>Leave at zero for direct contact. A gap separates every pair of panels.</small></details>
    </section>
    <section id="polySculpt" hidden>
+    <button id="polyQuillStudy" aria-haspopup="dialog" aria-controls="polySnap" hidden>One quill × 30 <b>→</b></button>
     <div class="row"><h3>Crowns</h3><button id="polyFlatten">Clear crowns</button></div>
     <small>Grow a shape from each face. Drag a slider or select a face on the model.</small>
     <div id="polyProfile" class="polySwitch"><button data-profile="Spire">Point</button><button data-profile="Tier">Steps</button><button data-profile="Whorl">Twist</button></div>
@@ -90,6 +92,7 @@ export function mountSolidControls(){
    <section id="polyBuild" hidden>
     <div class="polySwitch" id="polyMethods"><button data-method="print">3D print</button><button data-method="wood">Wood panels</button></div>
     <div id="polyPrint">
+     <button id="polySnapOpen" aria-haspopup="dialog" aria-controls="polySnap">Snap-fit prototype <span>→</span></button>
      <button id="polyPrinter" aria-haspopup="dialog" aria-controls="printerDialog"><span></span><i data-lucide="chevron-down"></i></button>
      <details id="polyBed"><summary id="polyBedSummary">Custom bed &amp; margin</summary>
       <div class="polyActions"><button id="polyCustom">Custom size</button><button id="polyUseBed">Use relief printer</button></div>
@@ -119,6 +122,7 @@ export function mountSolidControls(){
  <div class="polyDialogHead"><div><small>Polyhedra</small><h2 id="polyLabTitle">Start with one piece</h2></div>${close('polyLabClose','Close face designer')}</div>
  <div id="polyLabBody">
   <div id="polyLabEditor">
+   <button id="polyLabQuills" aria-haspopup="dialog" aria-controls="polySnap">Repeat one 3D piece · Quills <b>→</b></button>
    <div id="polyLabFace" role="group" aria-label="Starting face" class="polySwitch">
     <button data-profile-face="diamond">Diamond</button><button data-profile-face="triangle">Triangle</button><button data-profile-face="free">Free triangle</button>
     <button data-profile-face="kite">Kite</button><button data-profile-face="rectangle">Rectangle</button><button data-profile-face="regular">Polygon</button>
@@ -155,10 +159,47 @@ export function mountSolidControls(){
    <div id="polyPlateDrawing"></div>
   </div>
   <div id="polyReviewText"></div>
+  <button id="polySnapReview" aria-haspopup="dialog" aria-controls="polySnap">Try the snap-fit prototype →</button>
   <div class="polyReviewActions"><button id="polyGuide">Build guide PDF</button><button id="polyTest">Joint test</button></div>
   <div id="polyFeedback" role="status"></div>
  </div>
  <div class="polyReviewFoot"><button id="polyEdit">Edit build</button><button id="polyKit" class="primary">Download kit</button></div>
+</dialog>
+<dialog id="polySnap" aria-labelledby="polySnapTitle">
+ <div class="polyDialogHead"><div><small>Quills · 3D print prototype</small><h2 id="polySnapTitle">One piece, repeated</h2></div>${close('polySnapClose','Close prototype')}</div>
+ <div class="snapBody">
+  <div class="snapGroup" role="group" aria-label="Prototype size">
+   <button data-snap="form">Shape</button><button data-snap="joint">One joint</button><button data-snap="pilot">Five seats</button><button data-snap="frame">Full frame</button>
+  </div>
+  <div class="snapStage">
+   <div id="polySnapCanvas"></div>
+   <button id="polySnapPress" aria-pressed="false">Show sleeve</button>
+   <button id="polySnapSeparate" aria-pressed="false">Explode</button>
+   <button id="polySnapReset">Reset view</button>
+   <div id="polySnapLoading" role="status"></div>
+  </div>
+  <div id="polySnapShape" hidden>
+   <div class="snapGroup" role="group" aria-label="Copies of the same quill">
+    <button data-copies="1">One</button><button data-copies="3">× 3</button><button data-copies="5">× 5</button><button data-copies="30">× 30</button>
+   </div>
+   <div class="snapProfile">
+    <label for="polySnapRise">Rise <output id="polySnapHeight"></output><input type="range" id="polySnapRise" step=".5"></label>
+    <label for="polySnapTip">Tip width <output id="polySnapWidth"></output><input type="range" id="polySnapTip" step="1"></label>
+   </div>
+  </div>
+  <div id="polySnapControls" class="snapControls">
+   <button id="polySnapPlay">Play</button>
+   <input id="polySnapStep" aria-label="Snap assembly progress" type="range" min="0" max="5" step=".005">
+   <button id="polySnapSpread" aria-pressed="false">Explode</button>
+   <button id="polySnapLast">Last seat</button>
+  </div>
+  <div id="polySnapHint"></div>
+  <div class="snapNote"><div><b id="polySnapLabel"></b><p id="polySnapNote"></p></div>
+   <label for="polySnapFit">Clip fit<select id="polySnapFit"><option value="0">A · Light</option><option value="1">B · Medium</option><option value="2">C · Firm</option></select></label>
+  </div>
+  <div id="polySnapInfo" role="status"></div>
+ </div>
+ <div class="polyReviewFoot"><span id="polySnapSize"></span><button id="polySnapDownload" class="primary">Download test</button></div>
 </dialog>`)
  // The printer picker is used from both workspaces. Its original parent
  // is hidden while a solid is open.

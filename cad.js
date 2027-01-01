@@ -391,6 +391,8 @@ export async function kernel(){
   }finally{for(const ref of refs.reverse())ref.delete()}
  }
  build.filament=filamentModel(m)
+ // The snap-fit builder shares the worker's initialized geometry kernel.
+ build.manifold=m
  return build
 }
 export function binary(mesh,h){

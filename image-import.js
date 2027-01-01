@@ -129,7 +129,10 @@ export function sampleCrop(source,{x,y,w,h},depth,layers={},focused=false,previo
 export const sourceFor=mix=>mix===100?'depth':mix?'blend':'brightness'
 export const depthHint='Try Depth for buildings and portraits. Runs locally · 42 MB on first use.'
 export const terrainHint='Removes the overall slope to reveal hills and pits. Real slopes can flatten too.'
-export const stageText=stage=>stage==='mapping'?'Finishing tile layout…':stage==='estimating'?'Estimating depth…':stage==='preparing'?'Preparing model…':'Loading depth model…'
+export const stageText=stage=>({
+ mapping:'Finishing tile layout…',estimating:'Estimating depth…',preparing:'Preparing model…',
+ 'estimating-2':'Estimating depth with 2 threads…','estimating-4':'Estimating depth with 4 threads…'
+})[stage]||'Loading depth model…'
 export const depthError='Couldn’t estimate depth. Try again or use Brightness.'
 export function imageImport(worker,current,edit,commit,inches=()=>false){
  const $=id=>document.getElementById(id)

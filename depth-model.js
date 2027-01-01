@@ -1,5 +1,5 @@
-// Depth Anything V2 Small, ONNX Community's 8-bit weights. Use one CPU
-// thread and a bounded input to keep the model off the rendering pipeline.
+// Depth Anything V2 Small, ONNX Community's 8-bit weights. Each request
+// owns one session in a dedicated worker, with a bounded CPU budget.
 import {env,InferenceSession,Tensor} from 'onnxruntime-web/wasm'
 import {depthMaps} from './depth-relief.js'
 
@@ -21,14 +21,15 @@ function inputTensor({width,height,data}){
  return {tensor:new Tensor('float32',input,[1,3,H,W]),W,H,left,top}
 }
 
-export async function estimateDepth(rgba,model,wasm,progress=()=>{}){
- env.wasm.numThreads=1
+export async function estimateDepth(rgba,model,wasm,progress=()=>{},threads=1){
+ env.wasm.numThreads=threads
  env.wasm.proxy=false
- if(typeof wasm==='string')env.wasm.wasmPaths={wasm}
+ if(typeof wasm==='string')env.wasm.wasmPaths=threads>1?
+  {wasm,mjs:new URL('./depth-threads.js',import.meta.url).href}:{wasm}
  else env.wasm.wasmBinary=wasm
  const session=await InferenceSession.create(model,{executionProviders:['wasm'],executionMode:'sequential'})
  try{
-  progress()
+  progress(env.wasm.numThreads)
   const {tensor,W,H,left,top}=inputTensor(rgba)
   const output=await session.run({[session.inputNames[0]]:tensor})
   const {data,dims}=output[session.outputNames[0]]

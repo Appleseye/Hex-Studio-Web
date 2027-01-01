@@ -18,6 +18,10 @@ export const solidPreset=id=>solidCatalog.find(s=>s.id===id)
 export const solidMeasure=(v,inch)=>inch?inches(v)+' in':+v.toFixed(3)+' mm'
 export const solidDimensions=(model,inch)=>model.dimensions.map(v=>inch?+(v/25.4).toFixed(3):+v.toFixed(2)).join(' × ')+(inch?' in':' mm')
 export const solidName=d=>d.name.trim().replace(/[^\p{L}\p{N}_-]+/gu,'-').replace(/^-+|-+$/g,'')||'Polyhedron'
+// Independent of the optional reliefs in Sculpt. Keep the profile within
+// the envelope that the same sleeve can reach at either shell diameter.
+export const quillLimits={rise:[36,50],tip:[.03,.1]}
+export const defaultQuill={rise:47,tip:.05}
 
 export function newSolid(kind='dodecahedron',bed={},inch=true){
  const item=solidPreset(kind)
@@ -48,6 +52,14 @@ export function solidSettings(source){
  if(!['print','wood'].includes(source.method)||typeof source.byColor!=='boolean')throw Error('Unsupported build method.')
  d.method=source.method
  d.byColor=source.byColor
+ if(source.quill!=null&&source.kind==='rhombic-triacontahedron'){
+  const {rise,tip}=source.quill
+  for(const [k,[min,max]] of Object.entries(quillLimits)){
+   const n=source.quill[k]
+   if(!Number.isFinite(n)||n<min||n>max)throw Error('Check the repeating quill profile.')
+  }
+  d.quill={rise,tip}
+ }
  if(typeof source.palette!=='string'||!Object.hasOwn(solidColors,source.palette))throw Error('Unknown finish.')
  d.palette=source.palette
  if(typeof source.pattern!=='string'||!Object.hasOwn(patterns,source.pattern))throw Error('Unknown height pattern.')

@@ -9,6 +9,7 @@ import {solidPlan,groupsOf,bevelRange} from './solid-plan.js'
 import {plateDiagram,panelDiagram} from './solid-diagrams.js'
 import {pieceLab} from './solid-lab.js'
 import {createPiecePreview} from './solid-piece.js'
+import {snapPanel,hasMounts} from './solid-snap-panel.js'
 import {minimumAltitude} from './solid-ring.js'
 import {braceInfo} from './solid-support.js'
 import {historyFor} from './editor.js'
@@ -55,6 +56,10 @@ export function solidStudio({worker,download,message,bed,inches,setUnits,hideRel
  const methods=buttons('#polyMethods button',btn=>edit({method:btn.dataset.method}))
  const presetButtons=buttons('[data-profile]',btn=>edit({...profiles[btn.dataset.profile],rise:d.rise||Math.min(400,d.size*.18)}))
  const lab=pieceLab({inches,choose:doc=>load(doc,true,'Sculpt')})
+ const snap=snapPanel(worker,download,quill=>edit({quill}),message)
+ function openSnap(){pause();snap.open(d)}
+ p('SnapOpen').onclick=p('SnapReview').onclick=openSnap
+ p('Quills').onclick=p('QuillStudy').onclick=()=>{pause();snap.open(d,'form')}
  const fields={}
  const disposeGesture=()=>{gesture=null}
  const activeFace=()=>model.faces[(selected||1)-1]
@@ -179,6 +184,8 @@ export function solidStudio({worker,download,message,bed,inches,setUnits,hideRel
  }
  function start(id){
   enter();hydrate()
+  const snapLink=id==='quills-snap'
+  if(snapLink)id='quills'
   if(id&&(solidPreset(id)||studies.some(s=>s.id===id))){
    const prior=!!d
    load(example(id,d||bed(),inches()),false,'Sculpt')
@@ -189,11 +196,13 @@ export function solidStudio({worker,download,message,bed,inches,setUnits,hideRel
   else if(!d)load(example('quills',bed(),inches()),false)
   else sync()
   if(id==='piece')lab.open(d)
+  if(snapLink)snap.open(d,'form')
  }
  function open(doc,meta,recovered=true){
   const next=restoreSolid(doc)
   enter();hydrate()
   load(next,true,'Shape',meta)
+  if(next.quill&&hasMounts(next))snap.open(next,'form')
   message((meta?.version?'Opened version '+meta.version:'Opened '+d.name)+(recovered?'':' · Draft storage unavailable')+(history.canUndo?' · Undo to return':''))
  }
  function leave(){
@@ -205,6 +214,7 @@ export function solidStudio({worker,download,message,bed,inches,setUnits,hideRel
  $('browseSolids').onclick=()=>{$('library').close();start()}
  function saveOnLeave(){
   if(!active)return
+  snap.flush()
   if(document.activeElement?.matches('#polyOptions input[type=text],#polyName'))document.activeElement.blur()
   pause();persist()
  }
@@ -251,6 +261,12 @@ export function solidStudio({worker,download,message,bed,inches,setUnits,hideRel
  }
  p('Name').onkeydown=e=>{if(e.key==='Enter')p('Name').blur()}
  p('Piece').onclick=()=>lab.open(d)
+ function tryQuills(){
+  persist()
+  start('quills')
+  snap.open(d,'form')
+ }
+ p('LabQuills').onclick=()=>{p('Lab').close();tryQuills()}
  p('Grow').onclick=()=>setTab('Sculpt')
  function preview(id,study=false){
   const doc=example(id,{},true),m=buildSolid(doc)
@@ -266,6 +282,7 @@ export function solidStudio({worker,download,message,bed,inches,setUnits,hideRel
   btn.append(solidThumbnail(m,doc),label)
   btn.onclick=()=>{
    p('Library').close()
+   if(id==='quills')return tryQuills()
    load(example(id,d,inches()),true,study?'Sculpt':'Shape')
   }
   return btn
@@ -527,6 +544,7 @@ export function solidStudio({worker,download,message,bed,inches,setUnits,hideRel
  ]
  function buildPanel(){
   const {printerName,bed,issue,notice}=planNow()
+  toggle('SnapOpen',hasMounts(d))
   methods(btn=>btn.dataset.method===d.method)
   toggle('Print',d.method==='print');toggle('Wood',d.method==='wood')
   p('Printer').firstElementChild.textContent=printerName+' · Choose printer'
@@ -554,6 +572,8 @@ export function solidStudio({worker,download,message,bed,inches,setUnits,hideRel
   pause()
   const {plates,printerName,issue,notice}=planNow()
   const print=d.method==='print'
+  toggle('SnapReview',hasMounts(d))
+  write('Kit',hasMounts(d)?'Download glue-up kit':'Download kit')
   write('MethodTitle',print?'3D print · '+printerName:'Wood panels')
   write('ReviewTitle',d.name)
   dl(p('Summary'),[['Assembled',solidDimensions(model,inches())],...stats()])
@@ -582,7 +602,9 @@ export function solidStudio({worker,download,message,bed,inches,setUnits,hideRel
   enabled()
   worker.postMessage({mode:'polyhedron',id:pending.id,d,inch:inches(),stem:action.toLowerCase()})
  }
- function receive({id,error,file,name}){
+ function receive(result){
+  const {id,error,file,name}=result
+  if(typeof id==='string'&&id.startsWith('solid:snap:'))return snap.receive(result)
   if(!pending||pending.id!==id)return
   const prior=pending.doc!==d
   pending=null;enabled()
@@ -669,8 +691,9 @@ export function solidStudio({worker,download,message,bed,inches,setUnits,hideRel
    name.classList.toggle('long',d.name.length>14)
   }
   write('Kind',preset.name)
+  for(const k of ['Quills','QuillStudy'])toggle(k,hasMounts(d))
   write('Counts',counts(model))
-  write('Bounds',solidDimensions(model,inches()))
+  write('Bounds',model.dimensions.map((v,i)=>'XYZ'[i]+' '+(inches()?+(v/25.4).toFixed(3):+v.toFixed(2))).join('  ')+(inches()?' in':' mm'))
   pressed(p('MM'),!inches());pressed(p('In'),inches())
   modes(btn=>btn.dataset.viewer===viewer)
   toggle('Spread',viewer==='explode');toggle('Time',viewer==='assemble')
@@ -687,6 +710,6 @@ export function solidStudio({worker,download,message,bed,inches,setUnits,hideRel
   pose()
  }
  return {get active(){return active},start,leave,open,draft,recovery,persist,back,review,printer,keys,receive,
-  fail:()=>receive({id:pending?.id,error:'Export stopped. Save your design and reload.'}),
+  fail:()=>{snap.fail();receive({id:pending?.id,error:'Export stopped. Save your design and reload.'})},
   download:()=>download(JSON.stringify(d,null,2),solidName(d)+'.hex.json')}
 }

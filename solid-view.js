@@ -243,6 +243,49 @@ function badge(ctx,{x,y},face,hot){
  ctx.fillText(partID(face),Math.round(x),Math.round(y)+.5)
 }
 
+// The view matrix columns are the world axes in camera space. Ignore
+// translation and zoom so the indicator stays fixed while the model moves.
+export function drawAxes(ctx,camera,width,height,top=58){
+ const compact=Math.min(width,height)<420
+ const arm=compact?27:37,r=compact?8:10,inset=compact?46:63
+ const axes=['#ff9183','#99dfad','#8ecbff'].map((color,i)=>{
+  const {x,y,z}=new T.Vector3().setFromMatrixColumn(camera.matrixWorldInverse,i)
+  return {color,label:'XYZ'[i],z,tip:new T.Vector2(x,-y).multiplyScalar(arm)}
+ }).sort((a,b)=>a.z-b.z)
+ // At a diagonal view two tips can coincide. Stagger the letters along
+ // the same rays so neither direction changes or disappears.
+ for(const [i,a] of axes.entries())for(const b of axes.slice(i+1)){
+  const gap=2*r+1,d=a.tip.distanceTo(b.tip)
+  if(d>=gap)continue
+  const [inner,outer]=a.tip.lengthSq()<b.tip.lengthSq()?[a.tip,b.tip]:[b.tip,a.tip]
+  const shift=.5*Math.sqrt(gap*gap-d*d)
+  inner.setLength(Math.max(0,inner.length()-shift))
+  outer.setLength(outer.length()+shift)
+ }
+ ctx.save()
+ ctx.translate(inset,Math.min(height/2,inset+top))
+ ctx.textAlign='center';ctx.textBaseline='middle'
+ ctx.font='bold '+(compact?11:12)+'px Space,system-ui,sans-serif'
+ ctx.lineCap='round'
+ const dot=(x,y,size,color)=>{
+  ctx.beginPath();ctx.arc(x,y,size,0,2*Math.PI)
+  ctx.fillStyle=color;ctx.fill()
+  ctx.strokeStyle='#21181bd9';ctx.lineWidth=1.5;ctx.stroke()
+ }
+ for(const {tip:{x,y},color} of axes){
+  ctx.beginPath();ctx.moveTo(-x*.6,-y*.6);ctx.lineTo(x,y)
+  ctx.strokeStyle='#21181bb3';ctx.lineWidth=4;ctx.stroke()
+  ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke()
+  dot(-x*.6,-y*.6,3,color)
+ }
+ dot(0,0,3.5,'#fff0dc')
+ for(const {tip:{x,y},label,color} of axes){
+  dot(x,y,r,color)
+  ctx.fillStyle='#20191c';ctx.fillText(label,x,y+.5)
+ }
+ ctx.restore()
+}
+
 export function createSolidView(host,onSelect){
  const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl2',{antialias:true,alpha:true})
  const renderer=gl?new T.WebGLRenderer({canvas,context:gl,antialias:true,alpha:true}):null
@@ -254,7 +297,7 @@ export function createSolidView(host,onSelect){
  }
  host.append(canvas)
  if(gl)host.append(overlay)
- canvas.setAttribute('aria-label','3D model. Drag to orbit, scroll to zoom or select a face to inspect it.')
+ canvas.setAttribute('aria-label','3D model with X, Y and Z axes. Drag to orbit, scroll to zoom or select a face to inspect it.')
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,8000)
  camera.up.set(0,0,1)
  camera.position.copy(home).multiplyScalar(4000)
@@ -269,7 +312,7 @@ export function createSolidView(host,onSelect){
  const ab=new AbortController()
  let parts=[],meshes=[],model,selected,hover,next,labels,step,explode,light,base
  let pulling,handleAxis,pull,drag,inch,support
- let width=0,height=0,span=300,fullSpan=300,request=0,tween,reframe,disposed=false
+ let width=0,height=0,span=300,fullSpan=300,fitZoom=1,request=0,tween,reframe,disposed=false
  const frame=()=>{
   if(!width||!height)return
   const s=span/Math.min(width,height)/2
@@ -446,6 +489,7 @@ export function createSolidView(host,onSelect){
   displayPull()
   if(labels||selected||next)annotate(visible)
   if(support)labelSupport()
+  drawAxes(ctx,camera,width,height)
  }
  function labelSupport(){
   const {body,heel,brace}=support
@@ -492,11 +536,11 @@ export function createSolidView(host,onSelect){
   camera.zoom=zoom
   orbit.update();frame();queue()
  }
- function fit(){tween=null;direct(camera.position.clone().sub(orbit.target).normalize(),new T.Vector3(),1)}
+ function fit(){tween=null;direct(camera.position.clone().sub(orbit.target).normalize(),new T.Vector3(),fitZoom)}
  function reset(){
   tween=null
   const direction=model?.kind==='tetrahedron'?new T.Vector3(.76,-.48,.47).normalize():home
-  direct(direction,new T.Vector3(),1)
+  direct(direction,new T.Vector3(),fitZoom)
  }
  function zoom(factor){
   tween=null
@@ -559,17 +603,14 @@ export function createSolidView(host,onSelect){
   for(const p of parts)recycle(p)
   meshes=[];parts=[];hover=null;canvas.style.cursor=''
  }
- function refreshModel(m){
+ function refreshModel(m,changeShape){
   if((m.core??m)!==(model?.core??model)){
    const scale=m.size/(model?.size||m.size)
-   const changeShape=model?.kind!==m.kind
    if(changeShape||m.faces.length!==model.faces.length)clear()
    tween=null
    parts=m.faces.map((face,i)=>panel(parts[i],face,m.size))
    for(const p of parts)if(!p.body.parent)scene.add(p.body)
-   model=m
-   if(changeShape)reset()
-   else if(scale!==1)direct(camera.position.clone().sub(orbit.target).normalize(),orbit.target.clone().multiplyScalar(scale),camera.zoom)
+   if(!changeShape&&scale!==1)direct(camera.position.clone().sub(orbit.target).normalize(),orbit.target.clone().multiplyScalar(scale),camera.zoom)
   }
   model=m
   base=Math.min(...m.vertices.map(v=>v[2]))
@@ -611,7 +652,8 @@ export function createSolidView(host,onSelect){
  }
  function update(m,options={}){
   const {palette='studio',colors={},light:amount=.6,crownColor='#ce8853'}=options
-  if(m!==model)refreshModel(m)
+  const changeShape=model?.kind!==m.kind
+  if(m!==model)refreshModel(m,changeShape)
   step=options.step==null?null:clamp(options.step,0,parts.length)
   explode=step===null?clamp(options.explode??0,0,1):0
   next=step===null?null:parts.find(p=>p.index===Math.floor(step))
@@ -652,8 +694,12 @@ export function createSolidView(host,onSelect){
   const shellOnly=step!==null&&step<m.faces.length
   bench.position.z=(shellOnly?Math.min(...m.vertices.map(v=>v[2])):base)-m.size*(explode*overhang*.5+.001)
   bench.scale.setScalar(diameter*2.18)
-  fullSpan=step===null?diameter*1.34+m.size*overhang*1.18*explode:diameter*1.2+m.size*.44
+  // Explode translates parts in the same orthographic window. Account for
+  // separation only on an explicit Fit or Reset, preserving the user's zoom.
+  fullSpan=step===null?diameter*1.34:diameter*1.2+m.size*.44
+  fitZoom=fullSpan/(fullSpan+m.size*overhang*1.18*explode)
   if(!drag){reframe=null;span=fullSpan}
+  if(changeShape)reset()
   frame();highlight()
  }
  function point(id){

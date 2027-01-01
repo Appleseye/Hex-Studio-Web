@@ -1,5 +1,6 @@
 import {makeCapReview} from './cap-process.js'
 import {solidExport} from './solid-export.js'
+import {snapBuild} from './solid-snap-export.js'
 import {requestCAD} from './local-cad.js'
 import {imagePreview} from './image-preview.js'
 import {isSection,printSignature} from './section-config.js'
@@ -97,6 +98,14 @@ function printEstimate(cached,d,data,quick=false){
 onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=false,wallId,capTile,photo,quick}})=>{
  try{
   if(mode==='polyhedron'){
+   if(stem==='snap'){
+    const build=await (ready??=kernel().catch(error=>{ready=null;throw error}))
+    const result=snapBuild(build.manifold,d,quick.group,quick.fit,quick.download)
+     // All quills share a single mesh. Transfer each buffer just once.
+     const transfer=result.file?[result.file.buffer]:[result.meshes.frame,result.meshes.clip,
+       result.meshes.sleeve,result.meshes.pieces[0].mesh].filter(Boolean).flatMap(mesh=>[mesh.vertProperties.buffer,mesh.triVerts.buffer])
+    return postMessage({id,mode,...result},transfer)
+   }
    const {file,name}=await solidExport(d,inch,stem)
    return postMessage({id,mode,file,name},[file.buffer])
   }

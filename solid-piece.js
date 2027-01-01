@@ -48,7 +48,7 @@ export function createPiecePreview(host){
   offset+=.24*(target-offset)
   if(reduced.matches||Math.abs(target-offset)<.004)offset=target
   else queue()
-  const lift=offset*baseWidth*.32
+  const travel=baseWidth*.32,lift=offset*travel
   const a=Math.cos(yaw),b=Math.sin(yaw),c=Math.cos(pitch),s=Math.sin(pitch)
   // Camera coordinates, +Z toward the eye and +Y up.
   function project([x,y,z],gap=0){
@@ -56,6 +56,7 @@ export function createPiecePreview(host){
    return [a*x+b*y,c*(z+gap)-s*r,s*(z+gap)+c*r]
   }
   let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity
+  let highest=-Infinity,lowest=Infinity
   const faces=[]
   let rimPoints
   function add({points,indices,base,panel}){
@@ -64,6 +65,10 @@ export function createPiecePreview(host){
    for(const [x,y] of projected){
     left=Math.min(left,x);right=Math.max(right,x)
     top=Math.max(top,y);bottom=Math.min(bottom,y)
+    // Reserve the full travel for both positions so lifting a crown
+    // keeps the same scale even in the small piece inspector.
+    highest=Math.max(highest,panel?y:y+c*(travel-lift))
+    lowest=Math.min(lowest,panel?y:y-c*lift)
    }
    for(let i=0;i<indices.length;i+=3){
     const j=indices[i],k=indices[i+1],m=indices[i+2]
@@ -83,7 +88,7 @@ export function createPiecePreview(host){
   }
   add(body)
   if(crown)add(crown)
-  const scale=Math.min(w*.84/(right-left),h*.8/(top-bottom))
+  const scale=Math.min(w*.84/(right-left),h*.8/(highest-lowest))
   const x0=w/2-(left+right)*scale/2,y0=h*.48+(top+bottom)*scale/2
   ctx.save()
   ctx.translate(w/2,y0-bottom*scale+4)
