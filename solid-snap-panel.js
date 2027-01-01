@@ -1,46 +1,15 @@
 import {snapViewer} from './solid-snap-view.js'
 import {buttons,fillRange,pressed} from './solid-fields.js'
-import {faceID,defaultQuill,quillLimits} from './solid-project.js'
+import {faceID} from './solid-project.js'
 
-export const hasMounts=d=>d.kind==='rhombic-triacontahedron'&&d.method==='print'
-
-export function snapPanel(worker,download,saveProfile,message){
+export function snapPanel(worker,download,editBuild,message){
  const el=key=>document.getElementById('polySnap'+key)
  const put=(key,v)=>{el(key).textContent=v}
  const dialog=el(''),slider=el('Step')
- let group,source,serial=0,pending,view,parts,error,play,last,copies,changed
+ let group,source,serial=0,pending,view,parts,error,play,last
  const delivery=new Set()
  const joint=()=>group==='joint'
- const form=()=>group==='form'
  const choose=buttons('[data-snap]',btn=>load(btn.dataset.snap))
- const chooseCopies=buttons('[data-copies]',btn=>{copies=+btn.dataset.copies;study()})
- const rise=el('Rise'),tip=el('Tip')
- ;[rise.min,rise.max]=quillLimits.rise
- ;[tip.min,tip.max]=quillLimits.tip.map(v=>100*v)
- function study(){
-  if(!view||!form())return
-  const {quill}=source
-  chooseCopies(btn=>+btn.dataset.copies===copies)
-  put('Height',quill.rise+' mm')
-  put('Width',Math.round(100*quill.tip)+'%')
-  fillRange(rise);fillRange(tip)
-  el('Separate').hidden=copies===1
-  const explode=copies>1&&el('Separate').classList.contains('active')
-  put('Hint',({1:'Turn the piece over to see the hidden socket.',3:'Three wide corners meet here.',
-   5:'Five sharp corners meet here.',30:'The same quill forms every point.'})[copies])
-  view.study(copies,quill,explode)
- }
- rise.oninput=tip.oninput=()=>{
-  source={...source,quill:{rise:+rise.value,tip:+tip.value/100}}
-  changed=true
-  study()
- }
- el('Separate').onclick=()=>{
-  const show=!el('Separate').classList.contains('active')
-  pressed(el('Separate'),show)
-  put('Separate',show?'Assemble':'Explode')
-  study()
- }
  function stop(){
   cancelAnimationFrame(play)
   play=null;last=null
@@ -52,8 +21,7 @@ export function snapPanel(worker,download,saveProfile,message){
   view=null
  }
  function enabled(){
-  for(const k of ['Play','Step','Spread','Last','Reset','Press','Separate','Rise','Tip'])el(k).disabled=!view||!!pending
-  for(const b of dialog.querySelectorAll('[data-copies]'))b.disabled=!view||!!pending
+  for(const k of ['Play','Step','Spread','Last','Reset','Press'])el(k).disabled=!view||!!pending
   el('Download').disabled=!!pending||!!error||!view
   el('Fit').disabled=!!pending
   for(const b of dialog.querySelectorAll('[data-snap]'))b.disabled=!!pending
@@ -92,24 +60,20 @@ export function snapPanel(worker,download,saveProfile,message){
    el('Loading').hidden=false
    put('Loading','Building the joint…')
   }
-  worker.postMessage({mode:'polyhedron',id:pending.id,d:source,stem:'snap',quick:{group:form()?'frame':group,fit:+el('Fit').value,download:save}})
+  worker.postMessage({mode:'polyhedron',id:pending.id,d:source,stem:'snap',quick:{group,fit:+el('Fit').value,download:save}})
  }
  function load(key){
   dispose()
   group=key;error=''
   choose(btn=>btn.dataset.snap===group)
   const one=joint(),pilot=group==='pilot'
-  el('Shape').hidden=!form()
-  el('Controls').hidden=form()
-  el('Separate').hidden=true
-  pressed(el('Separate'),false)
-  put('Separate','Explode')
-  put('Title',form()?'One piece, repeated':'Snap-fit assembly')
-  put('Label',form()?'One quill · 30 identical copies':one?'Cutaway · print the complete socket':pilot?'Five identical quills · six ribs':'Thirty identical quills · sixty ribs')
-  put('Note',form()?'Change one piece here. Crowns in Sculpt stay separate. Test one joint before printing the frame.':
+  put('Printer','3D print · '+(source.printer?.name||'Custom bed'))
+  put('Title',source.name+' · Export review')
+  put('Label',one?'One joint · socket cutaway':pilot?'Five quills · final seat':'30 identical quills · one frame')
+  put('Note',
    one?'Start with clip A. Compare the three hooks using fresh samples. Stop if an arm stays bent or cracks.':
    pilot?'Fit F26–F29 first, then check F30 with no access from behind. The blue frame needs removable supports.':
-   'Use the lightest clip that holds in both tests. Follow the seat map and leave F30 for last. The frame needs removable supports.')
+   'Test one joint, then five seats before printing the frame. Use removable supports for the frame. Install F30 last.')
   put('Download',one?'Joint test ZIP':pilot?'Five-seat ZIP':'Full frame ZIP')
   for(const k of ['Size','Hint','Info'])put(k,'')
   el('Spread').hidden=one
@@ -122,7 +86,7 @@ export function snapPanel(worker,download,saveProfile,message){
  function receive(result){
   if(delivery.delete(result.id)){
    if(result.file)download(result.file,result.name)
-   else message(result.error||'Export interrupted. Try the prototype again.')
+   else message(result.error||'Export interrupted. Try the export review again.')
    return
   }
   if(!pending||result.id!==pending.id)return
@@ -137,7 +101,7 @@ export function snapPanel(worker,download,saveProfile,message){
   }else{
    const {meshes,dims,issue,clearance}=result
    parts=meshes.pieces
-   el('Press').hidden=form()||!meshes.sleeve
+   el('Press').hidden=!meshes.sleeve
    error=issue
    el('Loading').hidden=true
    slider.max=joint()?2:parts.length
@@ -146,8 +110,8 @@ export function snapPanel(worker,download,saveProfile,message){
    put('Info',issue||('Untested fit · '+(joint()?'All three clips and a pusher included.':pairs+' pairs checked · '+(+clearance.toFixed(3))+' mm modeled clearance')))
    try{
     view=snapViewer(el('Canvas'),meshes)
-    if(form())study()
-    else seek(joint()?1.44:group==='pilot'?4.42:-1)
+    if(!joint())view.style(source)
+    seek(joint()?1.44:group==='pilot'?4.42:parts.length)
    }catch(e){
     dispose()
     el('Canvas').replaceChildren()
@@ -158,7 +122,8 @@ export function snapPanel(worker,download,saveProfile,message){
   enabled()
  }
  slider.oninput=()=>{stop();seek(+slider.value)}
- el('Fit').onchange=()=>{if(!form())load(group)}
+ el('Fit').onchange=()=>load(group)
+ el('Edit').onclick=()=>{dialog.close();editBuild()}
  el('Spread').onclick=()=>{stop();seek(el('Spread').classList.contains('active')?+slider.max:-1)}
  el('Last').onclick=()=>{stop();view.reset();seek(+slider.max-.58)}
  el('Press').onclick=()=>{
@@ -178,27 +143,22 @@ export function snapPanel(worker,download,saveProfile,message){
  el('Download').onclick=()=>request(true)
  el('Close').onclick=()=>dialog.close()
  dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
- function flush(){
-  if(changed){changed=false;saveProfile(source.quill)}
- }
  dialog.onclose=()=>{
   if(pending?.save)delivery.add(pending.id)
   dispose()
-  flush()
   source=null;pending=null;parts=null
  }
  return {
-  open(doc,start='pilot'){
-   if(!hasMounts(doc)||dialog.open)return
-   source={...doc,quill:doc.quill||defaultQuill}
-   changed=false;copies=30
-   rise.value=source.quill.rise;tip.value=100*source.quill.tip
+  open(doc){
+   if(dialog.open)return
+   source=doc
    dialog.showModal()
-   load(start)
+   dialog.querySelector('.snapBody').scrollTop=0
+   load('frame')
   },
-  receive,flush,fail:()=>{
-   if(delivery.size){delivery.clear();message('Export interrupted. Try the prototype again.')}
-   if(pending)receive({id:pending.id,error:'Export interrupted. Reopen the prototype to retry.'})
+  receive,fail:()=>{
+   if(delivery.size){delivery.clear();message('Export interrupted. Try the export review again.')}
+   if(pending)receive({id:pending.id,error:'Export interrupted. Reopen the export review to retry.'})
   }
  }
 }

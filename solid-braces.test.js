@@ -99,6 +99,7 @@ function seated(w,f,bench){
 function check(d){
  const m=solidGeometry(d),base=m.faces[0],wedges=braceInfo(m,d),files=solidBraces(m,d,false)
  const instructions=strFromU8(files['Use the braces.txt'])
+ assert.doesNotMatch(instructions,/crown/i)
  const count=new Set(wedges.map(w=>w.id)).size
  assert.equal(Object.keys(files).length,count?2+count:1)
  if(!wedges.length){

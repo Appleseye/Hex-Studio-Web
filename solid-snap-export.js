@@ -24,7 +24,7 @@ const onBed=({vertProperties:p,...rest})=>{
  return {...rest,vertProperties:v}
 }
 export const snapGroups=['joint','pilot','frame']
-export function snapBuild(m,source,group='pilot',fit=0,download=false){
+export function snapBuild(m,source,group='frame',fit=0,download=false){
  if(!snapGroups.includes(group)||!Number.isInteger(fit)||!snapFits[fit])throw Error('Choose a clip and a frame.')
  const original=solidSettings(source),d=snapDocument(original),model=buildSolid(d)
  const joint=group==='joint',pilot=group==='pilot'
@@ -48,7 +48,8 @@ export function snapBuild(m,source,group='pilot',fit=0,download=false){
    return {...mount,mesh:shared}
   })
   const meshes={frame:shown(frame),clip:plain(clip),pieces,diameter:joint?112:d.size,crownColor:d.crownColor,bite:snapFits[fit]}
-  if(group==='frame')Object.assign(meshes,{groups:quillGroups(model),rise:d.rise,tip:d.tip,base:d.thickness})
+  if(!joint)Object.assign(meshes,{rise:d.rise,tip:d.tip,base:d.thickness})
+  if(group==='frame')meshes.groups=quillGroups(model)
   const clearance=joint?null:checkCrownPaths(model,meshes)
   // Point the central seat toward the bed. The unflipped pilot starts
   // on two sharp corners. Both frames still require removable support.

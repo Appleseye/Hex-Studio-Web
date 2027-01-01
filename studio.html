@@ -5,9 +5,12 @@
  <div class="brand"><img src="mark.svg" width="36" alt="">Hex Studio <span class="version">V7</span></div>
  <div class="history"><button id="undo" title="Undo (Ctrl Z)" aria-label="Undo"><i data-lucide="undo-2"></i></button><button id="redo" title="Redo (Ctrl Shift Z)" aria-label="Redo"><i data-lucide="redo-2"></i></button></div>
  <div class="spacer"></div>
- <button id="switchSolid" aria-label="Polyhedra" title="Design a closed polyhedron" aria-controls="polyStudio" aria-pressed="false">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><path d="M12 1.5 22 8l-3 11-7 3.5L3 18 2 7.5zM2 7.5l10-1.8L22 8M12 5.7 12 1.5M2 7.5l4 8 11 .5L22 8M6 15.5 3 18m14-2 2 3"/></svg>
-  <span>Polyhedra</span></button>
+ <div id="workspaceSwitch" role="group" aria-label="Design type">
+  <button id="switchRelief" class="active" title="Reliefs · Arrange tiles on a plane" aria-controls="reliefStudio" aria-pressed="true">
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><path d="m2 15 10 5 10-5v3l-10 5-10-5zM2 15V9l5-2 5 2v3m0 8v-8l5-3 5 2v4M7 7V4l5-3 5 3v5M2 9l5 3 5-3m-5 3v5m0-13 5 3 5-3m-5 3v5m0 0 5 3 5-4m-5 4v3"/></svg>Reliefs</button>
+  <button id="switchSolid" title="Solids · Build a closed 3D form" aria-controls="polyStudio" aria-pressed="false">
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><path d="M12 1.5 22 8l-3 11-7 3.5L3 18 2 7.5zM2 7.5l10-1.8L22 8M12 5.7 12 1.5M2 7.5l4 8 11 .5L22 8M6 15.5 3 18m14-2 2 3"/></svg>Solids</button>
+ </div>
  <button id="help" title="Quick guide (F1)" aria-label="Quick guide" aria-haspopup="dialog" aria-controls="modal"><i data-lucide="circle-help"></i></button>
  <button id="open" title="Open a saved version or a design file (Ctrl O)" aria-label="Open" aria-haspopup="dialog" aria-controls="saveDialog"><i data-lucide="folder-open"></i><span>Open</span></button>
  <button id="save" title="Save a version or download a design (Ctrl S)" aria-label="Save" aria-haspopup="dialog" aria-controls="saveDialog"><i data-lucide="save"></i><span>Save</span></button>
@@ -702,7 +705,7 @@
 </dialog>
 <dialog id="library" aria-labelledby="libTitle">
  <div class="libHead"><h2 id="libTitle">Choose a layout</h2><button id="libClose" aria-label="Close layouts"><i data-lucide="x"></i></button></div>
- <button id="browseSolids"><span>Polyhedra</span> Design a closed 3D form <b>→</b></button>
+ <button id="browseSolids"><span>Solids</span> Design a closed 3D form <b>→</b></button>
  <div id="layouts"><small class="legend">The numbers describe the tiles at each corner. <b>4 · 8 · 8</b> means a square and two octagons.</small></div>
 </dialog>
 <dialog id="bench" aria-label="Jig bench"><button id="exitBench">Back to Studio</button><iframe title="Jig bench" sandbox="allow-scripts allow-downloads"></iframe></dialog>
@@ -713,11 +716,11 @@
   <p>Choose a study, start with <b>Blank</b> or turn an image into a tiled sculpture. <b>Browse layouts</b> changes the tile geometry.</p>
   <details id="solidHelp">
    <summary>Design a polyhedron</summary>
-   <p>Switch between <b>Reliefs</b> and <b>Polyhedra</b> in the header. Each has its own draft. Use the same Save and Open buttons for both.</p>
-   <p>In <b>Shape → Start with one piece</b>, drag the dot to change the outline. Try <b>Golden</b> and <b>Point</b>, then open the 30-panel result. Some shells share the same outline but need different bevels. The gallery labels those separately.</p>
-   <p>In <b>Sculpt</b>, select a face and drag its gold handle. Repeat the change across neighbors, a ring or the whole shell. <b>Follow pattern</b> releases a manual height. Turn a selected panel over in <b>Panel detail</b> to inspect its bevels.</p>
-   <p>Use <b>Explode</b> to see the pieces and <b>Assemble</b> to follow their order. Orbit to take over the camera. Select <b>Follow</b> to track the next hidden face.</p>
-   <p>Enter the actual panel thickness. Leave the seam gap at zero for direct contact. Download <b>Joint test</b> to try a bevel pair and check the supports. Brace the panels as you dry-fit the entire shell. Check the closing face before gluing. Attach the raised parts after the shell cures.</p>
+   <p>Switch between <b>Reliefs</b> and <b>Solids</b> in the header. Both use <b>Shape</b>, <b>Finish</b> and <b>Build</b> and keep separate drafts.</p>
+   <p><b>Quills</b> repeats one pointed piece 30 times. In <b>Shape</b>, change its height or tip width. Show 1 copy to inspect the socket, 3 or 5 to see how the corners meet, or all 30 to see the whole sculpture.</p>
+   <p>Use <b>Explode</b> to see the hidden frame. Scrub through <b>Assemble</b> to watch each piece slide into its seat.</p>
+   <p>Choose your printer in <b>Build</b>. <b>Export to real life</b> opens the full frame kit. Before printing it, try <b>One joint</b> to check clip fit and <b>Five seats</b> to see whether the last quill seats flush between its four neighbors.</p>
+   <p>For flat panels, open <b>Shape → Start with one piece</b> and drag the dot to change the outline. Check the bevels in the results and dry-fit the entire shell before gluing.</p>
   </details>
   <details>
    <summary>Draw and set heights</summary>

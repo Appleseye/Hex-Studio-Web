@@ -18,8 +18,7 @@ export const solidPreset=id=>solidCatalog.find(s=>s.id===id)
 export const solidMeasure=(v,inch)=>inch?inches(v)+' in':+v.toFixed(3)+' mm'
 export const solidDimensions=(model,inch)=>model.dimensions.map(v=>inch?+(v/25.4).toFixed(3):+v.toFixed(2)).join(' × ')+(inch?' in':' mm')
 export const solidName=d=>d.name.trim().replace(/[^\p{L}\p{N}_-]+/gu,'-').replace(/^-+|-+$/g,'')||'Polyhedron'
-// Independent of the optional reliefs in Sculpt. Keep the profile within
-// the envelope that the same sleeve can reach at either shell diameter.
+// Stay within the envelope the sleeve can reach at either shell diameter.
 export const quillLimits={rise:[36,50],tip:[.03,.1]}
 export const defaultQuill={rise:47,tip:.05}
 
@@ -160,7 +159,6 @@ function crownThumbnail(model,d,templates,canvas=document.createElement('canvas'
  const facing=(x,y,z)=>cosPitch*(sinYaw*x-cosYaw*y)+sinPitch*z
  const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))
  const tint=([r,g,b],s)=>'rgb('+Math.round(r*s)+','+Math.round(g*s)+','+Math.round(b*s)+')'
- const color=rgb(d.crownColor)
  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
  const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity]
  function project(p,i,x,y,z){
@@ -207,6 +205,7 @@ function crownThumbnail(model,d,templates,canvas=document.createElement('canvas'
    ctx.stroke()
   }
   if(!indices)continue
+  const color=rgb(model.caps?.[face.id-1]?.effectiveScale===1?solidColor(face,d.palette,d.colors):d.crownColor)
   ctx.lineWidth=.9/scale
   let previous=''
   const step=depth<0?-3:3

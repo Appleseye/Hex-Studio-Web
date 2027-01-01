@@ -4,6 +4,7 @@ import {snapshot,versionArchive} from './versions.js'
 import {designLimitMiB} from './settings.js'
 import {solidCounts} from './solid-geometry.js'
 import {buildSolid} from './solid-form.js'
+import {displayDesign,isQuills} from './solid-design.js'
 import {isSolid,restoreSolid,solidThumbnail,solidDimensions,solidPreset} from './solid-project.js'
 
 const stamp=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})
@@ -14,6 +15,7 @@ function node(tag,cls,text){
  return e
 }
 function summary(doc,surface){
+ if(isSolid(doc)&&isQuills(doc))return 'Quills · 30 pieces · 3D print'
  if(isSolid(doc))return [solidPreset(doc.kind).name,solidCounts(doc.kind,doc.sides).faces+' faces',doc.method==='print'?'3D print':'Wood panels'].join(' · ')
  const {tiles,wood,palette,pattern,method}=doc
  const kind=method==='panel'?'Panels':method==='cnc'?'Solid stock':'3D print'
@@ -99,7 +101,7 @@ export function saveDialog({draft,replacedDraft,dimensions,persist,readDesign,do
     [p.bounds?.width,p.bounds?.height,p.bounds?.peak].every(Number.isFinite)?p:null
    const solid=isSolid(entry.design)
    doc=solid?restoreSolid(entry.design):preview?entry.design:restoreDesign(entry.design)
-   const data=solid?buildSolid(doc):preview?null:resolve(doc)
+   const data=solid?buildSolid(displayDesign(doc)):preview?null:resolve(doc)
    // A device can run out of canvas contexts while browsing a long
    // history. The optional illustration must not prevent a restore.
    try{thumb.append(solid?solidThumbnail(data,doc):preview?topThumbnail(preview):historyThumbnail(doc,data))}catch{}
@@ -259,7 +261,7 @@ export function saveDialog({draft,replacedDraft,dimensions,persist,readDesign,do
   try{
    if(isSolid(doc)){
     if(!opening){
-     const model=buildSolid(doc)
+     const model=buildSolid(displayDesign(doc))
      $('draftSize').textContent=solidDimensions(model,inches())
      $('draftThumb').append(solidThumbnail(model,doc))
     }

@@ -2,7 +2,7 @@ import {defaultQuill} from './solid-project.js'
 
 // The inner panel surface is Z=0. In clip and cutter space +Z points
 // out toward the tip. In frame space +Z points into the sculpture.
-// mm. The prototype uses a separate flat-printed, double-ended spring.
+// Dimensions are in mm. Print the double-ended spring flat on its side.
 export const seatDepth=5
 export const snapFits=[.35,.5,.65]
 // The pin has about .25 mm radial clearance. Two neighboring parts
@@ -82,9 +82,9 @@ export function snapSeat(m){
 }
 export function snapDocument(doc){
  if(doc.kind!=='rhombic-triacontahedron'||doc.method!=='print')
-  throw Error('Use the 3D printed Quills shell for this prototype.')
- if(doc.size<snapSize.min||doc.size>snapSize.max)throw Error('Try a shell diameter between 180 and 235 mm for the prototype.')
- if(doc.thickness<2.4||doc.thickness>5)throw Error('Use a panel thickness of 2.4 to 5 mm for this prototype.')
+  throw Error('Choose Quills in Shape and select 3D print in Build.')
+ if(doc.size<snapSize.min||doc.size>snapSize.max)throw Error('Set the Quills shell diameter to '+snapSize.min+'–'+snapSize.max+' mm.')
+ if(doc.thickness<2.4||doc.thickness>5)throw Error('Set the quill base thickness to 2.4–5 mm.')
  return {...doc,...(doc.quill||defaultQuill),gap:Math.max(doc.gap,snapGap),
   foot:1,heights:{},pattern:'even',strength:0,steps:1,twist:0}
 }

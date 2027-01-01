@@ -2,6 +2,11 @@ import {MathUtils,Vector3} from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {navigation} from './navigation.js'
 
+export function viewDirection(name){
+ const preset={Top:[0,-.00001,1],Base:[0,-.00001,-1],Front:[0,-1,0],Side:[1,0,0],Angle:[.57,-.81,.71]}
+ return new Vector3(...(preset[name]||preset.Angle)).normalize()
+}
+
 // Use the same upright orbit in the studio and the assembly viewer. The
 // camera's Z-up axis must already be set when OrbitControls is constructed.
 export function studioOrbit(cam,canvas){

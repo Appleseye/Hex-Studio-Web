@@ -66,11 +66,18 @@ export function gridMarks(camera,w,h,origin,extent,planes,scale,blocked=[]){
 }
 
 export function gridRuler(host){
+ // Headless projection tests can run the same model and camera with no DOM.
+ if(!host?.closest||!globalThis.document?.createElement){
+  const noop=()=>{}
+  return {draw:noop,motion:noop,tint:noop,show:noop,units:noop,dispose:noop}
+ }
  const canvas=document.createElement('canvas')
  canvas.className='gridRuler'
  canvas.setAttribute('aria-hidden','true')
+ canvas.hidden=true
  host.append(canvas)
- const controls=Array.from(host.closest('#stage').querySelectorAll('#modes,#views,#viewMenu,#backdropButton,#hint,#jointStatus,#densityDock,#fullHint'))
+ const common='#modes,#views,#viewMenu,#backdropButton,#surfaces,#hint,#jointStatus,#densityDock,#fullHint,#printAlert,#keyPreview'
+ const poly='#polyStage .glass,#polyCue,#polyCamera,#polyModes,#polyTime,#polySpread,#polySnapHint,#polySnapPress,#polySnapControls'
  let enabled=true,light=false,scale=gridScale(false),settle
  function draw(camera,w,h,origin,extent,guides){
   const {xy,xz,yz}=guides
@@ -80,14 +87,23 @@ export function gridRuler(host){
   }
   if(canvas.hidden)canvas.hidden=false
   const rect=host.getBoundingClientRect(),blocked=[]
-  for(const control of controls){
+  // Camera and background controls can move between the two workspaces.
+  const solid=host.closest('#polyStage')
+  const stage=host.closest('#stage')||solid
+  if(solid){
+   // Keep the axis indicator legible in the corner of the viewport.
+   const edge=Math.min(w,h)<420?91:125
+   blocked.push({left:0,right:edge,top:0,bottom:edge+58})
+  }
+  for(const control of stage?.querySelectorAll(solid?common+','+poly:common)??[]){
    const b=control.getBoundingClientRect()
    if(b.width&&b.height)blocked.push({left:b.left-rect.left-4,right:b.right-rect.left+4,top:b.top-rect.top-4,bottom:b.bottom-rect.top+4})
   }
-  const ratio=Math.min(devicePixelRatio,2)
+  const ratio=Math.min(globalThis.devicePixelRatio||1,2)
   if(canvas.width!==Math.round(w*ratio))canvas.width=Math.round(w*ratio)
   if(canvas.height!==Math.round(h*ratio))canvas.height=Math.round(h*ratio)
   const ctx=canvas.getContext('2d')
+  if(!ctx)return
   ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h)
   ctx.textAlign='center';ctx.textBaseline='middle'
   ctx.font='bold 11px Space, system-ui, sans-serif'
@@ -109,5 +125,9 @@ export function gridRuler(host){
   clearTimeout(settle)
   settle=setTimeout(()=>{canvas.classList.remove('moving');settle=null},150)
  }
- return {draw,motion,tint:v=>light=v,show:v=>enabled=v,units:v=>scale=v}
+ function dispose(){
+  clearTimeout(settle)
+  canvas.remove()
+ }
+ return {draw,motion,dispose,tint:v=>light=v,show:v=>enabled=v,units:v=>scale=v}
 }

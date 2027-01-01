@@ -86,7 +86,7 @@ export function snapMap(model,ids=model.order){
  const pilot=ids.length===5
  const seats=ids.map(id=>snapMount(model.faces[id-1],model.thickness))
  const edges=model.edges.map(e=>e.faces).filter(pair=>pair.every(id=>ids.includes(id)))
- const title=pilot?'Quills   /   Pilot seat map':'Quills   /   Frame seat map'
+ const title=pilot?'Quills   /   Five-seat test':'Quills   /   Full frame'
  let s='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 830" width="258mm" height="178.45mm" font-family="Arial, sans-serif">'+
   '<title>'+title+'</title><rect width="1200" height="830" fill="white"/>'+
   text(34,43,title,31,ink,700)+text(1166,40,ids.length+' seats   /   '+edges.length+' ribs   /   Outside view',18,teal,700,'end')+

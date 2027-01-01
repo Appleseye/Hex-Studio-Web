@@ -81,14 +81,20 @@ const display=v=>inch?+(v/25.4).toFixed(4):v
 const mm=v=>inch?+(v*25.4).toFixed(8):v
 const labelMM=s=>inch?s.replace(/([0-9.]+) mm/g,(_,v)=>display(+v)+' in'):s
 const portrait=matchMedia('(max-width:850px) and (orientation:portrait)')
+const stackSolids=matchMedia('(max-width:850px)')
 const settings=document.querySelector('aside'),tray=document.querySelector('.tray')
 function layout(){
  if(portrait.matches)settings.prepend(tray)
  else $('workspace').append(tray)
  settings.scrollTop=0
+ if($('polyStrip')){
+  if(stackSolids.matches)$('polyOptions').prepend($('polyStrip'))
+  else $('polyWork').append($('polyStrip'))
+ }
 }
 layout()
 portrait.addEventListener('change',layout)
+stackSolids.addEventListener('change',layout)
 const store=designStorage()
 const brushReview=document.querySelector('.localReview')&&['#density','#scatter'].includes(location.hash)
 let d=store.load(defaults?restoreDesign(defaults.example):{...sample(brushReview?'adaptive':'mixed'),integrated:true,step:0,bed_x:256,bed_y:256,bed_z:256})
@@ -242,6 +248,11 @@ catch(e){console.warn(e);$('fallback').hidden=false}
 const compact=matchMedia('(max-width:850px), (pointer:coarse) and (max-width:1100px)')
 let finishSurface=0
 const stage=$('stage')
+const gridSettings={}
+function applyGrid(values){
+ Object.assign(gridSettings,values)
+ if(poly?.active)poly.redraw()
+}
 const surfaces={
  Maroon:['#592936','#341922','#180f17'],
  Midnight:['#303e61','#1b253e','#090f1c'],
@@ -260,6 +271,7 @@ function setSurface(name){
  $('backdropButton').title=name+' background · Floor, XZ and YZ grids'
  $('backdropButton').firstElementChild.style.background=hot
  scene?.gridTint(['Paper','Sand'].includes(name))
+ applyGrid({light:stage.classList.contains('lightSurface')})
  highlight('surfaces','surface',name)
 }
 function surfaceMenu(open){
@@ -290,6 +302,7 @@ for(const [id,label] of [['xy','Floor'],['xz','XZ'],['yz','YZ'],['labels','Label
   button.setAttribute('aria-pressed',String(on))
   if(id!=='labels')$('backdropButton').querySelector('[data-plane="'+id+'"]').classList.toggle('lit',on)
   scene?.plane(id,on)
+  applyGrid({[id]:on})
  }
  try{toggle((localStorage.getItem(pref)??(id==='labels'?'1':'0'))==='1')}catch{toggle(id==='labels')}
  button.onclick=()=>{
@@ -309,7 +322,31 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!$('surfaces').hidden){surfaceMenu(false);$('backdropButton').focus();e.stopImmediatePropagation()}
 })
 
+// Keep one physical stage, one menu and one set of preferences. Only
+// the canvas and the mode-specific actions change with the document.
+let reliefView
+function switchStage(solid){
+ collapse();surfaceMenu(false)
+ const current=$('views').querySelector('[data-view].active')?.dataset.view
+ if(solid)reliefView=current
+ stage.classList.toggle('solid',solid)
+ stage.classList.toggle('split',!solid&&mode==='Split')
+ stage.classList.toggle('drawOnly',!solid&&mode==='Draw')
+ $(solid?'polyWork':'workspace').prepend(stage)
+ $('polyStage').hidden=!solid
+ for(const id of ['viewMenu','views','expand'])$(id).hidden=!solid&&!scene
+ $('three').hidden=solid||mode==='Draw'
+ $('drawing').hidden=solid||mode==='3D'
+ $('toolMenu').hidden=solid||mode==='3D'
+ $('views').querySelector('[data-view=Base]').title=solid?'Inspect the underside':'Inspect pockets and recessed tile numbers'
+ highlight('views','view',solid?poly.camera():reliefView)
+}
 const immersive=()=>stage.classList.contains('immersive')
+function fitStage(){
+ if(poly?.active)return poly.fit()
+ drawing.fit()
+ if(mode!=='Draw')scene?.fit()
+}
 let exitTimer,previousScroll
 function studioState(active){
  const button=$('expand')
@@ -317,7 +354,7 @@ function studioState(active){
  button.title=active?'Exit full screen (Esc)':'Full screen'
  button.setAttribute('aria-label',button.title)
  button.querySelector('path').setAttribute('d',active?'M9 3v6H3m12-6v6h6m-6 12v-6h6M9 21v-6H3':'M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6')
- stage.classList.toggle('studioOnly',active&&mode==='3D')
+ stage.classList.toggle('studioOnly',active&&(poly?.active||mode==='3D'))
  $('fullHint').textContent=matchMedia('(pointer:coarse)').matches?'Tap to show exit':'Esc to return to the editor'
 }
 function revealExit(){
@@ -333,8 +370,8 @@ function leave(){
  if(document.fullscreenElement===stage)document.exitFullscreen().catch(()=>{})
  studioState(false)
  settings.scrollTop=previousScroll
- scene.setSelected(selected)
- requestAnimationFrame(()=>{drawing.fit();if(mode!=='Draw')scene.fit();$('expand').focus({preventScroll:true})})
+ if(!poly?.active)scene?.setSelected(selected)
+ requestAnimationFrame(()=>{fitStage();$('expand').focus({preventScroll:true})})
 }
 $('expand').hidden=!scene
 if(!scene){
@@ -347,12 +384,13 @@ $('expand').onclick=()=>{
  collapse();hover();previousScroll=settings.scrollTop
  stage.classList.add('immersive')
  document.body.classList.add('presenting')
- if(mode==='3D')scene.setSelected(null)
+ if(!poly?.active&&mode==='3D')scene.setSelected(null)
  revealExit()
  // Keep the viewport layout if native element fullscreen is unavailable.
  if(document.fullscreenEnabled&&stage.requestFullscreen)stage.requestFullscreen().catch(()=>{})
- requestAnimationFrame(()=>{drawing.fit();if(mode!=='Draw')scene.fit()})
+ requestAnimationFrame(fitStage)
 }
+stage.addEventListener('pointerdown',()=>{if(poly?.active&&immersive())revealExit()})
 stage.addEventListener('pointermove',e=>{
  if(immersive()&&e.pointerType==='mouse'&&!e.buttons&&e.clientY<90)revealExit()
 })
@@ -383,7 +421,7 @@ for(const id of menus){
 }
 compact.addEventListener('change',()=>{
  collapse()
- if(compact.matches&&mode==='Split')changeMode(scene?'3D':'Draw')
+ if(!poly?.active&&compact.matches&&mode==='Split')changeMode(scene?'3D':'Draw')
 })
 document.addEventListener('pointerdown',e=>{
  if(!e.target.closest('.compact,#modes,#views,#tools'))collapse()
@@ -434,6 +472,7 @@ $('views').onclick=e=>{
  if(!b)return
  collapse()
  if(b.id==='fit')return
+ if(poly?.active)return poly.fit(b.dataset.view||'Angle')
  if(b.id==='resetView'){
   drawing.fit()
   if(mode!=='Draw')view('Angle')
@@ -445,7 +484,7 @@ $('sectionOverlay').onchange=()=>{
  if($('sectionOverlay').checked){view('Base');requestSectionPlan()}
  else showSectionPlan()
 }
-$('fit').onclick=()=>{drawing.fit();scene?.fit()}
+$('fit').onclick=()=>poly?.active?poly.fit():(drawing.fit(),scene?.fit())
 let activeTool='Draw',lastTool='Draw'
 const brush={radius:2,mode:'more',strength:1}
 function toolHint(){
@@ -1375,6 +1414,8 @@ $('cutGap').onchange=e=>{
 function units(on){
  inch=on
  try{localStorage.setItem(storagePrefix+'units',inch?'in':'mm')}catch{}
+ gridChoice.firstChild.textContent=gridScale(inch).note
+ scene?.gridUnits(inch)
  if(poly?.active)return
  fitNote()
  controls()
@@ -2458,8 +2499,8 @@ window.addEventListener('keydown',e=>{
   return
  }
  if(exportDialog.open||$('bench').open||$('assembly').open||$('capReview').open||$('workshop').open)return
- if(poly?.active)return poly.keys(e)
  if(immersive()&&e.key==='Escape'){leave();return}
+ if(poly?.active)return immersive()?undefined:poly.keys(e)
  if(immersive()&&mode==='3D')return
  if(immersive()&&e.key.toLowerCase()==='s')return
  if(library.open||$('modal').open)return
@@ -2480,9 +2521,14 @@ window.addEventListener('keydown',e=>{
  else if(e.key.toLowerCase()==='f')$('fit').click()
 })
 poly=solidStudio({worker,download,message,bed:()=>d,inches:()=>inch,setUnits:units,
- hideRelief:()=>{persist();stopPreview();cancelDepth();collapse();surfaceMenu(false)},
- showRelief:()=>{fitNote();controls();requestDetails()}
+ gridSettings,switchStage,showAngle:value=>highlight('views','view',value),
+ hideRelief:()=>{persist();stopPreview();cancelDepth();hover()},
+ showRelief:()=>{
+  if(compact.matches&&mode==='Split')changeMode(scene?'3D':'Draw')
+  fitNote();controls();requestDetails()
+ }
 })
+layout()
 createIcons({icons:{Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye,Brush,RotateCcw,Play,SkipBack,SkipForward}})
 refresh('Angle');changeMode(scene&&d.tiles.length?'3D':'Draw')
 const compare=reliefReview(()=>inch,doc=>{

@@ -27,8 +27,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) clamp(316px,25vw,385px);he
 #studies img{width:48%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 3px #11091088)}#studies button.current,#studies button:hover,#new:hover{border-color:var(--peach);color:var(--peach)}#new{justify-content:center;padding:0;flex:0;min-width:90px;border-style:dashed;background:transparent}
 aside{min-height:0;border-left:1px solid var(--line);display:flex;flex-direction:column}.project{padding:24px 25px 16px}
 .name input{font-size:28px;font-weight:600;letter-spacing:-1px;background:none;border:0;width:100%;min-width:0;padding:3px 0}.name label{cursor:pointer;color:#b7a8ae}.name svg{width:15px}
-#stats{display:grid;column-gap:8px;grid-template-rows:18px 18px;grid-template-columns:minmax(0,1fr) auto;font:13px/18px Space;color:#ccc2c4;margin-top:6px;white-space:nowrap}
-#dimensions{color:#f4e7df;overflow-x:auto;scrollbar-width:none}
+:is(#stats,#polyInfo){display:grid;column-gap:8px;grid-template-rows:18px 18px;grid-template-columns:minmax(0,1fr) auto;font:13px/18px Space;color:#ccc2c4;margin-top:6px;white-space:nowrap}
+:is(#dimensions,#polyBounds){color:#f4e7df;overflow-x:auto;scrollbar-width:none}
 .tabs{padding:0 15px;border-bottom:1px solid var(--line);gap:8px;justify-content:space-between;font-size:13px}.tabs button{flex:1;justify-content:center;border-radius:0;padding:12px 0;color:var(--muted);border-bottom:2px solid transparent}.tabs button.active{border-color:var(--peach);color:var(--peach)}
 #panel{overflow:auto;scrollbar-width:thin;padding:21px 25px;flex:1}#status{font-size:12px;gap:7px;border-top:1px solid var(--line);padding:13px 24px}#status svg{width:15px;color:#a3d6b5}
 .row,.toggle{justify-content:space-between;gap:5px}.field{margin-bottom:17px}.num{display:flex;align-items:center;background:#111218;border:1px solid #423c44;padding:5px 8px;border-radius:6px;color:#aba2ac;font-size:12px;gap:6px}
@@ -451,11 +451,11 @@ button.primary:hover:enabled{background:#ffcca0}
 .project{container-type:inline-size}
 #snapRow{margin:0 0 14px;font-size:14px}
 #snapRow select{width:116px}
-#units{grid-column:2;grid-row:1 / 3;align-self:center;display:flex;background:#151419;border-radius:9px;padding:3px}
-#units button{transition:none;padding:6px 9px;min-width:36px;justify-content:center;font-size:13px}
-@container (max-width:340px){#stats{grid-template-rows:36px 18px;align-items:center;margin-top:0}#units{grid-row:1}#dimensions{grid-column:1 / -1}}
-#units button[aria-pressed="true"]{background:#ffad82;color:#261519}
-#units button[aria-pressed="false"]{background:transparent;color:#dbccd0}
+:is(#units,#polyUnits){grid-column:2;grid-row:1 / 3;align-self:center;display:flex;background:#151419;border-radius:9px;padding:3px}
+:is(#units,#polyUnits) button{transition:none;padding:6px 9px;min-width:36px;justify-content:center;font-size:13px}
+@container (max-width:340px){:is(#stats,#polyInfo){grid-template-rows:36px 18px;align-items:center;margin-top:0}:is(#units,#polyUnits){grid-row:1}:is(#dimensions,#polyBounds){grid-column:1 / -1}}
+:is(#units,#polyUnits) button[aria-pressed="true"]{background:#ffad82;color:#261519}
+:is(#units,#polyUnits) button[aria-pressed="false"]{background:transparent;color:#dbccd0}
 #buildBox input[type=number],.num input[type=number]{width:70px}
 :is(.num,#buildBox) input[type=text]{width:79px;font-size:16px}
 #budget{margin-top:5px}
@@ -549,12 +549,12 @@ aside{
 .name input{font:normal 35px/1.1 Georgia,serif;letter-spacing:-1.1px;color:#3b2023;text-overflow:ellipsis}
 .name label,.name input{cursor:text}
 .name label{padding:6px;color:var(--muted)}
-#stats{color:var(--muted);margin-top:5px;font-variant-numeric:tabular-nums}
-#dimensions{color:var(--ink);font-weight:550}
-#units{background:#e5dccc;border:1px solid var(--line);border-radius:4px;padding:2px}
-#units button{border-radius:2px}
-#units button[aria-pressed=true]{color:var(--paper-light);background:#4c292b}
-#units button[aria-pressed=false]{color:#5f5149}
+:is(#stats,#polyInfo){color:var(--muted);margin-top:5px;font-variant-numeric:tabular-nums}
+:is(#dimensions,#polyBounds){color:var(--ink);font-weight:550}
+:is(#units,#polyUnits){background:#e5dccc;border:1px solid var(--line);border-radius:4px;padding:2px}
+:is(#units,#polyUnits) button{border-radius:2px}
+:is(#units,#polyUnits) button[aria-pressed=true]{color:var(--paper-light);background:#4c292b}
+:is(#units,#polyUnits) button[aria-pressed=false]{color:#5f5149}
 .tabs{gap:0;padding:0 14px;border-block:1px solid var(--line)}
 .tabs button{font-size:14px;color:#665a52;padding:11px 0}
 .tabs button.active{color:#8b321d;border-color:#a6422c}
@@ -1312,22 +1312,50 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
 @media(pointer:coarse){#sectionMap select{font-size:16px}#sectionMap :is(select,button){min-height:39px}}
 
 /* Polyhedra. Use the same dark viewing table and paper editor as reliefs. */
-#switchSolid{border:1px solid #745750;padding:8px 10px;color:#ffd6ab}
-#switchSolid.active{background:#654237}
+#workspaceSwitch{display:flex;align-items:center;flex:none;border:1px solid #785a4d;background:#191518;border-radius:6px;padding:3px;gap:2px}
+#workspaceSwitch button{color:#dec8b9;gap:8px;min-height:34px;padding:7px 16px;min-width:105px}
+#workspaceSwitch button.active{background:#f3b685;color:#2f1919;font-weight:650}
+#workspaceSwitch button.active svg{stroke:currentColor}
+#workspaceSwitch button:not(.active):hover{background:#442e30;color:#fff}
+@media(max-width:1120px){#workspaceSwitch button{min-width:0;padding:7px 11px}}
+@media(max-width:960px){#workspaceSwitch svg{display:none}}
+@media(max-width:680px){
+ #workspaceSwitch button{padding:6px 8px;font-size:13px;min-height:32px}
+ header:has(#workspaceSwitch) .brand{font-size:0;gap:0;margin-right:2px}
+ header:has(#workspaceSwitch) .brand .version{display:none}
+ header:has(#workspaceSwitch) #export b{display:none}
+ header:has(#workspaceSwitch) #export svg{display:block}
+}
+@media(max-width:535px){
+ header:has(#workspaceSwitch){gap:1px;padding:0 7px}
+ header:has(#workspaceSwitch)>button,header:has(#workspaceSwitch) .history button{padding:7px 6px}
+ header:has(#workspaceSwitch) .localReview{display:none}
+ header:has(#workspaceSwitch) .brand img{display:block}
+}
+@media(max-width:366px){header:has(#workspaceSwitch) .brand{display:none}}
+@media(max-width:405px){
+ #workspaceSwitch{padding:2px}
+ #workspaceSwitch button{padding:6px 7px}
+}
+@media(max-width:353px){
+ header:has(#workspaceSwitch)>button,header:has(#workspaceSwitch) .history button{padding-inline:4px}
+ #workspaceSwitch button{padding-inline:5px;font-size:12px}
+}
 #browseSolids{border:1px solid #946342;margin:0 0 16px;width:100%;gap:12px;font-size:13px;padding:11px 15px;color:#d6c7b5}
 #browseSolids span{font:20px Georgia;color:#ffdaac}
 #browseSolids b,#polyPiece b{margin-left:auto}
 #polyWork{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;min-width:0}
-#polyStage{position:relative;overflow:hidden;background:radial-gradient(ellipse at 46% 42%,#55363b,#331e28 67%,#241921);isolation:isolate}
-#polyStage:before{content:"";position:absolute;inset:0;background-image:radial-gradient(#eeb49120 .7px,transparent .95px);background-size:24px 24px;mask-image:radial-gradient(ellipse 44% 66%,transparent,black);pointer-events:none}
+#polyStage{position:relative;overflow:hidden;flex:1;min-width:0}
 #polyCanvas{position:absolute;inset:0}
-#polyStage .glass{display:flex;align-items:center;position:absolute;gap:2px;z-index:1;border-radius:5px;color:#ecddcf}
+#polyLoading{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);padding:7px 14px;font-size:13px;border-radius:4px;color:#f6e9d9;background:#201b1dde;pointer-events:none}
+#stage.solid :is(#jointStatus,#densityDock,#densityNote,#toolMenu,#tip,#hint),#stage.solid #modes [data-mode],#polyModes{display:none}
+#stage.solid #polyModes{display:contents}
+body.presenting #stage.immersive.studioOnly.solid #polyStage{display:block;width:100%;height:100%}
+body.presenting #stage.immersive.studioOnly.solid :is(#polyModes,#polyTime,#polyCue,#polySpread){display:none}
+#polyStage .glass{display:flex;align-items:center;position:absolute;gap:2px;z-index:1;color:#ecddcf}
 #polyStage .glass button{font-size:13px;padding:8px 11px;min-height:34px;color:#f6e9d9;justify-content:center}
-#polyCamera{top:18px;left:18px}
-#polyModes{top:18px;right:18px}
-#polyStage .glass button.active{background:#733b37;color:#ffdab4}
-#polyCue,#polyTime,#polySpread{position:absolute;left:50%;transform:translateX(-50%);bottom:17px}
-#polyStage :is(#polyTime,#polySpread){max-width:calc(100% - 26px);padding:6px 10px;gap:6px;white-space:nowrap}
+#polyTime,#polySpread{position:absolute;left:50%;transform:translateX(-50%);bottom:17px}
+#polyStage :is(#polyTime,#polySpread){max-width:calc(100% - 252px);left:calc(50% + 105px);padding:6px 10px;gap:6px;white-space:nowrap}
 #polySpread{width:340px}
 #polyTime{width:610px}
 #polyStage #polyCue button{pointer-events:auto;font-size:13px;color:#ffcca4;border:1px solid #b78362;background:#43262c;padding:7px 12px}
@@ -1335,24 +1363,33 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
 #polyPosition{font-variant-numeric:tabular-nums;padding-left:4px;font-size:12px}
 #polyPlay.playing svg{display:none}
 #polyPlay.playing:before{content:"";width:11px;height:12px;box-sizing:border-box;border-inline:4px solid currentColor;margin:0 3.5px}
-#polyCue{font-size:13px;color:#ebd7c8;text-align:center;pointer-events:none;text-shadow:0 1px 4px #241620;width:max-content;max-width:90%}
-#polyStage:has(#polyTime:not([hidden])) #polyCue{bottom:76px}
-#polyStrip{background:#211b1d;display:flex;padding:12px 16px;align-items:stretch;gap:15px;border-top:1px solid #574347;min-width:0}
-#polyCatalog{display:grid;grid-template-columns:minmax(0,1fr) 18px;column-gap:6px;row-gap:3px;text-align:left;min-width:120px;width:20%;max-width:230px;flex:none;align-content:center;padding:6px 12px;color:#f7e8d7;border:1px solid #77524d}
-#polyCatalog span{font:19px Georgia}
-#polyCatalog strong{font:12px Space;color:#d8ac92;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;grid-column:1}
-#polyCatalog svg{grid-column:2;grid-row:1/span 2}
-#polyFavorites{display:flex;gap:7px;min-width:0;flex:1;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#77524d transparent}
-#polyFavorites button{min-width:96px;flex:1;justify-content:center;font:16px Georgia;gap:4px;padding:3px 7px;background:#39272a;color:#f8e7d4;border:1px solid transparent}
-#polyFavorites button:hover{background:#493237;border-color:#c18d71}
+#polyCue{position:absolute;right:20px;bottom:18px;font-size:13px;color:#d6c3b2;pointer-events:none;line-height:1.55;max-width:65%;text-align:right}
+.lightSurface #polyCue{color:#342b2e}
+#polyStage:has(#polyTime:not([hidden])) #polyCue{bottom:76px;text-align:center;left:10%;right:10%;max-width:none}
+#polyStrip{min-width:0}
+#polyCatalog{display:grid;grid-template-columns:minmax(0,1fr) 18px;column-gap:6px;row-gap:2px;text-align:left;min-width:0;align-content:center;padding:6px 12px;color:#f7e8d7;border:1px solid #72564e;height:56px}
+#polyCatalog strong{font:500 12px Space;color:#cdb6a2}
+#polyKind{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;grid-column:1}
+#polyCatalog svg{grid-column:2;grid-row:1/span 2;color:#ffb281}
+#polyNew{justify-content:center;border:1px dashed #644a42;min-width:80px;height:54px}
+#polyFavorites{display:flex;gap:8px;min-width:0;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#77524d transparent}
+#polyFavorites button{min-width:0;flex:1;justify-content:center;font:17px Georgia;gap:6px;padding:0 7px;background:linear-gradient(95deg,#39272a,#251e20);color:#f8e7d4;border:1px solid #544344;height:54px}
+#polyFavorites button:hover,#polyFavorites button.current,#polyNew:hover,#polyCatalog:hover{background:#493237;border-color:#db976a}
+#polyFavorites button.current{box-shadow:inset 0 -2px #db976a}
+#polyQuillFields{margin:18px 0 0}
+#polyCopies{margin-top:7px}
+#polyQuillMethod{margin-bottom:14px;color:#6c391e}
+#polyLabelRow{margin:16px 0}
+#polyOptions #polyPiece{margin:14px 0 0;justify-content:space-between;width:100%;border:1px solid #af9680;font-size:14px}
+#polyOptions #polyPiece:hover,#polyOptions #polyChoose:hover{background:#e8dac4;color:#492a2b}
+#polyOptions #polySizeHint{margin:0 0 16px}
+#polyOptions #polyLast{margin-top:9px;font-size:13px;color:var(--peach)}
 .solidThumb{display:block;width:51px;height:51px;flex:none;cursor:inherit;pointer-events:none;object-fit:contain}
 .saveThumb .solidThumb{height:100%;width:100%}
-#polyInfo,#polyUnits,.polySwitch,.polyActions,#polyOverrides,.polyReviewActions,.polyReviewFoot,.polyDialogHead,.polyMapHead{display:flex;align-items:center;gap:7px;justify-content:space-between}
-#polyInfo{margin-top:5px;font-size:13px;line-height:1.5;color:var(--muted);font-variant-numeric:tabular-nums}
-#polyInfo b{color:var(--ink);font-weight:550}
-#polyUnits,.polySwitch{gap:2px;border:1px solid var(--line);padding:2px;background:#e5dccc;border-radius:4px}
-#polyUnits button,.polySwitch button{justify-content:center;flex:1;padding:6px 8px;font-size:13px;border-radius:2px}
-#polyOptions :is(#polyUnits,.polySwitch) button.active{background:#4c292b;color:#fff2df}
+.polySwitch,.polyActions,#polyOverrides,.polyReviewActions,.polyReviewFoot,.polyDialogHead,.polyMapHead{display:flex;align-items:center;gap:7px;justify-content:space-between}
+.polySwitch{gap:2px;border:1px solid var(--line);padding:2px;background:#e5dccc;border-radius:4px}
+.polySwitch button{justify-content:center;flex:1;padding:6px 8px;font-size:13px;border-radius:2px}
+#polyOptions .polySwitch button.active{background:#4c292b;color:#fff2df}
 .polySwitch{margin:13px 0 17px}
 #polyScroll{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:17px 22px}
 #polyOptions small{display:block;color:var(--muted);font-size:12.5px;font-weight:400;line-height:1.45}
@@ -1371,26 +1408,12 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
 #polyOptions button{justify-content:center}
 #polyOptions select{border:1px solid var(--line);margin:0;background:#eee2d1;color:#3a2623;min-width:0;max-width:68%;padding:8px;border-radius:4px}
 #polyPiece,#polyChoose,#polyGrow,#polyReviewButton,#polyLast,#polyPrinter{width:100%;min-height:38px}
-#polyOptions #polyPiece{margin-bottom:14px;text-align:left;gap:12px;font-size:16px;padding:12px 14px;background:#492a2b;color:#ffdbb5}
-#polyPiece svg{height:34px;width:36px;flex:none;stroke-width:1.25}
-#polyOptions #polyPiece small{color:#f4d5c1;font-size:12px}
-#polyOptions #polyPiece:hover{background:#643531}
-#polyOptions #polyChoose,#polyOptions #polyPrinter{background:#ebdfcd;border:1px solid #bbaa94;justify-content:space-between;font-size:14px;line-height:1.3;white-space:normal;text-align:left}
-#polyOptions #polyGrow{justify-content:space-between;margin:13px 0 19px;background:#86503e;color:#fff4de}
-#polyOptions #polyGrow:hover{background:#67352d}
-#polyOptions #polySizeHint{margin-top:-4px}
+#polyOptions #polyChoose,#polyOptions #polyPrinter{margin-bottom:12px;background:#ebdfcd;border:1px solid #bbaa94;justify-content:space-between;font-size:14px;line-height:1.3;white-space:normal;text-align:left}
 #polyOptions #polyUniform{margin-top:-9px}
 #polyOptions :is(#polyUniform,#polyDeselect,#polyFlatten,#polyExitLocal,#polyRelease,#polyUnlock){color:var(--peach);font-size:13px;padding:5px 6px}
 #polyNotice,#polyCheck.error{padding:10px 12px;font-size:13px;line-height:1.45;margin-bottom:12px;background:#f5dac4;border-left:3px solid #98482e;color:#772d17}
 #polyNotice{position:sticky;top:0;z-index:1}
-#polySaved{border-top:1px solid var(--line);padding:11px 22px;font-size:12px;color:var(--muted)}
-#polyLocal{border:1px solid #ae9478;background:#e4d6c3;border-radius:5px;padding:12px 12px 5px;margin-bottom:12px}
-#polyLocal .field{margin:9px 0}
-#polyOverrides{margin-bottom:12px}
-#polyOptions #polyOverrides small{max-width:62%}
-#polyOptions #polyPattern{margin-bottom:6px;width:52%}
-#polyOptions #poly-strength-field{margin-top:11px}
-#polyOptions #poly-foot-field{margin-top:15px}
+#polySaved{background:#cbbca7;color:#443832;border-top:1px solid var(--line);min-height:44px;padding:13px 24px;font-size:12px}
 #polyPalettes{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:12px}
 #polyPalettes button{border:1px solid #b9a691;font-size:13px;justify-content:start;gap:8px;padding:6px}
 #polyPalettes button.active{border-color:#8d402c;background:#eedfc9}
@@ -1454,9 +1477,6 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
 #polyLabSplit>div{flex:1;min-width:0;padding-bottom:5px}
 #polyLabInspect{border-left:1px solid #ffe4bb1c}
 #polyLabDrawing,#polyLabUnit{height:135px;touch-action:none}
-#polyLabFine{margin:6px 0 12px;border-top:1px solid #73534c;padding-top:8px}
-#polyLabFine summary{font-size:13px;color:#ffcfaa;cursor:pointer}
-#polyLabFine[open] summary{margin-bottom:9px}
 #polyLabDrawing.drag{cursor:grab;user-select:none;-webkit-user-select:none}
 #polyLabDrawing.drag:active{cursor:grabbing}
 #polyLabDrawing svg{display:block;width:100%;height:100%}
@@ -1480,57 +1500,68 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
 #polyLabCards span{color:#d6bbab}
 #polyLabCards em,#polyLabCards small{color:#ffbb8a;font-style:normal;font-size:12px}
 @media(max-width:1190px){
- #polyFavorites button{flex-direction:column;gap:0;padding:0 6px 5px;font-size:14px;min-width:73px}
+ #polyFavorites button{flex-direction:column;gap:0;padding:0 5px 4px;font-size:13px}
+ #polyFavorites .solidThumb{width:35px;height:33px}
  #polyCatalog span{font-size:16px}
  #polyStrip{padding:8px 10px;gap:8px}
  #polyCatalog{padding:6px 9px}
- #polyOptions .project,#polyScroll{padding-inline:17px}
+ #polyScroll{padding-inline:17px}
  #polyStage .glass button{padding-inline:8px}
- #polyStage #polyCamera{top:12px;left:12px}
- #polyStage #polyModes{top:12px;right:12px}
 }
 @media(max-width:1040px){
- #switchSolid span{display:none}
  #polyLabCards section>div{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(min-width:851px) and (max-width:1040px){
+ #polyStage :is(#polyTime,#polySpread){max-width:calc(100% - 218px);left:calc(50% + 92px);gap:3px;padding-inline:5px}
+ #polyStage #polyTime button{padding-inline:5px;font-size:12px}
+ #stage.solid #polyModes svg{display:none}
  header:has(#switchSolid){gap:4px;padding-inline:13px}
  header:has(#switchSolid) .brand{white-space:nowrap;font-size:24px;margin-right:6px}
  header:has(#switchSolid) #export b span{display:none}
+ header:has(#switchSolid) #open span,header:has(#switchSolid) #save span{display:none}
 }
 @media(max-width:850px){
- #switchSolid{padding:7px;border:0}
  #polyStudio{min-height:0}
  #polyStage .glass button{padding:6px 7px;min-height:32px;font-size:12px}
  #polyCue{font-size:12px;bottom:7px}
  #polyCatalog{padding:4px 7px}
- #polyOptions .project{padding:11px 17px 10px}
  #polyScroll{flex:none;padding:14px 17px;overflow:visible}
- #polyOptions .name input{font-size:26px}
  #polyOptions .tabs{padding:0 9px}
- #polyInfo{margin-top:1px}
  #polyOptions select{font-size:16px}
  #polyChoices{grid-template-columns:repeat(3,minmax(0,1fr))}
  #polyLabBody{grid-template-columns:295px minmax(0,1fr)}
  #polyLabResults{padding:15px 13px}
  #polyLabEditor{padding:14px}
  #polyLabCards .solidThumb{height:76px;width:76px}
- #polyStage :is(#polyTime,#polySpread){bottom:6px;gap:1px}
+ #polyStage :is(#polyTime,#polySpread){bottom:8px;gap:1px;left:calc(50% + 48px);max-width:calc(100% - 116px)}
+ #polyCue{right:10px;max-width:calc(100% - 123px);font-size:11px}
+ #polyNew{height:45px}
  #polyStage:has(#polyTime:not([hidden])) #polyCue{bottom:61px}
  #polyFavorites button{flex-direction:row;gap:4px;min-width:85px;padding:2px 5px}
  #polyStrip .solidThumb{width:35px;height:35px}
  #polyStrip{padding:5px 8px}
 }
 @media(max-width:850px) and (orientation:portrait){
- #polyStudio{height:100%;grid-template-rows:clamp(254px,45svh,530px) minmax(0,1fr)}
+ #polyStudio{height:100%}
+ #polyWork{display:block;height:100%}
+ #polyStage{height:100%}
+}
+@media(max-width:850px){
+ #polyStrip{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:8px}
+ #polyCatalog{grid-area:1/1;height:46px}
+ #polyNew{grid-area:1/2}
+ #polyFavorites{grid-column:1/-1}
+ #polyOptions .tray button{color:#f8e7d4}
+ #polyOptions .tray #polyCatalog{justify-content:stretch}
+ #polyFavorites button{height:44px;min-width:0}
 }
 @media(max-width:850px) and (orientation:landscape){
  #polyStudio{display:grid;grid-template-columns:minmax(0,1fr) min(43vw,315px);height:calc(100dvh - 58px)}
+ #polyWork{display:block}
+ #polyWork #stage{height:100%}
  #polyOptions{display:block;overflow:auto}
 }
 @media(max-width:685px){
- #polyStage #polyCamera{top:7px;left:7px}
- #polyStage #polyModes{top:7px;right:7px}
  #polyStage .glass{padding:2px}
  .polyDialogHead{padding:12px 15px}
  .polyDialogHead h2{font-size:25px}
@@ -1547,37 +1578,48 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
  #polyLabEditor h3{margin:3px 0 6px;font-size:16px}
  #polyLabEditor #polyLabSplit{margin-bottom:3px}
  #polyLabEditor #polyLabSplit small{font-size:11px}
- #polyLabNote{font-size:12px}
  #polyLabCards section>div{grid-template-columns:repeat(2,minmax(0,1fr))}
  #polyFavorites{gap:4px}
- #polyCatalog strong{display:none}
- #polyCatalog{min-width:99px;grid-template-columns:1fr 12px;padding:4px;text-align:center;gap:0}
+ #polyCatalog{min-width:99px;grid-template-columns:1fr 12px;padding:4px 8px;text-align:left;gap:0}
  #polyCatalog svg{width:13px}
  #polyCatalog span{font:13px/1.12 Space}
  #polyStrip{gap:4px;padding-inline:5px}
 }
-@media(max-width:495px){
+@media(max-width:495px),(max-width:850px) and (orientation:landscape){
+ #stage.solid:has(#polyTime:not([hidden]),#polySpread:not([hidden])) #backdropButton{justify-content:center}
+ #stage.solid:has(#polyTime:not([hidden]),#polySpread:not([hidden])) #backdropButton i{display:none}
+ #stage.solid:has(#polyTime:not([hidden])) #polyHint{display:inline-block;padding:1px 6px;background:#20191be6;color:#fff3e3;border-radius:4px}
  #polyPosition{display:none}
  #polyStage #polyTime button{font-size:11px;padding-inline:5px}
- #polyStage:has(#polyTime:not([hidden])) #polyCue{bottom:49px;font-size:11px}
+ #polyStage :is(#polyTime,#polySpread){max-width:calc(100% - 76px);left:calc(50% + 28px)}
+ #stage.solid:has(#polyTime:not([hidden]),#polySpread:not([hidden])) #backdropButton{width:42px}
+ #polyStage:has(#polyTime:not([hidden])) #polyCue{bottom:56px;font-size:11px}
+ #polyStage :is(#polyTime,#polySpread){padding:3px 4px}
+ #polyStage .glass button{padding-inline:6px}
+}
+@media(max-width:495px){
  header:has(#switchSolid) #export b span{display:none}
  header:has(#switchSolid){gap:1px;padding-inline:6px}
  header:has(#switchSolid) button{padding-inline:6px}
  header:has(#switchSolid) #export{padding-inline:8px}
- #polyReset{display:none}
- #polyStage :is(#polyTime,#polySpread){padding:3px 4px}
- #polyStage .glass button{padding-inline:6px}
- #polyStage #polyCamera,#polyStage #polyModes{top:6px}
- #polyStage :is(#polyCamera,#polyModes) button{min-height:30px}
  #polyReview dl{font-size:13px}
+}
+@media(max-width:635px) and (orientation:landscape){
+ #stage.solid .modes button{padding-inline:5px;min-width:39px}
+ #polyStage #polyTime button{padding-inline:3px}
+ #polyStage #polyTime input{margin-inline:1px}
+ #polyStage #polyTime button svg{width:15px}
 }
 @media(max-width:379px){
  header:has(#switchSolid) #export b{display:none}
  header:has(#switchSolid) #export svg{display:block}
  #polyStage .glass button{padding-inline:5px;font-size:11px}
- #polyStage #polyCamera{left:3px}
- #polyStage #polyModes{right:3px}
- #polyStage #polyTime{max-width:calc(100% - 8px)}
+ #polyStage #polyTime{max-width:calc(100% - 68px)}
+ #polyStage #polyTime button{padding-inline:3px}
+ #polyStage #polyTime button svg{width:15px}
+ #polyStage #polyTime input{margin-inline:1px}
+ #polyOptions #polyFavorites button{min-width:0;font-size:12px;gap:1px}
+ #polyStrip .solidThumb{width:28px;height:30px}
  #polyLabEditor .polySwitch button{font-size:11px}
 }
 @media(max-width:685px) and (min-height:520px){
@@ -1594,9 +1636,6 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
  #polyLabCards :is(b,span,small,em){font-size:12px}
  #polyLabCards .solidThumb{width:76px;height:min(10dvh,76px)}
 }
-#polyBounds{white-space:pre-wrap;font-size:12px;display:block;line-height:1.4}
-#polySnapOpen,#polySnapReview{background:#493039;color:#ffdebe;border:1px solid #905e4c;margin:0 0 12px;width:100%;justify-content:space-between}
-#polyReview #polySnapReview{margin:13px 0 0;width:100%}
 #polySnap{width:min(860px,96vw);max-width:96vw;max-height:94dvh;border-radius:10px;padding:0;overflow:hidden;color:#f6ebd8;border:1px solid #7e5f50;background:#241c20}
 #polySnap[open]{display:flex;flex-direction:column}
 #polySnap button{margin:0;width:auto;min-height:34px;justify-content:center;font-size:13px;border:1px solid #74544f;color:#f5e1cb;padding:7px 12px}
@@ -1611,14 +1650,6 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
 #polySnap #polySnapReset{position:absolute;right:8px;top:8px;background:#21161eaa;color:#f6e6d3;min-height:28px;padding:4px 7px;font-size:12px}
 #polySnap #polySnapPress{position:absolute;right:8px;bottom:8px;min-height:28px;font-size:12px;padding:4px 7px;background:#382025cf}
 #polySnap #polySnapPress.active{background:#723b35}
-#polySnap #polySnapSeparate{position:absolute;right:8px;bottom:8px;min-height:28px;font-size:12px;padding:4px 7px;background:#382025cf}
-#polySnap #polySnapSeparate.active{background:#723b35}
-#polyQuills,#polyQuillStudy,#polyLab #polyLabQuills{width:100%;justify-content:space-between;color:#ffdebe;background:#493039;margin-bottom:12px}
-#polySnap .snapProfile{display:flex;gap:25px;margin-top:11px}
-#polySnap .snapProfile label{flex:1;min-width:0}
-#polySnap .snapProfile output{float:right;color:#ffd3a5;font-variant-numeric:tabular-nums}
-#polySnap .snapProfile input{margin:8px 0;width:100%}
-#polySnap:has(#polySnapShape:not([hidden])) #polySnapCanvas{height:clamp(210px,calc(90dvh - 486px),500px)}
 #polySnapLoading{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;background:#241c20df;font-size:15px}
 #polySnap .snapControls input{min-width:36px;flex:1;margin:0 5px}
 #polySnap #polySnapPlay{min-width:65px}
@@ -1641,10 +1672,10 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
  #polySnap .snapControls input{flex:1 1 90%;margin:11px 10px;order:-1}
  #polySnap button{padding:6px;font-size:12px}
  #polySnap .snapGroup button{padding:6px 1px}
- #polySnap:has(#polySnapShape:not([hidden])) #polySnapCanvas{height:clamp(189px,calc(90dvh - 508px),350px)}
  #polySnap .snapNote{display:block;font-size:13px}
  #polySnap .snapNote label{display:flex;align-items:center;justify-content:space-between;margin:6px 0}
  #polySnapHint{font-size:13px}
- #polySnap .polyReviewFoot{padding:10px 12px}
+ #polySnap .polyReviewFoot{padding:10px 12px;flex-wrap:wrap;gap:5px}
+ #polySnap #polySnapSize{order:-1;width:100%}
  #polySnapSize{font-size:12px}
 }

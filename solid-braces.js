@@ -72,7 +72,7 @@ export function solidBraces(model,d,inch){
  const braces=braceInfo(model,d),files={}
  const types=new Map(braces.map(w=>[w.id,w]))
  const lines=['HEX STUDIO  /  FIRST RING','',
-  'Start with F01 exterior down on a flat board. Keep the crowns off.',
+  'Start with F01 exterior down on a flat board.'+(model.crowns?.length?' Keep the crowns off.':''),
   'Secure the base without raising it. Have padded blocks ready to support the loose panels.',
   'Brace early joints before letting go. Even a taped shell can tip while incomplete.','']
  if(braces.length){

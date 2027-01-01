@@ -8,12 +8,65 @@ import {designStorage,readDesign} from './storage.js'
 import {matchingVersion,newProject,nextEntry,snapshot} from './versions.js'
 import {solidCatalog,solidCounts} from './solid-geometry.js'
 import {buildSolid,example,formBuilder,studies} from './solid-form.js'
-import {isSolid,newSolid,restoreSolid,solidName} from './solid-project.js'
+import {defaultQuill,isSolid,newSolid,restoreSolid,solidName} from './solid-project.js'
+import {displayDesign,editableDesign,isQuills,quillDesign,quillKind,studioExample} from './solid-design.js'
+import {snapDocument,snapGap} from './solid-snap.js'
 
 const read=doc=>readDesign(new Blob([JSON.stringify(doc)]))
 const project=newProject()
 const bed={bed_x:236,bed_y:250,bed_z:215,bedMargin:4,
  printer:{id:'test',name:'Test 236',version:'0123456789abcdef',x:236,y:250,z:215,area:[216,240]}}
+
+// The new starting piece and the flat panel study share the same solid.
+// Keep the stored profile distinct from the geometry used by the viewer.
+for(const inch of [true,false]){
+ const doc=studioExample('quills',bed,inch)
+ assert.equal(doc.kind,quillKind)
+ assert.ok(isQuills(doc))
+ assert.deepEqual(doc.quill,defaultQuill)
+ assert.equal(doc.gap,snapGap)
+ assert.equal(doc.size,inch?203.2:200)
+ assert.deepEqual(printBed(doc),printBed(bed))
+ assert.deepEqual(await read(doc),doc)
+ const flat=studioExample(quillKind,bed,inch)
+ assert.equal(flat.kind,doc.kind)
+ assert.ok(!quillDesign(flat))
+ assert.equal(buildSolid(displayDesign(flat)).parts.length,30)
+}
+
+// A legacy study can contain per-face heights and an independent quill
+// profile. Display the same taper as the print kit without erasing edits.
+for(const profile of [undefined,{rise:39,tip:.08}]){
+ const saved={...example('quills'),name:'Custom',heights:{1:0,11:27},colors:{30:'#f8d891'}}
+ if(profile)saved.quill=profile
+ const file=await read(saved),doc=editableDesign(file)
+ assert.ok(isQuills(doc))
+ assert.deepEqual(doc.quill,profile??defaultQuill)
+ assert.deepEqual(doc.heights,saved.heights)
+ assert.deepEqual(snapshot({doc,project}).design,doc)
+ assert.deepEqual(displayDesign(doc),snapDocument(doc))
+ const preview=buildSolid(displayDesign(file)),editor=buildSolid(displayDesign(doc))
+ assert.deepEqual(preview.dimensions,editor.dimensions)
+ assert.equal(editor.caps.length,30)
+ for(const c of editor.caps){
+  assert.equal(c.height,doc.quill.rise)
+  assert.equal(c.effectiveTip,doc.quill.tip)
+  assert.equal(c.effectiveScale,1)
+ }
+ assert.deepEqual(file,saved)
+}
+
+// Hide old relief settings on all other shells, including an old study
+// that cannot take the frame. Keep the file intact for later editing.
+for(const saved of [example('lotus'),{...example('quills'),method:'wood'},
+ {...newSolid(quillKind),name:'Quills',heights:{1:12}},
+ {...example('quills'),size:160},{...studioExample('quills'),thickness:6}]){
+ const file=await read(saved),doc=editableDesign(file)
+ assert.ok(!isQuills(doc))
+ assert.equal(buildSolid(displayDesign(doc)).crowns.length,0)
+ assert.deepEqual(doc,saved)
+ assert.deepEqual(file,saved)
+}
 
 // Both UI defaults and study-specific overrides must survive the same portable
 // JSON boundary as a saved version, without any generated geometry.

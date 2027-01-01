@@ -8,8 +8,8 @@ import {timber,finishUniforms} from './timber.js'
 import {panelID,straight} from './fabrication.js'
 import {woods,lighting,vertical} from './wood.js'
 import {fork,uKey,lid,capSize,supports,openBack,base,panels,blockDepth,backing} from './fabrication.js'
-import {gridRuler,gridScale} from './ruler.js'
-import {studioOrbit} from './orbit.js'
+import {createStudioGrid} from './studio-grid.js'
+import {studioOrbit,viewDirection} from './orbit.js'
 import * as T from 'three'
 import {key,profile,meshKey} from './model.js'
 import {previewIssue,previewPart} from './checks.js'
@@ -340,46 +340,8 @@ export function createScene(host,select,hover,onOrbit){
  const floor=new T.Mesh(new T.PlaneGeometry(8000,8000),new T.ShadowMaterial({opacity:.24,color:0x0b0209,transparent:true,depthWrite:false}))
  floor.receiveShadow=true;floor.position.z=-.4;scene.add(floor)
  let width=0,height=0,request=0,bounds=new T.Box3(),span=400,focus=null,selection=null,parts=[],batch
- // Fixed studio corner. Draw the guides behind solids even from the reverse side.
- const guides={},extentMM=new T.Vector3(),fadeMM=new T.Vector3()
- // Shared zero at the rear left of the footprint, on the bed.
- const origin=new T.Vector3(),ruler=gridRuler(host),metric=gridScale(false)
- const pitch=new T.Vector2(metric.minor,metric.major)
- let inInches=false
- function gridUnits(inch){
-  if(inInches===inch)return
-  inInches=inch
-  const scale=gridScale(inch)
-  ruler.units(scale);pitch.set(scale.minor,scale.major);queue()
- }
- for(const id of ['xy','xz','yz']){
-  const material=new T.ShaderMaterial({
-   transparent:true,depthWrite:false,side:T.DoubleSide,
-   uniforms:{pitch:{value:pitch},extentMM:{value:extentMM},fadeMM:{value:fadeMM},origin:{value:origin},axes:{value:id==='xy'?0:id==='xz'?1:2},ink:{value:new T.Color(0xffe9df)},vertical:{value:id!=='xy'}},
-   vertexShader:' varying vec3 mm; void main(){mm=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=.99999*gl_Position.w;}',
-   fragmentShader:`uniform vec2 pitch; uniform vec3 extentMM,fadeMM,ink;uniform bool vertical; varying vec3 mm; uniform vec3 origin; uniform int axes;
-    float line(float count){
-     vec3 local=mm-origin;
-     vec2 p=(axes==0?local.xy:axes==1?local.xz:local.yz)/count;
-     vec2 d=abs(fract(p+.5)-.5)/max(fwidth(p),vec2(.00001));
-     vec2 lines=(1.-smoothstep(vec2(.15),vec2(.95),d))*(1.-smoothstep(vec2(.18),vec2(.55),fwidth(p)));
-     return max(lines.x,lines.y);
-    }
-    void main(){
-     float alpha=(.10*line(pitch.x)+.17*line(pitch.y))*(vertical?.75:1.);
-     vec3 p=mm-origin;
-     vec3 over=max(vec3(p.x,-p.y,p.z)-extentMM,vec3(0.))/fadeMM;
-     float fade=1.-smoothstep(0.,1.,length(over));
-     gl_FragColor=vec4(ink,alpha*fade);
-    }`
-  })
-  const guide=new T.Mesh(new T.PlaneGeometry(1,1),material)
-  if(id==='xz')guide.rotation.x=Math.PI/2
-  if(id==='yz')guide.rotation.set(Math.PI/2,0,Math.PI/2,'ZXY')
-  guide.visible=false;guides[id]=guide;scene.add(guide)
- }
- function plane(id,on){if(id==='labels')ruler.show(on);else guides[id].visible=on;queue()}
- function gridTint(light){ruler.tint(light);for(const g of Object.values(guides))g.material.uniforms.ink.value.set(light?0x352936:0xffe9df);queue()}
+ const grid=createStudioGrid(host,scene,queue)
+ const {plane,gridTint,gridUnits}=grid
  // Measure the silhouette once on Fit. A changing silhouette must never
  // move the pivot or change the orthographic window during a drag.
  let framing=null
@@ -459,11 +421,11 @@ export function createScene(host,select,hover,onOrbit){
   contact.visible=floor.visible
   if(focus)focus.visible=elevation>0
   renderer.render(scene,cam)
-  ruler.draw(cam,width,height,origin,extentMM,guides)
+  grid.draw(cam,width,height)
   placePins()
  }
- const queue=()=>{if(!request)request=requestAnimationFrame(draw)}
- orbit.addEventListener('change',()=>{ruler.motion();queue()})
+ function queue(){if(!request)request=requestAnimationFrame(draw)}
+ orbit.addEventListener('change',()=>{grid.motion();queue()})
  orbit.addEventListener('start',()=>{hover();onOrbit()})
  function resize(){
   width=host.clientWidth;height=host.clientHeight
@@ -475,7 +437,7 @@ export function createScene(host,select,hover,onOrbit){
  function fit(view){
   const center=bounds.getCenter(new T.Vector3())
   const dir=cam.position.clone().sub(orbit.target).normalize()
-  if(view)dir.set(...({Top:[0,-.00001,1],Base:[0,-.00001,-1],Front:[0,-1,0],Angle:[.57,-.81,.71]})[view]).normalize()
+  if(view)dir.copy(viewDirection(view))
   orbit.target.copy(center)
   cam.position.copy(center).addScaledVector(dir,Math.max(1500,bounds.getSize(new T.Vector3()).length()*2))
   cam.far=cam.position.distanceTo(center)*3
@@ -487,7 +449,7 @@ export function createScene(host,select,hover,onOrbit){
   cam.position.add(shift);orbit.target.add(shift);orbit.update()
   const size=box.getSize(new T.Vector3()),w=host.clientWidth||600,h=host.clientHeight||500
   const compact=getComputedStyle(host.closest('#stage').querySelector('[data-mode="Split"]')).display==='none'
-  const margin=compact&&Object.values(guides).some(g=>g.visible)?84:26
+  const margin=compact&&grid.visible()?84:26
   span=Math.max(1,Math.max(size.x/Math.max(80,w-(compact?margin:100)),size.y/Math.max(80,h-(compact?96:160)))*Math.min(w,h))
   if(!parts.length)span=400
   framing=center.clone();resize()
@@ -684,18 +646,7 @@ export function createScene(host,select,hover,onOrbit){
   surface.center.value.copy(center)
   surface.radius.value=Math.max(1,bounds.getSize(new T.Vector3()).length()*.57)
   const {left,back,sx,sy}=batch?.bounds??mosaicBounds(parts)
-  origin.set(left,back,0)
-  const sz=Math.max(24,bounds.max.z)
-  extentMM.set(sx,sy,sz)
-  fadeMM.set(Math.max(70,sx*.52),Math.max(70,sy*.52),Math.max(55,sz*.8,Math.min(sx,sy)*.24))
-  const w=sx+fadeMM.x,h=sy+fadeMM.y,z=sz+fadeMM.z
-  const mx=origin.x+w/2,my=origin.y-h/2
-  guides.xy.scale.set(w,h,1)
-  guides.xy.position.set(mx,my,0)
-  guides.xz.scale.set(w,z,1)
-  guides.xz.position.set(mx,origin.y,z/2)
-  guides.yz.scale.set(h,z,1)
-  guides.yz.position.set(origin.x,my,z/2)
+  grid.bounds({left,back,sx,sy,sz:Math.max(24,bounds.max.z)})
   light.target.position.copy(center)
   // Z is up. Camera changes never invalidate the shadow map.
   light.position.set(rig[2],rig[3],1).setLength(r*3).add(center)

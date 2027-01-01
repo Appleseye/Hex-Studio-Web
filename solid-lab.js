@@ -2,7 +2,6 @@ import {solidMatches,diamondAngles,kiteAngle} from './solid-matches.js'
 import {pieceThumbnail,galleryAngle,newSolid,solidDimensions,solidMeasure,solidLimits} from './solid-project.js'
 import {createPiecePreview} from './solid-piece.js'
 import {minimumAltitude} from './solid-ring.js'
-import {growthCap} from './solid-growth.js'
 import {numberField,buttons,pressed} from './solid-fields.js'
 const $=id=>document.getElementById('polyLab'+id)
 const node=(tag,text)=>{
@@ -27,22 +26,14 @@ function svg(name,props,label){
 }
 
 export function pieceLab({inches,choose}){
- let prior,shape='diamond',angle=presets.diamond,ratio=1,sides=5,edge,rise,style='flat'
+ let prior,shape='diamond',angle=presets.diamond,ratio=1,sides=5,edge
  let apex=.34,altitude=presets.free,thickness
  const minHeight=()=>Math.ceil(minimumAltitude(apex)*100)/100
- let drag,frame,landmark,latest,preview,first,foot=.93,tip=.045,steps=1,twist=0
+ let drag,frame,landmark,latest,preview,first
  const cache=new WeakMap()
  const angles=new Map()
  const problem=msg=>{$('Status').textContent=msg}
  const shapes=buttons('[data-profile-face]',btn=>setShape(btn.dataset.profileFace))
- const styles=buttons('[data-lab-style]',btn=>{
-  style=btn.dataset.labStyle
-  tip=style==='spire'?.045:.32
-  steps=style==='step'?4:1
-  twist=style==='twist'?37:0
-  if(!rise)rise=edge*.5
-  render()
- })
  const field=(key,fn)=>numberField('lab'+key,inches,(v,source)=>{
   if(v==null)return
   // A pointer sweep should find narrow exact matches. Typing and
@@ -55,11 +46,9 @@ export function pieceLab({inches,choose}){
  const snap=(v,tolerance)=>options[shape].find(([,a])=>Math.abs(v-a)<tolerance)?.[1]??v
  const setEdge=field('Edge',n=>edge=n),setAngle=field('Angle',n=>angle=n),setRatio=field('Ratio',n=>ratio=n)
  const setThickness=field('Thickness',n=>thickness=n)
- const setSides=field('Sides',n=>sides=n),setRise=field('Rise',n=>rise=n)
+ const setSides=field('Sides',n=>sides=n)
  const setApex=field('Apex',n=>{apex=n;altitude=Math.max(minHeight(),altitude)})
  const setAltitude=field('Altitude',n=>altitude=n)
- const setFoot=field('Foot',n=>foot=n),setTip=field('Tip',n=>tip=n)
- const setSteps=field('Steps',n=>steps=n),setTwist=field('Twist',n=>twist=n)
  const snaps=$('Snaps'),drawing=$('Drawing')
  function adjust(v){
   if(shape==='free'){altitude=v;apex=v===Math.sqrt(3)/2?.5:.34}
@@ -75,7 +64,7 @@ export function pieceLab({inches,choose}){
   snaps.replaceChildren()
   for(const [name,v] of options[key]){
    const b=node('button',name)
-   b.dataset.snap=v
+   b.dataset.landmark=v
    b.onclick=()=>{adjust(v);render()}
    snaps.append(b)
   }
@@ -84,16 +73,7 @@ export function pieceLab({inches,choose}){
  function docFrom(match){
   const d={...newSolid(match.settings.kind,prior,inches()),...match.settings,name:match.name}
   d.palette='walnut'
-  d.crownColor='#e3b377'
   const groups=match.groups??[match.group]
-  if(style!=='flat'){
-   Object.assign(d,{rise,tip,steps,twist,foot})
-   // Mixed solids have additional closure faces. Decorate only the
-   // faces that match the input, even if their bevel patterns differ.
-   if(match.count!==match.total)for(const f of match.model.faces){
-    if(!groups.includes(f.group))d.heights[f.id]=0
-   }
-  }
   if(match.count!==match.total)for(const f of match.model.faces){
    if(groups.includes(f.group))d.colors[f.id]='#edc083'
   }
@@ -103,32 +83,28 @@ export function pieceLab({inches,choose}){
   if(!item)return
   preview??=createPiecePreview($('Unit'))
   const {id,model,d}=item
-  const cap=model.caps?.[id-1]
   preview.update(model,d,id)
-  $('Turn').textContent=item.delta?'Adjusted outline':cap&&Math.abs(cap.effectiveTwist-twist)>.01?'Twist fits at '+round(cap.effectiveTwist)+'°':'Drag to turn'
+  $('Turn').textContent=item.delta?'Adjusted outline':'Drag to turn'
  }
  // Only one cached thumbnail per immutable shell. Fixed alternatives
  // need no new geometry while the input angle changes.
  function sample(m,d){
   const slot=d.kind+'/'+(d.sides??'')
   const angle=angles.get(slot)??galleryAngle
-  const key=[d.rise,d.foot,d.tip,d.steps,d.twist,m.groups.join('.'),angle.yaw,angle.pitch].join('/')
+  const key=[m.groups.join('.'),angle.yaw,angle.pitch].join('/')
   let item=cache.get(m.model)
   if(!item||item.key!==key){
    const face=m.model.faces.find(f=>f.group===m.group)
-   const model={...m.model,caps:[]}
-   if(style!=='flat')model.caps[face.id-1]=growthCap(face,{height:rise,scale:foot,tip,steps,twist})
    const thumb=pieceThumbnail(m.model,d,angle)
-   if(thumb.dimensions)model.dimensions=thumb.dimensions
-   item={key,model,thumb,id:face.id}
+   item={key,model:m.model,thumb,id:face.id}
    cache.set(m.model,item)
   }
-  return {...item,d,slot,core:m.model,delta:m.delta}
+  return {...item,d,slot,delta:m.delta}
  }
- function turnResult(button,{thumb,slot,d,core}){
+ function turnResult(button,{thumb,slot,d,model}){
   let start,moved=false,frame=0
   function set(yaw,pitch){
-   cache.delete(core)
+   cache.delete(model)
    angles.set(slot,{yaw,pitch:clamp(pitch,-Math.PI/2,Math.PI/2)})
    if(!frame)frame=requestAnimationFrame(()=>{
     frame=0
@@ -182,7 +158,7 @@ export function pieceLab({inches,choose}){
    if(m.delta&&shape==='kite')button.append(node('em',m.sides+' per tip · '+(m.sameAngle?'Same angle':round(m.angle)+'°')))
    else if(m.delta)button.append(node('em',m.angle!=null?'Angle → '+round(m.angle)+'°':'Ratio → '+round(m.ratio)+'×'))
    else if(m.count===m.total)button.append(node('small',patterns===1?'Same bevel pattern':m.settings.kind==='triangle-ring'?'Half use the mirror outline':patterns+' bevel patterns'))
-   if(style==='flat'&&model.faces.some(f=>f.cornerCuts?.length))button.append(node('small','Print only · corner cuts'))
+   if(model.faces.some(f=>f.cornerCuts?.length))button.append(node('small','Print only · corner cuts'))
    button.title='Open '+m.name+' · '+solidDimensions(model,inches())+' · Arrow keys turn, Home resets'
    button.onpointerenter=button.onfocus=()=>inspect(item)
    button.onpointerleave=button.onblur=()=>inspect(first)
@@ -228,9 +204,9 @@ export function pieceLab({inches,choose}){
   drawing.classList.toggle('drag',!!landmark)
  }
  function render(){
-  shapes(b=>b.dataset.profileFace===shape);styles(b=>b.dataset.labStyle===style)
+  shapes(b=>b.dataset.profileFace===shape)
   const key=attr[shape],v={angle,ratio,sides,altitude}[key]
-  for(const btn of snaps.children)pressed(btn,Math.abs(v-Number(btn.dataset.snap))<1e-8&&(shape!=='free'||apex===(v===Math.sqrt(3)/2?.5:.34)))
+  for(const btn of snaps.children)pressed(btn,Math.abs(v-Number(btn.dataset.landmark))<1e-8&&(shape!=='free'||apex===(v===Math.sqrt(3)/2?.5:.34)))
   setEdge(edge,[10,500],'mm',.5,16)
   setThickness(thickness,solidLimits.thickness,'mm',.1,64)
   setAngle(key==='angle'?angle:null,[shape==='triangle'?15:30,90],'°',.1)
@@ -238,12 +214,6 @@ export function pieceLab({inches,choose}){
   setSides(key==='sides'||shape==='kite'?sides:null,[3,12],'',1)
   setApex(shape==='free'?apex:null,solidLimits.apex,'%',.01)
   setAltitude(shape==='free'?altitude:null,[minHeight(),2.25],'×',.01)
-  setRise(style==='flat'?null:rise,[.4,400],'mm',.5,16)
-  $('Fine').hidden=style==='flat'
-  setFoot(foot,solidLimits.foot,'%',.01)
-  setTip(tip,solidLimits.tip,'%',.01)
-  setSteps(steps,solidLimits.steps,'',1)
-  setTwist(twist,solidLimits.twist,'°',.5)
   document.getElementById('poly-labEdge-title').textContent=shape==='triangle'||shape==='free'?'Base length':shape==='kite'?'Pole edge':'Edge length'
   document.getElementById('poly-labSides-title').textContent=shape==='kite'?'Faces per tip':'Sides'
   first=null
@@ -255,7 +225,6 @@ export function pieceLab({inches,choose}){
   catch(e){$('Inspect').hidden=true;problem(e.message);return}
   draw(r.outline)
   $('Gesture').textContent=shape==='regular'?'Equal sides':shape==='kite'?'Drag sideways':shape==='free'?'Stay above the arc':'Drag the dot'
-  $('Note').textContent='Closed seams'+(style==='flat'?'':' · Crowns print separately')
   const total=r.exact.length+r.mixed.length+r.near.length
   $('TurnHint').hidden=!total
   problem(!total?'No matches at this size. Try a different edge length or thinner stock.':
@@ -312,7 +281,6 @@ export function pieceLab({inches,choose}){
   thickness=d.thickness
   if(edge==null){
    edge=inches()?63.5:60
-   rise=edge*.55
    setShape('diamond')
   }else render()
   $('').showModal()

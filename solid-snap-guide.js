@@ -4,13 +4,13 @@ import {faceID} from './solid-project.js'
 export function snapGuide({d,group,fit,ids,dims,press,clearance}){
  const joint=group==='joint',pilot=group==='pilot',count=ids.length,id='ABC'[fit]
  return [
- 'HEX STUDIO    /    QUILLS    /    SNAP-FIT PROTOTYPE',
- joint?'01    One joint':pilot?'02    Five-seat closure test':'03    Full frame',
+ 'HEX STUDIO    /    QUILLS    /    SNAP FIT',
+ joint?'One joint    /    Test the clip and socket':pilot?'Five seats    /    Check the final opening':'Full frame    /    30 identical quills',
  '',
- 'Bench prototype. Fit, holding force and life have not been measured on a physical print.',
+ 'Fit, holding force and service life have not been measured on a physical print.',
+ joint?'Print this joint before committing to a frame.':'Each quill prints in one piece with its base and socket.',
  'All STLs use millimeters. Slice at 100% in the supplied orientation.',
  'Each file is one part. Arrange copies on the bed in your slicer.',
- 'Each quill prints in one piece with its base and socket. Keep this kit separate from the glue-up.',
  'Seat or frame envelope    '+dims.map(x=>x.toFixed(1)).join(' × ')+' mm before supports',
  'Shell diameter    '+d.size.toFixed(1)+' mm    /    Miter clearance    '+d.gap.toFixed(2)+' mm',
  'Quill rise    '+d.rise+' mm    /    Tip width    '+Math.round(100*d.tip)+'% of base width',
@@ -76,10 +76,11 @@ export function snapGuide({d,group,fit,ids,dims,press,clearance}){
  'The base should sit flat on both lands. Check for a gap, rocking, cracks, whitening or',
  'a loose spring. Stop for any of these or if a hook remains bent. A click alone proves little.',
  'Use the lightest clip that holds on a gentle pull without damaging either part.',
- 'Do not hang the model by a quill. This prototype is for bench evaluation.',
+ 'Keep the model on the bench for testing. Do not hang it by a quill.',
  '',
- 'To edit, open 05 - Edit in Studio/design.hex.json in Hex Studio and use Shape.',
- 'From the main editor choose Build, then Snap-fit prototype. The glue-up kit is separate.'
+ 'EDIT OR PRINT ANOTHER KIT',
+ 'Open 05 - Edit in Studio/design.hex.json in Hex Studio. Adjust the quill in Shape.',
+ 'Choose Export to real life to download the joint test, five-seat test or full frame.'
  ].join('\r\n')+'\r\n'
 }
 

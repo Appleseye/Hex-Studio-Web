@@ -12,7 +12,7 @@ V7 focuses on faster photo editing, smoother navigation and more reliable worksh
 
 ## Design a polyhedron
 
-**[Start with one piece](https://appleseye.github.io/Hex-Studio-Web/?polyhedra=piece)** to see which closed shells you can make from a single outline. Or open **[Quills](https://appleseye.github.io/Hex-Studio-Web/?polyhedra=quills)**, select a face and drag the gold handle to change its height. [Follow the polyhedra guide](docs/polyhedra.md) to compare bevels, try the assembly order and prepare a print or wood panel kit.
+Open **[Quills](https://appleseye.github.io/Hex-Studio-Web/?polyhedra=quills)** to shape one pointed piece and watch all 30 copies change together. Use **Assemble** to see how the last piece fits on the hidden frame. For flat panels, **[start with an outline](https://appleseye.github.io/Hex-Studio-Web/?polyhedra=piece)** and see which shells it can make. [Follow the polyhedra guide](docs/polyhedra.md) to test a clip, compare bevels or prepare a kit.
 
 ## Follow a build in 3D
 

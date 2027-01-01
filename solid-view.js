@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {studioOrbit} from './orbit.js'
+import {studioOrbit,viewDirection} from './orbit.js'
+import {createStudioGrid} from './studio-grid.js'
 import {finishUniforms,timber} from './timber.js'
 import {solidColor} from './solid-colors.js'
 import {supportMesh} from './solid-support.js'
@@ -228,7 +229,7 @@ function drawFlat(ctx,parts,project,eye,brightness,bench){
  ctx.globalAlpha=1
 }
 
-function badge(ctx,{x,y},face,hot){
+export function badge(ctx,{x,y},face,hot){
  const w=hot?40:36,h=hot?23:20
  ctx.beginPath()
  ctx.roundRect(Math.round(x)-w/2,Math.round(y)-h/2,w,h,h/2)
@@ -286,7 +287,7 @@ export function drawAxes(ctx,camera,width,height,top=58){
  ctx.restore()
 }
 
-export function createSolidView(host,onSelect){
+export function createSolidView(host,onSelect,onOrbit){
  const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl2',{antialias:true,alpha:true})
  const renderer=gl?new T.WebGLRenderer({canvas,context:gl,antialias:true,alpha:true}):null
  const overlay=gl?document.createElement('canvas'):canvas
@@ -299,6 +300,7 @@ export function createSolidView(host,onSelect){
  if(gl)host.append(overlay)
  canvas.setAttribute('aria-label','3D model with X, Y and Z axes. Drag to orbit, scroll to zoom or select a face to inspect it.')
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,8000)
+ const grid=createStudioGrid(host,scene,queue)
  camera.up.set(0,0,1)
  camera.position.copy(home).multiplyScalar(4000)
  const orbit=studioOrbit(camera,canvas)
@@ -485,6 +487,7 @@ export function createSolidView(host,onSelect){
   ctx.clearRect(0,0,width,height)
   if(renderer)renderer.render(scene,camera)
   else drawFlat(ctx,support?[...visible,support]:visible,project,camera,light,bench)
+  grid.draw(camera,width,height,renderer?null:ctx)
   if(next)insertion(next)
   displayPull()
   if(labels||selected||next)annotate(visible)
@@ -536,7 +539,11 @@ export function createSolidView(host,onSelect){
   camera.zoom=zoom
   orbit.update();frame();queue()
  }
- function fit(){tween=null;direct(camera.position.clone().sub(orbit.target).normalize(),new T.Vector3(),fitZoom)}
+ function fit(name){
+  tween=null
+  const dir=name?viewDirection(name):camera.position.clone().sub(orbit.target).normalize()
+  direct(dir,new T.Vector3(),fitZoom)
+ }
  function reset(){
   tween=null
   const direction=model?.kind==='tetrahedron'?new T.Vector3(.76,-.48,.47).normalize():home
@@ -613,6 +620,7 @@ export function createSolidView(host,onSelect){
    if(!changeShape&&scale!==1)direct(camera.position.clone().sub(orbit.target).normalize(),orbit.target.clone().multiplyScalar(scale),camera.zoom)
   }
   model=m
+  grid.bounds(new T.Box3().setFromPoints(m.vertices.map(vec)))
   base=Math.min(...m.vertices.map(v=>v[2]))
   parts.length=m.faces.length
   for(let i=0;i<m.faces.length;i++){
@@ -651,6 +659,7 @@ export function createSolidView(host,onSelect){
   support.body.position.copy(support.normal).multiplyScalar((1-smoothstep(motion.slide,0,1))*Math.min(32,model.size*.24))
  }
  function update(m,options={}){
+  grid.configure(options.grid)
   const {palette='studio',colors={},light:amount=.6,crownColor='#ce8853'}=options
   const changeShape=model?.kind!==m.kind
   if(m!==model)refreshModel(m,changeShape)
@@ -719,13 +728,14 @@ export function createSolidView(host,onSelect){
  },{signal})
  canvas.addEventListener('pointerleave',()=>point(null),{signal})
  orbit.addEventListener('pick',e=>onSelect?.(pick(e.pointer)))
- orbit.addEventListener('change',queue)
- orbit.addEventListener('start',()=>{tween=null;point(null)})
+ orbit.addEventListener('change',()=>{grid.motion();queue()})
+ orbit.addEventListener('start',()=>{tween=null;point(null);onOrbit?.()})
  function dispose(){
   if(disposed)return
   disposed=true
   cancelAnimationFrame(request)
   observer.disconnect();ab.abort();orbit.dispose()
+  grid.dispose()
   clear()
   bench.geometry.dispose();bench.material.dispose()
   renderer?.dispose();renderer?.forceContextLoss()
