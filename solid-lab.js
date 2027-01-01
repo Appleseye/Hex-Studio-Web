@@ -198,7 +198,9 @@ export function pieceLab({inches,choose}){
   // Keep the base anchored while moving a tip. Recentering and fitting
   // the entire bounding box on every move made the dot stand still.
   const fixed=shape!=='regular'&&shape!=='kite'
-  const scale=fixed?Math.min((shape==='diamond'?128:102)/edge,139/(y1-y)):Math.min(215/(x1-x),130/(y1-y))
+  // Reserve the full height range for the free triangle. The dot stays
+  // under the pointer and the base doesn't shrink as more rings fit.
+  const scale=shape==='free'?139/(2.25*edge):fixed?Math.min((shape==='diamond'?128:102)/edge,139/(y1-y)):Math.min(215/(x1-x),130/(y1-y))
   const xy=fixed?([a,b])=>[(shape==='diamond'?38:150-(x+x1)*scale/2)+a*scale,156-b*scale]:
    ([a,b])=>[150+(a-(x+x1)/2)*scale,87-(b-(y+y1)/2)*scale]
   const points=outline.map(xy)
@@ -271,6 +273,7 @@ export function pieceLab({inches,choose}){
  }
  drawing.onpointerdown=e=>{
   if(!landmark||!e.isPrimary||e.button!==0)return
+  e.preventDefault()
   const rect=drawing.querySelector('svg').getBoundingClientRect()
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,scale:Math.min(rect.width/300,rect.height/194)*landmark.scale,angle,ratio,apex,altitude}
   drawing.setPointerCapture(e.pointerId)

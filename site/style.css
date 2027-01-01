@@ -1457,7 +1457,7 @@ header button.localReview{display:block;border-radius:0;text-align:left;padding-
 #polyLabFine{margin:6px 0 12px;border-top:1px solid #73534c;padding-top:8px}
 #polyLabFine summary{font-size:13px;color:#ffcfaa;cursor:pointer}
 #polyLabFine[open] summary{margin-bottom:9px}
-#polyLabDrawing.drag{cursor:grab}
+#polyLabDrawing.drag{cursor:grab;user-select:none;-webkit-user-select:none}
 #polyLabDrawing.drag:active{cursor:grabbing}
 #polyLabDrawing svg{display:block;width:100%;height:100%}
 #polyLabEditor .num{background:#241b1d;border-color:#64483f;color:#fff1de}

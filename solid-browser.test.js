@@ -25,6 +25,19 @@ export async function checkSolidEditor(page,{tap,download,shot,prefix}){
  const golden='rhombic-triacontahedron',kind='rhombic-dodecahedron'
  await tap(page.locator('[data-profile-face=free]'))
  assert.ok(await match('exact','disphenoid').isVisible())
+ // Keep the tip under the pointer even when the ring options change.
+ const dot=page.locator('#polyLabDrawing circle').first()
+ await dot.scrollIntoViewIfNeeded()
+ const a=await dot.boundingBox()
+ const x=a.x+a.width/2,y=a.y+a.height/2
+ await page.mouse.move(x,y)
+ await page.mouse.down()
+ await page.mouse.move(x+2,y-13,{steps:4})
+ await page.mouse.up()
+ await page.evaluate(()=>new Promise(r=>requestAnimationFrame(r)))
+ const b=await dot.boundingBox()
+ assert.ok(Math.abs(b.y-a.y+13)<1&&Math.abs(b.x-a.x-2)<1)
+ assert.equal(await page.evaluate(()=>window.getSelection().toString()),'')
  await set('poly-labAltitude','2.18')
  assert.equal(await match('mirrors','triangle-ring').count(),5)
  await tap(page.locator('[data-profile-face=diamond]'))
