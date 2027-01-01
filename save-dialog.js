@@ -2,6 +2,9 @@ import {restoreDesign,resolve} from './model.js'
 import {historyThumbnail,useTopView,topPreview,topThumbnail} from './history-thumbnail.js'
 import {snapshot,versionArchive} from './versions.js'
 import {designLimitMiB} from './settings.js'
+import {solidCounts} from './solid-geometry.js'
+import {buildSolid} from './solid-form.js'
+import {isSolid,restoreSolid,solidThumbnail,solidDimensions,solidPreset} from './solid-project.js'
 
 const stamp=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})
 function node(tag,cls,text){
@@ -11,6 +14,7 @@ function node(tag,cls,text){
  return e
 }
 function summary(doc,surface){
+ if(isSolid(doc))return [solidPreset(doc.kind).name,solidCounts(doc.kind,doc.sides).faces+' faces',doc.method==='print'?'3D print':'Wood panels'].join(' · ')
  const {tiles,wood,palette,pattern,method}=doc
  const kind=method==='panel'?'Panels':method==='cnc'?'Solid stock':'3D print'
  const grid=doc.relief?'Adaptive Voronoi':doc.layout==='voronoi'?'Voronoi':''
@@ -18,7 +22,7 @@ function summary(doc,surface){
 }
 const label=entry=>entry.version?'Version '+entry.version:'Recovery draft'
 
-export function saveDialog({draft,dimensions,persist,readDesign,download,restore,getData}){
+export function saveDialog({draft,replacedDraft,dimensions,persist,readDesign,download,restore,getData,inches=()=>true}){
  const $=id=>document.getElementById(id)
  const modal=$('saveDialog'),status=$('saveStatus'),list=$('saveList')
  const projects=$('saveProject'),save=$('saveVersion'),archive=versionArchive()
@@ -55,13 +59,20 @@ export function saveDialog({draft,dimensions,persist,readDesign,download,restore
   }
   projects.value=selected
  }
+ async function recover(doc){
+  // A file opened from one workspace can replace the OTHER draft.
+  // Never store the foreground design in place of the one at risk.
+  const state=current&&isSolid(current.design)===isSolid(doc)?current:
+   (replacedDraft?replacedDraft(doc):draft())
+  if(state)await archive.save(state===current?state:snapshot(state),true)
+ }
  async function openDesign(doc,entry){
   const mine=++token
   let recovered=true
   busy(true)
   try{
    // Replacing the draft with a file deserves the same recovery as a saved version.
-   await archive.save(current,true)
+   await recover(doc)
   }catch{
    if(entry){
     if(token===mine)problem('Couldn’t keep the current draft. Your design is still open. Download a copy for safekeeping.')
@@ -86,14 +97,16 @@ export function saveDialog({draft,dimensions,persist,readDesign,download,restore
    const p=entry.preview
    const preview=p?.pixels instanceof Uint8ClampedArray&&p.w>0&&p.h>0&&p.pixels.length===4*p.w*p.h&&
     [p.bounds?.width,p.bounds?.height,p.bounds?.peak].every(Number.isFinite)?p:null
-   doc=preview?entry.design:restoreDesign(entry.design)
-   const data=preview?null:resolve(doc)
+   const solid=isSolid(entry.design)
+   doc=solid?restoreSolid(entry.design):preview?entry.design:restoreDesign(entry.design)
+   const data=solid?buildSolid(doc):preview?null:resolve(doc)
    // A device can run out of canvas contexts while browsing a long
    // history. The optional illustration must not prevent a restore.
-   try{thumb.append(preview?topThumbnail(preview):historyThumbnail(doc,data))}catch{}
+   try{thumb.append(solid?solidThumbnail(data,doc):preview?topThumbnail(preview):historyThumbnail(doc,data))}catch{}
    if(entry.design.name!==current.design.name)title.append(node('span','versionName',entry.design.name))
    info.append(title,date,node('div','versionDetail',summary(doc,entry.surface)))
-   if(doc.tiles.length)info.append(node('div','versionSize',dimensions(preview?.bounds??data.parts)))
+   if(solid)info.append(node('div','versionSize',solidDimensions(data,inches())))
+   else if(doc.tiles.length)info.append(node('div','versionSize',dimensions(preview?.bounds??data.parts)))
   }catch{
    info.append(title,date,node('div','versionDetail','This version cannot be opened.'))
    doc=null
@@ -107,7 +120,7 @@ export function saveDialog({draft,dimensions,persist,readDesign,download,restore
    open.type='button'
    open.setAttribute('aria-label','Open '+label(entry)+' · '+doc.name)
    open.onclick=()=>{
-    try{openDesign(restoreDesign(entry.design),entry)}
+    try{openDesign(isSolid(entry.design)?restoreSolid(entry.design):restoreDesign(entry.design),entry)}
     catch{problem('This saved version cannot be opened.')}
    }
    item.append(open)
@@ -197,7 +210,11 @@ export function saveDialog({draft,dimensions,persist,readDesign,download,restore
   }
   if(mine!==token)return
   if(inDialog)await openDesign(doc)
-  else restore(doc,undefined,true)
+  else{
+   let recovered=true
+   try{await recover(doc)}catch{recovered=false}
+   if(mine===token)restore(doc,undefined,recovered)
+  }
  }
  $('saveDownload').onclick=()=>{download();modal.close()}
  $('saveClose').onclick=()=>modal.close()
@@ -240,11 +257,19 @@ export function saveDialog({draft,dimensions,persist,readDesign,download,restore
    return
   }
   try{
-   const data=getData?.()??resolve(doc)
-   if(useTopView(doc))current.preview=topPreview(data.parts)
-   if(!opening){
-    if(data.parts.length)$('draftSize').textContent=dimensions(data.parts)
-    $('draftThumb').append(current.preview?topThumbnail(current.preview):historyThumbnail(doc,data))
+   if(isSolid(doc)){
+    if(!opening){
+     const model=buildSolid(doc)
+     $('draftSize').textContent=solidDimensions(model,inches())
+     $('draftThumb').append(solidThumbnail(model,doc))
+    }
+   }else{
+    const data=getData?.()??resolve(doc)
+    if(useTopView(doc))current.preview=topPreview(data.parts)
+    if(!opening){
+     if(data.parts.length)$('draftSize').textContent=dimensions(data.parts)
+     $('draftThumb').append(current.preview?topThumbnail(current.preview):historyThumbnail(doc,data))
+    }
    }
   }catch{} // Keep saving and browsing available even without a preview.
   load()

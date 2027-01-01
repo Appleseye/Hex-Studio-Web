@@ -10,6 +10,7 @@ import {imageDesign,extent} from './image-design.js'
 import {unpaintedStudies} from './legacy-studies.fixture.js'
 import {maxDetail} from './free-field.js'
 import {validate} from './model.js'
+import {checkSolidEditor} from './solid-browser.test.js'
 
 const types={'.html':'text/html','.js':'text/javascript','.wasm':'application/wasm','.onnx':'application/octet-stream','.css':'text/css','.woff2':'font/woff2','.jpg':'image/jpeg','.svg':'image/svg+xml'}
 let modelLoads=0,jigLoads=0
@@ -1243,6 +1244,7 @@ try{
     await tap(el('imageCancel'))
    }
   }
+  await checkSolidEditor(page,{tap,download,shot,prefix})
   await context.close()
   console.log(prefix+' browser checks passed')
  }

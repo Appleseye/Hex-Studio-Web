@@ -7,7 +7,7 @@ export {margin}
 export const gap=4
 const pad=gap/2
 const round=n=>Math.round(n*1e6)/1e6
-function pose(points,angle,W=Infinity,H=Infinity){
+function pose(points,angle,W=Infinity,H=Infinity,convex=false){
  const c=Math.cos(angle),s=Math.sin(angle)
  // Reject out-of-bounds rotations before allocating any strip data.
  let left=Infinity,bottom=Infinity,right=-Infinity,top=-Infinity
@@ -21,6 +21,7 @@ function pose(points,angle,W=Infinity,H=Infinity){
  const offsetX=pad-left,offsetY=pad-bottom
  const shape=points.map(([x,y])=>[x*c-y*s+offsetX,x*s+y*c+offsetY])
  const rows=Math.min(Math.ceil(H),Math.ceil(round(height+gap)))
+ if(convex)return {c,s,width,height,offsetX,offsetY,rows,shape,limits:new Map()}
  const loX=new Float64Array(rows).fill(Infinity),hiX=new Float64Array(rows).fill(-Infinity)
  // Only visit strips intersecting this edge, including both ends.
  for(let i=0;i<shape.length;i++){
@@ -51,7 +52,7 @@ function* contactAngles(points,W,H){
   }
  }
 }
-function poses(points,W,H){
+function poses(points,W,H,convex){
  // No rotation can fit an outline longer than the bed diagonal.
  const diagonal=Math.hypot(W-gap,H-gap)+1e-6
  for(const axis of [0,1]){
@@ -71,9 +72,9 @@ function poses(points,W,H){
  for(const a of angles()){
   if(options.length&&a!==edge)break
   for(let i=0;i<4;i++){
-   const p=pose(points,a+i*Math.PI/2,W,H)
+   const p=pose(points,a+i*Math.PI/2,W,H,convex)
    if(!p)continue
-   const signature=[p.width,p.height,...[0,.5,.999].flatMap(f=>{
+   const signature=convex?p.shape.map(v=>v.map(round).join()).sort().join(';'):[p.width,p.height,...[0,.5,.999].flatMap(f=>{
     const j=Math.floor(f*p.rows)
     return [p.loX[j],p.hiX[j]]
    })].map(round).join()
@@ -124,6 +125,69 @@ function commit(bin,item,x,y,p){
  bin.height=Math.max(bin.height,item.h)
  return true
 }
+// Solid kit panels and crowns each fit inside a convex footprint. For a
+// fixed Y offset the positions that collide with one neighbor form a single
+// interval. Project on edge normals instead of checking every strip of
+// both polygons at each candidate Y. Cache the projection for repeat parts.
+// X and Y are separating axes of the 4 mm square clearance. Other axes
+// are edge normals, scaled so the projected coordinate is x + slope*y.
+function convexLimits(moving,fixed){
+ if(moving.limits.has(fixed))return moving.limits.get(fixed)
+ const slopes=new Set([0])
+ for(const {shape} of [moving,fixed])for(let i=0;i<shape.length;i++){
+  const [x,y]=shape[i],[u,v]=shape[(i+1)%shape.length]
+  if(Math.abs(v-y)>1e-8)slopes.add((x-u)/(v-y))
+ }
+ const limits=[]
+ for(const slope of slopes){
+  const a=moving.shape.map(([x,y])=>x+slope*y)
+  const b=fixed.shape.map(([x,y])=>x+slope*y)
+  const clearance=gap*(1+Math.abs(slope))
+  limits.push({slope,lo:Math.min(...b)-Math.max(...a)-clearance,hi:Math.max(...b)-Math.min(...a)+clearance})
+ }
+ moving.limits.set(fixed,limits)
+ return limits
+}
+function placeConvex(bin,item,W,H,grid){
+ // Each shell repeats a handful of panel silhouettes. If none of their
+ // rotations fitted here earlier, adding more pieces cannot change that.
+ if(bin.full?.has(item.options))return false
+ let best
+ const placed=bin.placed??=[]
+ for(const p of item.options){
+  const maxX=W-p.width-gap
+  const collisions=placed.map(({x,y,p:fixed})=>({
+   x,y,bottom:y-p.height-gap,top:y+fixed.height+gap,limits:convexLimits(p,fixed)
+  }))
+  const stride=grid?p.rows:1
+  rows:for(let y=0;y+p.height+gap<=H+1e-6&&(!best||y+p.height<=best.top+1e-6);y+=stride){
+   let x=0
+   retry:while(x<=maxX+1e-6){
+    for(const other of collisions){
+     if(y<=other.bottom+1e-6||y>=other.top-1e-6)continue
+     const dy=y-other.y
+     let lo=-Infinity,hi=Infinity
+     for(const axis of other.limits){
+      const offset=other.x-axis.slope*dy
+      lo=Math.max(lo,axis.lo+offset)
+      hi=Math.min(hi,axis.hi+offset)
+      if(x<=lo+1e-6||x>=hi-1e-6)break
+     }
+     if(x>lo+1e-6&&x<hi-1e-6){x=hi;continue retry}
+    }
+    if(!best||y+p.height<best.top-1e-6||x<best.x)best={x,y,p,top:y+p.height}
+    break rows
+   }
+  }
+ }
+ if(!best){
+  bin.full??=new Set()
+  bin.full.add(item.options)
+  return false
+ }
+ placed.push(best)
+ return commit(bin,item,best.x,best.y,best.p)
+}
 // A photo can have thousands of distinct outlines. Keep only the rightmost
 // occupied X on each strip. For a given Y, the largest difference between
 // this frontier and the new left edge is the first safe X. This still nests
@@ -161,31 +225,41 @@ function placeDense(bin,item,W,H){
  return commit(bin,item,x,y,p)
 }
 export function platePlan(d,{parts,edges,joint}){
+ return packOutlines(d,parts.map(t=>({id:t.i+1,h:t.h,points:plateOutline(t)})),
+  parts[0]?.tabs||!edges.length?null:{count:edges.length,scale:(parts[0]?.resolvedKey||16)/16,h:joint?.depth??keyDepth(parts[0])})
+}
+// Bed-side silhouettes for the solid studio. Its panels and removable
+// crowns have convex envelopes and no loose key parts.
+export function packConvexOutlines(d,parts){
+ return packOutlines(d,parts,null,true)
+}
+function packOutlines(d,parts,loose=null,convex=false){
  // Only the strip index is integral. The last strip can be partly usable
  // when the printer dimensions have been entered in inches.
  const bed=printBed(d)
  if(!(bed.x>0&&bed.y>0))throw Error('Reduce the edge margin or choose a larger print area.')
  const W=bed.x+gap,H=bed.y+gap
- const dense=parts.length>64
- const cache=new Map(),tiles=parts.map(t=>{
-  const points=plateOutline(t)
-  const tag=JSON.stringify(points)
-  if(!cache.has(tag))cache.set(tag,poses(points,W,H))
+ const dense=!convex&&parts.length>64
+ const cache=new Map(),tiles=parts.map(({points,id,h})=>{
+  // Copies of one face can differ at floating-point noise level after
+  // reprojection. Share pose and pair computations within 1e-9 mm.
+  const tag=convex?points.flat().map(v=>Math.round(v*1e9)).join():JSON.stringify(points)
+  if(!cache.has(tag))cache.set(tag,poses(points,W,H,convex))
   const area=Math.abs(points.reduce((sum,[x,y],i)=>{const [u,v]=points[(i+1)%points.length];return sum+x*v-y*u},0))/2
-  return {id:t.i+1,h:t.h,area,options:cache.get(tag)}
+  return {id,h,area,options:cache.get(tag)}
  })
  const large=tiles.filter(t=>!t.options.length||t.h>bed.z).map(({id,h})=>({id,h}))
  if(large.length)return {bins:[],large}
  // Conservative key envelope is slightly larger than the snug profile.
- const k=(parts[0]?.resolvedKey||16)/16,xKey=8*k+.1,yKey=4.1*k+.1
+ const k=loose?.scale??1,xKey=8*k+.1,yKey=4.1*k+.1
  const outline=[[-xKey,-yKey],[xKey,-yKey],[xKey,yKey],[-xKey,yKey]]
- const key={id:0,h:joint?.depth??keyDepth(parts[0]),options:[0,Math.PI/2].map(a=>pose(outline,a,W,H)).filter(Boolean)}
- if(!parts[0]?.tabs&&edges.length&&(!key.options.length||key.h>bed.z))throw Error('The loose key exceeds the usable print area or build height.')
- const tryPlace=dense?placeDense:place
+ const key=loose&&{id:0,h:loose.h,options:[0,Math.PI/2].map(a=>pose(outline,a,W,H)).filter(Boolean)}
+ if(key&&(!key.options.length||key.h>bed.z))throw Error('The loose key exceeds the usable print area or build height.')
+ const tryPlace=convex?placeConvex:dense?placeDense:place
  const pack=(order,grid=false)=>{
   const bins=[]
   let keyStart=0
-  for(const item of parts[0]?.tabs?order:[...order,...Array(edges.length).fill(key)]){
+  for(const item of key?[...order,...Array(loose.count).fill(key)]:order){
    // Bound the active window for distinct tiles. Loose keys all share
    // one outline, so they can fill leftover space across every plate.
    let i=item.id?(dense?Math.max(0,bins.length-8):0):keyStart

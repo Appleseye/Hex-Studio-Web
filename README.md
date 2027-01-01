@@ -10,6 +10,10 @@ V7 focuses on faster photo editing, smoother navigation and more reliable worksh
 
 *Vortex in oak with a Honey stain. Each hex has a 2-inch side. The 36 tiles form a relief about 22 × 24¼ inches across.*
 
+## Design a polyhedron
+
+**[Start with one piece](https://appleseye.github.io/Hex-Studio-Web/?polyhedra=piece)** to see which closed shells you can make from a single outline. Or open **[Quills](https://appleseye.github.io/Hex-Studio-Web/?polyhedra=quills)**, select a face and drag the gold handle to change its height. [Follow the polyhedra guide](docs/polyhedra.md) to compare bevels, try the assembly order and prepare a print or wood panel kit.
+
 ## Follow a build in 3D
 
 **[Try Assembly V2 · Three walnut hexagons](https://appleseye.github.io/Hex-Studio-Web/?assembly=walnut)** opens a separate example and leaves your current design in place. Play through the build or drag the timeline. In **Dry fit**, release the corner shoes, then flip between the matching bevel marks and the seated cap. **Join** cuts through a joint so you can see how the key straddles both walls. **Assemble** follows the placement order in the guide.

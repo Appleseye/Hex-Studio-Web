@@ -1,5 +1,6 @@
 import {restoreDesign,validate} from './model.js'
 import {isCNC} from './cam.js'
+import {isSolid,restoreSolid} from './solid-project.js'
 
 import {designLimitMiB,layoutId,savedDesign,storagePrefix} from './settings.js'
 const storage=storagePrefix+'design:v6'
@@ -27,7 +28,8 @@ function exportStamp(value){
 }
 export async function readDesign(file){
  if(file.size>designLimitMiB*1024*1024)throw Error('File too large')
- return restoreDesign(JSON.parse(await file.text()))
+ const source=JSON.parse(await file.text())
+ return isSolid(source)?restoreSolid(source):restoreDesign(source)
 }
 export function designStorage(getStorage=()=>globalThis.localStorage){
  const drafts=new Map(),revisions=new Map()

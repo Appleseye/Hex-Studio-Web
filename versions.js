@@ -1,11 +1,13 @@
 import {validate} from './model.js'
 import {savedDesign,storagePrefix} from './settings.js'
+import {isSolid,restoreSolid} from './solid-project.js'
 
 export const newProject=()=>crypto.getRandomValues(new Uint32Array(4)).join('-')
 
 // Normalize old defaults, paused bevels and key order. Tile order matters for
 // numbering. Preview surface belongs to the local version, never the kit.
 export function snapshot({doc,project,surface}){
+ if(isSolid(doc))return {project,design:structuredClone(restoreSolid(doc)),surface}
  const clean=validate(doc)
  const design=JSON.parse(JSON.stringify(savedDesign(clean)))
  return {project,design,surface}
@@ -28,6 +30,7 @@ function sameJSON(a,b){
 }
 export function matchingVersion(entries,current){
  return entries.find(e=>{
+  if(isSolid(current.design))return isSolid(e.design)&&sameJSON(e.design,current.design)
   if(e.surface!==current.surface||!Array.isArray(e.design?.tiles))return false
   for(const name of ['name','layout','pattern','width','minimum','maximum','palette','method','curvature']){
    if(e.design[name]!==current.design[name])return false

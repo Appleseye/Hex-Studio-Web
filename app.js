@@ -1,4 +1,6 @@
 import {capPlayer} from './cap-player.js'
+import {solidStudio} from './solid-studio.js'
+import {isSolid} from './solid-project.js'
 import {workPlayer} from './work-player.js'
 import {supplyCAD} from './local-cad.js'
 import walnut from './site/Walnut-trio.hex.json' with {type:'json'}
@@ -38,7 +40,7 @@ import {navigationPreference} from './navigation.js'
 import {bodyGroups,panelFamilies} from './groups.js'
 import {uKey,fork,lid,capSize,blockDepth,stockVolume,openBack} from './fabrication.js'
 import {families,periodic} from './periodic.js'
-import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye,Brush} from 'lucide'
+import {createIcons,Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye,Brush,RotateCcw,Play,SkipBack,SkipForward} from 'lucide'
 import {restoreDesign,edgeFactor,testPair,heightLevels,minWidth,profile,xy,gradientPalette,resolve,key,patterns,palettes,clamp,ranges,limits} from './model.js'
 import {gridScale} from './ruler.js'
 import {createScene} from './scene.js'
@@ -90,7 +92,7 @@ portrait.addEventListener('change',layout)
 const store=designStorage()
 const brushReview=document.querySelector('.localReview')&&['#density','#scatter'].includes(location.hash)
 let d=store.load(defaults?restoreDesign(defaults.example):{...sample(brushReview?'adaptive':'mixed'),integrated:true,step:0,bed_x:256,bed_y:256,bed_z:256})
-let selected=new Set(),mode='3D',data,scene,timer,toastTimer,rev=0,frame
+let selected=new Set(),mode='3D',data,scene,timer,toastTimer,rev=0,frame,poly
 let project=store.context?.project??newProject()
 const localState=()=>({project,surface:finishes[finishSurface][0]})
 const draft=()=>({doc:d,...localState()})
@@ -152,8 +154,8 @@ function back(reverse=false){
  selectSurface(surface)
  refresh(refit||resize&&mode==='3D')
 }
-$('undo').onclick=()=>back()
-$('redo').onclick=()=>back(true)
+$('undo').onclick=()=>poly?.active?poly.back(false):back()
+$('redo').onclick=()=>poly?.active?poly.back(true):back(true)
 let first=false,extend=false
 const drawing=grid($('grid'),add=>{first=true;extend=add},(tool,cells)=>{
  if(tool==='Select'){
@@ -581,7 +583,7 @@ $('new').onclick=()=>{
 }
 function tab(id){
  if(id==='build')requestSectionPlan()
- for(const button of document.querySelectorAll('.tabs button')){
+ for(const button of settings.querySelectorAll('.tabs button')){
   const active=button.id===id
   button.classList.toggle('active',active)
   button.setAttribute('aria-pressed',String(active))
@@ -594,7 +596,7 @@ function tab(id){
   if(delta<0)settings.scrollTop+=delta
  }
 }
-for(const button of document.querySelectorAll('.tabs button'))button.onclick=()=>tab(button.id)
+for(const button of settings.querySelectorAll('.tabs button'))button.onclick=()=>tab(button.id)
 $('deselect').onclick=()=>select(null)
 $('resetTile').onclick=()=>{begin();remember();commitFootprint();chosen().forEach(t=>t.height=null);refresh()}
 $('restore').onclick=()=>{begin();remember();commitFootprint();d.tiles.forEach(t=>t.height=null);refresh()}
@@ -780,6 +782,7 @@ function printerChoices(){
  fields.bedMargin.set(margin)
 }
 printerPicker(profile=>{
+ if(poly?.active)return poly.printer(profile)
  if(!exportDialog.open)return
  begin();remember()
  d.printer=profile
@@ -887,7 +890,7 @@ const photo=imageImport(worker,()=>d,editImage,doc=>{
  }
 },()=>inch)
 $('importImage').onclick=()=>{cancelDepth();syncSource(imageOf(d));photo.open()}
-$('openImage').onclick=()=>{$('saveDialog').close();$('importImage').click()}
+$('openImage').onclick=()=>{$('saveDialog').close();poly?.leave();$('importImage').click()}
 $('invertHeights').onchange=()=>changeDesign('inverted',$('invertHeights').checked)
 field('mixField','depthMix','Depth share',1,'%')
 for(const k of gainKeys){
@@ -1371,8 +1374,9 @@ $('cutGap').onchange=e=>{
 }
 function units(on){
  inch=on
- fitNote()
  try{localStorage.setItem(storagePrefix+'units',inch?'in':'mm')}catch{}
+ if(poly?.active)return
+ fitNote()
  controls()
 }
 $('metric').onclick=()=>units(false)
@@ -1511,9 +1515,12 @@ function controls(){
   const active=$('layouts').querySelector('.active')
   $('activeLayout').replaceChildren(active.firstChild.cloneNode(true),active.querySelector('span').cloneNode(true))
  }
- $('undo').disabled=!history.canUndo;$('redo').disabled=!history.canRedo
- $('name').value=d.name;$('export').disabled=!d.tiles.length||!!pending
- $('exportBottom').disabled=$('export').disabled
+ if(!poly?.active){
+  $('undo').disabled=!history.canUndo;$('redo').disabled=!history.canRedo
+  $('export').disabled=!d.tiles.length||!!pending
+ }
+ $('name').value=d.name
+ $('exportBottom').disabled=!d.tiles.length||!!pending
  const useTabs=data.joint?.integrated||data.joint?.id===8&&d.integrated!==false
  const jointLabel=data.joint?.error?' seam':useTabs?' built-in tab':' key'
  $('counts').textContent=d.tiles.length+(d.tiles.length===1?' tile':' tiles')+'   ·   '+data.edges.length+jointLabel+(data.edges.length===1?'':'s')
@@ -1666,6 +1673,7 @@ function showStudio(reset,meshes,keyPath){
 // Keep the actual manufacturing checks and kit geometry in the export path.
 const checks=()=>assessment??={...inspectDesign(d,data),lightPreview:!!data.sections||d.tiles.length>256}
 function requestDetails(){
+ if(poly?.active)return
  if(!document.hidden&&mode!=='Draw'&&(scene?.under()||$('build').classList.contains('active')))requestSectionPlan()
  if(document.hidden||!scene||!d.tiles.length||mode==='Draw'||pending||checks().lightPreview)return
  if(frame){requestAnimationFrame(requestDetails);return}
@@ -1757,9 +1765,12 @@ function exportSnapshot(){
  return store.revision(d,filename(),{inch,references:$('references').checked,aids:$('aids').checked})
 }
 const designs=saveDialog({
- draft,dimensions,persist,readDesign,getData:()=>data,
- download:()=>download(designJSON(d),filename()+'.hex.json'),
+ replacedDraft:doc=>isSolid(doc)?poly.recovery():draft(),
+ draft:()=>poly?.active?poly.draft():draft(),dimensions,persist:force=>poly?.active?poly.persist(force):persist(force),readDesign,getData:()=>data,inches:()=>inch,
+ download:()=>poly?.active?poly.download():download(designJSON(d),filename()+'.hex.json'),
  restore:(doc,meta,recovered)=>{
+  if(isSolid(doc)){poly.open(doc,meta,recovered);return}
+  poly?.leave()
   replace(doc,meta)
   persist()
   if(!doc.tiles.length)changeMode('Draw')
@@ -1774,10 +1785,13 @@ if(globalThis.credits){
  $('helpCredits').href=globalThis.credits
  $('helpCredits').download='licenses.txt'
 }
-$('help').onclick=()=>$('modal').showModal()
+$('help').onclick=()=>{
+ $('solidHelp').open=!!poly?.active
+ $('modal').showModal()
+}
 $('close').onclick=()=>$('modal').close()
-$('helpWorkshop').onclick=()=>{$('modal').close();startWorkshop(null,true)}
-$('helpCompare').onclick=()=>{$('modal').close();compare()}
+$('helpWorkshop').onclick=()=>{$('modal').close();poly?.leave();startWorkshop(null,true)}
+$('helpCompare').onclick=()=>{$('modal').close();poly?.leave();compare()}
 $('showKeys').onchange=()=>{
  keySettings[previewMethod]=$('showKeys').checked
  scene?.showKeys($('showKeys').checked)
@@ -2295,6 +2309,7 @@ function review(){
  $('guide').disabled=guideLoading||$('kit').disabled
 }
 $('exportBottom').onclick=$('export').onclick=()=>{
+ if(poly?.active)return poly.review()
  $('review').hidden=false
  exportDialog.showModal()
  exportNotice('')
@@ -2335,6 +2350,7 @@ $('kit').onclick=()=>{
  worker.postMessage({id:rev,d,mode:'kit',inch,quick:plateReview?.detailed===false,aids:$('aids').checked,references:$('references').checked,stem:pending.file.slice(0,-4)})
 }
 function failed(){
+ poly?.fail()
  planningRevision=null
  photo.fail()
  if(plateReview?.waiting)plateReview={id:rev,error:'Could not plan the print plates. Save your design and reload.'}
@@ -2347,6 +2363,7 @@ function failed(){
 }
 worker.onerror=failed
 worker.onmessage=({data:result})=>{
+ if(result.mode==='polyhedron')return poly.receive(result)
  if(result.mode==='localCAD'){supplyCAD(result.port);return}
  if(result.mode==='plates'){
   planningRevision=null
@@ -2441,6 +2458,7 @@ window.addEventListener('keydown',e=>{
   return
  }
  if(exportDialog.open||$('bench').open||$('assembly').open||$('capReview').open||$('workshop').open)return
+ if(poly?.active)return poly.keys(e)
  if(immersive()&&e.key==='Escape'){leave();return}
  if(immersive()&&mode==='3D')return
  if(immersive()&&e.key.toLowerCase()==='s')return
@@ -2461,7 +2479,11 @@ window.addEventListener('keydown',e=>{
  else if(e.key==='Escape')select(null)
  else if(e.key.toLowerCase()==='f')$('fit').click()
 })
-createIcons({icons:{Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye,Brush}})
+poly=solidStudio({worker,download,message,bed:()=>d,inches:()=>inch,setUnits:units,
+ hideRelief:()=>{persist();stopPreview();cancelDepth();collapse();surfaceMenu(false)},
+ showRelief:()=>{fitNote();controls();requestDetails()}
+})
+createIcons({icons:{Undo2,Redo2,CircleHelp,FolderOpen,Save,Download,ChevronDown,Pencil,Columns2,Scan,Plus,X,Check,Hand,MousePointer2,Eraser,Eye,Brush,RotateCcw,Play,SkipBack,SkipForward}})
 refresh('Angle');changeMode(scene&&d.tiles.length?'3D':'Draw')
 const compare=reliefReview(()=>inch,doc=>{
  replace({...doc,integrated:d.integrated??doc.integrated,bed_x:d.bed_x,bed_y:d.bed_y,bed_z:d.bed_z,printer:d.printer,bedMargin:d.bedMargin},{surface:'Matte'})
@@ -2476,7 +2498,7 @@ if(badge){
  launch.append(...badge.childNodes)
  badge.replaceWith(launch)
  launch.title='Import image'
- launch.onclick=photo.open
+ launch.onclick=()=>{poly.leave();photo.open()}
  const view=location.hash
  if(!location.search&&!defaults&&(view==='#compare'||view==='#layouts'||brushReview)){
   try{window.history.replaceState(null,'',location.href.split('#')[0])}catch{}
@@ -2488,6 +2510,7 @@ if(badge){
 }
 // The example has its own worker requests. It never enters the studio's save history.
 if(new URLSearchParams(location.search).get('assembly')==='walnut')startWorkshop(null,true)
+else if(new URLSearchParams(location.search).has('polyhedra'))poly.start(new URLSearchParams(location.search).get('polyhedra'))
 if(['#cap','#corners','#export'].includes(location.hash)&&document.querySelector('.localReview')){
  const cap=location.hash!=='#export'
  startCorners=location.hash==='#corners'

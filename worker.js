@@ -1,4 +1,5 @@
 import {makeCapReview} from './cap-process.js'
+import {solidExport} from './solid-export.js'
 import {requestCAD} from './local-cad.js'
 import {imagePreview} from './image-preview.js'
 import {isSection,printSignature} from './section-config.js'
@@ -95,6 +96,10 @@ function printEstimate(cached,d,data,quick=false){
 }
 onmessage=async({data:{d,id,mode,known,stem,inch=false,references=false,aids=false,wallId,capTile,photo,quick}})=>{
  try{
+  if(mode==='polyhedron'){
+   const {file,name}=await solidExport(d,inch,stem)
+   return postMessage({id,mode,file,name},[file.buffer])
+  }
   if(mode==='cancelEstimate'){estimateRun++;return}
   if(mode==='cancelPreview'){previewRun++;return}
   const preview=mode==='preview'?++previewRun:0

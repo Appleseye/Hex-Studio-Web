@@ -5,12 +5,15 @@
  <div class="brand"><img src="mark.svg" width="36" alt="">Hex Studio <span class="version">V7</span></div>
  <div class="history"><button id="undo" title="Undo (Ctrl Z)" aria-label="Undo"><i data-lucide="undo-2"></i></button><button id="redo" title="Redo (Ctrl Shift Z)" aria-label="Redo"><i data-lucide="redo-2"></i></button></div>
  <div class="spacer"></div>
+ <button id="switchSolid" aria-label="Polyhedra" title="Design a closed polyhedron" aria-controls="polyStudio" aria-pressed="false">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><path d="M12 1.5 22 8l-3 11-7 3.5L3 18 2 7.5zM2 7.5l10-1.8L22 8M12 5.7 12 1.5M2 7.5l4 8 11 .5L22 8M6 15.5 3 18m14-2 2 3"/></svg>
+  <span>Polyhedra</span></button>
  <button id="help" title="Quick guide (F1)" aria-label="Quick guide" aria-haspopup="dialog" aria-controls="modal"><i data-lucide="circle-help"></i></button>
  <button id="open" title="Open a saved version or a design file (Ctrl O)" aria-label="Open" aria-haspopup="dialog" aria-controls="saveDialog"><i data-lucide="folder-open"></i><span>Open</span></button>
  <button id="save" title="Save a version or download a design (Ctrl S)" aria-label="Save" aria-haspopup="dialog" aria-controls="saveDialog"><i data-lucide="save"></i><span>Save</span></button>
  <button id="export" class="primary" aria-label="Export to real life" aria-haspopup="dialog" aria-controls="exportDialog"><i data-lucide="download"></i><b>Export<span> to real life</span></b></button>
 </header>
-<main>
+<main id="reliefStudio">
  <section id="workspace">
   <div id="stage">
    <div id="three">
@@ -699,6 +702,7 @@
 </dialog>
 <dialog id="library" aria-labelledby="libTitle">
  <div class="libHead"><h2 id="libTitle">Choose a layout</h2><button id="libClose" aria-label="Close layouts"><i data-lucide="x"></i></button></div>
+ <button id="browseSolids"><span>Polyhedra</span> Design a closed 3D form <b>→</b></button>
  <div id="layouts"><small class="legend">The numbers describe the tiles at each corner. <b>4 · 8 · 8</b> means a square and two octagons.</small></div>
 </dialog>
 <dialog id="bench" aria-label="Jig bench"><button id="exitBench">Back to Studio</button><iframe title="Jig bench" sandbox="allow-scripts allow-downloads"></iframe></dialog>
@@ -707,6 +711,14 @@
  <div id="content">
   <h2 id="helpTitle">Quick guide</h2>
   <p>Choose a study, start with <b>Blank</b> or turn an image into a tiled sculpture. <b>Browse layouts</b> changes the tile geometry.</p>
+  <details id="solidHelp">
+   <summary>Design a polyhedron</summary>
+   <p>Switch between <b>Reliefs</b> and <b>Polyhedra</b> in the header. Each has its own draft. Use the same Save and Open buttons for both.</p>
+   <p>In <b>Shape → Start with one piece</b>, drag the dot to change the outline. Try <b>Golden</b> and <b>Point</b>, then open the 30-panel result. Some shells share the same outline but need different bevels. The gallery labels those separately.</p>
+   <p>In <b>Sculpt</b>, select a face and drag its gold handle. Repeat the change across neighbors, a ring or the whole shell. <b>Follow pattern</b> releases a manual height. Turn a selected panel over in <b>Panel detail</b> to inspect its bevels.</p>
+   <p>Use <b>Explode</b> to see the pieces and <b>Assemble</b> to follow their order. Orbit to take over the camera. Select <b>Follow</b> to track the next hidden face.</p>
+   <p>Enter the actual panel thickness. Leave the seam gap at zero for direct contact. Download <b>Joint test</b> to try a bevel pair and check the supports. Brace the panels as you dry-fit the entire shell. Check the closing face before gluing. Attach the raised parts after the shell cures.</p>
+  </details>
   <details>
    <summary>Draw and set heights</summary>
    <p><b>Draw</b> adds tiles. <b>Erase</b> removes them. The wide tools include neighboring tiles that share an edge.</p>
